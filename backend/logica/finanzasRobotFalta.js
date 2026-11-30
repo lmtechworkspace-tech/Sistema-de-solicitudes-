@@ -57,12 +57,38 @@ function calcular_(data) {
   if (empresa && cuentas.some((c) => c.empresa === empresa)) cuentas = cuentas.filter((c) => c.empresa === empresa);
   const ultimas = cuentas.map((c) => {
     const r = todas_(d, 'SELECT MAX(hasta) AS h FROM FIN_IMPORTACIONES WHERE cuenta_ref = ?', c.id)[0];
-    return { empresa: c.empresa, ultimos4: c.ultimos4, hasta: (r && r.h) || '' };
+    return { empresa: c.empresa, ultimos4: c.ultimos4, hasta: (r && r.h) || '', huecos: huecos_(d, c.id) };
   }).filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.hasta));
   if (!ultimas.length) return rango_('', '', { cuentas: [], motivo: 'Todavía no hay cartolas del BCI importadas: elige el rango a mano (después SIGSO lo sabrá solo).' });
   // La cuenta más atrasada manda (así ninguna queda con huecos).
   const h = ultimas.map((c) => c.hasta).sort()[0];
-  return rango_(ultimoDia_(h) ? mesMas_(h.slice(0, 7), 1) : h.slice(0, 7), h, { cuentas: ultimas });
+  let desde = ultimoDia_(h) ? mesMas_(h.slice(0, 7), 1) : h.slice(0, 7);
+  // v6: un mes EN MEDIO sin cartola (anotado en la planilla, pero el banco no está) también falta: se parte desde ahí.
+  // Lo repetido no se duplica al importar, así que traer meses que ya están no hace daño.
+  const huecos = [...new Set([].concat(...ultimas.map((c) => c.huecos)))].sort();
+  if (huecos.length && huecos[0] < desde) desde = huecos[0];
+  return rango_(desde, h, { cuentas: ultimas, huecos });
+}
+/**
+ * Meses de una cuenta que quedaron sin cartola completa EN MEDIO: tienen filas anotadas que esperan la cartola y
+ * ninguna importación cubre el mes entero. (Un mes con movimientos solo de una cartola vieja no cuenta: nadie lo anotó.)
+ */
+function huecos_(d, cuentaId) {
+  const imps = todas_(d, 'SELECT desde, hasta FROM FIN_IMPORTACIONES WHERE cuenta_ref = ? AND desde IS NOT NULL AND hasta IS NOT NULL ORDER BY desde', cuentaId);
+  // Une los tramos importados (contiguos o encimados); un mes está cubierto si un tramo va del 1 al último día.
+  // (Una cartola puede partir el último día del mes anterior.)
+  const tramos = [];
+  imps.forEach((x) => {
+    const t = tramos[tramos.length - 1];
+    if (t && x.desde <= Base.sumarDias_(t.b, 1)) { if (x.hasta > t.b) t.b = x.hasta; } else tramos.push({ a: x.desde, b: x.hasta });
+  });
+  const cubierto = (p) => { const ini = p + '-01', fin = Base.sumarDias_(mesMas_(p, 1) + '-01', -1); return tramos.some((t) => t.a <= ini && t.b >= fin); };
+  const ultimoImp = imps.length ? imps.map((x) => x.hasta).sort().pop().slice(0, 7) : '';
+  const meses = todas_(d, 'SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS WHERE cuenta_ref = ? ORDER BY periodo', cuentaId).map((r) => r.periodo).filter((p) => p <= ultimoImp);
+  return meses.filter((p) => {
+    if (cubierto(p)) return false;
+    return todas_(d, 'SELECT datos FROM FIN_MOVIMIENTOS WHERE cuenta_ref = ? AND periodo = ?', cuentaId, p).some((r) => { const m = I.des_(r.datos); return m && m.sin_cartola; });
+  });
 }
 
 /**
@@ -81,8 +107,10 @@ const fuentes = B.conBoveda('', function () {
     const cuentas = todas_(d, 'SELECT id, banco, ultimos4 FROM FIN_CUENTAS WHERE empresa = ? ORDER BY banco, ultimos4', e).map((c) => {
       const r = todas_(d, 'SELECT MAX(hasta) AS h FROM FIN_IMPORTACIONES WHERE cuenta_ref = ?', c.id)[0];
       const h = (r && r.h) || '';
-      const alDia = !!h && (h.slice(0, 7) > pasado || (h.slice(0, 7) === pasado && ultimoDia_(h)));
-      return { banco: c.banco, ultimos4: c.ultimos4, bci: /^BCI/i.test(String(c.banco || '')), hasta: h, al_dia: alDia, desde: !h ? '' : ultimoDia_(h) ? mesMas_(h.slice(0, 7), 1) : h.slice(0, 7) };
+      const huecos = huecos_(d, c.id);
+      const alDia = !!h && !huecos.length && (h.slice(0, 7) > pasado || (h.slice(0, 7) === pasado && ultimoDia_(h)));
+      const desde = !h ? '' : huecos.length ? huecos[0] : ultimoDia_(h) ? mesMas_(h.slice(0, 7), 1) : h.slice(0, 7);
+      return { banco: c.banco, ultimos4: c.ultimos4, bci: /^BCI/i.test(String(c.banco || '')), hasta: h, al_dia: alDia, desde, huecos };
     });
     const v = todas_(d, "SELECT MAX(periodo) AS p FROM FIN_FACTURAS WHERE origen = 'rcv' AND empresa = ?", e)[0];
     const ventas = (v && v.p) || '';

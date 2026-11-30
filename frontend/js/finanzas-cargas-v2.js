@@ -154,7 +154,8 @@
     var pill = function (tono, t) { return U.badge(t, tono); };
     var filas = F.empresas.map(function (e) {
       var banco = e.cuentas.length ? e.cuentas.map(function (c) {
-        return '<div>' + txt(c.banco + ' ···' + c.ultimos4) + ' ' + (c.al_dia ? pill('ok', 'al día') : c.hasta ? pill('alerta', 'falta desde ' + nombreMes(c.desde)) : pill('neutro', 'sin cartolas')) + '</div>';
+        return '<div>' + txt(c.banco + ' ···' + c.ultimos4) + ' ' + (c.al_dia ? pill('ok', 'al día') : c.hasta ? pill('alerta', 'falta desde ' + nombreMes(c.desde)) : pill('neutro', 'sin cartolas')) +
+          (c.huecos && c.huecos.length ? ' ' + pill('critico', 'sin cartola: ' + c.huecos.map(nombreMes).join(', ')) : '') + '</div>';
       }).join('') : '<span class="fin2-ayuda">Sin cuenta cargada</span>';
       var ventas = e.ventas.hasta ? (e.ventas.al_dia ? pill('ok', 'hasta ' + nombreMes(e.ventas.hasta)) : pill('alerta', 'falta desde ' + nombreMes(e.ventas.desde))) : '<span class="fin2-ayuda">Nunca traídas</span>';
       var cot = !e.ventas.hasta ? '—' : !e.cotejo ? pill('neutro', nombreMes(e.ventas.hasta) + ' sin comprobar') : e.cotejo.cuadra ? pill('ok', nombreMes(e.ventas.hasta) + ' cuadra') : pill('critico', nombreMes(e.ventas.hasta) + ' no cuadra');
@@ -231,7 +232,8 @@
       if (f.sin_historial) { el.innerHTML = U.ico('info', 16) + '<span>' + txt(f.motivo || 'Todavía no hay nada importado: elige el rango a mano.') + '</span>'; return; }
       var n = Bmeses(f.desde, f.hasta);
       el.innerHTML = U.ico('alerta', 16) + '<span><b>Falta traer ' + txt(n === 1 ? nombreMes(f.desde) : nombreMes(f.desde) + ' a ' + nombreMes(f.hasta)) + '</b> (' + n + (n === 1 ? ' mes' : ' meses') + ')' +
-        (ultimo ? ' · ' + txt(ultimo) : '') + (f.recortado ? ' · en total faltan ' + f.faltan_meses + ' meses: primero estos 12, después el resto' : '') + '.</span>' +
+        (ultimo ? ' · ' + txt(ultimo) : '') + (f.huecos && f.huecos.length ? ' · <b>sin cartola en medio: ' + txt(f.huecos.map(nombreMes).join(', ')) + '</b> (lo que ya está no se duplica)' : '') +
+        (f.recortado ? ' · en total faltan ' + f.faltan_meses + ' meses: primero estos 12, después el resto' : '') + '.</span>' +
         U.boton({ texto: 'Traer lo que falta', icono: 'descargar', variante: 'primario', sm: true, clase: 'js-rb-falta-ir' });
     });
   }

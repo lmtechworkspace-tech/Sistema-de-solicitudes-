@@ -28,7 +28,7 @@ const LECTURAS = ['finanzasResumen', 'finanzasLibro', 'finanzasLibroNombres', 'f
   'finanzasPrevisualizarReparto', 'finanzasGastosCompartidos', 'finanzasPrestamos', 'finanzasProyectos', 'finanzasProvisiones', 'finanzasCompromisos', 'finanzasProyeccion', 'finanzasReporte',
   'finanzasReporteDetalle', 'finanzasExportar', 'finanzasReglas', 'finanzasFuentes', 'finanzasFuente', 'finanzasCuadroControl', 'finanzasCandidatas', 'finanzasDondeQuedo', 'finanzasMejoras', 'finanzasVersionCierre',
   // El cotejo con el SII es una lectura: quien no puede REGISTRAR ve el resultado, pero no deja constancia.
-  'finanzasCotejoSiiResumen', 'finanzasCotejarSii', 'finanzasAvisosSemana', 'finanzasFuentesEstado'];
+  'finanzasCotejoSiiResumen', 'finanzasCotejarSii', 'finanzasAvisosSemana', 'finanzasFuentesEstado', 'finanzasEstadoPlanillas'];
 const ACCESO = ['finanzasEstado', 'finanzasPrepararAutenticador', 'finanzasActivarAutenticador', 'finanzasEntrar', 'finanzasSalir'];
 // Escrituras que validan el nombre de la acción antes del permiso (sin escribir nada).
 const VALIDAN_ANTES = ['finanzasDecidirApertura'];

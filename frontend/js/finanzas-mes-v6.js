@@ -45,10 +45,11 @@
         x.api('finanzasCotejoSiiResumen', { periodo: d.periodo }),
         x.api('finanzasHojaCobranza', { estado: 'abiertas' }),
         x.api('finanzasRobotFalta', { tipo: 'BCI' }),
-        x.api('finanzasAvisosSemana', {})
+        x.api('finanzasAvisosSemana', {}),
+        x.api('finanzasEstadoPlanillas', {})
       ]).then(function (rs) {
         if (!x.vigente(t)) return;
-        pintar(d, ok(rs[0]), ok(rs[1]), ok(rs[2]), ok(rs[3]));
+        pintar(d, ok(rs[0]), ok(rs[1]), ok(rs[2]), ok(rs[3]), ok(rs[4]));
       });
     });
   }
@@ -147,7 +148,27 @@
   }
 
   // ---- Pantalla --------------------------------------------------------------------------------
-  function pintar(d, sii, cob, bci, av) {
+  // ---- ¿Quedan listas las planillas? Todas las cuentas y meses, con lo que falta en cada uno -------------------------
+  function planillasHtml(ep, actual) {
+    if (!ep || !ep.planillas || !ep.planillas.length) return '';
+    var celda = function (n, tono) { return n ? '<span class="fin6-cuenta fin6-cuenta--' + (tono || 'al') + '">' + n + '</span>' : '<span class="fin6-cero">✓</span>'; };
+    var filas = ep.planillas.map(function (p) {
+      var cart = !p.cartola ? '<span class="fin6-fuente fin6-fuente--al">Falta</span>' : p.cartola.cortes || !p.cartola.cuadra ? '<span class="fin6-fuente fin6-fuente--mal">No cuadra' + (p.cartola.cortes ? ' · ' + p.cartola.cortes + ' cortes' : '') + '</span>' : '<span class="fin6-fuente fin6-fuente--ok">Cuadra</span>';
+      var estado = p.cerrado ? '<span class="fin6-pildora fin6-pildora--neutro">Cerrado</span>' : p.listo ? '<span class="fin6-pildora fin6-pildora--ok">Lista para cerrar</span>'
+        : '<span class="fin6-falta" title="' + txt(p.cierre_falta.join(' · ')) + '">' + (p.cierre_falta.length ? txt(p.cierre_falta[0]) + (p.cierre_falta.length > 1 ? ' y ' + (p.cierre_falta.length - 1) + ' más' : '') : 'Faltan pasos') + '</span>';
+      return '<tr' + (p.periodo === actual ? ' class="fin6-actual"' : '') + '><td><button type="button" class="sx2-enlace js-fm-mes" data-p="' + p.periodo + '"><b>' + txt(Mayus(mesLargo(p.periodo))) + '</b></button><small>' + txt(p.cuenta) + '</small></td>' +
+        '<td>' + cart + '</td><td class="fin6-n">' + celda(p.falta_anotar) + '</td><td class="fin6-n">' + celda(p.esperan_cartola, 'info') + '</td><td class="fin6-n">' + celda(p.por_completar) + '</td>' +
+        '<td class="fin6-n">' + celda(p.grupos_abiertos) + '</td><td class="fin6-n">' + celda(p.facturas_sugeridas, 'info') + '</td><td>' + estado + '</td></tr>';
+    }).join('');
+    var listas = ep.planillas.filter(function (p) { return p.listo || p.cerrado; }).length;
+    return '<section class="fin5-card fin6-planillas fin5-entra" style="--i:5"><header class="fin5-card__cab"><h2>¿Quedan listas las planillas?</h2>' +
+        '<span class="fin5-nota">' + listas + ' de ' + ep.planillas.length + ' lista(s) o cerrada(s)</span>' +
+        (ep.facturas_seguras ? '<button type="button" class="sx2-boton sx2-boton--secundario sx2-boton--sm js-fm-facturas" data-cap="REGISTRAR">' + U.ico('recibo', 14) + ' Poner ' + ep.facturas_seguras + ' N° de factura seguros</button>' : '') + '</header>' +
+      '<div class="fin6-planillas__env"><table class="fin6-planillas__tab"><thead><tr><th>Mes</th><th>Cartola</th><th class="fin6-n">Sin anotar</th><th class="fin6-n">Esperan cartola</th><th class="fin6-n">Por completar</th><th class="fin6-n">Grupos</th><th class="fin6-n">Factura sugerida</th><th>Para cerrar falta</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      '<p class="fin5-nota">Toca un mes para verlo. «Esperan cartola» son filas anotadas que el banco aún no trae: falta subir esa cartola. «Factura sugerida» son abonos con su N° de factura propuesto: con el botón se ponen de una vez los seguros (mismo cliente y mismo monto).</p></section>';
+  }
+
+  function pintar(d, sii, cob, bci, av, ep) {
     var P = pasos(d, sii, cob, bci), l = P.lista;
     var req = l.filter(function (p) { return !p.informativo; }), listos = req.filter(function (p) { return p.hecho; }).length;
     var meses = (d.meses || []).slice(); if (meses.indexOf(d.periodo) === -1) meses.push(d.periodo); meses.sort();
@@ -169,7 +190,7 @@
       '<div class="fin6-mes__grid">' +
         '<section class="fin5-card fin6-pasos-card fin5-entra" style="--i:1"><header class="fin5-card__cab"><h2>Pasos del mes</h2><span class="fin5-nota">Cada paso abre donde se hace</span></header><ol class="fin6-pasos">' + l.map(pasoHtml).join('') + '</ol></section>' +
         '<div class="fin6-mes__lado">' + avisosHtml(av) + numerosHtml(d) + fechasHtml() + '</div>' +
-      '</div></div>';
+      '</div>' + planillasHtml(ep, d.periodo) + '</div>';
     var c = document.querySelector('.fin6-mes');
     if (c) { var tmp = document.createElement('div'); tmp.innerHTML = html; c.replaceWith(tmp.firstChild); }
     else x_.pagina(x_.cab('elmes') + html);
@@ -184,7 +205,23 @@
       if (!document.querySelector('.fin6-mes')) return;
       var b = ev.target.closest('button'); if (!b) return;
       if (b.classList.contains('js-fm-mes') && b.dataset.p) { x_.contexto({ mes: b.dataset.p }); ver(x_); return; }
-      if (b.classList.contains('js-fm-ir') && b.dataset.v) { x_.ir(b.dataset.v, b.dataset.paso ? { paso_hoja: b.dataset.paso } : null); }
+      if (b.classList.contains('js-fm-ir') && b.dataset.v) { x_.ir(b.dataset.v, b.dataset.paso ? { paso_hoja: b.dataset.paso } : null); return; }
+      if (b.classList.contains('js-fm-facturas')) { ponerFacturas(); }
+    });
+  }
+  // Pone en todos los meses abiertos los N° de factura seguros (mismo cliente y mismo monto). Pregunta antes.
+  function ponerFacturas() {
+    x_.api('finanzasFacturasSeguras', {}).then(function (r) {
+      if (!r || !r.ok) { x_.aviso((r && r.message) || 'No se pudo revisar.', 'error'); return; }
+      var v = r.data; if (!v.total) { x_.aviso('No hay N° de factura seguros por poner.', 'info'); return; }
+      U.confirmar({ titulo: '¿Poner ' + v.total + ' N° de factura?', texto: 'En ' + v.por_mes.map(function (m) { return mesLargo(m.periodo) + ' (' + m.n + ')'; }).join(', ') + '. Son los que SIGSO encontró con el mismo cliente y el mismo monto; quedan pagadas en Cobranza. Los de «solo el mismo monto» se siguen confirmando de a uno en la planilla.', boton: 'Ponerlos' }).then(function (si) {
+        if (!si) return;
+        x_.api('finanzasFacturasSeguras', { aplicar: true }).then(function (r2) {
+          if (!r2 || !r2.ok) { x_.aviso((r2 && r2.message) || 'No se pudo.', 'error'); return; }
+          x_.aviso(r2.data.puestas + ' N° de factura puestos' + (r2.data.errores ? '; ' + r2.data.errores + ' no se pudieron (revísalos en la planilla).' : '.'), r2.data.errores ? 'info' : 'exito');
+          ver(x_);
+        });
+      });
     });
   }
 

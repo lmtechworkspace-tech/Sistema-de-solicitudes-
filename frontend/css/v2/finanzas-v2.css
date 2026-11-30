@@ -2377,3 +2377,18 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin6-fuentes-tab tr:last-child td { border-bottom: 0; }
 .fin6-fuentes-tab td b { color: var(--sx-texto); }
 .fin6-fuentes-env { overflow-x: auto; }
+
+/* ---- El mes: ¿Quedan listas las planillas? --------------------------------------------- */
+.fin6-planillas__env { overflow-x: auto; }
+.fin6-planillas__tab { width: 100%; border-collapse: collapse; font-size: .84rem; min-width: 760px; }
+.fin6-planillas__tab th { text-align: left; font: 650 .68rem/1.2 var(--fuente); letter-spacing: .05em; text-transform: uppercase; color: var(--sx-texto-3); padding: 8px 10px; border-bottom: 1px solid var(--sx-borde); white-space: nowrap; }
+.fin6-planillas__tab td { padding: 10px; border-bottom: 1px solid var(--sx-borde); vertical-align: middle; }
+.fin6-planillas__tab tr:last-child td { border-bottom: 0; }
+.fin6-planillas__tab td small { display: block; font-size: .72rem; color: var(--sx-texto-3); }
+.fin6-planillas__tab .fin6-n { text-align: center; }
+.fin6-planillas__tab tr.fin6-actual td { background: color-mix(in srgb, var(--fin) 6%, transparent); }
+.fin6-planillas__tab .sx2-enlace { text-align: left; }
+.fin6-planillas__tab .sx2-enlace b { color: var(--sx-texto); white-space: nowrap; }
+.fin6-cero { color: var(--sx-ok); font-weight: 700; }
+.fin6-cuenta--info { background: color-mix(in srgb, var(--fin) 13%, transparent); color: var(--fin-solido, var(--fin)); }
+.fin6-falta { font-size: .78rem; color: color-mix(in srgb, var(--sx-alerta) 85%, var(--sx-texto)); }

@@ -106,6 +106,7 @@ const FinanzasAreas = require('../logica/finanzasAreas');
 const FinanzasBancos = require('../logica/finanzasBancos');
 const FinanzasCobranza = require('../logica/finanzasCobranza');
 const FinanzasCotejoSii = require('../logica/finanzasCotejoSii');
+const FinanzasEstadoPlanillas = require('../logica/finanzasEstadoPlanillas');
 const FinanzasBovedaV6 = require('../logica/finanzasBoveda');
 const FinanzasPendientes = require('../logica/finanzasPendientes');
 const FinanzasPresupuesto = require('../logica/finanzasPresupuesto');
@@ -824,6 +825,8 @@ const ACCIONES = {
   finanzasCotejoSiiResumen: (db, data, contexto) => FinanzasCotejoSii.resumen(db, data, contexto),
   finanzasCotejarSii: (db, data, contexto) => FinanzasCotejoSii.cotejar(db, data, contexto),
   finanzasCorregirConSii: (db, data, contexto) => FinanzasCotejoSii.corregir(db, data, contexto),
+  finanzasEstadoPlanillas: (db, data, contexto) => FinanzasEstadoPlanillas.estado(db, data, contexto),
+  finanzasFacturasSeguras: (db, data, contexto) => FinanzasEstadoPlanillas.facturas(db, data, contexto),
   // v6: lo que hay que mirar (lo mismo que llega los lunes a la campana), para «El mes».
   finanzasAvisosSemana: (db, data, contexto) => FinanzasBovedaV6.conBoveda('', (d) => ({ avisos: require('../logica/finanzasAvisosSemana').avisos_(d) }))(db, data, contexto),
   finanzasImportarVentas: (db, data, contexto) => FinanzasCobranza.importarVentas(db, data, contexto),
