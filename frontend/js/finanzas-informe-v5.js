@@ -231,7 +231,7 @@
   function ventas(d, P, i) {
     var v = (d.ventas || {})[P], a = (d.ventas || {})[mesMas(P, -1)];
     if (!v || !v.n) return seccion('Ventas del mes', 'Lo facturado en ' + txt(mesNombre(P)) + ' según el Registro de Ventas del SII.',
-      '<p class="fin5-inf-cuadre">' + U.ico('info', 14) + 'No hay facturas emitidas en ' + txt(mesNombre(P)) + '. Si se facturó, sube el Registro de Ventas del SII en «Subir archivos».</p>', i);
+      '<p class="fin5-inf-cuadre">' + U.ico('info', 14) + 'No hay facturas emitidas en ' + txt(mesNombre(P)) + '. Si se facturó, sube el Registro de Ventas del SII en «Traer datos».</p>', i);
     var dv = a && a.n ? variacion(v.facturado, a.facturado) : null, pp = v.facturado ? Math.round(v.pagado / v.facturado * 100) : 0;
     return seccion('Ventas del mes', 'Lo facturado en ' + txt(mesNombre(P)) + ' según el Registro de Ventas del SII' + (dv ? ': ' + (dv.dif >= 0 ? '<b class="fin5-inf-ok">' + corta(dv.dif) + ' más</b>' : '<b class="fin2-neg">' + corta(-dv.dif) + ' menos</b>') + ' que ' + txt(mesNombre(mesMas(P, -1))) + '.' : '.'),
       '<div class="fin5-inf-fondos"><div class="fin5-inf-mini"><span>Facturado · ' + v.n + ' factura' + (v.n === 1 ? '' : 's') + '</span><b>' + plata(v.facturado) + '</b></div>' +
@@ -283,7 +283,7 @@
 
   // Cómo se movió el banco: saldo inicial → cada tipo de movimiento → saldo final (y si calza con la cartola).
   function cascada(m, i) {
-    if (!m.banco.saldo_final_conocido) return seccion('Cómo se movió el dinero del banco', 'Falta la cartola de ' + txt(m.banco.cuentas_sin_cartola.join(', ') || 'este mes') + ': sin ella no se conoce el saldo.', '<p class="fin5-nota">Sube la cartola en «Subir archivos» y este gráfico muestra cómo se pasó del saldo inicial al final.</p>', i);
+    if (!m.banco.saldo_final_conocido) return seccion('Cómo se movió el dinero del banco', 'Falta la cartola de ' + txt(m.banco.cuentas_sin_cartola.join(', ') || 'este mes') + ': sin ella no se conoce el saldo.', '<p class="fin5-nota">Sube la cartola en «Traer datos» y este gráfico muestra cómo se pasó del saldo inicial al final.</p>', i);
     var pasos = [
       ['Saldo inicial', m.banco.saldo_inicial, 'total'], ['Honorarios', m.honorarios, 'mov', { c: ['hon'] }], ['Gastos', -m.gastos, 'mov', { c: ['gas'] }],
       ['Fondos recibidos', m.fondos_recibidos, 'mov', { c: ['fon_rec'] }], ['Pagado por clientes', -m.fondos_pagados, 'mov', { c: ['fon_pag'] }]

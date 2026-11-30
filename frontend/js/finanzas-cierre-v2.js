@@ -20,8 +20,9 @@
   // I12.2/I12.4: al cerrarse la bóveda, la pantalla olvida las cifras que tenía cargadas.
   document.addEventListener('sigso-fin-cerrada', function () { est_.datos = null; est_.paralelo = null; });
   // I08.9: cada paso que falta abre su origen.
-  var ORIGEN = { cartolas: ['bancos', 'Subir cartolas'], cuadra: ['bancos', 'Ver cartolas'], revisado: ['movimientos', 'Revisar movimientos'], aperturas: ['fondos', 'Cargar saldos'],
-    identidad: ['conciliacion', 'Resolver en Conciliación'], sin_banco: ['conciliacion', 'Conciliar'], ventas: ['cobranza', 'Subir ventas'] };
+  // v6: cada paso abre la pantalla donde se resuelve hoy (las retiradas llevaban a su reemplazo con otro nombre).
+  var ORIGEN = { cartolas: ['cargas', 'Traer cartolas'], cuadra: ['planilla', 'Ver la planilla'], revisado: ['planilla', 'Revisar en la planilla'], aperturas: ['saldos', 'Cargar saldos'],
+    identidad: ['planilla', 'Resolver en la planilla'], sin_banco: ['planilla', 'Revisar en la planilla'], ventas: ['cargas', 'Traer ventas'] };
   var PESO = '$', MENOS = '−';
 
   function txt(v) { return U.esc(String(v == null ? '' : v)); }
@@ -46,6 +47,9 @@
       if (!x.vigente(t)) return;
       if (!r || !r.ok) { if (r && !r.boveda_cerrada) x.pagina(x.cab('Cierre') + U.card({ cuerpo: U.vacio({ accion: '<button type="button" class="sx2-boton sx2-boton--secundario sx2-boton--sm js-fin-reintentar">Reintentar</button>', icono: 'alerta', titulo: 'No se pudo cargar', texto: r.message || '' }) })); return; }
       est_.datos = r.data;
+      // v6: abre en el mes común de Finanzas si está en la lista.
+      var mc = x.contexto().mes;
+      if (!est_.periodo && mc && (r.data.meses || []).some(function (m) { return m.periodo === mc; })) est_.periodo = mc;
       pintar();
     });
   }
@@ -210,7 +214,7 @@
     raiz.addEventListener('click', function (ev) {
       var b = ev.target.closest('button');
       if (!b) return;
-      if (b.classList.contains('js-finx-mes')) { est_.periodo = b.dataset.p; est_.reabriendo = ''; pintar(); var tb = raiz.querySelector('.js-finx-mes[aria-selected="true"]'); if (tb) tb.focus(); return; }
+      if (b.classList.contains('js-finx-mes')) { est_.periodo = b.dataset.p; x_.contexto({ mes: b.dataset.p }); est_.reabriendo = ''; pintar(); var tb = raiz.querySelector('.js-finx-mes[aria-selected="true"]'); if (tb) tb.focus(); return; }
       if (b.classList.contains('js-finx-ir')) {
         // Movimientos se abre en el mes revisado (no en el último cargado).
         if (b.dataset.v === 'movimientos' && window.SigsoFinanzasBancos && b.dataset.p) SigsoFinanzasBancos.periodo(b.dataset.p);

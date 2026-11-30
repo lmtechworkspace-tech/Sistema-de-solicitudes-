@@ -39,23 +39,29 @@
   // el registro paralelo, la conciliación aparte, Pendientes y Planificación se retiraron (sus rutas llevan a su reemplazo).
   // v4 (22-10-2026): la planilla del banco al centro, como el Excel BANCOS, y los tres reportes que el equipo usa
   // (FLUJO, saldo por cliente y cobranza). Lo demás queda en «Más». El mes, el libro y los fondos se reemplazaron.
+  // v6 (30-11-2026, aprobado por el dueño con el prototipo «Finanzas más simple»): seis áreas a la vista y nada
+  // escondido en «Más». Cada área agrupa lo que va junto y muestra sus pantallas como pestañas arriba (y en la columna
+  // de navegación). El mes elegido es uno solo para todas las pantallas (ver contexto(): MES_).
+  // Una vista con { oculta: true } existe y se abre desde otra pantalla, pero no tiene pestaña propia.
   var AREAS = [
-    { id: 'planilla', texto: 'Planilla', icono: 'tabla', vistas: [['planilla', 'Planilla del banco']] },
-    { id: 'informe', texto: 'Informes', icono: 'dona', vistas: [['informe', 'Informes']] },
-    { id: 'flujo', texto: 'FLUJO', icono: 'grafico', vistas: [['flujo', 'FLUJO']] },
-    { id: 'saldos', texto: 'Saldo por cliente', icono: 'equipo', vistas: [['saldos', 'Saldo por cliente']] },
-    { id: 'cobros', texto: 'Cobranza', icono: 'recibo', vistas: [['cobros', 'Cobranza']] },
-    { id: 'mas', texto: 'Más', icono: 'ajustes', vistas: [['cargas', 'Subir archivos'], ['cierre', 'Cierre de meses'], ['clientes', 'Fichas de clientes'], ['cobranza', 'Aplicar pagos a facturas'],
-      ['tablero', 'Informe del mes (PDF)'], ['presupuesto', 'Presupuesto'], ['exportar', 'Exportar'], ['bancos', 'Cuentas del banco'], ['catalogos', 'Catálogos'], ['reglas', 'Nombres y reglas'], ['inicio', 'Seguridad'], ['bitacora', 'Bitácora']] }
+    { id: 'mes', texto: 'El mes', icono: 'calendario', vistas: [['elmes', 'Pasos del mes'], ['cierre', 'Cerrar el mes']] },
+    { id: 'banco', texto: 'Banco', icono: 'tabla', vistas: [['planilla', 'Planilla del banco']] },
+    { id: 'clientes', texto: 'Clientes y cobranza', icono: 'equipo', vistas: [['cobros', 'Por cobrar'], ['panorama', 'Clientes'], ['saldos', 'Fondos de clientes'], ['deudas', 'Deudas anteriores'],
+      ['cobranza', 'Aplicar pagos'], ['sii', 'Cuadrar con el SII'], ['clientes', 'Ficha del cliente', { oculta: true }]] },
+    { id: 'informes', texto: 'Informes', icono: 'dona', vistas: [['informe', 'Resumen del mes'], ['flujo', 'FLUJO'], ['presupuesto', 'Presupuesto'], ['tablero', 'Informe en PDF'], ['exportar', 'Descargar']] },
+    { id: 'traer', texto: 'Traer datos', icono: 'subir', vistas: [['cargas', 'Traer datos']] },
+    { id: 'config', texto: 'Configuración', icono: 'ajustes', vistas: [['bancos', 'Cuentas del banco'], ['catalogos', 'Catálogos'], ['reglas', 'Nombres y reglas'], ['inicio', 'Seguridad'], ['bitacora', 'Bitácora']] }
   ];
-  var RETIRADAS = { mes: 'planilla', libro: 'planilla', registro: 'planilla', movimientos: 'planilla', conciliacion: 'planilla', pendientes: 'planilla', fondos: 'saldos',
+  var RETIRADAS = { mes: 'elmes', libro: 'planilla', registro: 'planilla', movimientos: 'planilla', conciliacion: 'planilla', pendientes: 'elmes', fondos: 'saldos',
     gastos: 'flujo', prestamos: 'flujo', proyectos: 'flujo', provisiones: 'flujo', proyeccion: 'flujo', migracion: 'cargas' };
   // v5.9: el apartado (área del servidor) de cada pantalla; quien tiene SIGSO_FINANZAS_AREAS solo ve los suyos.
-  var AREA_DE_VISTA = { planilla: 'PLANILLA', cargas: 'PLANILLA', cierre: 'PLANILLA', informe: 'INFORMES', tablero: 'INFORMES', exportar: 'INFORMES',
-    flujo: 'FLUJO', presupuesto: 'FLUJO', saldos: 'SALDOS', cobros: 'COBRANZA', clientes: 'COBRANZA', cobranza: 'COBRANZA',
+  var AREA_DE_VISTA = { elmes: 'PLANILLA', planilla: 'PLANILLA', cargas: 'PLANILLA', cierre: 'PLANILLA', informe: 'INFORMES', tablero: 'INFORMES', exportar: 'INFORMES',
+    flujo: 'FLUJO', presupuesto: 'FLUJO', saldos: 'SALDOS', cobros: 'COBRANZA', panorama: 'COBRANZA', deudas: 'COBRANZA', sii: 'COBRANZA', clientes: 'COBRANZA', cobranza: 'COBRANZA',
     bancos: 'AJUSTES', catalogos: 'AJUSTES', reglas: 'AJUSTES' };
+  function oculta(v) { return !!(v[2] && v[2].oculta); }
+  function visiblesDe(a) { return a.vistas.filter(function (v) { return !oculta(v) && permitida(v[0]); }); }
   function permitida(v) { var a = AREA_DE_VISTA[v]; return !a || !cat_ || !cat_.areas || cat_.areas.indexOf(a) !== -1; }
-  function primeraPermitida() { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (permitida(AREAS[i].vistas[j][0])) return AREAS[i].vistas[j][0]; return 'inicio'; }
+  function primeraPermitida() { for (var i = 0; i < AREAS.length; i++) { var vs = visiblesDe(AREAS[i]); if (vs.length) return vs[0][0]; } return 'inicio'; }
   function vistaValida(v) { return permitida(v) && AREAS.some(function (a) { return a.vistas.some(function (x) { return x[0] === v; }); }); }
   function nombreVista(v) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i].vistas[j][1]; return ''; }
   /**
@@ -66,8 +72,8 @@
   function registrarArbol() {
     if (!window.SigsoNav) return;
     SigsoNav.registrar('finanzas', { nombre: 'Finanzas', submodulos: AREAS.map(function (a) {
-      var vs = a.vistas.filter(function (v) { return permitida(v[0]); });
-      return vs.length ? { id: a.id, nombre: a.texto, icono: a.icono, plano: a.vistas.length === 1 ? true : undefined, items: vs.map(function (v) { return { id: v[0], nombre: v[1] }; }) } : null;
+      var vs = visiblesDe(a);
+      return vs.length ? { id: a.id, nombre: a.texto, icono: a.icono, plano: vs.length === 1 ? true : undefined, items: vs.map(function (v) { return { id: v[0], nombre: v[1] }; }) } : null;
     }).filter(Boolean) });
   }
   registrarArbol();
@@ -82,34 +88,38 @@
   }
   function areaDe(vista) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === vista) return AREAS[i]; return AREAS[0]; }
   var TITULOS_ = {
-    inicio: ['Seguridad de la bóveda', 'Quién tiene acceso, las capas de protección y los últimos ingresos.'],
+    inicio: ['Seguridad', 'Quién tiene acceso, las capas de protección y los últimos ingresos.'],
     mes: ['El mes, paso a paso', 'Qué toca ahora y qué falta para dejar listo el mes, con sus fechas.'],
     // I08.1: sin bajada repetida en la pantalla más usada (la explicación vive en el manual): las filas suben.
     registro: ['Registro diario', ''],
+    elmes: ['El mes', 'Lo que falta para dejar listo el mes, en orden. Cada paso abre donde se hace.'],
     planilla: ['Planilla del banco', 'Se llena como el Excel BANCOS. El resumen, el FLUJO, los saldos por cliente y la cobranza salen solos.'],
-    saldos: ['Saldo por cliente', 'Cuánta dinero de cada cliente hay en la cuenta, sus honorarios y lo que debe en facturas.'],
-    cobros: ['Cobranza', 'Las facturas, lo pagado según la planilla y lo que falta cobrar.'],
-    informe: ['Informes', 'Lo que dicen los datos de la planilla: el mes en una frase, sus cifras clave explicadas, lo crítico y la verificación con la cartola. O compara un período de meses.'],
+    saldos: ['Fondos de clientes', 'Cuánto dinero de cada cliente hay en la cuenta para sus pagos, sus honorarios y lo que debe en facturas.'],
+    cobros: ['Por cobrar', 'Las facturas, lo pagado según la planilla y lo que falta cobrar.'],
+    panorama: ['Clientes', 'Todos los clientes: activos, sin movimiento y los que se fueron, con cuánto debe cada uno. Toca uno para ver su ficha.'],
+    deudas: ['Deudas anteriores', 'Clientes de antes o que se fueron y quedaron debiendo, con su código para cobrarlas desde la planilla.'],
+    sii: ['Cuadrar con el SII', 'Comprueba que las ventas de cada mes son exactamente las del Registro de Ventas del SII.'],
+    informe: ['Resumen del mes', 'Lo que dicen los datos de la planilla: el mes en una frase, sus cifras clave explicadas, lo crítico y la verificación con la cartola. O compara un período de meses.'],
     flujo: ['FLUJO', 'Ingresos y egresos por plan de cuenta, mes a mes, como las hojas FLUJO de SIGECO.'],
     libro: ['Libro del banco', 'La planilla BANCOS dentro de SIGSO: se anota cada movimiento y, al subir la cartola, SIGSO lo comprueba con el banco.'],
     pendientes: ['Pendientes', 'Lo que falta resolver en todo Finanzas; cada fila abre dónde se resuelve.'],
-    tablero: ['Resumen financiero', 'El mes en 30 segundos, con su comparación, su calidad y lo que conviene revisar.'],
-    exportar: ['Exportar', 'Descarga los datos en Excel o CSV, con su corte y su estado.'],
-    bitacora: ['Bitácora de accesos', 'Todo lo que se hace en la bóveda, en orden y encadenado.'],
-    bancos: ['Cuentas bancarias', 'Saldos, cartolas cargadas y el dinero de clientes en cada cuenta.'],
-    cargas: ['Centro de cargas', 'Sube una cartola, el detalle del banco, el Excel BANCOS o la planilla SIGECO: el sistema reconoce qué es.'],
+    tablero: ['Informe en PDF', 'El mes en una página para gerencia: su comparación, su calidad y lo que conviene revisar.'],
+    exportar: ['Descargar', 'Los datos en Excel o CSV con su corte y su estado, y el respaldo cifrado.'],
+    bitacora: ['Bitácora', 'Todo lo que se hace en la bóveda, en orden y encadenado.'],
+    bancos: ['Cuentas del banco', 'Saldos, cartolas cargadas y el dinero de clientes en cada cuenta.'],
+    cargas: ['Traer datos', 'Todo lo que entra a Finanzas: los robots del BCI y del SII, y cualquier archivo (cartola, detalle del banco, ventas del SII, Excel BANCOS o SIGECO). SIGSO reconoce qué es.'],
     movimientos: ['Movimientos del banco', 'Revisa lo que el sistema propone; lo que corriges, lo aprende.'],
     conciliacion: ['Conciliación', 'Une lo registrado con lo que dice el banco, sin contar dos veces.'],
-    clientes: ['Clientes', 'Ficha comercial, servicios, documentos, cobranza y fondos de cada cliente.'],
+    clientes: ['Ficha del cliente', 'Ficha comercial, servicios, documentos, cobranza y fondos de cada cliente.'],
     fondos: ['Fondos de clientes', 'El dinero que los clientes mandan para sus obligaciones: por cliente y por gestión.'],
-    cobranza: ['Cobranza', 'Lo que falta cobrar y desde hace cuánto; cada abono se aplica a sus facturas.'],
+    cobranza: ['Aplicar pagos', 'Cada abono se aplica a sus facturas, total o parcial; también anular o marcar incobrable una factura.'],
     presupuesto: ['Presupuesto', 'Lo presupuestado y aprobado contra lo real, en la misma base.'],
     gastos: ['Gastos compartidos', 'Un pago repartido entre empresas del grupo, sin crear pesos.'],
     prestamos: ['Préstamos entre empresas', 'Desembolsos, devoluciones y saldo, contando cada préstamo una vez.'],
     proyectos: ['Proyectos', 'Inversión prevista y real, ingresos atribuidos y recuperación.'],
     provisiones: ['Provisiones', 'Vacaciones y años de servicio: se registran sin mover caja.'],
     proyeccion: ['Compromisos y proyección', 'Lo que viene: confirmado, recurrente y estimado, con sus supuestos.'],
-    cierre: ['Revisión del período', 'El mes elegido: qué bloquea el cierre, el siguiente paso y sus versiones.'],
+    cierre: ['Cerrar el mes', 'Qué bloquea el cierre del mes elegido, el siguiente paso y sus versiones. Un mes cerrado queda fijo.'],
     catalogos: ['Catálogos', 'Empresas, conceptos, medios, canales, vendedores y parámetros, sin listas repetidas.'],
     reglas: ['Reglas aprendidas', 'Lo que el sistema aprendió de glosas, pagadores y nombres cortos, con su impacto.'],
     migracion: ['Planillas anteriores', 'Lo que se cargó de SIGECO y del Excel BANCOS, fila por fila y dónde quedó.']
@@ -154,10 +164,16 @@
     } catch (err) { return 'sin-almacenamiento'; }
   }
   // Contexto de trabajo compartido entre vistas (FIN-09/33): solo empresa, período, cuenta y filtros. Sin montos.
+  // v6: UN mes para todas las pantallas. Cada pantalla guardaba su mes con su propio nombre (la planilla, el informe,
+  // el tablero, las fichas, el cierre…) y al cambiar de pantalla el mes «saltaba». Ahora, cambiar el mes en cualquiera
+  // lo cambia en todas: se guarda como «mes» y se copia a los nombres de cada pantalla.
+  var MES_ = ['mes', 'periodo_hoja', 'periodo_libro', 'informe_mes', 'periodo_informe', 'periodo'];
   function contexto(cambios) {
     var c = {};
     try { c = JSON.parse(sessionStorage.getItem(LLAVE_CONTEXTO) || '{}') || {}; } catch (e) { c = {}; }
     if (cambios) {
+      var mes = MES_.map(function (k) { return cambios[k]; }).filter(function (v) { return /^\d{4}-\d{2}$/.test(String(v || '')); })[0];
+      if (mes && mes !== c.mes) { cambios = Object.assign({}, cambios); MES_.forEach(function (k) { cambios[k] = mes; }); }
       Object.keys(cambios).forEach(function (k) { if (cambios[k] === undefined || cambios[k] === null || cambios[k] === '') delete c[k]; else c[k] = cambios[k]; });
       try { sessionStorage.setItem(LLAVE_CONTEXTO, JSON.stringify(c)); } catch (e) { /* sin storage */ }
     }
@@ -351,7 +367,11 @@
     informe: function () { return window.SigsoFinanzasInforme && SigsoFinanzasInforme.ver; },
     flujo: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verFlujo; },
     saldos: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verSaldos; },
-    cobros: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verCobros; },
+    cobros: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verFacturas; },
+    panorama: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verClientes; },
+    deudas: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verDeudas; },
+    sii: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verSii; },
+    elmes: function () { return window.SigsoFinanzasMes && SigsoFinanzasMes.ver; },
     registro: function () { return window.SigsoFinanzasRegistro && SigsoFinanzasRegistro.ver; },
     tablero: function () { return window.SigsoFinanzasInformes && SigsoFinanzasInformes.ver; },
     exportar: function () { return window.SigsoFinanzasInformes && SigsoFinanzasInformes.verExportar; },
@@ -379,6 +399,7 @@
     if (!permitida(vista_)) vista_ = primeraPermitida();
     if (vista_ === 'bitacora') return verBitacora();
     publicar();
+    sincronizarPestanas();
     var m = MODULOS[vista_] && MODULOS[vista_]();
     if (m) return m(ctxVista());
     vista_ = 'inicio';
@@ -400,7 +421,9 @@
       turno: function () { return t; }, vigente: function (n) { return n === turno_; },
       ir: function (v, cambios) { if (cambios) contexto(cambios); vista_ = v; abrir(); },
       credenciales: function () { return { boveda_token: token(), equipo: equipo() }; },
-      catalogo: catalogo, puede: puede, contexto: contexto, aviso: aviso, aplicarCapacidades: function (el) { aplicarCapacidades(el || raiz_); }
+      catalogo: catalogo, puede: puede, contexto: contexto, aviso: aviso, aplicarCapacidades: function (el) { aplicarCapacidades(el || raiz_); },
+      // v6: las pantallas de un área se cambian con las pestañas de la cabecera (no repiten su propio selector).
+      pestanas: true, vista: function () { return vista_; }
     };
   }
   // Compatibilidad: las vistas anteriores llamaban cab('Bancos'), cab('Tablero'), etc.
@@ -412,7 +435,24 @@
     // I08.2: sin menú arriba (vive en la columna izquierda). La bóveda abierta (tiempo y cierre seguro) va junto a las acciones.
     var boveda = '<span class="fin2-boveda" role="group" aria-label="Bóveda abierta"><span class="fin2-abierta" title="La bóveda se cierra sola si no la usas">' + U.ico('reloj', 14) + '<span id="fin-reloj">' + inactividadMin_ + ':00</span></span>' +
       U.boton({ soloIcono: true, icono: 'candado', sm: true, variante: 'fantasma', clase: 'js-fin-salir', titulo: 'Cerrar la bóveda' }) + '</span>';
-    return cab(tt[0], tt[1], (extra || '') + boveda, area.texto);
+    // v6: un área con varias pantallas lleva su nombre como título y sus pantallas como pestañas.
+    var vs = visiblesDe(area);
+    if (vs.length > 1) return cab(area.texto, tt[1], (extra || '') + boveda, '') + pestanasHtml(area, vs);
+    return cab(tt[0], tt[1], (extra || '') + boveda, area.texto === tt[0] ? '' : area.texto);
+  }
+  function pestanasHtml(area, vs) {
+    return '<nav class="fin6-pestanas sx2-entra" aria-label="' + txt(area.texto) + '"><div class="fin6-pestanas__riel" role="tablist">' + vs.map(function (v) {
+      var activa = v[0] === vista_ || (vista_ === 'clientes' && v[0] === 'panorama');
+      return '<button type="button" role="tab" class="fin6-pestana js-fin-pestana" data-v="' + txt(v[0]) + '" aria-selected="' + activa + '">' + txt(v[1]) + '</button>';
+    }).join('') + '</div></nav>';
+  }
+  /** La cabecera queda puesta entre pestañas de la misma área: se marca la pestaña y la bajada de la que se abrió. */
+  function sincronizarPestanas() {
+    if (!raiz_) return;
+    var p = raiz_.querySelector('.fin6-pestanas'); if (!p) return;
+    Array.prototype.forEach.call(p.querySelectorAll('.js-fin-pestana'), function (b) { b.setAttribute('aria-selected', String(b.dataset.v === vista_ || (vista_ === 'clientes' && b.dataset.v === 'panorama'))); });
+    var bajada = raiz_.querySelector('.sx2-cabecera__txt > p'), tt = TITULOS_[vista_];
+    if (bajada && tt) bajada.textContent = tt[1];
   }
   function capa(ok, titulo, texto) {
     return '<li class="fin2-capa' + (ok ? ' fin2-capa--ok' : ' fin2-capa--pend') + '"><span class="fin2-capa__ico">' + U.ico(ok ? 'check' : 'reloj', 14) + '</span>' +
@@ -553,7 +593,7 @@
       var i = ev.target;
       if (i.classList && i.classList.contains('fin2-digito') && ev.key === 'Backspace' && !i.value && i.previousElementSibling) i.previousElementSibling.focus();
       // Flechas en la barra de áreas y subvistas (tablist).
-      if (i.classList && (i.classList.contains('js-fin-area') || i.classList.contains('js-fin-vista')) && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
+      if (i.classList && (i.classList.contains('js-fin-area') || i.classList.contains('js-fin-vista') || i.classList.contains('js-fin-pestana')) && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
         var hermanos = Array.prototype.slice.call(i.parentNode.querySelectorAll('button'));
         var k = hermanos.indexOf(i) + (ev.key === 'ArrowRight' ? 1 : -1);
         if (hermanos[k]) { ev.preventDefault(); hermanos[k].focus(); }
@@ -570,6 +610,11 @@
       } else if (b.classList.contains('js-fin-volver')) {
         // Vuelve al origen con su filtro (Pendientes recuerda la fila siguiente).
         contexto({ volver_a: '' }); vista_ = b.dataset.v; abrir();
+      } else if (b.classList.contains('js-fin-pestana') && b.dataset.v) {
+        // v6: pestañas del área. La cabecera se queda; cambia la pantalla de abajo.
+        if (b.dataset.v === vista_) return;
+        contexto({ volver_a: '' }); vista_ = b.dataset.v;
+        if (vista_ === 'bitacora') { sincronizarPestanas(); verBitacora(); } else abrir();
       } else if (b.classList.contains('js-fin-ir-bitacora')) {
         verBitacora();
       } else if (b.classList.contains('js-fin-area') && b.dataset.id) {

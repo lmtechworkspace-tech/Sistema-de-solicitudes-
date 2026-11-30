@@ -160,6 +160,9 @@
       tomar(r.data);
       pintar(true);
       seleccionar(lineas().length - 1, editable() ? 0 : 1, true);
+      // v6: «El mes» pide un paso (anotar, completar, grupos, cuadrar): se abre ahí directo, sin el recorrido.
+      var paso = x.contexto().paso_hoja;
+      if (paso) { x.contexto({ paso_hoja: '' }); setTimeout(function () { if (cuerpoPlanilla()) irPaso(paso); }, 80); return; }
       if (r.data.filas && r.data.filas.length) setTimeout(function () { if (cuerpoPlanilla()) tour(false); }, 1100);
     });
   }
@@ -263,7 +266,8 @@
     if (t.TRASPASOS) l.push({ clave: 'tras', t: 'Traspasos', v: t.TRASPASOS, ico: 'derivar', tono: 'neutro', sub: 'entre empresas del grupo' });
     if (t.SIN_COMPLETAR) l.push({ clave: 'sinc', t: 'Sin completar', v: t.SIN_COMPLETAR, ico: 'alerta', tono: 'critico', sub: (e.por_completar + e.falta) + ' fila(s) por anotar' });
     l.push({ clave: 'total', t: 'TOTAL', v: t.TOTAL, ico: 'tendencia', tono: 'acento', sub: '= neto del banco del mes' });
-    return '<section class="fin5-kpis" aria-label="Resumen del mes">' + l.map(function (o, i) { return kpi(o, i + 1); }).join('') + '</section>';
+    // v6: las cifras del Excel BANCOS en una fila compacta (antes, tarjetas grandes que empujaban la planilla hacia abajo).
+    return '<section class="fin5-kpis fin6-kpis" aria-label="Resumen del mes">' + l.map(function (o, i) { return kpi(o, i + 1); }).join('') + '</section>';
   }
 
   function bancoHtml(d) {
@@ -328,16 +332,16 @@
     var actual = -1; pasos.forEach(function (p, i) { if (actual === -1 && !p.hecho) actual = i; });
     var listos = pasos.filter(function (p) { return p.hecho; }).length;
     var guia = actual === -1 ? 'El mes está completo y cerrado.' : pasos[actual].guia;
-    return '<nav class="fin5-camino fin5-entra" style="--i:1" aria-label="Pasos para dejar listo el mes">' +
-      '<div class="fin5-camino__cab"><b>Camino del mes</b><span>' + listos + ' de ' + pasos.length + ' pasos listos</span>' +
-        '<span class="fin5-camino__barra" aria-hidden="true"><i style="width:' + Math.round(listos / pasos.length * 100) + '%"></i></span></div>' +
-      '<ol class="fin5-camino__pasos">' + pasos.map(function (p, i) {
+    // v6: una sola franja (antes una tarjeta de 6 cajas). Los pasos completos, con sus botones, viven en «El mes».
+    return '<nav class="fin5-camino fin6-franja fin5-entra" style="--i:1" aria-label="Pasos para dejar listo el mes">' +
+      '<ol class="fin6-franja__pasos" aria-label="' + listos + ' de ' + pasos.length + ' pasos listos">' + pasos.map(function (p, i) {
         var estado = p.hecho ? 'hecho' : i === actual ? 'actual' : 'pendiente';
-        return '<li><button type="button" class="fin5-paso js-f5-paso" data-paso="' + p.id + '" data-estado="' + estado + '"' + (i === actual ? ' aria-current="step"' : '') + (!ed && p.id === 'cartola' ? ' disabled' : '') + '>' +
-          '<span class="fin5-paso__n">' + (p.hecho ? U.ico('check', 14) : i + 1) + '</span><span class="fin5-paso__t"><b>' + txt(p.t) + '</b><small>' + txt(p.sub) + '</small></span></button></li>';
+        return '<li><button type="button" class="fin5-paso fin6-punto js-f5-paso" data-paso="' + p.id + '" data-estado="' + estado + '"' + (i === actual ? ' aria-current="step"' : '') + (!ed && p.id === 'cartola' ? ' disabled' : '') +
+          ' title="' + txt(p.t + ': ' + p.sub) + '" aria-label="' + txt((i + 1) + '. ' + p.t + ': ' + p.sub) + '"><span class="fin5-paso__n">' + (p.hecho ? U.ico('check', 12) : i + 1) + '</span></button></li>';
       }).join('') + '</ol>' +
-      '<p class="fin5-camino__guia">' + U.ico(actual === -1 ? 'check' : 'bombilla', 15) + '<span>' + (actual === -1 ? '' : '<b>Ahora: ' + txt(pasos[actual].t) + '.</b> ') + txt(guia) + '</span>' +
-        '<button type="button" class="sx2-enlace js-f5-revisar">Revisar el mes</button><button type="button" class="sx2-enlace js-f5-tour">Ver recorrido</button></p>' + estadoRevHtml(d) + '</nav>';
+      '<p class="fin5-camino__guia">' + U.ico(actual === -1 ? 'check' : 'bombilla', 15) + '<span>' + (actual === -1 ? '' : '<b>Ahora: ' + txt(pasos[actual].t) + (pasos[actual].n ? ' (' + pasos[actual].n + ')' : '') + '.</b> ') + txt(guia) + '</span></p>' +
+      '<span class="fin6-franja__enl"><button type="button" class="sx2-enlace js-f5-revisar">Revisar el mes</button><button type="button" class="sx2-enlace js-f6-elmes">Pasos del mes</button><button type="button" class="sx2-enlace js-f5-tour">Recorrido</button></span>' +
+      estadoRevHtml(d) + '</nav>';
   }
   // Explicación sobre la tabla cuando se filtra por algo pendiente: qué significa y cómo se resuelve.
   function guiaHtml(d) {
@@ -515,7 +519,7 @@
       }).join('') + (pz.editar && !est_.datos.cerrado ? '<button type="button" class="fin5-mini fin5-mini--acento js-rv-unificar" data-k="' + k + '">Dejar todo con el nombre elegido</button>' : '') + '</div>';
     }).join('');
     var avisos = v.avisos.filter(function (a) { return a.id !== 'nombres'; }).map(function (a) { return '<li><b>' + txt(a.titulo) + '</b><small>' + txt(a.detalle) + '</small></li>'; }).join('');
-    var otros = v.otros_pasos.length ? '<div class="fin5-aviso fin5-aviso--alerta">' + U.ico('alerta', 15) + '<span>Para cerrar el mes completo también falta: ' + txt(v.otros_pasos.join(', ').toLowerCase()) + '. Se ve en «Más → Cierre de meses».</span></div>' : '';
+    var otros = v.otros_pasos.length ? '<div class="fin5-aviso fin5-aviso--alerta">' + U.ico('alerta', 15) + '<span>Para cerrar el mes completo también falta: ' + txt(v.otros_pasos.join(', ').toLowerCase()) + '. Se ve en «El mes → Cerrar el mes».</span></div>' : '';
     var obs = (c.observaciones || []).length ? '<section class="fin5-rv-sec"><h3>Observaciones</h3><ul class="fin5-rv-obs">' + c.observaciones.map(function (o) {
       return '<li data-resuelta="' + !!o.resuelta + '">' + U.ico(o.resuelta ? 'check' : 'alerta', 13) + '<div>«' + txt(o.texto) + '» <small>' + txt(o.por) + ' · ' + txt(fechaCorta(o.en)) + (o.resuelta ? ' · corregida por ' + txt(o.resuelta_por || '') : '') + '</small></div>' +
         (!o.resuelta && pz.enviar ? '<button type="button" class="fin5-mini js-f5-resolver" data-i="' + o.indice + '">Corregido</button>' : '') + '</li>';
@@ -523,7 +527,7 @@
     // Qué puede hacer cada quien: quien anota lo envía a revisión; quien revisa lo devuelve o lo cierra.
     var abiertas = (c.observaciones || []).filter(function (o) { return !o.resuelta; }).length;
     var acciones = '', estadoTxt = '';
-    if (c.estado === 'CERRADO') { estadoTxt = 'Cerrado por ' + (c.cerrado_por || '—') + ' el ' + fechaCorta(c.en) + '. Para cambiar algo hay que reabrirlo en «Más → Cierre de meses».'; acciones = U.boton({ texto: 'Ver la portada del mes', icono: 'documento', variante: 'primario', clase: 'js-f5-portada' }); }
+    if (c.estado === 'CERRADO') { estadoTxt = 'Cerrado por ' + (c.cerrado_por || '—') + ' el ' + fechaCorta(c.en) + '. Para cambiar algo hay que reabrirlo en «El mes → Cerrar el mes».'; acciones = U.boton({ texto: 'Ver la portada del mes', icono: 'documento', variante: 'primario', clase: 'js-f5-portada' }); }
     else {
       estadoTxt = c.estado === 'EN_REVISION' ? 'En revisión: lo envió ' + ((c.revision && c.revision.enviado_por) || '—') + ' el ' + fechaCorta(c.revision && c.revision.en) + '.' : c.estado === 'OBSERVADO' ? 'Devuelto con observaciones (' + abiertas + ' sin corregir).' : 'Abierto: se puede seguir anotando.';
       // Enviar y cerrar piden el mes completo: mientras falte algo, los botones se ven pero dicen por qué no.
@@ -1391,7 +1395,8 @@
   // ---- FLUJO ------------------------------------------------------------------------------
   function verFlujo(x) {
     x_ = x; enlazar();
-    rep_.hasta = rep_.hasta || hoy().slice(0, 7);
+    // v6: el mes es uno solo para todo Finanzas (el que se eligió en la planilla, el informe o el cierre).
+    rep_.hasta = mesComun(x) || rep_.hasta || hoy().slice(0, 7);
     var t = x.turno();
     if (!atenuar('flujo')) x.pagina(x.cab('flujo') + U.esqueleto('tabla', 14));
     x.api('finanzasHojaFlujo', { hasta: rep_.hasta, meses: rep_.meses, empresa: rep_.empresa, cuenta_ref: rep_.flujoCuenta }).then(function (r) {
@@ -1479,7 +1484,7 @@
       [['Ingresos proyectados', pi, ''], ['Ingresos reales', ti, 'ok'], ['Egresos proyectados', pe, ''], ['Egresos reales', te, 'critico']].map(function (r) { return '<tr' + (r[2] ? ' data-tono="' + r[2] + '"' : ' class="fin5-tenue"') + '><th>' + r[0] + '</th>' + M.map(function (m) { return '<td class="fin4-n">' + plata((r[1] || {})[m] || 0, '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
       '<tr class="fin4-res"><th>Margen real − proyectado</th>' + M.map(function (m) { var v = ((ti[m] || 0) - (te[m] || 0)) - ((pi[m] || 0) - (pe[m] || 0)); return '<td class="fin4-n ' + (v < 0 ? 'fin2-neg' : v > 0 ? 'fin2-pos' : '') + '">' + (v > 0 ? '+' : '') + plata(v, '—') + '</td>'; }).join('') + '</tr></tbody></table>';
     var cab = '<thead><tr><th>Plan de cuenta</th><th class="fin4-n">Proyectado</th><th class="fin4-n">Real</th><th class="fin4-n">Diferencia</th><th>Cumplimiento</th></tr></thead>';
-    return (P.estado === 'BORRADOR' ? '<div class="fin5-aviso fin5-aviso--alerta fin5-entra">' + U.ico('info', 16) + '<span>El proyectado es un <b>borrador</b> del presupuesto (todavía no se aprueba). Se aprueba en Más → Presupuesto.</span></div>' : '') +
+    return (P.estado === 'BORRADOR' ? '<div class="fin5-aviso fin5-aviso--alerta fin5-entra">' + U.ico('info', 16) + '<span>El proyectado es un <b>borrador</b> del presupuesto (todavía no se aprueba). Se aprueba en Informes → Presupuesto.</span></div>' : '') +
       (sinDatos ? '<p class="fin5-nota">' + U.ico('info', 13) + ' Se comparan solo los ' + M.length + ' mes(es) con planilla (' + M.map(mesCorto).join(', ') + '); ' + sinDatos + ' mes(es) del período todavía no tienen movimientos anotados.</p>' : '') +
       '<section class="fin5-kpis" aria-label="Proyectado vs real">' +
         kpi({ clave: 'fc-i', t: 'Ingresos reales', v: RI, ico: 'tendencia', tono: 'ok', sub: pct(RI, PI) + ' (' + plata(PI) + ')' }, 1) +
@@ -1491,7 +1496,7 @@
       '<section class="fin5-card fin5-entra" style="--i:6"><header class="fin5-card__cab"><h2>Por plan de cuenta (total del período)</h2></header><div class="fin4-rep fin5-flujo"><table class="fin4-tab fin5-comp">' + cab + '<tbody>' +
         '<tr class="fin4-sec"><th colspan="5"><span>' + U.ico('tendencia', 14) + 'Ingresos</span></th></tr>' + tabla(P.ingresos, ri, false) +
         '<tr class="fin4-sec"><th colspan="5"><span>' + U.ico('dinero', 14) + 'Egresos</span></th></tr>' + tabla(P.egresos, re, true) + '</tbody></table></div></section>' +
-      '<p class="fin5-nota">Lo proyectado sale del presupuesto (Más → Presupuesto); lo real, de la planilla. En verde, lo que va mejor que lo proyectado (más ingresos o menos gastos). <button type="button" class="sx2-enlace js-f5-ir-presupuesto">Editar el presupuesto</button></p>';
+      '<p class="fin5-nota">Lo proyectado sale del presupuesto (Informes → Presupuesto); lo real, de la planilla. En verde, lo que va mejor que lo proyectado (más ingresos o menos gastos). <button type="button" class="sx2-enlace js-f5-ir-presupuesto">Editar el presupuesto</button></p>';
   }
   // Proyectos financiados por clientes: meta mensual, aporte de cada cliente (su % de lo que paga) y cumplimiento.
   function pedirFinanciamiento() {
@@ -1604,7 +1609,7 @@
   // ---- Saldo por cliente ----------------------------------------------------------------
   function verSaldos(x) {
     x_ = x; enlazar();
-    rep_.periodo = rep_.periodo || hoy().slice(0, 7);
+    rep_.periodo = mesComun(x) || rep_.periodo || hoy().slice(0, 7);
     var t = x.turno();
     if (!atenuar('saldos')) x.pagina(x.cab('saldos') + U.esqueleto('tabla', 12));
     x.api('finanzasHojaClientes', { periodo: rep_.periodo }).then(function (r) {
@@ -1643,7 +1648,7 @@
   }
 
   // ---- Cobranza ---------------------------------------------------------------------------
-  function segCobros() { return '<div class="fin5-cob-seg fin5-entra">' + U.segmento([{ id: 'facturas', texto: 'Facturas', icono: 'recibo' }, { id: 'deudas', texto: 'Deudas anteriores', icono: 'reloj' }, { id: 'clientes', texto: 'Todos los clientes', icono: 'equipo' }, { id: 'sii', texto: 'Cuadrar con el SII', icono: 'check' }], rep_.cobVista, 'js-f5-cobvista') + '</div>'; }
+  function segCobros() { if (x_ && x_.pestanas) return ''; return '<div class="fin5-cob-seg fin5-entra">' + U.segmento([{ id: 'facturas', texto: 'Facturas', icono: 'recibo' }, { id: 'deudas', texto: 'Deudas anteriores', icono: 'reloj' }, { id: 'clientes', texto: 'Todos los clientes', icono: 'equipo' }, { id: 'sii', texto: 'Cuadrar con el SII', icono: 'check' }], rep_.cobVista, 'js-f5-cobvista') + '</div>'; }
   function verCobros(x) {
     x_ = x; enlazar();
     if (rep_.cobVista === 'deudas') { verDeudas(x); return; }
@@ -1671,7 +1676,7 @@
           '<span class="fin5-barra__mes">' + d.facturas.length + ' de ' + d.total_facturas + ' factura(s)</span>' +
           '<label class="fin5-buscar">' + U.ico('lupa', 15) + '<input type="search" class="js-f5-buscar-fact" placeholder="Buscar folio, cliente o empresa…" value="' + txt(rep_.buscaFact) + '" aria-label="Buscar factura"></label></header>' +
           (d.facturas.length ? '<div class="fin4-rep"><table class="fin4-tab fin5-tab-fact"><thead><tr><th>N°</th><th>Cliente</th><th>Empresa</th><th>Emisión</th><th>Vence</th><th class="fin4-n">Total</th><th class="fin5-col-pago">Pagado</th><th class="fin4-n">Saldo</th><th>Estado</th></tr></thead><tbody class="js-f5-fact">' + cuerpoCobros() + '</tbody></table></div>'
-            : vacioHtml('recibo', rep_.facturas === 'abiertas' ? 'No hay facturas por cobrar' : 'Todavía no hay facturas', 'Las facturas entran con el Registro de Ventas del SII o la hoja FACTURAS de la planilla, en «Subir archivos».')) +
+            : vacioHtml('recibo', rep_.facturas === 'abiertas' ? 'No hay facturas por cobrar' : 'Todavía no hay facturas', 'Las facturas entran con el Registro de Ventas del SII o la hoja FACTURAS de la planilla, en «Traer datos».')) +
         '</section>' +
         '<p class="fin5-nota">Una factura queda pagada cuando, en la planilla, la fila del abono lleva su número en la columna «N° factura» (varias: «1052-1053»). No hay otra hoja de pagos que llenar.</p></div>');
       x.aplicarCapacidades(x.raiz());
@@ -1702,7 +1707,7 @@
     var d = sii_.datos;
     if (!d.meses.length) {
       paginaVista('cobros', x.cab('cobros') + '<div class="sx2-pagina__cuerpo fin4 fin5">' + segCobros() +
-        vacioHtml('recibo', 'Todavía no hay ventas del SII', 'Trae las ventas con el robot o sube el CSV del Registro de Ventas en «Subir archivos». Después vuelve aquí para cuadrarlas con el SII.',
+        vacioHtml('recibo', 'Todavía no hay ventas del SII', 'Trae las ventas con el robot o sube el CSV del Registro de Ventas en «Traer datos». Después vuelve aquí para cuadrarlas con el SII.',
           U.boton({ texto: 'Subir archivos', icono: 'subir', sm: true, variante: 'primario', clase: 'js-f4-cargar' })) + '</div>');
       return;
     }
@@ -1760,7 +1765,7 @@
       '<p class="fin5-nota">En cada celda va lo de SIGSO; si el SII dice otra cosa, aparece debajo en rojo.</p>' +
       '<div class="fin4-rep"><table class="fin4-tab fin5-sii-tab"><thead><tr><th>Tipo de documento</th><th class="fin4-n">Documentos</th><th class="fin4-n">Exento</th><th class="fin4-n">Neto</th><th class="fin4-n">IVA</th><th class="fin4-n">Total</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
       lista('Están en el SII y faltan en SIGSO', '«Corregir con el SII» las agrega. Las que dicen dónde están en SIGSO se revisan a mano.', c.faltan, [tipoFolio, cliente, fecha, total, ['', function (it) { return it.donde ? '<small class="fin5-tenue">' + txt(it.donde) + '</small>' : ''; }]]) +
-      lista('Están en SIGSO y no en el SII', 'Revisa si son de otro mes o de otra empresa. Si de verdad no existen, anúlalas en Más › Aplicar pagos a facturas (tocando la factura): dejan de contarse aquí.', c.sobran, [tipoFolio, cliente, fecha, total]) +
+      lista('Están en SIGSO y no en el SII', 'Revisa si son de otro mes o de otra empresa. Si de verdad no existen, anúlalas en la pestaña Aplicar pagos (tocando la factura): dejan de contarse aquí.', c.sobran, [tipoFolio, cliente, fecha, total]) +
       lista('Montos distintos', 'El SII manda: «Corregir con el SII» les pone el monto del SII y lo deja en su historial.', c.distintos, [tipoFolio, cliente, ['Diferencia', function (it) { return it.campos.map(function (k) { return NOMBRE_CAMPO[k.campo] + ': SIGSO ' + plata(k.sigso, '0') + ' · SII <b>' + plata(k.sii, '0') + '</b>'; }).join('<br>'); }]]) +
       (c.nivel === 'detalle' && (c.faltan.length || c.distintos.length) && sii_.archivo ? '<div class="fin5-sii-acciones">' + U.boton({ texto: 'Corregir con el SII', icono: 'check', sm: true, variante: 'primario', clase: 'js-f5-sii-corregir', datos: { cap: 'REGISTRAR' } }) +
         '<span class="fin5-nota">Agrega lo que falta y corrige los montos con el archivo del SII. Lo que sobra no se borra.</span></div>' : '') +
@@ -1840,10 +1845,11 @@
       '</section>' +
       '<section class="fin5-card fin5-entra" style="--i:5"><header class="fin5-card__cab"><div class="fin5-chips" role="group" aria-label="Filtrar clientes">' + filtros.map(function (f) { return '<button type="button" class="fin5-chip js-f5-pano-filtro" data-f="' + f[0] + '" aria-pressed="' + (rep_.filtroPano === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>' +
         (d.empresas.length > 1 ? '<label class="fin5-select">' + U.ico('empresa', 15) + '<select class="js-f5-pano-empresa" aria-label="Empresa"><option value="">Todas las empresas</option>' + d.empresas.map(function (e) { return '<option' + (e === rep_.empresaPano ? ' selected' : '') + '>' + txt(e) + '</option>'; }).join('') + '</select></label>' : '') +
-        '<label class="fin5-buscar">' + U.ico('lupa', 15) + '<input type="search" class="js-f5-buscar-pano" placeholder="Buscar cliente o RUT…" value="' + txt(rep_.buscaPano) + '" aria-label="Buscar cliente"></label></header>' +
+        '<label class="fin5-buscar">' + U.ico('lupa', 15) + '<input type="search" class="js-f5-buscar-pano" placeholder="Buscar cliente o RUT…" value="' + txt(rep_.buscaPano) + '" aria-label="Buscar cliente"></label>' +
+        U.boton({ texto: 'Fichas del mes', icono: 'documento', sm: true, variante: 'secundario', clase: 'js-f6-fichas', titulo: 'Las fichas comerciales: honorarios del mes, servicios, documentos y proyectos de cada cliente' }) + '</header>' +
         '<div class="fin4-rep"><table class="fin4-tab fin5-tab-fact"><thead><tr><th>Cliente</th><th>Estado</th><th>Empresa</th><th class="fin4-n">Mensual</th><th>Último pago</th><th class="fin4-n">Pagó (3 meses)</th><th class="fin4-n">Facturas por cobrar</th><th class="fin4-n">Deuda anterior</th><th class="fin4-n">Debe en total</th></tr></thead><tbody class="js-f5-pano">' + cuerpoPanorama() + '</tbody></table></div>' +
       '</section>' +
-      '<p class="fin5-nota"><b>Activo</b>: pagó en los últimos meses con planilla o tiene un servicio vigente. <b>Se fue</b>: su ficha dice «Terminado», su deuda anterior dice «se fue» o está inactivo en el maestro. <b>Debe en total</b> = facturas por cobrar + deudas anteriores. El estado y la empresa se corrigen en Más → Fichas de clientes.</p></div>');
+      '<p class="fin5-nota"><b>Activo</b>: pagó en los últimos meses con planilla o tiene un servicio vigente. <b>Se fue</b>: su ficha dice «Terminado», su deuda anterior dice «se fue» o está inactivo en el maestro. <b>Debe en total</b> = facturas por cobrar + deudas anteriores. El estado y la empresa se corrigen en la ficha: toca el cliente.</p></div>');
     x.aplicarCapacidades(x.raiz()); activar(x.raiz());
   }
   function cuerpoPanorama() {
@@ -1855,7 +1861,9 @@
     });
     if (!l.length) return '<tr class="fin5-sin"><td colspan="9">' + U.ico('lupa', 16) + ' Ningún cliente con ese filtro.</td></tr>';
     return l.slice(0, 400).map(function (c, i) {
-      return '<tr style="--i:' + Math.min(i, 24) + '"><td><span class="fin5-cli"><span class="fin5-avatar" data-tono="' + (String(c.cliente || '?').charCodeAt(0) % 5) + '">' + txt(iniciales(c.cliente)) + '</span><span class="fin5-cli__n">' + txt(c.cliente) + '<small>' + txt(c.rut || '') + (c.sin_ficha ? ' · no está en el maestro' : '') + '</small></span></span></td>' +
+      // v6: un cliente del maestro abre su ficha (servicios, documentos, cobranza y fondos) al tocarlo.
+      var abre = c.cliente_id && !/^n:/.test(c.cliente_id);
+      return '<tr style="--i:' + Math.min(i, 24) + '"' + (abre ? ' class="fin5-fila-clic js-f5-pano-ficha" data-id="' + txt(c.cliente_id) + '" tabindex="0" title="Ver la ficha de ' + txt(c.cliente) + '"' : '') + '><td><span class="fin5-cli"><span class="fin5-avatar" data-tono="' + (String(c.cliente || '?').charCodeAt(0) % 5) + '">' + txt(iniciales(c.cliente)) + '</span><span class="fin5-cli__n">' + txt(c.cliente) + '<small>' + txt(c.rut || '') + (c.sin_ficha ? ' · no está en el maestro' : '') + '</small></span></span></td>' +
         '<td>' + U.badge(d.estados[c.estado] || c.estado, ESTADO_TONO_[c.estado] || 'neutro') + '</td><td>' + (c.empresa ? '<span class="fin5-etq">' + txt(c.empresa) + '</span>' : '') + '</td>' +
         '<td class="fin4-n">' + plata(c.mensual, '—') + '</td><td class="fin2-num">' + txt(c.ultimo_pago ? corta(c.ultimo_pago) + '-' + c.ultimo_pago.slice(2, 4) : '—') + '</td>' +
         '<td class="fin4-n">' + plata(c.pagado_3m, '—') + '</td>' +
@@ -2029,6 +2037,8 @@
       if (b && b.classList.contains('js-f5-revisar')) { abrirRevision(); return; }
       if (b && b.classList.contains('js-f5-resolver')) { resolverObs(+b.dataset.i); return; }
       if (b && b.classList.contains('js-f5-tour')) { tour(true); return; }
+      if (b && b.classList.contains('js-f6-elmes')) { x_.ir('elmes'); return; }
+      if (b && b.classList.contains('js-f6-fichas')) { x_.ir('clientes'); return; }
       if (b && b.classList.contains('js-f5-portada')) { portada(); return; }
       if (b && b.classList.contains('js-f5-fact-todas')) { ponerFacturasSugeridas(); return; }
       if (b && b.classList.contains('js-f5-paso-config')) { configurarPaso(); return; }
@@ -2062,6 +2072,7 @@
       if (b && b.classList.contains('js-f5-deuda-nueva')) { formDeuda(null); return; }
       if (b && b.classList.contains('js-f5-deuda-excel')) { cargarDeudasExcel(); return; }
       var trd = t.closest('.js-f5-deuda'); if (trd) { verDeuda(trd.dataset.id); return; }
+      var trf = t.closest('.js-f5-pano-ficha'); if (trf) { x_.ir('clientes', { cliente_ficha: trf.dataset.id }); return; }
       if (b && b.classList.contains('js-f4-fact')) { rep_.facturas = b.dataset.id || rep_.facturas; verCobros(x_); return; }
       if (b && b.classList.contains('js-f5-filtro')) { est_.filtro = b.dataset.f; filtrar(); return; }
       if (b && b.classList.contains('js-f5-limpiar')) { est_.filtro = 'todas'; est_.busca = ''; var bi = x_.raiz().querySelector('.js-f5-buscar'); if (bi) bi.value = ''; filtrar(); return; }
@@ -2092,6 +2103,7 @@
     document.addEventListener('scroll', function (ev) { if (ac_) abrirAc(false); if (popA_ && !popA_.el.contains(ev.target)) cerrarAyudaCol(); }, true);
     // Una deuda de la lista se abre con Enter (como con el clic).
     raiz.addEventListener('keydown', function (ev) { var tr = ev.target.closest && ev.target.closest('.js-f5-deuda'); if (tr && ev.key === 'Enter') { ev.preventDefault(); verDeuda(tr.dataset.id); } });
+    raiz.addEventListener('keydown', function (ev) { var tr = ev.target.closest && ev.target.closest('.js-f5-pano-ficha'); if (tr && ev.key === 'Enter') { ev.preventDefault(); x_.ir('clientes', { cliente_ficha: tr.dataset.id }); } });
     raiz.addEventListener('input', function (ev) {
       var t = ev.target;
       if (t.classList.contains('js-f5-buscar')) { est_.busca = t.value; filtrar(true); }
@@ -2106,11 +2118,11 @@
       else if (t.classList.contains('js-f4-decision')) {
         x_.api('finanzasHojaGrupo', { cuenta_ref: est_.cuenta, periodo: est_.periodo, letra: t.dataset.letra, decision: t.value }).then(function (r) { if (!r || !r.ok) error(r, 'No se pudo guardar.'); recargar(null); });
       }
-      else if (t.classList.contains('js-f4-hasta')) { rep_.hasta = t.value; verFlujo(x_); }
+      else if (t.classList.contains('js-f4-hasta')) { rep_.hasta = t.value; x_.contexto({ mes: t.value }); verFlujo(x_); }
       else if (t.classList.contains('js-f4-empresa')) { rep_.empresa = t.value; verFlujo(x_); }
       else if (t.classList.contains('js-f4-flujo-cuenta')) { rep_.flujoCuenta = t.value; verFlujo(x_); }
       else if (t.classList.contains('js-f5-pano-empresa')) { rep_.empresaPano = t.value; var tp3 = x_.raiz().querySelector('.js-f5-pano'); if (tp3) tp3.innerHTML = cuerpoPanorama(); }
-      else if (t.classList.contains('js-f4-periodo')) { rep_.periodo = t.value; verSaldos(x_); }
+      else if (t.classList.contains('js-f4-periodo')) { rep_.periodo = t.value; x_.contexto({ mes: t.value }); verSaldos(x_); }
     });
     // Teclado de planilla: solo cuando la hoja está en pantalla y no hay un diálogo abierto.
     document.addEventListener('keydown', function (ev) {
@@ -2146,5 +2158,9 @@
       if (/\t/.test(t)) { ev.preventDefault(); pegar(t); }
     });
   }
-  window.SigsoFinanzasHoja = { ver: ver, verFlujo: verFlujo, verSaldos: verSaldos, verCobros: verCobros, elegirCobros: function (v) { rep_.cobVista = v === 'deudas' ? 'deudas' : 'facturas'; } };
+  function mesComun(x) { var m = x && x.contexto && x.contexto().mes; return /^\d{4}-\d{2}$/.test(String(m || '')) ? m : ''; }
+  // v6: cada pestaña de «Clientes y cobranza» abre su parte de la cobranza.
+  function verCobVista(v) { return function (x) { rep_.cobVista = v; verCobros(x); }; }
+  window.SigsoFinanzasHoja = { ver: ver, verFlujo: verFlujo, verSaldos: verSaldos, verCobros: verCobros, verFacturas: verCobVista('facturas'), verClientes: verCobVista('clientes'), verDeudas: verCobVista('deudas'), verSii: verCobVista('sii'),
+    pasos: function (d) { return caminoPasos(d); }, elegirCobros: function (v) { rep_.cobVista = v === 'deudas' ? 'deudas' : 'facturas'; } };
 })();
