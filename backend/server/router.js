@@ -106,6 +106,7 @@ const FinanzasAreas = require('../logica/finanzasAreas');
 const FinanzasBancos = require('../logica/finanzasBancos');
 const FinanzasCobranza = require('../logica/finanzasCobranza');
 const FinanzasCotejoSii = require('../logica/finanzasCotejoSii');
+const FinanzasBovedaV6 = require('../logica/finanzasBoveda');
 const FinanzasPendientes = require('../logica/finanzasPendientes');
 const FinanzasPresupuesto = require('../logica/finanzasPresupuesto');
 const FinanzasCierre = require('../logica/finanzasCierre');
@@ -823,6 +824,8 @@ const ACCIONES = {
   finanzasCotejoSiiResumen: (db, data, contexto) => FinanzasCotejoSii.resumen(db, data, contexto),
   finanzasCotejarSii: (db, data, contexto) => FinanzasCotejoSii.cotejar(db, data, contexto),
   finanzasCorregirConSii: (db, data, contexto) => FinanzasCotejoSii.corregir(db, data, contexto),
+  // v6: lo que hay que mirar (lo mismo que llega los lunes a la campana), para «El mes».
+  finanzasAvisosSemana: (db, data, contexto) => FinanzasBovedaV6.conBoveda('', (d) => ({ avisos: require('../logica/finanzasAvisosSemana').avisos_(d) }))(db, data, contexto),
   finanzasImportarVentas: (db, data, contexto) => FinanzasCobranza.importarVentas(db, data, contexto),
   finanzasImportarFacturasPlanilla: (db, data, contexto) => FinanzasCobranza.importarFacturasPlanilla(db, data, contexto),
   finanzasCobranza: (db, data, contexto) => FinanzasCobranza.cobranza(db, data, contexto),
@@ -1004,6 +1007,7 @@ const ACCIONES = {
   finanzasRobotSiiUltimo: (db, data, contexto) => FinanzasRobotSii.ultimo(db, data, contexto),
   finanzasRobotSiiArchivo: (db, data, contexto) => FinanzasRobotSii.archivo(db, data, contexto),
   finanzasRobotFalta: (db, data, contexto) => FinanzasRobotFalta.falta(db, data, contexto),
+  finanzasFuentesEstado: (db, data, contexto) => FinanzasRobotFalta.fuentes(db, data, contexto),
   finanzasHojaFlujo: (db, data, contexto) => FinanzasHoja.flujo(db, data, contexto),
   finanzasHojaClientes: (db, data, contexto) => FinanzasHoja.clientes(db, data, contexto),
   finanzasHojaCobranza: (db, data, contexto) => FinanzasHoja.cobranza(db, data, contexto),

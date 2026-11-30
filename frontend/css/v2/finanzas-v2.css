@@ -2357,3 +2357,23 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin5-fila-clic:hover td, .fin5-fila-clic:focus-visible td { background: color-mix(in srgb, var(--fin) 6%, transparent); }
 .fin5-fila-clic:focus-visible { outline: 2px solid var(--fin); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .fin6-pestana, .fin6-pestana::after, .fin6-barra i, .fin6-flecha { transition: none; } }
+
+/* ---- El mes: «Para revisar» (los avisos de la semana) --------------------------------- */
+.fin6-avisos { border-color: color-mix(in srgb, var(--sx-alerta) 35%, var(--sx-borde)); }
+.fin6-avisos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.fin6-avisos li button {
+  width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; cursor: pointer;
+  padding: 8px 10px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--sx-alerta) 8%, transparent);
+  font: 500 .82rem/1.4 var(--fuente); color: var(--sx-texto); transition: background-color .18s;
+}
+.fin6-avisos li button:hover { background: color-mix(in srgb, var(--sx-alerta) 16%, transparent); }
+.fin6-avisos li button:focus-visible { outline: 2px solid var(--fin); outline-offset: 1px; }
+.fin6-avisos li svg { flex: none; margin-top: 2px; color: color-mix(in srgb, var(--sx-alerta) 85%, var(--sx-texto)); }
+
+/* ---- Traer datos: hasta dónde está cada fuente, por empresa ---------------------------- */
+.fin6-fuentes-tab { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.fin6-fuentes-tab th { text-align: left; font: 650 .7rem/1.2 var(--fuente); letter-spacing: .05em; text-transform: uppercase; color: var(--sx-texto-3); padding: 8px 10px; border-bottom: 1px solid var(--sx-borde); }
+.fin6-fuentes-tab td { padding: 10px; border-bottom: 1px solid var(--sx-borde); vertical-align: middle; }
+.fin6-fuentes-tab tr:last-child td { border-bottom: 0; }
+.fin6-fuentes-tab td b { color: var(--sx-texto); }
+.fin6-fuentes-env { overflow-x: auto; }

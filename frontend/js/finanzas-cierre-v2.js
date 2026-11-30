@@ -22,7 +22,7 @@
   // I08.9: cada paso que falta abre su origen.
   // v6: cada paso abre la pantalla donde se resuelve hoy (las retiradas llevaban a su reemplazo con otro nombre).
   var ORIGEN = { cartolas: ['cargas', 'Traer cartolas'], cuadra: ['planilla', 'Ver la planilla'], revisado: ['planilla', 'Revisar en la planilla'], aperturas: ['saldos', 'Cargar saldos'],
-    identidad: ['planilla', 'Resolver en la planilla'], sin_banco: ['planilla', 'Revisar en la planilla'], ventas: ['cargas', 'Traer ventas'] };
+    identidad: ['planilla', 'Resolver en la planilla'], sin_banco: ['planilla', 'Revisar en la planilla'], ventas: ['cargas', 'Traer ventas'], sii: ['sii', 'Cuadrar con el SII'] };
   var PESO = '$', MENOS = '−';
 
   function txt(v) { return U.esc(String(v == null ? '' : v)); }
@@ -101,6 +101,8 @@
       });
       var ap = (m.pasos || []).filter(function (p) { return p.id === 'aperturas'; })[0];
       if (ap && !ap.ok) exc.push(U.boton({ texto: 'Aceptar sin saldos iniciales', sm: true, variante: 'fantasma', clase: 'js-finx-exc', datos: { p: m.periodo, tipo: 'APERTURAS', cap: 'CIERRE' } }));
+      var si = (m.pasos || []).filter(function (p) { return p.id === 'sii'; })[0];
+      if (si && !si.ok && si.obligatorio) exc.push(U.boton({ texto: 'Cerrar sin cuadrar con el SII', sm: true, variante: 'fantasma', clase: 'js-finx-exc', datos: { p: m.periodo, tipo: 'SII', cap: 'CIERRE' } }));
       var obs = m.observaciones || [];
       extra = (exc.length ? '<div class="fin2-acciones-min" style="justify-content:flex-start">' + exc.join('') + '</div><p class="fin2-ayuda">Una excepción exige motivo, queda en la bitácora y en el informe del mes.</p>' : '') +
         (m.revision ? '<p class="fin2-ayuda">Enviado a revisión por ' + txt(m.revision.enviado_por) + ' el ' + txt(fecha(m.revision.en)) + (m.revision.nota ? ': «' + txt(m.revision.nota) + '»' : '') + '</p>' : '') +
@@ -229,10 +231,15 @@
         });
       } else if (b.classList.contains('js-finx-exc')) {
         var tipo = b.dataset.tipo;
-        U.formulario({ titulo: tipo === 'CUENTA' ? 'Dejar la cuenta fuera de este mes' : 'Cerrar sin todos los saldos iniciales', boton: 'Aceptar excepción',
-          campos: U.campo('Motivo', '<input name="motivo" class="sx2-input" required maxlength="300">', tipo === 'CUENTA' ? 'Por ejemplo: la cuenta no tuvo movimientos y el banco no emite cartola.' : 'Los saldos de esos clientes quedan como parciales en el informe.') +
+        var T = {
+          CUENTA: ['Dejar la cuenta fuera de este mes', 'Por ejemplo: la cuenta no tuvo movimientos y el banco no emite cartola.', 'Limitación: las cifras del mes no incluyen lo que falte de esa cuenta.'],
+          APERTURAS: ['Cerrar sin todos los saldos iniciales', 'Los saldos de esos clientes quedan como parciales en el informe.', 'Limitación: la disponibilidad propia sigue no determinable; la excepción solo permite cerrar.'],
+          SII: ['Cerrar sin cuadrar con el SII', 'Por ejemplo: la factura que falta se emitió en el mes siguiente y se corrige allá.', 'Limitación: la cobranza y el informe del mes pueden no coincidir con lo facturado en el SII.']
+        }[tipo] || ['Aceptar una excepción', '', ''];
+        U.formulario({ titulo: T[0], boton: 'Aceptar excepción',
+          campos: U.campo('Motivo', '<input name="motivo" class="sx2-input" required maxlength="300">', T[1]) +
             U.campo('Evidencia', '<input name="evidencia" class="sx2-input" maxlength="300">', 'En qué te basas (correo del banco, acta, documento). Queda con la excepción.') +
-            '<p class="fin2-ayuda">' + (tipo === 'CUENTA' ? 'Limitación: las cifras del mes no incluyen lo que falte de esa cuenta.' : 'Limitación: la disponibilidad propia sigue no determinable; la excepción solo permite cerrar.') + '</p>',
+            '<p class="fin2-ayuda">' + T[2] + '</p>',
           enviar: function (d) { return x_.api('finanzasExcepcionCierre', { periodo: b.dataset.p, tipo: tipo, cuenta_ref: b.dataset.cuenta || '', motivo: d.motivo, evidencia: d.evidencia }); },
           aviso: 'Excepción registrada.', listo: function () { ver(x_); } });
       } else if (b.classList.contains('js-finx-revision')) {

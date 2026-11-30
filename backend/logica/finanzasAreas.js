@@ -28,7 +28,7 @@ const SIEMPRE = new Set(['finanzasEstado', 'finanzasPrepararAutenticador', 'fina
   'finanzasCatalogo', 'finanzasResumen', 'finanzasBitacora', 'finanzasDondeQuedo', 'finanzasMejoras']);
 
 const POR_AREA = {
-  PLANILLA: ['finanzasHoja', 'finanzasHojaGuardar', 'finanzasHojaBorrar', 'finanzasHojaGrupo', 'finanzasHojaMoverMes', 'finanzasHojaRevision',
+  PLANILLA: ['finanzasAvisosSemana', 'finanzasFuentesEstado', 'finanzasHoja', 'finanzasHojaGuardar', 'finanzasHojaBorrar', 'finanzasHojaGrupo', 'finanzasHojaMoverMes', 'finanzasHojaRevision',
     'finanzasRevisarCartola', 'finanzasImportarCartola', 'finanzasImportarDocBanco', 'finanzasAceptarSugerenciasDoc', 'finanzasGuardarCuentaPaso',
     'finanzasMovimientos', 'finanzasClasificar', 'finanzasConfirmarSugeridas', 'finanzasAprenderPlanilla', 'finanzasResumenBancos', 'finanzasImportarDetalle',
     'finanzasRevisarExcelBancos', 'finanzasGuardarNombres', 'finanzasAprenderExcelBancos', 'finanzasRevisarPegado', 'finanzasPublicarPegado',

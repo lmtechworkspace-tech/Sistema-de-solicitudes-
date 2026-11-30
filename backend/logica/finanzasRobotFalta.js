@@ -40,7 +40,9 @@ function rango_(desde, ultimo, extra) {
 }
 
 /** data: { tipo: 'BCI' | 'SII', rut? } (rut: el de la empresa que se pide). */
-const falta = B.conBoveda('', function (db, data) {
+const falta = B.conBoveda('', function (db, data) { return calcular_(data); });
+/** El cálculo de «lo que falta», sin sesión de bóveda (lo usan también los avisos semanales). */
+function calcular_(data) {
   const d = I.db_ ? I.db_() : B.dbFin();
   const tipo = data && data.tipo === 'SII' ? 'SII' : 'BCI';
   const empresa = empresaDeRut_(d, data && data.rut);
@@ -61,6 +63,36 @@ const falta = B.conBoveda('', function (db, data) {
   // La cuenta más atrasada manda (así ninguna queda con huecos).
   const h = ultimas.map((c) => c.hasta).sort()[0];
   return rango_(ultimoDia_(h) ? mesMas_(h.slice(0, 7), 1) : h.slice(0, 7), h, { cuentas: ultimas });
+}
+
+/**
+ * v6 (30-11-2026) · Hasta dónde está cada fuente, por empresa: las cartolas de cada cuenta, las ventas del SII y si el
+ * último mes de ventas cuadra con el SII. «Al día» = llega al último día (o al mes) pasado. Para Traer datos.
+ */
+const fuentes = B.conBoveda('', function () {
+  const d = I.db_ ? I.db_() : B.dbFin();
+  const pasado = mesMas_(Base.hoy_().slice(0, 7), -1);
+  let catalogo = [];
+  try { catalogo = require('./finanzasCatalogos').empresas_(); } catch (e) { catalogo = []; }
+  const conDatos = todas_(d, 'SELECT DISTINCT empresa FROM FIN_CUENTAS').map((r) => r.empresa)
+    .concat(todas_(d, "SELECT DISTINCT empresa FROM FIN_FACTURAS WHERE origen = 'rcv'").map((r) => r.empresa));
+  const empresas = [...new Set(conDatos.concat(catalogo))].filter(Boolean);
+  const filas = empresas.map((e) => {
+    const cuentas = todas_(d, 'SELECT id, banco, ultimos4 FROM FIN_CUENTAS WHERE empresa = ? ORDER BY banco, ultimos4', e).map((c) => {
+      const r = todas_(d, 'SELECT MAX(hasta) AS h FROM FIN_IMPORTACIONES WHERE cuenta_ref = ?', c.id)[0];
+      const h = (r && r.h) || '';
+      const alDia = !!h && (h.slice(0, 7) > pasado || (h.slice(0, 7) === pasado && ultimoDia_(h)));
+      return { banco: c.banco, ultimos4: c.ultimos4, bci: /^BCI/i.test(String(c.banco || '')), hasta: h, al_dia: alDia, desde: !h ? '' : ultimoDia_(h) ? mesMas_(h.slice(0, 7), 1) : h.slice(0, 7) };
+    });
+    const v = todas_(d, "SELECT MAX(periodo) AS p FROM FIN_FACTURAS WHERE origen = 'rcv' AND empresa = ?", e)[0];
+    const ventas = (v && v.p) || '';
+    let cotejo = null;
+    if (ventas) { const r = todas_(d, 'SELECT cuadra, creado_en FROM FIN_COTEJOS_SII WHERE empresa = ? AND periodo = ? ORDER BY creado_en DESC LIMIT 1', e, ventas)[0]; cotejo = r ? { cuadra: !!r.cuadra, en: r.creado_en } : null; }
+    return { empresa: e, cuentas, ventas: { hasta: ventas, al_dia: !!ventas && ventas >= pasado, desde: ventas ? mesMas_(ventas, 1) : '' }, cotejo };
+  });
+  // Primero las que tienen algo; las del catálogo sin nada van al final.
+  filas.sort((a, b) => (b.cuentas.length + (b.ventas.hasta ? 1 : 0) > 0) - (a.cuentas.length + (a.ventas.hasta ? 1 : 0) > 0));
+  return { mes_pasado: pasado, empresas: filas };
 });
 
-module.exports = { falta, mesMas_, ultimoDia_ };
+module.exports = { falta, fuentes, calcular_, mesMas_, ultimoDia_ };

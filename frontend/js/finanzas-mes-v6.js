@@ -44,10 +44,11 @@
       Promise.all([
         x.api('finanzasCotejoSiiResumen', { periodo: d.periodo }),
         x.api('finanzasHojaCobranza', { estado: 'abiertas' }),
-        x.api('finanzasRobotFalta', { tipo: 'BCI' })
+        x.api('finanzasRobotFalta', { tipo: 'BCI' }),
+        x.api('finanzasAvisosSemana', {})
       ]).then(function (rs) {
         if (!x.vigente(t)) return;
-        pintar(d, ok(rs[0]), ok(rs[1]), ok(rs[2]));
+        pintar(d, ok(rs[0]), ok(rs[1]), ok(rs[2]), ok(rs[3]));
       });
     });
   }
@@ -136,8 +137,17 @@
     }).join('') + '</ul></section>';
   }
 
+  // Lo mismo que llega los lunes a la campana: cuántas cosas hay que mirar y dónde (de todos los meses, no solo este).
+  var IR_AVISO = { vencidas: 'cobros', sin_anotar: 'planilla', cartolas: 'cargas', sii: 'sii', cierre: 'cierre' };
+  function avisosHtml(av) {
+    if (!av || !av.avisos || !av.avisos.length) return '';
+    return '<section class="fin5-card fin6-avisos fin5-entra" style="--i:2"><header class="fin5-card__cab"><h2>Para revisar</h2><span class="fin6-cuenta">' + av.avisos.length + '</span></header><ul>' +
+      av.avisos.map(function (a) { return '<li><button type="button" class="js-fm-ir" data-v="' + (IR_AVISO[a.id] || 'elmes') + '"' + (a.id === 'sin_anotar' ? ' data-paso="falta"' : '') + '>' + U.ico('alerta', 14) + '<span>' + txt(a.texto) + '</span></button></li>'; }).join('') +
+      '</ul><p class="fin5-nota">Los lunes a las 8:00 esto mismo llega a la campana de quienes tienen acceso a Finanzas.</p></section>';
+  }
+
   // ---- Pantalla --------------------------------------------------------------------------------
-  function pintar(d, sii, cob, bci) {
+  function pintar(d, sii, cob, bci, av) {
     var P = pasos(d, sii, cob, bci), l = P.lista;
     var req = l.filter(function (p) { return !p.informativo; }), listos = req.filter(function (p) { return p.hecho; }).length;
     var meses = (d.meses || []).slice(); if (meses.indexOf(d.periodo) === -1) meses.push(d.periodo); meses.sort();
@@ -158,7 +168,7 @@
       '</section>' +
       '<div class="fin6-mes__grid">' +
         '<section class="fin5-card fin6-pasos-card fin5-entra" style="--i:1"><header class="fin5-card__cab"><h2>Pasos del mes</h2><span class="fin5-nota">Cada paso abre donde se hace</span></header><ol class="fin6-pasos">' + l.map(pasoHtml).join('') + '</ol></section>' +
-        '<div class="fin6-mes__lado">' + numerosHtml(d) + fechasHtml() + '</div>' +
+        '<div class="fin6-mes__lado">' + avisosHtml(av) + numerosHtml(d) + fechasHtml() + '</div>' +
       '</div></div>';
     var c = document.querySelector('.fin6-mes');
     if (c) { var tmp = document.createElement('div'); tmp.innerHTML = html; c.replaceWith(tmp.firstChild); }

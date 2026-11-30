@@ -379,7 +379,6 @@
     cargas: function () { return window.SigsoFinanzasCargas && SigsoFinanzasCargas.ver; },
     movimientos: function () { return window.SigsoFinanzasBancos && SigsoFinanzasBancos.verMovimientos; },
     clientes: function () { return window.SigsoFinanzasClientes && SigsoFinanzasClientes.ver; },
-    fondos: function () { return window.SigsoFinanzasFondos && SigsoFinanzasFondos.ver; },
     cobranza: function () { return window.SigsoFinanzasCobranza && SigsoFinanzasCobranza.ver; },
     presupuesto: function () { return window.SigsoFinanzasPresupuesto && SigsoFinanzasPresupuesto.ver; },
     cierre: function () { return window.SigsoFinanzasCierre && SigsoFinanzasCierre.ver; },
@@ -387,6 +386,23 @@
     reglas: function () { return window.SigsoFinanzasConfig && SigsoFinanzasConfig.verReglas; },
     migracion: function () { return window.SigsoFinanzasCargas && SigsoFinanzasCargas.verMigracion; }
   };
+  // El registro operativo (pagar una obligación que llega desde Control interno) es la única pantalla antigua que sigue
+  // en uso: se descarga solo cuando se abre, con la misma versión que este archivo (para no tomar una vieja del caché).
+  var DIFERIDAS = { registro: 'js/finanzas-registro-v2.js' };
+  var cargando_ = {};
+  function cargarDiferida(v) {
+    if (cargando_[v]) return cargando_[v];
+    var propio = document.querySelector('script[src*="js/finanzas-v2.js"]');
+    var ver = propio && propio.src.indexOf('?') !== -1 ? propio.src.slice(propio.src.indexOf('?')) : '';
+    cargando_[v] = new Promise(function (ok, mal) {
+      var s = document.createElement('script');
+      s.src = DIFERIDAS[v] + ver;
+      s.onload = function () { ok(); };
+      s.onerror = function () { delete cargando_[v]; mal(); };
+      document.body.appendChild(s);
+    });
+    return cargando_[v];
+  }
   function abrir() {
     ultimoUso_ = Date.now();
     iniciarReloj();
@@ -400,6 +416,15 @@
     if (vista_ === 'bitacora') return verBitacora();
     publicar();
     sincronizarPestanas();
+    // v6: una pantalla que casi no se usa se descarga recién cuando se abre (no pesa en cada carga de SIGSO).
+    if (DIFERIDAS[vista_] && !MODULOS[vista_]()) {
+      var td = ++turno_, vd = vista_;
+      pagina(cabAbierta(vd) + U.esqueleto('tabla', 8));
+      cargarDiferida(vd).then(function () { if (td === turno_) abrir(); }, function () {
+        if (td === turno_) pagina(cabAbierta(vd) + U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo abrir esta pantalla', texto: 'Revisa tu conexión e inténtalo de nuevo.', accion: '<button type="button" class="sx2-boton sx2-boton--secundario sx2-boton--sm js-fin-reintentar">Reintentar</button>' }) }));
+      });
+      return;
+    }
     var m = MODULOS[vista_] && MODULOS[vista_]();
     if (m) return m(ctxVista());
     vista_ = 'inicio';

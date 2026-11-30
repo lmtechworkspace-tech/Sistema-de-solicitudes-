@@ -43,7 +43,7 @@
               '**Anotar lo del banco**, **Completar los datos**, **Decidir los grupos** y **Cuadrar con el banco**: los mismos pasos de la planilla. Su botón abre la planilla justo en lo que falta (por ejemplo, filtrada en lo que no se ha anotado).',
               '**Revisar la cobranza**: las facturas vencidas y lo por cobrar. Avisa, pero no impide cerrar.',
               '**Revisar y cerrar el mes**: abre **Cerrar el mes**.',
-              'A la derecha, **el mes en números** (lo que entró y salió del banco, los honorarios y lo que falta anotar) y las **fechas que vienen** (cartolas el 3, cierre el 5, Previred el 10 y el IVA el 20).']],
+              'A la derecha, **Para revisar** (lo que hay que mirar en todo Finanzas: facturas vencidas, movimientos sin anotar hace más de 7 días, cartolas atrasadas, ventas sin cuadrar con el SII y el mes pasado sin cerrar; cada aviso abre donde se resuelve), **el mes en números** (lo que entró y salió del banco, el resultado de la empresa y lo que falta anotar) y las **fechas que vienen** (cartolas el 3, cierre el 5, Previred el 10 y el IVA el 20).', 'Los **lunes a las 8:00** esos mismos avisos llegan a la **campana** de SIGSO de quienes tienen acceso a Finanzas. La campana no muestra montos ni clientes: solo cuántas cosas hay y dónde se resuelven.']],
             consejo: ['Nada se marca a mano: cada paso se da por listo solo, con lo que ya está guardado.'] }
         ] },
       { id: 'planilla', titulo: 'La planilla del mes', ruta: '#/finanzas',
@@ -166,6 +166,7 @@
             consejo: ['El SII manda. Después de corregir, SIGSO coteja de nuevo solo y deja la constancia al día.'] }
         ] },
       { id: 'subir', titulo: 'Traer datos y subir archivos', ruta: '#/finanzas',
+        intro: ['Arriba, **Hasta dónde está cada fuente**: por empresa, hasta qué fecha están las cartolas de cada cuenta, hasta qué mes las ventas del SII y si el último mes cuadra con el SII. El botón de cada fila (**Traer cartolas** o **Traer ventas**) deja listo el robot con esa empresa y lo que le falta; la primera vez escribe el RUT de la empresa y SIGSO lo recuerda en ese computador. El robot trabaja de a un pedido: pide una empresa, espera que termine y sigue con la siguiente.'],
         pasos: [
           { titulo: 'El centro de cargas', img: 'cargas',
             texto: [['**Cartola del banco** (Excel, no PDF): revisa que los saldos cuadren y toca [[Importar]]. Subirla dos veces no duplica nada.', '**Mis Movimientos** del BCI: completa el nombre de quien transfirió de verdad.', '**Historial de pagos de cuentas** del BCI (Excel, desde la banca en línea, sección pago de cuentas): cada «pago cuentas vía internet» queda con el servicio que se pagó (Previred = imposiciones, SII = IVA) y el RUT de la empresa por la que se pagó. En la planilla aparece como sugerencia: «CONSTRUCTORA NORTE · IMPOSICIONES, según el historial de pagos de cuentas».', '**Transferencias recibidas** del BCI (Excel): nombre completo y RUT de quien transfirió. Con el RUT el cliente es seguro aunque el banco acorte el nombre. Si paga alguien que no es cliente, SIGSO propone el cliente cuya factura calza con el monto; al aceptarlo, lo recuerda para la próxima vez.', 'Las sugerencias se aceptan en la planilla (filtro **Falta anotar**): una a una tocando «Qué es», o todas las seguras de una vez. SIGSO propone, no decide.',
@@ -173,7 +174,7 @@
             marcas: [{ n: 1, t: 'Aquí se suelta cualquier archivo.' }, { n: 2, t: 'Qué se puede subir y dónde queda.' }] }
         ] },
       { id: 'cierre', titulo: 'Cierra el mes', ruta: '#/finanzas',
-        intro: ['En **El mes → Cerrar el mes**, desde el último paso de **El mes**, o desde la planilla (último paso de la franja o el enlace **Revisar el mes**). Un mes cerrado queda **fijo**: la planilla se ve, pero no se edita. Se puede reabrir con motivo; la versión anterior se conserva.'],
+        intro: ['En **El mes → Cerrar el mes**, desde el último paso de **El mes**, o desde la planilla (último paso de la franja o el enlace **Revisar el mes**). Un mes cerrado queda **fijo**: la planilla se ve, pero no se edita. Si las ventas del SII del mes se comprobaron y **no cuadran**, el cierre se detiene: corrígelo en **Cuadrar con el SII** o acepta la excepción **Cerrar sin cuadrar con el SII** con su motivo. Si todavía no se comprueban, solo avisa. Se puede reabrir con motivo; la versión anterior se conserva.'],
         pasos: [
           { titulo: 'Revisar el mes desde la planilla',
             texto: [['**Revisar el mes** muestra los 5 pasos de la planilla (cartola completa, todo anotado, datos completos, grupos decididos y cuadre con el banco). Cada paso pendiente tiene **Ir a corregir**, que te lleva a las filas.', '**Un mismo cliente escrito de varias formas**: SIGSO junta los nombres que parecen el mismo cliente («ARMANDO LAEL» y «CONST ARMANDO Y LAEL»). Elige cómo queda y toca **Dejar todo con el nombre elegido**: se cambia en todas sus filas del mes.', '**Para mirar**: montos que parecen mal digitados, grupos con filas de otro mes y filas pasadas de mes a mano. No impiden cerrar, pero conviene revisarlos.']] },

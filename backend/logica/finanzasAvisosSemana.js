@@ -1,0 +1,97 @@
+'use strict';
+
+/**
+ * finanzasAvisosSemana.js — avisos de Finanzas en la campana de SIGSO (v6, 30-11-2026).
+ *
+ * Cada lunes a las 08:00 (server/index.js) se revisa Finanzas y, si hay algo que mirar, llega UN aviso a la campana de
+ * cada persona con acceso a la bóveda. El aviso no lleva montos ni nombres de clientes (la campana está fuera de la
+ * bóveda): solo cuántas cosas hay y dónde se resuelven. Lo que revisa:
+ *   1. Facturas vencidas sin pagar.
+ *   2. Movimientos del banco sin anotar hace más de 7 días.
+ *   3. Cartolas del BCI atrasadas (la cuenta más atrasada no llega al último día del mes pasado).
+ *   4. Ventas del SII del mes pasado que no se han comprobado con el SII o que no cuadran.
+ *   5. El mes pasado sin cerrar después del día 5.
+ * Una vez por semana (clave «avisos-semana|<lunes>» en FIN_AJUSTES): revisarlo de más dentro de la ventana no repite.
+ */
+
+const B = require('./finanzasBoveda');
+const Base = require('./finanzasBase');
+const I = require('./finanzasBancos').interno;
+
+const todas_ = (sql, ...a) => { try { return I.db_().prepare(sql).all(...a); } catch (e) { return []; } };
+function mesMas_(p, n) { let [a, m] = p.split('-').map(Number); m += n - 1; a += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return a + '-' + String(m + 1).padStart(2, '0'); }
+function sumarDias_(f, n) { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function lunes_(f) { const d = new Date(f + 'T12:00:00Z'); const k = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); }
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const nombreMes_ = (p) => MESES[Number(p.slice(5, 7)) - 1] + ' ' + p.slice(0, 4);
+
+/** Lo que hay que mirar hoy, en cantidades (sin montos). Cada aviso dice dónde se resuelve. */
+function avisos_(db, hoy) {
+  hoy = hoy || Base.hoy_();
+  const l = [];
+  // 1. Facturas vencidas.
+  let vencidas = 0;
+  try { vencidas = require('./finanzasHoja').facturas_(db).filter((f) => f.estado === 'Vencida' && f.saldo > 0).length; } catch (e) { vencidas = 0; }
+  if (vencidas) l.push({ id: 'vencidas', n: vencidas, texto: vencidas + (vencidas === 1 ? ' factura vencida' : ' facturas vencidas') + ' sin pagar (Clientes y cobranza → Por cobrar).' });
+  // 2. Movimientos del banco sin anotar hace más de 7 días.
+  const limite = sumarDias_(hoy, -7);
+  let sinAnotar = 0;
+  todas_('SELECT fecha, estado, datos FROM FIN_MOVIMIENTOS WHERE fecha < ?', limite).forEach((r) => {
+    const d = I.des_(r.datos);
+    if (!d.sin_cartola && !d.planilla && r.estado !== 'CONFIRMADO' && !esCerrado_(String(r.fecha).slice(0, 7))) sinAnotar++;
+  });
+  if (sinAnotar) l.push({ id: 'sin_anotar', n: sinAnotar, texto: sinAnotar + (sinAnotar === 1 ? ' movimiento del banco lleva' : ' movimientos del banco llevan') + ' más de 7 días sin anotar (Banco, filtro «Falta anotar»).' });
+  // 3. Cartolas del BCI atrasadas.
+  try {
+    const f = require('./finanzasRobotFalta').calcular_({ tipo: 'BCI' });
+    if (!f.sin_historial && !f.al_dia && f.desde) l.push({ id: 'cartolas', n: f.faltan_meses || 1, texto: 'Faltan cartolas del BCI desde ' + nombreMes_(f.desde) + ' (Traer datos → Traer lo que falta).' });
+  } catch (e) { /* sin cuentas del BCI */ }
+  // 4. Ventas del SII del mes pasado sin comprobar o que no cuadran.
+  const pasado = mesMas_(hoy.slice(0, 7), -1);
+  const empresas = todas_("SELECT DISTINCT empresa FROM FIN_FACTURAS WHERE periodo = ? AND origen = 'rcv'", pasado).map((r) => r.empresa);
+  const sinCuadrar = empresas.filter((e) => { const r = todas_('SELECT cuadra FROM FIN_COTEJOS_SII WHERE empresa = ? AND periodo = ? ORDER BY creado_en DESC LIMIT 1', e, pasado)[0]; return !r || !r.cuadra; });
+  if (sinCuadrar.length) l.push({ id: 'sii', n: sinCuadrar.length, texto: 'Las ventas del SII de ' + nombreMes_(pasado) + ' de ' + sinCuadrar.join(', ') + ' no están cuadradas con el SII (Clientes y cobranza → Cuadrar con el SII).' });
+  // 5. El mes pasado sin cerrar después del día 5 (si tiene movimientos).
+  if (Number(hoy.slice(8, 10)) > 5 && todas_('SELECT 1 FROM FIN_MOVIMIENTOS WHERE periodo = ? LIMIT 1', pasado).length && !esCerrado_(pasado)) {
+    l.push({ id: 'cierre', n: 1, texto: nombreMes_(pasado).replace(/^./, (c) => c.toUpperCase()) + ' sigue sin cerrar (El mes → Cerrar el mes).' });
+  }
+  return l;
+}
+function esCerrado_(p) { try { return require('./finanzasCierre').mesCerrado_(p); } catch (e) { return false; } }
+
+/** Las personas con acceso a Finanzas (su primer correo), para la campana. */
+function destinatarios_(db) {
+  try {
+    const { leerFilas_ } = require('../db/sqliteRepo');
+    const { COLUMNAS } = require('../db/schema');
+    return leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL)
+      .filter((c) => c && c.cuenta_id && B.tieneAcceso(db, { cuenta_id: String(c.cuenta_id) }))
+      .map((c) => { let l = []; try { l = JSON.parse(c.emails || '[]'); } catch (e) { l = String(c.emails || '').split(/[,;\s]+/); } return (Array.isArray(l) ? l : [l]).filter(Boolean)[0]; })
+      .filter(Boolean);
+  } catch (e) { return []; }
+}
+
+/** Lunes 08:00: un aviso por persona con acceso, si hay algo que mirar. Nunca rompe el servidor. */
+async function programado(db, ahora) {
+  try {
+    if (!process.env.SIGSO_FINANZAS_LLAVE) return { hecho: false, motivo: 'sin_boveda' };
+    const hoy = Base.hoy_();
+    const clave = 'avisos-semana|' + lunes_(hoy);
+    const d = I.db_();
+    d.exec('CREATE TABLE IF NOT EXISTS FIN_AJUSTES (clave TEXT PRIMARY KEY, datos TEXT NOT NULL, actualizado_en TEXT, actualizado_por TEXT)');
+    if (d.prepare('SELECT 1 FROM FIN_AJUSTES WHERE clave = ?').get(clave)) return { hecho: false, motivo: 'ya_hecho' };
+    const l = avisos_(db, hoy);
+    let enviados = 0;
+    if (l.length) {
+      const correos = destinatarios_(db);
+      const titulo = 'Finanzas: ' + (l.length === 1 ? '1 cosa' : l.length + ' cosas') + ' por revisar esta semana';
+      const mensaje = l.map((a) => '• ' + a.texto).join('\n');
+      if (correos.length) enviados = require('./notificacionesApp').encolarLote(db, correos.map((e) => ({ destinatario: e, tipo: 'FIN_SEMANA', titulo, mensaje, modulo_id: 'finanzas', texto_accion: 'Abrir Finanzas', vidaHoras: 24 * 7 }))).encolado || 0;
+    }
+    d.prepare('INSERT INTO FIN_AJUSTES (clave, datos, actualizado_en, actualizado_por) VALUES (?,?,?,?) ON CONFLICT(clave) DO NOTHING')
+      .run(clave, I.cif_({ avisos: l.map((a) => ({ id: a.id, n: a.n })), enviados }), Base.ahora_(), 'sistema');
+    return { hecho: true, avisos: l.length, enviados };
+  } catch (e) { return { hecho: false, motivo: 'error', error: String(e && e.message || e) }; }
+}
+
+module.exports = { avisos_, programado, lunes_ };

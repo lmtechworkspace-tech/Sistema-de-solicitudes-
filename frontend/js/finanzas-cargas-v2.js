@@ -38,18 +38,22 @@
     var vista = est_.modo === 'migracion' ? 'migracion' : 'cargas';
     var t = x.turno();
     x.pagina(x.cab(vista) + U.esqueleto('tabla', 6));
-    Promise.all([x.catalogo(), x.api('finanzasFuentes'), x.api('finanzasResumenBancos'), est_.modo === 'migracion' ? x.api('finanzasMejoras') : Promise.resolve(null)]).then(function (rs) {
+    Promise.all([x.catalogo(), x.api('finanzasFuentes'), x.api('finanzasResumenBancos'), est_.modo === 'migracion' ? x.api('finanzasMejoras') : Promise.resolve(null),
+      vista === 'cargas' ? x.api('finanzasFuentesEstado') : Promise.resolve(null)]).then(function (rs) {
       if (!x.vigente(t)) return;
       cat_ = rs[0];
       if (!rs[1] || !rs[1].ok) { if (rs[1] && !rs[1].boveda_cerrada) x.pagina(x.cab(vista) + U.card({ cuerpo: U.vacio({ accion: '<button type="button" class="sx2-boton sx2-boton--secundario sx2-boton--sm js-fin-reintentar">Reintentar</button>', icono: 'alerta', titulo: 'No se pudo cargar', texto: (rs[1] && rs[1].message) || '' }) })); return; }
       est_.lotes = rs[1].data; est_.cuentas = rs[2] && rs[2].ok ? rs[2].data.cuentas : [];
       est_.mejoras = rs[3] && rs[3].ok ? rs[3].data.mejoras : null;
+      est_.fuentes = rs[4] && rs[4].ok ? rs[4].data : null;
       pintar(vista);
     });
   }
   function pintar(vista) {
     var L = est_.lotes;
+    // v6: primero hasta dónde está cada fuente y los robots (lo de todos los meses); después subir un archivo a mano.
     x_.pagina(x_.cab(vista) + '<div class="fin2-cargas">' +
+      (vista === 'cargas' ? fuentesHtml() + '<div class="fin2-robots">' + robotHtml('bci') + robotHtml('sii') + '</div>' : '') +
       U.card({ titulo: 'Subir un archivo', icono: 'subir', cuerpo:
         '<div data-cap="MIGRAR|REGISTRAR|FONDOS"><label class="fin2-soltar js-fca-soltar" tabindex="0"><input type="file" class="js-fca-archivo" accept=".xlsx,.xlsm,.csv,.gz,.txt" hidden>' + U.ico('subir', 26) +
           '<b>Arrastra aquí el archivo</b><span>SIGSO reconoce qué es y te muestra qué hará antes de guardar nada. Se lee en tu navegador (con fórmulas y hojas ocultas); al servidor viaja cifrado.</span></label>' +
@@ -60,12 +64,11 @@
           '<tr><td>Registro de Ventas del SII (.csv, .gz)</td><td>Columnas «Tipo Doc» y «Folio»</td><td>Facturas (Cobranza)</td></tr>' +
           '<tr><td>Saldos iniciales de fondos (.xlsx)</td><td>Cliente/RUT, fecha de corte, monto y fuente</td><td>Saldos propuestos (Fondos)</td></tr>' +
           '<tr><td>Planilla SIGECO o Excel BANCOS (.xlsx)</td><td>Sus hojas conocidas</td><td>Revisión por hoja antes de publicar</td></tr>' +
-          '<tr><td>Detalle del banco</td><td>—</td><td>Se sube en <button type="button" class="sx2-enlace js-fca-ir" data-vista="bancos">Bancos</button> (hay que elegir la cuenta)</td></tr>' +
+          '<tr><td>Detalle del banco</td><td>—</td><td>Se sube en <button type="button" class="sx2-enlace js-fca-ir" data-vista="bancos">Configuración › Cuentas del banco</button> (hay que elegir la cuenta)</td></tr>' +
           '<tr><td>Filas sueltas de Excel</td><td>—</td><td><button type="button" class="sx2-enlace js-fca-ir" data-vista="planilla">Planilla · Ctrl+V o «Pegar desde Excel»</button></td></tr>' +
           '<tr><td>Cartola de Santander</td><td colspan="2"><b>Aún no se puede leer:</b> falta una cartola real para construir y probar su lector. Mientras tanto, los movimientos de Santander anotados en el Excel BANCOS entran como borradores con su origen.</td></tr>' +
         '</tbody></table>' +
         '<div class="js-fca-progreso" aria-live="polite"></div></div>' }) +
-      (vista === 'cargas' ? '<div class="fin2-robots">' + robotHtml('bci') + robotHtml('sii') + '</div>' : '') +
       U.card({ titulo: 'Archivos cargados', icono: 'carpeta', sub: L.lotes.length + ' archivo(s)', sinRelleno: true, cuerpo: L.lotes.length ? '<div class="fin2-tabla-envoltura"><table class="fin2-tabla"><thead><tr><th>Archivo</th><th>Tipo</th><th>Cargado</th><th>Hojas</th><th>Estado de las filas</th><th></th></tr></thead><tbody>' + L.lotes.map(function (l) {
         var tot = {}; l.hojas.forEach(function (h) { Object.keys(h.por_estado).forEach(function (k) { tot[k] = (tot[k] || 0) + h.por_estado[k]; }); });
         return '<tr><td><b>' + txt(l.nombre) + '</b></td><td>' + txt(l.tipo) + '</td><td class="fin2-num">' + txt(String(l.creado_en || '').slice(0, 16).replace('T', ' ')) + '<br><small class="fin2-ayuda">' + txt(l.creado_por) + '</small></td><td>' + l.hojas.length + '</td>' +
@@ -140,6 +143,42 @@
   var rb_ = { bci: { trabajo: '', vuelta: 0, archivos: [], g: null, lote: null }, sii: { trabajo: '', vuelta: 0, archivos: [], g: null, lote: null } };
   function caja(k) { var r = x_.raiz(); return r && r.querySelector('.fin2-robot[data-robot="' + k + '"]'); }
 
+  // ---- v6: hasta dónde está cada fuente, por empresa ------------------------------------------------------------
+  // El RUT con que se pidió cada empresa se recuerda en este navegador (sin claves): así el botón de la fila deja el
+  // robot listo con la empresa correcta. La clave se sigue escribiendo en el momento (o alguien entra a mano en el PC).
+  var LS_RUTS = 'sigso.fin.ruts.empresa';
+  function rutsRecordados() { try { return JSON.parse(localStorage.getItem(LS_RUTS) || '{}') || {}; } catch (e) { return {}; } }
+  function recordarRut(k, empresa, rut) { if (!empresa || !rut) return; var m = rutsRecordados(); m[k + '|' + empresa] = rut; try { localStorage.setItem(LS_RUTS, JSON.stringify(m)); } catch (e) { /* sin storage */ } }
+  function fuentesHtml() {
+    var F = est_.fuentes; if (!F || !F.empresas || !F.empresas.length) return '';
+    var pill = function (tono, t) { return U.badge(t, tono); };
+    var filas = F.empresas.map(function (e) {
+      var banco = e.cuentas.length ? e.cuentas.map(function (c) {
+        return '<div>' + txt(c.banco + ' ···' + c.ultimos4) + ' ' + (c.al_dia ? pill('ok', 'al día') : c.hasta ? pill('alerta', 'falta desde ' + nombreMes(c.desde)) : pill('neutro', 'sin cartolas')) + '</div>';
+      }).join('') : '<span class="fin2-ayuda">Sin cuenta cargada</span>';
+      var ventas = e.ventas.hasta ? (e.ventas.al_dia ? pill('ok', 'hasta ' + nombreMes(e.ventas.hasta)) : pill('alerta', 'falta desde ' + nombreMes(e.ventas.desde))) : '<span class="fin2-ayuda">Nunca traídas</span>';
+      var cot = !e.ventas.hasta ? '—' : !e.cotejo ? pill('neutro', nombreMes(e.ventas.hasta) + ' sin comprobar') : e.cotejo.cuadra ? pill('ok', nombreMes(e.ventas.hasta) + ' cuadra') : pill('critico', nombreMes(e.ventas.hasta) + ' no cuadra');
+      var bciAtrasada = e.cuentas.some(function (c) { return c.bci && !c.al_dia; });
+      var acc = (bciAtrasada ? U.boton({ texto: 'Traer cartolas', sm: true, variante: 'secundario', clase: 'js-fcf-traer', datos: { k: 'bci', e: e.empresa, cap: 'REGISTRAR' } }) : '') +
+        (!e.ventas.al_dia ? U.boton({ texto: 'Traer ventas', sm: true, variante: 'secundario', clase: 'js-fcf-traer', datos: { k: 'sii', e: e.empresa, cap: 'REGISTRAR' } }) : '') +
+        (e.ventas.hasta && (!e.cotejo || !e.cotejo.cuadra) ? U.boton({ texto: 'Cuadrar', sm: true, variante: 'fantasma', clase: 'js-fca-ir', datos: { vista: 'sii' } }) : '');
+      return '<tr><td><b>' + txt(e.empresa) + '</b></td><td>' + banco + '</td><td>' + ventas + '</td><td>' + cot + '</td><td><div class="fin2-acciones-min" style="justify-content:flex-end">' + acc + '</div></td></tr>';
+    }).join('');
+    return U.card({ titulo: 'Hasta dónde está cada fuente', icono: 'calendario', sub: 'al día = llega a ' + nombreMes(F.mes_pasado), cuerpo:
+      '<div class="fin6-fuentes-env"><table class="fin6-fuentes-tab"><thead><tr><th>Empresa</th><th>Banco</th><th>Ventas del SII</th><th>Cuadra con el SII</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      '<p class="fin2-ayuda">El botón de cada fila deja listo el robot de abajo con esa empresa y lo que le falta. El robot trabaja de a un pedido: pide una empresa, espera que termine y sigue con la siguiente.</p>' });
+  }
+  function traerDeEmpresa(k, empresa) {
+    var c = caja(k); if (!c) return;
+    var rut = rutsRecordados()[k + '|' + empresa];
+    var campo = c.querySelector('.js-rb-empresa');
+    if (rut && campo) campo.value = rut;
+    robotFalta(k);
+    c.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    c.classList.remove('fin5-resalta'); void c.offsetWidth; c.classList.add('fin5-resalta');
+    if (!rut && campo) { campo.focus(); x_.aviso('Escribe el RUT de ' + empresa + ' en el robot ' + (k === 'bci' ? 'del BCI' : 'del SII') + ' y toca «Traer lo que falta». SIGSO lo recordará para la próxima vez.', 'info'); }
+  }
+
   function robotHtml(k) {
     var R = ROBOTS[k], ant = mesAnterior();
     return U.card({ titulo: R.titulo, icono: 'descargar', sub: R.sub, clase: 'fin2-robot-card', cuerpo: '<div class="fin2-robot" data-cap="REGISTRAR" data-robot="' + k + '">' +
@@ -182,6 +221,9 @@
       if (!c.isConnected) return;
       if (!r || !r.ok) { el.hidden = true; return; }
       var f = rb_[k].falta = r.data;
+      // v6: la empresa que SIGSO reconoció con este RUT queda recordada para el botón de su fila.
+      var emp = f.empresa || (f.cuentas && f.cuentas.length && f.cuentas.every(function (q) { return q.empresa === f.cuentas[0].empresa; }) ? f.cuentas[0].empresa : '');
+      if (rut && emp) recordarRut(k, emp, rut);
       var ultimo = f.ultimo ? (k === 'bci' ? 'la última cartola importada es del ' + fechaCl(f.ultimo) : 'las últimas ventas importadas son de ' + nombreMes(f.ultimo)) : '';
       el.hidden = false;
       el.className = 'fin2-robot__falta js-rb-falta fin2-robot__falta--' + (f.al_dia ? 'ok' : f.sin_historial ? 'neutro' : 'falta');
@@ -826,6 +868,7 @@
       var b = ev.target.closest('button'); if (!b || !raiz.querySelector('.fin2-cargas')) return;
       if (b.classList.contains('js-fca-lote')) abrirLote(b.dataset.id);
       else if (b.classList.contains('js-fca-ir')) x_.ir(b.dataset.vista);
+      else if (b.classList.contains('js-fcf-traer')) traerDeEmpresa(b.dataset.k, b.dataset.e);
       else {
         var c = b.closest('[data-robot]'), k = c && c.dataset.robot;
         if (!k) return;

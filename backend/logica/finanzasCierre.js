@@ -75,14 +75,44 @@ function politicaCierre_() {
 }
 const LIMITACION_ = {
   CUENTA: (n) => 'Las cifras del mes no incluyen los movimientos de ' + n + ' que falten; su saldo queda a la última cartola cargada.',
-  APERTURAS: () => 'Los fondos de clientes sin saldo inicial siguen parciales y la disponibilidad propia sigue no determinable: la excepción solo permite cerrar.'
+  APERTURAS: () => 'Los fondos de clientes sin saldo inicial siguen parciales y la disponibilidad propia sigue no determinable: la excepción solo permite cerrar.',
+  SII: () => 'Las ventas del mes en SIGSO no cuadran con el Registro de Ventas del SII: la cobranza y el informe pueden no coincidir con lo facturado. La excepción solo permite cerrar.'
 };
+/**
+ * v6 (30-11-2026) · ¿Las ventas del mes cuadran con el SII? (constancias de «Cuadrar con el SII», finanzasCotejoSii.js).
+ * Una diferencia CONOCIDA (se comprobó y no cuadra) bloquea el cierre salvo excepción con motivo; lo que no se ha
+ * comprobado solo avisa. Sin ventas del SII en el mes, no hay nada que comprobar.
+ */
+function cotejoSii_(d, periodo, exc) {
+  let empresas = [];
+  try { empresas = d.prepare("SELECT DISTINCT empresa FROM FIN_FACTURAS WHERE periodo = ? AND origen = 'rcv' ORDER BY empresa").all(periodo).map((r) => r.empresa); } catch (e) { empresas = []; }
+  const paso = { id: 'sii', nombre: 'Ventas cuadradas con el SII', ok: true, obligatorio: false, detalle: 'No hay ventas del SII en este mes.' };
+  if (!empresas.length) return paso;
+  const estado = empresas.map((e) => {
+    let r = null;
+    try { r = d.prepare('SELECT cuadra FROM FIN_COTEJOS_SII WHERE empresa = ? AND periodo = ? ORDER BY creado_en DESC LIMIT 1').get(e, periodo); } catch (er) { r = null; }
+    return { empresa: e, estado: !r ? 'sin' : r.cuadra ? 'ok' : 'mal' };
+  });
+  const mal = estado.filter((x) => x.estado === 'mal'), sin = estado.filter((x) => x.estado === 'sin');
+  const lista = estado.map((x) => x.empresa + ': ' + (x.estado === 'ok' ? 'cuadra' : x.estado === 'mal' ? 'no cuadra' : 'sin comprobar')).join(' · ');
+  if (mal.length) {
+    paso.obligatorio = true;
+    paso.ok = !!(exc && exc.sii);
+    paso.detalle = lista + (exc && exc.sii ? '. Excepción aceptada por ' + exc.sii.por + ': ' + exc.sii.motivo : '. Corrígelo en Clientes y cobranza → Cuadrar con el SII, o acepta la excepción con su motivo.');
+  } else if (sin.length) {
+    paso.ok = false;
+    paso.detalle = lista + '. Conviene comprobarlas antes de cerrar (Clientes y cobranza → Cuadrar con el SII).';
+  } else paso.detalle = lista + '.';
+  return paso;
+}
+
 /** I11.4 · Excepciones del mes como lista (vigentes y quitadas), cada una con su limitación. */
 function excepcionesLista_(periodo) {
   const e = excepciones_(periodo), cuentas = I.cuentasMapa_();
   const nombre = (id) => { const c = cuentas.get(id); return c ? c.banco + ' ···' + c.ultimos4 : id; };
   const vig = Object.keys(e.cuentas || {}).map((id) => Object.assign({ tipo: 'CUENTA', alcance: nombre(id), cuenta_ref: id, vigente: true, limitacion: LIMITACION_.CUENTA(nombre(id)) }, e.cuentas[id]))
-    .concat(e.aperturas ? [Object.assign({ tipo: 'APERTURAS', alcance: 'Saldos iniciales de fondos de clientes', vigente: true, limitacion: LIMITACION_.APERTURAS() }, e.aperturas)] : []);
+    .concat(e.aperturas ? [Object.assign({ tipo: 'APERTURAS', alcance: 'Saldos iniciales de fondos de clientes', vigente: true, limitacion: LIMITACION_.APERTURAS() }, e.aperturas)] : [])
+    .concat(e.sii ? [Object.assign({ tipo: 'SII', alcance: 'Ventas que no cuadran con el SII', vigente: true, limitacion: LIMITACION_.SII() }, e.sii)] : []);
   return vig.concat((e.historial || []).map((h) => Object.assign({}, h, { vigente: false })));
 }
 
@@ -145,7 +175,8 @@ function verificar_(periodo) {
     { id: 'sin_banco', nombre: 'Operaciones conciliadas con el banco', ok: !sinBanco, obligatorio: false,
       detalle: sinBanco ? sinBanco + ' operación(es) registradas sin su movimiento del banco: concílialas o revisa si son de otro mes.' : 'Todas las operaciones con medio bancario están conciliadas.' },
     { id: 'ventas', nombre: 'Ventas del SII cargadas', ok: ventas > 0, obligatorio: false,
-      detalle: ventas ? ventas + ' documento(s) del Registro de Ventas' : 'No hay facturas del SII de este mes (si se facturó, súbelas en Cobranza).' }
+      detalle: ventas ? ventas + ' documento(s) del Registro de Ventas' : 'No hay facturas del SII de este mes (si se facturó, tráelas en Traer datos).' },
+    cotejoSii_(d, periodo, exc)
   ];
   return { periodo, pasos, cobertura, listo: pasos.filter((p) => p.obligatorio).every((p) => p.ok) };
 }
@@ -282,13 +313,14 @@ const excepcion = Base.conCapacidad('CIERRE', '', function (db, data, contexto, 
   const tipo = Base.txt_(data.tipo).toUpperCase();
   // I11.4: solo dos tipos de excepción (cuenta fuera de alcance, saldos iniciales pendientes). Nada que permita sobregirar,
   // duplicar un hecho, romper una suma o confirmar una identidad ambigua: esos son invariantes, no se exceptúan.
-  if (['CUENTA', 'APERTURAS'].indexOf(tipo) === -1) return errorValidacion('tipo', 'Tipo de excepción no válido: solo una cuenta fuera de alcance o saldos iniciales pendientes.');
+  // v6: tercer tipo, ventas que no cuadran con el SII (una diferencia conocida que se decide cerrar igual, con motivo).
+  if (['CUENTA', 'APERTURAS', 'SII'].indexOf(tipo) === -1) return errorValidacion('tipo', 'Tipo de excepción no válido: solo una cuenta fuera de alcance, saldos iniciales pendientes o ventas que no cuadran con el SII.');
   exc.historial = exc.historial || [];
   if (data.quitar) {
     // Quitar no borra: queda en la historia con quién y cuándo.
-    const previa = tipo === 'CUENTA' ? exc.cuentas[Base.txt_(data.cuenta_ref)] : exc.aperturas;
+    const previa = tipo === 'CUENTA' ? exc.cuentas[Base.txt_(data.cuenta_ref)] : tipo === 'SII' ? exc.sii : exc.aperturas;
     if (previa) exc.historial.push(Object.assign({ tipo, cuenta_ref: tipo === 'CUENTA' ? Base.txt_(data.cuenta_ref) : '', quitada_por: x.nombre, quitada_en: Base.ahora_(), motivo_quitar: motivo }, previa));
-    if (tipo === 'CUENTA') delete exc.cuentas[Base.txt_(data.cuenta_ref)]; else exc.aperturas = null;
+    if (tipo === 'CUENTA') delete exc.cuentas[Base.txt_(data.cuenta_ref)]; else if (tipo === 'SII') exc.sii = null; else exc.aperturas = null;
   } else {
     if (motivo.length < 5) return errorValidacion('motivo', 'Escribe el motivo de la excepción.');
     const evidencia = Base.txt_(data.evidencia).slice(0, 300);
@@ -298,7 +330,8 @@ const excepcion = Base.conCapacidad('CIERRE', '', function (db, data, contexto, 
       const c = I.cuentasMapa_().get(Base.txt_(data.cuenta_ref));
       if (!c) return errorValidacion('cuenta_ref', 'Esa cuenta no existe.');
       exc.cuentas[c.id] = Object.assign(reg, { limitacion: LIMITACION_.CUENTA(c.banco + ' ···' + c.ultimos4) });
-    } else exc.aperturas = Object.assign(reg, { limitacion: LIMITACION_.APERTURAS() });
+    } else if (tipo === 'SII') exc.sii = Object.assign(reg, { limitacion: LIMITACION_.SII() });
+    else exc.aperturas = Object.assign(reg, { limitacion: LIMITACION_.APERTURAS() });
   }
   guardarAjuste_('excepciones|' + periodo, exc, x);
   x.registrar('CIERRE_EXCEPCION', nombreMes_(periodo) + ' · ' + tipo + (data.quitar ? ' (quitada)' : ': ' + motivo.slice(0, 80)));
