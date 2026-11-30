@@ -1643,11 +1643,12 @@
   }
 
   // ---- Cobranza ---------------------------------------------------------------------------
-  function segCobros() { return '<div class="fin5-cob-seg fin5-entra">' + U.segmento([{ id: 'facturas', texto: 'Facturas', icono: 'recibo' }, { id: 'deudas', texto: 'Deudas anteriores', icono: 'reloj' }, { id: 'clientes', texto: 'Todos los clientes', icono: 'equipo' }], rep_.cobVista, 'js-f5-cobvista') + '</div>'; }
+  function segCobros() { return '<div class="fin5-cob-seg fin5-entra">' + U.segmento([{ id: 'facturas', texto: 'Facturas', icono: 'recibo' }, { id: 'deudas', texto: 'Deudas anteriores', icono: 'reloj' }, { id: 'clientes', texto: 'Todos los clientes', icono: 'equipo' }, { id: 'sii', texto: 'Cuadrar con el SII', icono: 'check' }], rep_.cobVista, 'js-f5-cobvista') + '</div>'; }
   function verCobros(x) {
     x_ = x; enlazar();
     if (rep_.cobVista === 'deudas') { verDeudas(x); return; }
     if (rep_.cobVista === 'clientes') { verPanorama(x); return; }
+    if (rep_.cobVista === 'sii') { verSii(x); return; }
     var t = x.turno();
     if (!atenuar('cobros')) x.pagina(x.cab('cobros') + U.esqueleto('tabla', 12));
     x.api('finanzasHojaCobranza', { estado: rep_.facturas }).then(function (r) {
@@ -1676,6 +1677,145 @@
       x.aplicarCapacidades(x.raiz());
       activar(x.raiz());
     });
+  }
+  // ---- Cuadrar con el SII: el resumen del mes como lo muestra el SII y el cotejo con su archivo (29-11-2026) -----------
+  var sii_ = { empresa: '', periodo: '', datos: null, cotejo: null, archivo: null };
+  function fechaHora(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function nDoc(n) { return Number(n || 0).toLocaleString('es-CL'); }
+  function selloSii(c) {
+    if (!c) return '<div class="fin5-sii-sello fin5-sii-sello--sin">' + U.ico('reloj', 18) + '<div><b>Sin comprobar</b><span>Este mes todavía no se cuadra con un archivo del SII.</span></div></div>';
+    var detalle = (c.cuadra || !c.resumen_dif ? '' : c.resumen_dif + ' · ') + 'comprobado el ' + fechaHora(c.en) + (c.por ? ' por ' + c.por : '') + (c.nivel === 'resumen' ? ' (con el resumen)' : ' (folio por folio)');
+    return '<div class="fin5-sii-sello fin5-sii-sello--' + (c.cuadra ? 'ok' : 'mal') + '">' + U.ico(c.cuadra ? 'check' : 'alerta', 18) + '<div><b>' + (c.cuadra ? 'Cuadra con el SII' : 'No cuadra con el SII') + '</b><span>' + txt(detalle) + '</span></div></div>';
+  }
+  function verSii(x) {
+    var t = x.turno();
+    if (!atenuar('cobros')) x.pagina(x.cab('cobros') + U.esqueleto('tabla', 8));
+    x.api('finanzasCotejoSiiResumen', { empresa: sii_.empresa, periodo: sii_.periodo }).then(function (r) {
+      if (!x.vigente(t)) return;
+      if (!r || !r.ok) { falla(x, 'cobros', 'No se pudo armar el resumen del SII', r); return; }
+      sii_.datos = r.data; sii_.empresa = r.data.empresa; sii_.periodo = r.data.periodo;
+      if (sii_.cotejo && (sii_.cotejo.empresa !== sii_.empresa || sii_.cotejo.periodo !== sii_.periodo)) sii_.cotejo = null;
+      pintarSii(x);
+    });
+  }
+  function pintarSii(x) {
+    var d = sii_.datos;
+    if (!d.meses.length) {
+      paginaVista('cobros', x.cab('cobros') + '<div class="sx2-pagina__cuerpo fin4 fin5">' + segCobros() +
+        vacioHtml('recibo', 'Todavía no hay ventas del SII', 'Trae las ventas con el robot o sube el CSV del Registro de Ventas en «Subir archivos». Después vuelve aquí para cuadrarlas con el SII.',
+          U.boton({ texto: 'Subir archivos', icono: 'subir', sm: true, variante: 'primario', clase: 'js-f4-cargar' })) + '</div>');
+      return;
+    }
+    var empresas = d.meses.map(function (m) { return m.empresa; }).filter(function (e, i, a) { return a.indexOf(e) === i; });
+    var meses = d.meses.filter(function (m) { return m.empresa === d.empresa; });
+    var chips = meses.map(function (m) {
+      var c = m.constancia, marca = !c ? '·' : (c.cuadra ? '✓' : '✗');
+      return '<button type="button" class="fin5-chip js-f5-sii-mes' + (c && !c.cuadra ? ' fin5-chip--alerta' : '') + '" data-p="' + m.periodo + '" aria-pressed="' + (m.periodo === d.periodo) + '" title="' + nDoc(m.documentos) + ' documento(s) · ' + (!c ? 'sin comprobar' : c.cuadra ? 'cuadra con el SII' : 'no cuadra') + '"><b>' + txt(mesLargo(m.periodo)) + '</b><span>' + marca + '</span></button>';
+    }).join('');
+    var celdas = function (f) { return '<td class="fin4-n">' + nDoc(f.documentos) + '</td><td class="fin4-n">' + plata(f.exento, '0') + '</td><td class="fin4-n">' + plata(f.neto, '0') + '</td><td class="fin4-n">' + plata(f.iva, '0') + '</td><td class="fin4-n"><b>' + plata(f.total, '0') + '</b></td>'; };
+    var cab = '<thead><tr><th>Tipo de documento</th><th class="fin4-n">Total documentos</th><th class="fin4-n">Monto exento</th><th class="fin4-n">Monto neto</th><th class="fin4-n">Monto IVA</th><th class="fin4-n">Monto total</th></tr></thead>';
+    var tabla = d.filas.length ? '<div class="fin4-rep"><table class="fin4-tab fin5-sii-tab">' + cab + '<tbody>' + d.filas.map(function (f) { return '<tr><td>' + txt(f.nombre) + ' <small class="fin5-tenue">(' + f.tipo_doc + ')</small></td>' + celdas(f) + '</tr>'; }).join('') + '</tbody>' +
+        '<tfoot><tr><td><b>Total del mes</b> <small class="fin5-tenue">(las notas de crédito restan)</small></td><td class="fin4-n"><b>' + nDoc(d.totales.documentos) + '</b></td><td colspan="3"></td><td class="fin4-n"><b>' + plata(d.totales.total, '0') + '</b></td></tr></tfoot></table></div>'
+      : '<p class="fin5-nota">No hay ventas del SII de ' + txt(mesLargo(d.periodo)) + ' para ' + txt(d.empresa) + '.</p>';
+    paginaVista('cobros', x.cab('cobros') + '<div class="sx2-pagina__cuerpo fin4 fin5">' + segCobros() +
+      '<section class="fin5-card fin5-entra" style="--i:1"><header class="fin5-card__cab"><div class="fin5-chips" role="group" aria-label="Mes">' + chips + '</div>' +
+        (empresas.length > 1 ? '<label class="fin5-select">' + U.ico('empresa', 15) + '<select class="js-f5-sii-empresa" aria-label="Empresa">' + empresas.map(function (e) { return '<option' + (e === d.empresa ? ' selected' : '') + '>' + txt(e) + '</option>'; }).join('') + '</select></label>' : '<span class="fin5-etq">' + txt(d.empresa) + '</span>') +
+      '</header>' + selloSii(d.constancia) + '</section>' +
+      '<section class="fin5-card fin5-entra" style="--i:2"><header class="fin5-card__cab"><h2>Registro de Ventas en SIGSO · ' + txt(mesLargo(d.periodo)) + ' · ' + txt(d.empresa) + '</h2></header>' + tabla +
+        (d.otras_fuentes ? '<p class="fin5-nota">' + U.ico('info', 14) + ' Además hay ' + d.otras_fuentes + ' factura(s) de este mes que vinieron de la planilla, no del SII: no se cuentan aquí.</p>' : '') +
+        (d.anuladas ? '<p class="fin5-nota">' + U.ico('info', 14) + ' ' + d.anuladas + ' factura(s) de este mes están anuladas en SIGSO: no se cuentan.</p>' : '') + '</section>' +
+      '<section class="fin5-card fin5-entra fin5-sii-pasos" style="--i:3"><header class="fin5-card__cab"><h2>Comprobar con el SII</h2></header>' +
+        '<ol><li>En el SII entra a <b>Registro de Compras y Ventas</b>, elige <b>' + txt(mesLargo(d.periodo)) + '</b>, aprieta <b>Consultar</b> y abre la pestaña <b>VENTA</b>.</li>' +
+        '<li><b>A simple vista:</b> la tabla del SII debe tener los mismos documentos y montos por tipo que la de arriba.</li>' +
+        '<li><b>Seguro, folio por folio:</b> en el SII aprieta «Descargar Detalles» y sube aquí ese archivo. También sirve copiar la tabla del resumen y pegarla. SIGSO dice qué falta, qué sobra y qué monto es distinto.</li></ol>' +
+        '<div class="fin5-sii-acciones"><label class="sx2-boton sx2-boton--primario sx2-boton--sm fin5-sii-subir">' + U.ico('subir', 15) + '<span>Subir el CSV del SII</span><input type="file" accept=".csv,text/csv,text/plain" class="js-f5-sii-archivo" hidden></label>' +
+        U.boton({ texto: 'Pegar el resumen del SII', icono: 'tabla', sm: true, variante: 'secundario', clase: 'js-f5-sii-pegar' }) + '</div></section>' +
+      (sii_.cotejo ? resultadoSii(sii_.cotejo) : '') +
+      '</div>');
+    x.aplicarCapacidades(x.raiz());
+    enlazarSii(x);
+  }
+  function resultadoSii(c) {
+    var campo = function (f, k, fmt) {
+      var a = f.sigso[k], b = f.sii[k], dist = f.distintos.indexOf(k) !== -1;
+      return '<td class="fin4-n' + (dist ? ' fin5-sii-dif' : '') + '">' + fmt(a) + (dist ? '<small>SII: ' + fmt(b) + '</small>' : '') + '</td>';
+    };
+    var m = function (v) { return plata(v, '0'); };
+    var filas = c.filas.map(function (f) {
+      return '<tr><td>' + U.ico(f.cuadra ? 'check' : 'alerta', 14) + ' ' + txt(f.nombre) + ' <small class="fin5-tenue">(' + f.tipo_doc + ')</small></td>' + campo(f, 'documentos', nDoc) + campo(f, 'exento', m) + campo(f, 'neto', m) + campo(f, 'iva', m) + campo(f, 'total', m) + '</tr>';
+    }).join('');
+    var lista = function (titulo, ayuda, items, cols) {
+      if (!items.length) return '';
+      return '<h3 class="fin5-sii-sub">' + txt(titulo) + ' <span class="fin5-etq">' + items.length + '</span></h3><p class="fin5-nota">' + txt(ayuda) + '</p><div class="fin4-rep"><table class="fin4-tab fin5-sii-tab"><thead><tr>' + cols.map(function (k) { return '<th' + (k[2] ? ' class="fin4-n"' : '') + '>' + k[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        items.map(function (it) { return '<tr>' + cols.map(function (k) { return '<td' + (k[2] ? ' class="fin4-n"' : '') + '>' + k[1](it) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    };
+    var tipoFolio = ['Documento', function (it) { return txt(it.nombre) + ' N° <b>' + txt(it.folio) + '</b>'; }];
+    var cliente = ['Cliente', function (it) { return txt(it.razon_social || ''); }];
+    var fecha = ['Fecha', function (it) { return txt(corta(it.fecha)); }];
+    var total = ['Total', function (it) { return plata(it.total, '0'); }, true];
+    var NOMBRE_CAMPO = { exento: 'exento', neto: 'neto', iva: 'IVA', total: 'total' };
+    return '<section class="fin5-card fin5-entra fin5-sii-res fin5-sii-res--' + (c.cuadra ? 'ok' : 'mal') + '" style="--i:4"><header class="fin5-card__cab"><h2>Resultado del cotejo · ' + (c.nivel === 'detalle' ? 'folio por folio' : 'con el resumen') + '</h2>' +
+        U.badge(c.cuadra ? 'Cuadra con el SII' : 'No cuadra', c.cuadra ? 'ok' : 'critico') + '</header>' +
+      (c.archivo ? '<p class="fin5-nota">Archivo: ' + txt(c.archivo) + (c.guardado ? ' · quedó como constancia del mes.' : ' · tu acceso es de solo lectura: el resultado no se guarda.') + '</p>' : (c.guardado ? '<p class="fin5-nota">Quedó como constancia del mes.</p>' : '')) +
+      '<p class="fin5-nota">En cada celda va lo de SIGSO; si el SII dice otra cosa, aparece debajo en rojo.</p>' +
+      '<div class="fin4-rep"><table class="fin4-tab fin5-sii-tab"><thead><tr><th>Tipo de documento</th><th class="fin4-n">Documentos</th><th class="fin4-n">Exento</th><th class="fin4-n">Neto</th><th class="fin4-n">IVA</th><th class="fin4-n">Total</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      lista('Están en el SII y faltan en SIGSO', '«Corregir con el SII» las agrega. Las que dicen dónde están en SIGSO se revisan a mano.', c.faltan, [tipoFolio, cliente, fecha, total, ['', function (it) { return it.donde ? '<small class="fin5-tenue">' + txt(it.donde) + '</small>' : ''; }]]) +
+      lista('Están en SIGSO y no en el SII', 'Revisa si son de otro mes o de otra empresa. Si de verdad no existen, anúlalas en Más › Aplicar pagos a facturas (tocando la factura): dejan de contarse aquí.', c.sobran, [tipoFolio, cliente, fecha, total]) +
+      lista('Montos distintos', 'El SII manda: «Corregir con el SII» les pone el monto del SII y lo deja en su historial.', c.distintos, [tipoFolio, cliente, ['Diferencia', function (it) { return it.campos.map(function (k) { return NOMBRE_CAMPO[k.campo] + ': SIGSO ' + plata(k.sigso, '0') + ' · SII <b>' + plata(k.sii, '0') + '</b>'; }).join('<br>'); }]]) +
+      (c.nivel === 'detalle' && (c.faltan.length || c.distintos.length) && sii_.archivo ? '<div class="fin5-sii-acciones">' + U.boton({ texto: 'Corregir con el SII', icono: 'check', sm: true, variante: 'primario', clase: 'js-f5-sii-corregir', datos: { cap: 'REGISTRAR' } }) +
+        '<span class="fin5-nota">Agrega lo que falta y corrige los montos con el archivo del SII. Lo que sobra no se borra.</span></div>' : '') +
+      '</section>';
+  }
+  function corregirSii() {
+    var c = sii_.cotejo, a = sii_.archivo;
+    var partes = [];
+    if (c.faltan.length) partes.push('agregar ' + c.faltan.length + ' factura(s) que faltan');
+    if (c.distintos.length) partes.push('corregir el monto de ' + c.distintos.length);
+    U.confirmar({ titulo: '¿Corregir ' + mesLargo(c.periodo) + ' con el SII?', texto: 'Se van a ' + partes.join(' y ') + ', usando el archivo ' + (a.nombre || 'del SII') + '. Queda en la bitácora y en el historial de cada factura.', boton: 'Corregir' }).then(function (si) {
+      if (!si) return;
+      x_.api('finanzasCorregirConSii', { texto: a.texto, nombre: a.nombre, empresa: sii_.empresa, periodo: sii_.periodo }).then(function (r) {
+        if (!r || !r.ok) { error(r, 'No se pudo corregir.'); return; }
+        var d = r.data;
+        x_.aviso(d.agregadas + ' agregada(s) y ' + d.corregidas + ' corregida(s).' + (d.omitidas.length ? ' Sin tocar: ' + d.omitidas.map(function (o) { return 'N° ' + o.folio + ' (' + o.motivo + ')'; }).join('; ') : ''), d.omitidas.length ? 'alerta' : 'exito');
+        cotejarSii(a.texto, a.nombre);   // se coteja de nuevo y queda la constancia al día
+      });
+    });
+  }
+  function cotejarSii(texto, nombre) {
+    x_.api('finanzasCotejarSii', { texto: texto, nombre: nombre || '', empresa: sii_.empresa, periodo: sii_.periodo }).then(function (r) {
+      if (!r || !r.ok) { error(r, 'No se pudo cotejar con el SII.'); return; }
+      var c = r.data;
+      if (c.empresa !== sii_.empresa || c.periodo !== sii_.periodo) x_.aviso('El archivo es de ' + c.empresa + ', ' + mesLargo(c.periodo) + ': se muestra ese mes.', 'info');
+      sii_.cotejo = c; sii_.empresa = c.empresa; sii_.periodo = c.periodo;
+      // El archivo se guarda solo en esta pantalla (para «Corregir con el SII»); no queda en ningún otro lado.
+      sii_.archivo = c.nivel === 'detalle' ? { texto: texto, nombre: nombre || '' } : null;
+      x_.aviso(c.cuadra ? mesLargo(c.periodo) + ' cuadra con el SII.' : 'No cuadra: ' + c.resumen_dif + '.', c.cuadra ? 'exito' : 'alerta');
+      verSii(x_);
+    });
+  }
+  function enlazarSii(x) {
+    var raiz = x.raiz();
+    Array.prototype.forEach.call(raiz.querySelectorAll('.js-f5-sii-mes'), function (b) {
+      b.addEventListener('click', function () { if (b.dataset.p !== sii_.periodo) { sii_.periodo = b.dataset.p; verSii(x); } });
+    });
+    var sel = raiz.querySelector('.js-f5-sii-empresa');
+    if (sel) sel.addEventListener('change', function () { sii_.empresa = sel.value; sii_.periodo = ''; verSii(x); });
+    var arch = raiz.querySelector('.js-f5-sii-archivo');
+    if (arch) arch.addEventListener('change', function () {
+      var f = arch.files && arch.files[0]; if (!f) return;
+      f.arrayBuffer().then(function (b) { var t = new TextDecoder('utf-8').decode(b); if (t.indexOf('�') !== -1) t = new TextDecoder('windows-1252').decode(b); cotejarSii(t, f.name); });
+      arch.value = '';
+    });
+    var peg = raiz.querySelector('.js-f5-sii-pegar');
+    if (peg) peg.addEventListener('click', function () {
+      var dr = U.drawer({ titulo: 'Pegar el resumen del SII', subtitulo: '<span class="fin2-ayuda">En el SII, pestaña VENTA de ' + txt(mesLargo(sii_.periodo)) + ': selecciona la tabla del resumen (desde «Tipo Documento» hasta la última fila), cópiala y pégala aquí.</span>',
+        cuerpo: '<div class="fin2-p"><label class="fin2-campo"><span>Resumen copiado</span><textarea class="fin2-input fin4-pegado js-f5-sii-texto" rows="9" placeholder="Factura Electrónica (33)   12   0   1.000.000   190.000   1.190.000"></textarea></label></div>',
+        pie: U.boton({ texto: 'Cotejar', icono: 'check', variante: 'primario', clase: 'js-f5-sii-texto-ok' }) });
+      dr.el.querySelector('.js-f5-sii-texto-ok').addEventListener('click', function () { var t = dr.el.querySelector('.js-f5-sii-texto').value; if (!t.trim()) return; dr.cerrar(); cotejarSii(t, ''); });
+      dr.el.querySelector('.js-f5-sii-texto').focus();
+    });
+    var cor = raiz.querySelector('.js-f5-sii-corregir');
+    if (cor) cor.addEventListener('click', corregirSii);
   }
   // ---- Todos los clientes: activos, sin movimiento, los que se fueron, y cuánto debe cada uno --------------------
   var ESTADO_TONO_ = { ACTIVO: 'ok', SIN_MOVIMIENTO: 'neutro', SE_FUE: 'alerta', SUSPENDIDO: 'alerta', PROSPECTO: 'info' };

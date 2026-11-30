@@ -105,6 +105,7 @@ const FinanzasBoveda = require('../logica/finanzasBoveda');
 const FinanzasAreas = require('../logica/finanzasAreas');
 const FinanzasBancos = require('../logica/finanzasBancos');
 const FinanzasCobranza = require('../logica/finanzasCobranza');
+const FinanzasCotejoSii = require('../logica/finanzasCotejoSii');
 const FinanzasPendientes = require('../logica/finanzasPendientes');
 const FinanzasPresupuesto = require('../logica/finanzasPresupuesto');
 const FinanzasCierre = require('../logica/finanzasCierre');
@@ -819,6 +820,9 @@ const ACCIONES = {
   finanzasResumenBancos: (db, data, contexto) => FinanzasBancos.resumenBancos(db, data, contexto),
   // Etapa 3: facturas y cobranza (finanzasCobranza.js).
   finanzasRevisarVentas: (db, data, contexto) => FinanzasCobranza.revisarVentas(db, data, contexto),
+  finanzasCotejoSiiResumen: (db, data, contexto) => FinanzasCotejoSii.resumen(db, data, contexto),
+  finanzasCotejarSii: (db, data, contexto) => FinanzasCotejoSii.cotejar(db, data, contexto),
+  finanzasCorregirConSii: (db, data, contexto) => FinanzasCotejoSii.corregir(db, data, contexto),
   finanzasImportarVentas: (db, data, contexto) => FinanzasCobranza.importarVentas(db, data, contexto),
   finanzasImportarFacturasPlanilla: (db, data, contexto) => FinanzasCobranza.importarFacturasPlanilla(db, data, contexto),
   finanzasCobranza: (db, data, contexto) => FinanzasCobranza.cobranza(db, data, contexto),

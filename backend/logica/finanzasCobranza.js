@@ -852,5 +852,5 @@ function reiniciar_() { preparada_ = null; }
 module.exports = {
   revisarVentas, importarVentas, importarFacturasPlanilla, cobranza, fichaCliente, cambiarEstadoFactura, editarFactura,
   aplicar, desaplicar, aceptarSugeridas, guardarRelacion, anularRelacion, relaciones, facturas, cobrosElegibles,
-  facturasPorMonto_, cartera_, rutNorm_, recepciones_, aplicaciones_, recepcionAplicada_, facturasDeCliente_, aplicar_, importarFacturasPlanilla_, guardarFacturas_, huellaFactura_, reiniciar_
+  facturasPorMonto_, cartera_, rutNorm_, recepciones_, aplicaciones_, recepcionAplicada_, facturasDeCliente_, aplicar_, importarFacturasPlanilla_, guardarFacturas_, huellaFactura_, leerVentas_, empresaDeEmisor_, db_, reiniciar_
 };

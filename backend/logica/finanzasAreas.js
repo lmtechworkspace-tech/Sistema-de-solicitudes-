@@ -48,7 +48,7 @@ const POR_AREA = {
     'finanzasAsignarGestion', 'finanzasGuardarApertura', 'finanzasDecidirApertura', 'finanzasReasignar', 'finanzasAnularReasignacion', 'finanzasDecidirRemanente',
     'finanzasGestionDesdePieza', 'finanzasRevisarAperturas', 'finanzasProponerAperturas', 'finanzasCorregirApertura', 'finanzasConvertirRemanente'],
   COBRANZA: ['finanzasHojaCobranza', 'finanzasCobranza', 'finanzasDeudas', 'finanzasGuardarDeuda', 'finanzasBorrarDeuda', 'finanzasImportarDeudas',
-    'finanzasPanoramaClientes', 'finanzasFacturas', 'finanzasRevisarVentas', 'finanzasImportarVentas', 'finanzasImportarFacturasPlanilla', 'finanzasFichaCliente',
+    'finanzasPanoramaClientes', 'finanzasFacturas', 'finanzasRevisarVentas', 'finanzasImportarVentas', 'finanzasCotejoSiiResumen', 'finanzasCotejarSii', 'finanzasCorregirConSii', 'finanzasImportarFacturasPlanilla', 'finanzasFichaCliente',
     'finanzasEstadoFactura', 'finanzasEditarFactura', 'finanzasAplicar', 'finanzasDesaplicar', 'finanzasAceptarSugeridasCobro', 'finanzasGuardarRelacionCobro',
     'finanzasRelacionesCobro', 'finanzasCobrosElegibles', 'finanzasAnularRelacionCobro', 'finanzasPendientes', 'finanzasClientes', 'finanzasCliente',
     'finanzasGuardarFicha', 'finanzasGuardarServicio', 'finanzasGuardarDocumento', 'finanzasSubirAdjunto', 'finanzasDescargarAdjunto', 'finanzasGuardarAsignacion']

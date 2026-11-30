@@ -26,7 +26,9 @@ const LECTURAS = ['finanzasResumen', 'finanzasLibro', 'finanzasLibroNombres', 'f
   'finanzasOperacion', 'finanzasPerfiles', 'finanzasRevisarOperacion', 'finanzasFuentesObligacion', 'finanzasFuenteObligacion', 'finanzasPrevisualizarPlantillas', 'finanzasConciliacion', 'finanzasCandidatos',
   'finanzasFondos', 'finanzasFichaFondos', 'finanzasClientes', 'finanzasCliente', 'finanzasDescargarAdjunto', 'finanzasRelacionesCobro', 'finanzasFacturas', 'finanzasCobrosElegibles', 'finanzasPendientes',
   'finanzasPrevisualizarReparto', 'finanzasGastosCompartidos', 'finanzasPrestamos', 'finanzasProyectos', 'finanzasProvisiones', 'finanzasCompromisos', 'finanzasProyeccion', 'finanzasReporte',
-  'finanzasReporteDetalle', 'finanzasExportar', 'finanzasReglas', 'finanzasFuentes', 'finanzasFuente', 'finanzasCuadroControl', 'finanzasCandidatas', 'finanzasDondeQuedo', 'finanzasMejoras', 'finanzasVersionCierre'];
+  'finanzasReporteDetalle', 'finanzasExportar', 'finanzasReglas', 'finanzasFuentes', 'finanzasFuente', 'finanzasCuadroControl', 'finanzasCandidatas', 'finanzasDondeQuedo', 'finanzasMejoras', 'finanzasVersionCierre',
+  // El cotejo con el SII es una lectura: quien no puede REGISTRAR ve el resultado, pero no deja constancia.
+  'finanzasCotejoSiiResumen', 'finanzasCotejarSii'];
 const ACCESO = ['finanzasEstado', 'finanzasPrepararAutenticador', 'finanzasActivarAutenticador', 'finanzasEntrar', 'finanzasSalir'];
 // Escrituras que validan el nombre de la acción antes del permiso (sin escribir nada).
 const VALIDAN_ANTES = ['finanzasDecidirApertura'];

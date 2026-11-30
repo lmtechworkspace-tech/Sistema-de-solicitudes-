@@ -2222,3 +2222,21 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin5-sem__det { margin-top: 4px; }
 .fin5-sem__det .fin5-nota { margin: 2px 0; }
 .fin5-sem__alerta b, .fin5-sem__alerta span { color: color-mix(in srgb, var(--sx-alerta) 85%, var(--sx-texto)); }
+
+/* ---- Cuadrar con el SII (Cobranza, 29-11-2026) ------------------------------------- */
+.fin5-sii-sello { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--sx-borde); background: var(--sx-superficie-2); color: var(--sx-texto-2); }
+.fin5-sii-sello div { display: flex; flex-direction: column; gap: 2px; }
+.fin5-sii-sello b { font-size: .9rem; color: var(--sx-texto); }
+.fin5-sii-sello span { font-size: .8rem; }
+.fin5-sii-sello--ok { border-color: color-mix(in srgb, var(--sx-ok) 40%, transparent); background: var(--sx-ok-suave); color: color-mix(in srgb, var(--sx-ok) 80%, var(--sx-texto)); }
+.fin5-sii-sello--mal { border-color: color-mix(in srgb, var(--sx-critico) 40%, transparent); background: var(--sx-critico-suave); color: color-mix(in srgb, var(--sx-critico) 80%, var(--sx-texto)); }
+.fin5-sii-tab tfoot td { border-top: 2px solid var(--sx-borde-fuerte); }
+.fin5-sii-pasos ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: .86rem; line-height: 1.5; color: var(--sx-texto-2); }
+.fin5-sii-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.fin5-sii-subir { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.fin5-sii-subir:focus-within { box-shadow: 0 0 0 3px var(--fin-suave); }
+.fin5-sii-dif { color: var(--sx-critico); font-weight: 600; background: var(--sx-critico-suave); }
+.fin5-sii-dif small { display: block; font-weight: 700; }
+.fin5-sii-res--ok { border-color: color-mix(in srgb, var(--sx-ok) 45%, var(--sx-borde)); }
+.fin5-sii-res--mal { border-color: color-mix(in srgb, var(--sx-critico) 45%, var(--sx-borde)); }
+.fin5-sii-sub { margin: 6px 0 0; display: flex; align-items: center; gap: 8px; font: 700 .86rem/1.3 var(--fuente); color: var(--sx-texto); }

@@ -15,7 +15,7 @@ const { abrirDb_, sembrarTabla_, agregarFila_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const B = require('../logica/finanzasBoveda');
 
-const MODULOS = ['finanzasCatalogos', 'finanzasHechos', 'finanzasFondos', 'finanzasOperaciones', 'finanzasConciliacion', 'finanzasClientes', 'finanzasPlanificacion', 'finanzasCobranza', 'finanzasReportes', 'finanzasCargas', 'finanzasReglas', 'finanzasExportar'];
+const MODULOS = ['finanzasCatalogos', 'finanzasHechos', 'finanzasFondos', 'finanzasOperaciones', 'finanzasConciliacion', 'finanzasClientes', 'finanzasPlanificacion', 'finanzasCobranza', 'finanzasReportes', 'finanzasCargas', 'finanzasReglas', 'finanzasExportar', 'finanzasCotejoSii'];
 
 function preparar(t, opciones) {
   opciones = opciones || {};

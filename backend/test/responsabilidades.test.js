@@ -84,7 +84,8 @@ test('la persona marca hecha con evidencia; entra al índice como responsabilida
   assert.equal(m2.resumen.hechas, 1);
   assert.equal(R.deshacer(db, { registro_id: reg.registro_id }, CTX_ANA).deshecho, true);
   // Índice: las semanales cuyo período terminó en el mes cuentan en el componente C.
-  const aprobada = new Date().toISOString().slice(0, 10);
+  // El día de la aprobación en hora de Chile, como lo cuenta SIGSO (en UTC, después de las 21:00 ya es mañana).
+  const aprobada = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
   const casos = R.casosIndice_(db, ANA, '2026-11-01', '2026-11-30', {}, '2026-12-05');
   const semanales = casos.filter((c) => /notificaciones del SII/.test(c.referencia));
   // Solo desde que se aprobó: si se aprobó en noviembre de 2026, cuentan las semanas que terminan desde ese día.
