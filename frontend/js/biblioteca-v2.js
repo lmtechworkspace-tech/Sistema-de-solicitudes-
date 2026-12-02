@@ -28,7 +28,7 @@
   // El procedimiento «Uso del material audiovisual» (documentacion/portal-plataformas).
   var MOMENTOS = [
     { id: 'contacto', titulo: 'Primer contacto', que: 'Un posible cliente pregunta qué hacemos', como: 'Un video corto del rubro, por WhatsApp.',
-      codigos: ['GDE-03', 'GDE-06', 'GDE-07', 'GDE-08', 'GDE-09', 'GDE-10', 'GDE-11', 'GDE-12', 'RLD-01', 'RLD-05', 'HP-01', 'HP-02', 'HP-03', 'AYB-01'] },
+      codigos: ['GDE-03', 'GDE-06', 'GDE-07', 'GDE-08', 'GDE-09', 'GDE-10', 'GDE-11', 'GDE-12', 'RLD-01', 'RLD-05', 'RLD-10', 'HP-01', 'HP-02', 'HP-03', 'AYB-01'] },
     { id: 'reunion', titulo: 'Reunión con gerencia', que: 'Presentación en pantalla', como: 'Se proyecta en la reunión; no se envía antes.',
       codigos: ['GDE-13', 'GDE-14', 'RLD-02'] },
     { id: 'seguimiento', titulo: 'Seguimiento', que: 'Después de la reunión', como: 'El mismo video que se mostró, para que lo reenvíen dentro de su empresa.',
