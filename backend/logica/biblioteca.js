@@ -107,10 +107,27 @@ function vistaPrevia_(link) {
   return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : '';
 }
 
+// Portada real del video: la miniatura que Drive genera (funciona sin sesión en archivos compartidos con enlace).
+function miniatura_(link) {
+  const m = /drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,})/.exec(link || '');
+  return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w640' : '';
+}
+// «Reciente»: se agregó a la biblioteca hace menos de 14 días. (Por fecha de versión no sirve:
+// casi todo el material se hizo en las mismas semanas y saldría marcado todo.)
+function diasDesde_(fecha, ahora) {
+  let t = NaN;
+  const dmy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(fecha || ''));
+  if (dmy) t = Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1]);
+  else if (fecha) t = Date.parse(fecha);
+  return isNaN(t) ? Infinity : (ahora - t) / 86400000;
+}
+function esReciente_(m, ahora) { return diasDesde_(m.creado_en, ahora) <= 14; }
+
 function materiales_(db) { return leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa)); }
-function publico_(m, vistos, administra) {
+function publico_(m, vistos, administra, ahora) {
   const interno = m.empresa === 'Interno' || m.estado === 'INTERNO';
   return {
+    miniatura: miniatura_(m.link), reciente: esReciente_(m, ahora || Date.now()),
     material_id: m.material_id, codigo: m.codigo, empresa: m.empresa, grupo: m.grupo, titulo: m.titulo,
     publico: m.publico, cuando: m.cuando, tipo: m.tipo, tipo_nombre: TIPOS[m.tipo] || '', duracion: m.duracion, formato: m.formato,
     version_fecha: m.version_fecha, estado: m.estado, nota: m.nota, obligatorio: esVerdadero_(m.obligatorio),
@@ -141,8 +158,32 @@ function getBiblioteca(db, data, contexto) {
   const lista = materiales_(db).map((m) => publico_(m, vistos, administra)).filter((m) => !m._oculto)
     .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   lista.forEach((m) => { delete m._oculto; });
-  const misEnvios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => mios.has(correo_(e.usuario_email))).length;
-  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: misEnvios, puede_administrar: administra };
+  const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS');
+  const propios = envios.filter((e) => mios.has(correo_(e.usuario_email)));
+  // A quién le ha enviado antes (para autocompletar) y lo que más comparte el equipo (90 días).
+  const destinatarios = [...new Set(propios.slice().reverse().map((e) => texto_(e.destinatario, 160)).filter(Boolean))].slice(0, 40);
+  const desde = Date.now() - 90 * 86400000;
+  const usos = {};
+  envios.forEach((e) => { if (Date.parse(e.fecha) >= desde) usos[e.codigo] = (usos[e.codigo] || 0) + 1; });
+  lista.forEach((m) => { m.envios_equipo = usos[m.codigo] || 0; });
+  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra };
+}
+
+/** Lo que yo envié: para hacer seguimiento y reenviar. */
+function getMisEnvios(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  const mios = new Set(misCorreos_(contexto));
+  const mats = new Map(materiales_(db).map((m) => [m.material_id, m]));
+  const lista = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => mios.has(correo_(e.usuario_email)))
+    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 300)
+    .map((e) => {
+      const m = mats.get(e.material_id) || {};
+      return { envio_id: e.envio_id, fecha: e.fecha, codigo: e.codigo, material_id: e.material_id, titulo: m.titulo || e.codigo, empresa: m.empresa || e.empresa || '',
+        canal: e.canal, destinatario: e.destinatario || '', vigente: !!m.material_id && m.estado !== 'RETIRADO' };
+    });
+  const porDestinatario = {};
+  lista.forEach((e) => { const k = e.destinatario || '(sin indicar)'; porDestinatario[k] = (porDestinatario[k] || 0) + 1; });
+  return { envios: lista, total: lista.length, clientes: Object.keys(porDestinatario).filter((k) => k !== '(sin indicar)').length };
 }
 
 function buscarMaterial_(db, id) {
@@ -187,7 +228,7 @@ function marcarVisto(db, data, contexto) {
   return { visto: true, induccion: ind, aviso_jefatura: avisoJefatura };
 }
 
-const CANALES = ['whatsapp', 'link', 'link_whatsapp'];
+const CANALES = ['whatsapp', 'link', 'link_whatsapp', 'correo'];
 /** Cada vez que alguien copia o envía un link queda registrado (reportabilidad comercial). */
 function registrarEnvio(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
@@ -253,7 +294,7 @@ function guardarMaterial(db, data, contexto) {
     actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', destino.material_id, Object.assign({}, n, sello));
     return { material_id: destino.material_id, creado: false };
   }
-  const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true }, n, sello);
+  const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello);
   agregarFila_(db, 'BIBLIOTECA_MATERIAL', nuevo);
   return { material_id: nuevo.material_id, creado: true };
 }
@@ -301,7 +342,7 @@ function importarCatalogo(db, data, contexto) {
       actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', previo.material_id, Object.assign({}, n, sello));
       actualizados++;
     } else {
-      agregarFila_(db, 'BIBLIOTECA_MATERIAL', Object.assign({ material_id: crypto.randomUUID(), activa: true }, n, sello));
+      agregarFila_(db, 'BIBLIOTECA_MATERIAL', Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello));
       creados++;
     }
   });
@@ -388,6 +429,7 @@ function retirarMaterial(db, data, contexto) {
 }
 
 module.exports = {
+  getMisEnvios, esReciente_, miniatura_,
   getBiblioteca, marcarVisto, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
   administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS
 };

@@ -137,3 +137,24 @@ test('la ficha para quien envía se importa de la planilla: de qué trata, a qui
   assert.equal(m.respaldo, 'Ley 20.123');
   assert.deepEqual(m.relacionados, ['RLD-02', 'GDE-13'], 'solo códigos válidos, en mayúscula');
 });
+
+test('mejoras: portada de Drive, recientes, a quién le envié antes, lo más compartido y mis envíos (también por correo)', () => {
+  const db = db_();
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  let r = B.getBiblioteca(db, {}, NUEVA);
+  const rld = r.materiales.find((m) => m.codigo === 'RLD-01');
+  assert.equal(rld.miniatura, 'https://drive.google.com/thumbnail?id=AAAAAAAAAAAAAAAA01&sz=w640');
+  assert.equal(rld.reciente, true, 'recién creado');
+  assert.equal(B.esReciente_({ version_fecha: '01/10/2026' }, Date.UTC(2026, 11, 2)), false);
+  B.registrarEnvio(db, { material_id: rld.material_id, canal: 'correo', destinatario: 'Constructora del Sur' }, NUEVA);
+  B.registrarEnvio(db, { material_id: rld.material_id, canal: 'whatsapp', destinatario: 'Agrícola Los Robles' }, NUEVA);
+  B.registrarEnvio(db, { material_id: rld.material_id, canal: 'link' }, ADM);
+  r = B.getBiblioteca(db, {}, NUEVA);
+  assert.deepEqual(r.destinatarios, ['Agrícola Los Robles', 'Constructora del Sur']);
+  assert.equal(r.materiales.find((m) => m.codigo === 'RLD-01').envios_equipo, 3);
+  const mis = B.getMisEnvios(db, {}, NUEVA);
+  assert.equal(mis.total, 2);
+  assert.equal(mis.clientes, 2);
+  assert.deepEqual(mis.envios.map((e) => e.canal).sort(), ['correo', 'whatsapp']);
+  assert.equal(typeof ACCIONES.getMisEnviosBiblioteca, 'function');
+});

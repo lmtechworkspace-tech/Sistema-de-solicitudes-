@@ -523,6 +523,7 @@ const ACCIONES = {
   guardarMaterialBiblioteca: (db, data, contexto) => Biblioteca.guardarMaterial(db, data, contexto),
   importarCatalogoBiblioteca: (db, data, contexto) => Biblioteca.importarCatalogo(db, data, contexto),
   getAvanceBiblioteca: (db, data, contexto) => Biblioteca.getAvance(db, data, contexto),
+  getMisEnviosBiblioteca: (db, data, contexto) => Biblioteca.getMisEnvios(db, data, contexto),
   retirarMaterialBiblioteca: (db, data, contexto) => Biblioteca.retirarMaterial(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
