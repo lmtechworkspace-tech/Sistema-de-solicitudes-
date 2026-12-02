@@ -54,12 +54,12 @@ function listaCorreos_(valor) {
 function misCorreos_(contexto) { return [...new Set([].concat(contexto.emails || [], contexto.email || []).map(correo_).filter(Boolean))]; }
 function sinSesion_() { return { _forbidden: true, message: 'Ingresa a SIGSO para ver la biblioteca.' }; }
 
-function administra_(db, contexto) {
+function administra_(db, contexto, miembros) {
   if (!contexto) return false;
   if (contexto.super_admin === true || contexto.rol === 'ADM') return true;
   try { if (require('./calidadSgc').gobiernaSgc_(db, contexto)) return true; } catch (err) { /* sin SGC */ }
   const mios = new Set(misCorreos_(contexto));
-  return leerSeguro_(db, 'CI_MIEMBROS').some((m) => esVerdadero_(m.activa) && m.depto === 'MARKETING' &&
+  return (miembros || leerSeguro_(db, 'CI_MIEMBROS')).some((m) => esVerdadero_(m.activa) && m.depto === 'MARKETING' &&
     mios.has(correo_(m.usuario_email)) && (m.rol === 'JEFATURA' || m.rol === 'REGISTRA'));
 }
 
@@ -81,17 +81,18 @@ function acceso_(m) {
   const modo = m.acceso_modo === 'todos' || m.acceso_modo === 'restringido' ? m.acceso_modo : (m.empresa === 'Interno' ? 'restringido' : 'todos');
   return { modo, personas: listaJson_(m.acceso_personas).map(correo_).filter(Boolean), areas: listaJson_(m.acceso_areas).map(String), por_defecto: !m.acceso_modo };
 }
-function areasDe_(db, correos, rol) {
+function areasDe_(db, correos, rol, miembros) {
   const set = new Set(correos);
-  const areas = new Set(leerSeguro_(db, 'CI_MIEMBROS').filter((m) => esVerdadero_(m.activa) && set.has(correo_(m.usuario_email))).map((m) => m.depto));
+  const areas = new Set((miembros || leerSeguro_(db, 'CI_MIEMBROS')).filter((m) => esVerdadero_(m.activa) && set.has(correo_(m.usuario_email))).map((m) => m.depto));
   if (rol === 'GERENCIA') areas.add('GERENCIA');
   if (rol === 'JEFATURA') areas.add('JEFATURA');
   return areas;
 }
 // Quién es quien mira, una sola vez por pedido: sus correos, sus áreas y si administra.
-function perfil_(db, contexto) {
+// miembros: CI_MIEMBROS ya leído (para no leerlo una vez por persona en los listados).
+function perfil_(db, contexto, miembros) {
   const correos = misCorreos_(contexto);
-  return { correos: new Set(correos), areas: areasDe_(db, correos, contexto && contexto.rol), administra: administra_(db, contexto) };
+  return { correos: new Set(correos), areas: areasDe_(db, correos, contexto && contexto.rol, miembros), administra: administra_(db, contexto, miembros) };
 }
 function puedeVer_(m, perfil) {
   if (perfil.administra) return true;
@@ -494,6 +495,7 @@ function getAvance(db, data, contexto) {
     if (String(v.fecha) > r.ultima) r.ultima = String(v.fecha);
   });
   const fichas = new Map(leerSeguro_(db, 'SGC_PERSONAS').filter((p) => esVerdadero_(p.activa)).map((p) => [correo_(p.usuario_email), p]));
+  const miembros = leerSeguro_(db, 'CI_MIEMBROS');
   const cuentas = leerSeguro_(db, 'CUENTAS_PORTAL').filter((c) => c.activo === true || c.activo === 'TRUE' || c.activo === 1);
   const personas = cuentas.map((c) => {
     const correos = listaCorreos_(c.emails);
@@ -503,7 +505,8 @@ function getAvance(db, data, contexto) {
     correos.forEach((x) => { const v = porCorreo.get(x); if (v) { v.vistos.forEach((id) => r.vistos.add(id)); if (v.ultima > r.ultima) r.ultima = v.ultima; } });
     const ficha = correos.map((x) => fichas.get(x)).find(Boolean);
     // Su inducción cuenta solo lo obligatorio que esa cuenta puede ver.
-    const suyos = obligatorios.filter((m) => puedeVer_(m, perfil_(db, { emails: correos, email: k, rol: c.rol, super_admin: esVerdadero_(c.super_admin) })));
+    const pf = perfil_(db, { emails: correos, email: k, rol: c.rol, super_admin: esVerdadero_(c.super_admin) }, miembros);
+    const suyos = obligatorios.filter((m) => puedeVer_(m, pf));
     const idsSuyos = new Set(suyos.map((m) => m.material_id));
     const vistosOblig = [...r.vistos].filter((id) => idsOblig.has(id) && idsSuyos.has(id)).length;
     return {
@@ -562,10 +565,11 @@ function retirarMaterial(db, data, contexto) {
 function getPermisos(db, data, contexto) {
   if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador deciden quién ve qué.' };
   const fichas = new Map(leerSeguro_(db, 'SGC_PERSONAS').filter((p) => esVerdadero_(p.activa)).map((p) => [correo_(p.usuario_email), p]));
+  const miembros = leerSeguro_(db, 'CI_MIEMBROS');
   const personas = leerSeguro_(db, 'CUENTAS_PORTAL').filter((c) => c.activo === true || c.activo === 'TRUE' || c.activo === 1).map((c) => {
     const correos = listaCorreos_(c.emails);
     const ficha = correos.map((x) => fichas.get(x)).find(Boolean);
-    const p = perfil_(db, { emails: correos, email: correos[0] || '', rol: c.rol, super_admin: esVerdadero_(c.super_admin) });
+    const p = perfil_(db, { emails: correos, email: correos[0] || '', rol: c.rol, super_admin: esVerdadero_(c.super_admin) }, miembros);
     return { email: correos[0] || correo_(c.usuario), correos, nombre: (ficha && ficha.nombre) || c.nombre || c.usuario, cargo: (ficha && ficha.cargo) || c.cargo || '',
       rol: c.rol, areas: [...p.areas], administra: p.administra };
   }).filter((p) => p.email).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));

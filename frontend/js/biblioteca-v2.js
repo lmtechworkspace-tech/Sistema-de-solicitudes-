@@ -129,6 +129,34 @@
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Mi espacio · Biblioteca</span><h1>' + U.esc(v.titulo) + '</h1>' +
       '<span class="sx2-tenue" style="font-size:.875rem">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
   }
+  // Rapidez (2026-12-02): el servidor está lejos (~0,3 s por viaje). Cambiar de vista ya
+  // no vuelve a pedir todo: se pinta al instante con lo que hay y solo se pide al
+  // servidor lo que falta o lo que tiene más de un rato. «Actualizar» y cualquier
+  // cambio (guardar, importar, permisos) sí traen todo de nuevo (cargar).
+  var datosEn_ = 0, extraEn_ = {};
+  var EXTRA = { avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}] };
+  function guardarExtra(v, r) {
+    var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
+    if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
+    extraEn_[v] = Date.now();
+  }
+  function tieneExtra(v) { return v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : true; }
+  function mostrarVista() {
+    if (!datos_ || !document.getElementById('biblioteca-v2')) { cargar(false); return; }
+    pintar(true);
+    window.scrollTo(0, 0);
+    var v = vista_, t = turno_;
+    var viejo = Date.now() - datosEn_ > 120000;
+    var faltaExtra = EXTRA[v] && (!tieneExtra(v) || Date.now() - (extraEn_[v] || 0) > 60000);
+    if (!viejo && !faltaExtra) return;
+    var pedidos = [viejo ? api('getBiblioteca', {}) : null, faltaExtra ? api(EXTRA[v][0], EXTRA[v][1]) : null];
+    Promise.all(pedidos).then(function (r) {
+      if (t !== turno_ || v !== vista_) return;
+      if (r[0] && r[0].ok) { datos_ = r[0].data; datosEn_ = Date.now(); }
+      if (r[1]) guardarExtra(v, r[1]);
+      pintar(true);
+    });
+  }
   function cargar(silencioso) {
     var c = contenedor();
     if (!c) return;
@@ -147,11 +175,10 @@
       }
       var antes = admin();
       datos_ = r[0].data;
+      datosEn_ = Date.now();
       if (antes !== admin()) registrarArbol();
       if ((vista_ === 'catalogo' || vista_ === 'avance' || vista_ === 'permisos') && !admin()) vista_ = 'explorar';
-      if (r[1] && vista_ === 'avance') avance_ = r[1].ok ? r[1].data : { error: r[1].message };
-      if (r[1] && vista_ === 'envios') misEnvios_ = r[1].ok ? r[1].data : { error: r[1].message };
-      if (r[1] && vista_ === 'permisos') permisos_ = r[1].ok ? r[1].data : { error: r[1].message };
+      if (r[1]) guardarExtra(vista_, r[1]);
       pintar(!!silencioso);
     });
   }
@@ -171,7 +198,7 @@
     var est = ESTADO[m.estado] || ESTADO.VIGENTE;
     var sinLink = !m.link;
     var elegido = sel_.indexOf(m.material_id) !== -1;
-    return '<article class="bb-tarjeta bb-c--' + (COLOR_EMPRESA[m.empresa] || 'int') + ' sx2-entra' + (m.visto ? ' bb-tarjeta--vista' : '') + (elegido ? ' bb-tarjeta--elegida' : '') + '" style="--i:' + Math.min(i + 2, 14) + '" data-bb="' + U.esc(m.material_id) + '">' +
+    return '<article class="bb-tarjeta bb-c--' + (COLOR_EMPRESA[m.empresa] || 'int') + ' sx2-entra' + (m.visto ? ' bb-tarjeta--vista' : '') + (elegido ? ' bb-tarjeta--elegida' : '') + '" style="--i:' + Math.min(i + 2, 8) + '" data-bb="' + U.esc(m.material_id) + '">' +
       (m.se_comparte ? '<label class="bb-tarjeta__sel" title="Seleccionar para enviar junto con otros"><input type="checkbox" class="js-bb-sel"' + (elegido ? ' checked' : '') + ' aria-label="Seleccionar ' + U.esc(m.titulo) + '" /></label>' : '') +
       '<button type="button" class="bb-tarjeta__portada js-bb-ver" title="Ver ' + U.esc(m.titulo) + '"' + (sinLink ? ' disabled' : '') + '>' +
         (m.miniatura ? '<img class="bb-tarjeta__img" src="' + U.esc(m.miniatura) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />' : '') +
@@ -566,6 +593,7 @@
   function registrar(m, canal, destinatario) {
     api('registrarEnvioBiblioteca', { material_id: m.material_id, canal: canal, destinatario: destinatario || '' }).then(function (r) {
       if (r && r.ok && datos_) datos_.mis_envios = (datos_.mis_envios || 0) + 1;
+      extraEn_.envios = 0; // «Mis envíos» se vuelve a pedir la próxima vez que se abra
     });
   }
   function copiar(texto) {
@@ -860,7 +888,8 @@
     vista_ = VISTAS[v] ? v : 'explorar';
     if ((vista_ === 'catalogo' || vista_ === 'avance' || vista_ === 'permisos') && datos_ && !admin()) vista_ = 'explorar';
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
-    cargar(!!datos_ && !!document.getElementById('biblioteca-v2') && vista_ !== 'avance' && vista_ !== 'envios' && vista_ !== 'permisos');
+    turno_++;
+    mostrarVista();
   }
 
   registrarArbol();
