@@ -69,6 +69,8 @@
   function desmontar() { var c = document.getElementById('biblioteca-v2'); if (c) c.remove(); }
   function admin() { return !!(datos_ && datos_.puede_administrar); }
   function porCodigo(cod) { return (datos_ && datos_.materiales || []).filter(function (m) { return m.codigo === cod; })[0]; }
+  // Lo retirado y lo que no tiene archivo solo se ve en el Catálogo (quien administra).
+  function activos() { return (datos_ && datos_.materiales || []).filter(function (m) { return m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO'; }); }
   function porId(id) { return (datos_ && datos_.materiales || []).filter(function (m) { return m.material_id === id; })[0]; }
 
   // --- Árbol del sidebar ---------------------------------------------------------------
@@ -155,7 +157,7 @@
   }
   function filtrados() {
     var q = busca_.trim().toLowerCase();
-    return (datos_.materiales || []).filter(function (m) {
+    return activos().filter(function (m) {
       if (filtroEmpresa_ && m.empresa !== filtroEmpresa_) return false;
       if (filtroTipo_ && m.tipo !== filtroTipo_) return false;
       if (!q) return true;
@@ -165,7 +167,7 @@
 
   // --- Vistas ---------------------------------------------------------------------------
   function vistaExplorar() {
-    var todos = datos_.materiales || [];
+    var todos = activos();
     if (!todos.length) {
       return U.card({ i: 1, cuerpo: U.vacio({ icono: 'libro', titulo: 'La biblioteca está vacía',
         texto: admin() ? 'Importa la planilla «Catalogo de videos oficiales.xlsx» para cargar todo el material de una vez.' : 'Marketing está cargando el material. Vuelve pronto.',
@@ -201,7 +203,7 @@
 
   function vistaInduccion() {
     var ind = datos_.induccion || {};
-    var obl = (datos_.materiales || []).filter(function (m) { return m.obligatorio; });
+    var obl = activos().filter(function (m) { return m.obligatorio; });
     if (!obl.length) return U.card({ i: 1, cuerpo: U.vacio({ icono: 'medalla', titulo: 'Todavía no hay material obligatorio', texto: 'Cuando Marketing marque los videos de inducción, aparecerán aquí.' }) });
     var pendientes = obl.filter(function (m) { return !m.visto; });
     var vistos = obl.filter(function (m) { return m.visto; });
@@ -214,7 +216,7 @@
   }
 
   function vistaQueEnvio() {
-    var mats = datos_.materiales || [];
+    var mats = activos();
     var reglas = '<section class="sx2-card sx2-entra" style="--i:1"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Reglas para enviar</h2></div><ul class="bb-reglas">' +
       REGLAS.map(function (r) { return '<li class="bb-regla bb-regla--' + (r[0] === 'alerta' ? 'no' : 'si') + '">' + U.ico(r[0], 16) + '<span>' + U.esc(r[1]) + '</span></li>'; }).join('') + '</ul></section>';
     var momentos = MOMENTOS.map(function (mo, i) {
@@ -323,7 +325,7 @@
       titulo: m.titulo,
       subtitulo: '<span class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</span>',
       cuerpo: (m.vista_previa ? '<div class="bb-video"><iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>' : '') +
-        (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: si no se reproduce, pide acceso a la carpeta a Marketing.</p>' : '') +
+        (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: solo para el equipo, no se envía a clientes.</p>' : '') +
         '<dl class="bb-ficha">' +
           (m.publico ? '<dt>Para quién</dt><dd>' + U.esc(m.publico) + '</dd>' : '') +
           (m.cuando ? '<dt>Cuándo enviarlo</dt><dd>' + U.esc(m.cuando) + '</dd>' : '') +
