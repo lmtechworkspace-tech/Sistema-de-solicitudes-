@@ -53,6 +53,9 @@
     // 2026-11-26: recorrido 3D de la oficina (oficina.html). Módulo de la cuenta
     // (activo en todas por defecto); los datos salen de Calidad → Personas.
     oficina: { icono: 'empresa', nombre: 'Oficina virtual', descripcion: 'Recorre la oficina: qué hace cada área y quién trabaja ahí' },
+    // 2026-12-01: Biblioteca de material (biblioteca-v2.js). CORE como novedades:
+    // todo el personal, y quien recién ingresa, ve y comparte el material del grupo.
+    biblioteca: { icono: 'libro', nombre: 'Biblioteca', descripcion: 'Videos y cursos de todas las empresas: mira, aprende y comparte' },
     // v7.0 (Fase 2, modulo de Gestion Operacional): compromisos con
     // check-in de 1 clic (documentacion/SIGSO-v7.0-propuesta-modulo-
     // gestion-operacional.md §4.4/§5.1). No es core como 'novedades' --
@@ -140,7 +143,8 @@
     credenciales: { acento: 'var(--mod-credenciales)', suave: 'var(--mod-credenciales-suave)' },
     portal_clientes: { acento: 'var(--mod-portal)', suave: 'var(--mod-portal-suave)' },
     hompy: { acento: 'var(--mod-hompy)', suave: 'var(--mod-hompy-suave)' },
-    oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' }
+    oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
+    biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' }
   };
   // Barra lateral, segunda versión (2026-10-05): cada área con su color, para reconocerla de lejos.
   var COLOR_AREA = { dep_contabilidad: 'contab', dep_rrhh: 'rrhh', dep_prevencion: 'prev', dep_marketing: 'mkt', dep_cobranzas: 'fact', dep_administracion: 'admarea' };
@@ -1329,6 +1333,8 @@
     // tenga en su lista asignada. Justo despues de home (primera posicion
     // entre los internos) porque es lo que se quiere que se vea primero.
     if (propios.indexOf('novedades') === -1) propios = ['novedades'].concat(propios);
+    // Biblioteca (2026-12-01): también core, para todo el personal y quien ingresa.
+    if (propios.indexOf('biblioteca') === -1) propios.push('biblioteca');
     // Oficina virtual: ya no se fuerza; es un módulo de la cuenta (activo en
     // todas desde el 26-11 y el Admin lo pone o lo quita en Administración).
     return propios;
@@ -1356,7 +1362,7 @@
   // 2026-10-06 (barra «Bloques»): tres grupos. «Mis solicitudes» y «Pausas
   // activas» salen del riel y viven en el panel de Inicio (FUERA_DEL_RIEL).
   var GRUPOS_SIDEBAR = [
-    { titulo: 'Mi espacio', modulos: ['home', 'novedades', 'mi_trabajo', 'bandeja', 'oficina'] },
+    { titulo: 'Mi espacio', modulos: ['home', 'novedades', 'mi_trabajo', 'bandeja', 'oficina', 'biblioteca'] },
     // Cada persona ve solo su(s) área(s); el orden es el del organigrama.
     { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.concat(['hompy', 'proyectos', 'jefatura', 'gerencia', 'pausas_coordinacion', 'calidad']) },
     { titulo: 'Sistema', modulos: ['administracion', 'portal_clientes'] }
@@ -1593,6 +1599,7 @@
     pausas_coordinacion: function () { return window.SigsoCoordinacionV2; },
     pausas: function () { return window.SigsoPausasV2; },
     novedades: function () { return window.SigsoNovedadesV2; },
+    biblioteca: function () { return window.SigsoBibliotecaV2; },
     administracion: function () { return window.SigsoAdminV2; },
     calidad: function () { return window.SigsoCalidadV2; }
   };
@@ -1757,6 +1764,9 @@
     }
     if (id === 'novedades' && window.SigsoNovedades) {
       window.SigsoNovedades.cargar();
+    }
+    if (id === 'biblioteca' && window.SigsoBibliotecaV2) {
+      window.SigsoBibliotecaV2.cargar();
     }
     if (id === 'mi_trabajo' && moduloImpl_('mi_trabajo')) {
       moduloImpl_('mi_trabajo').cargar();

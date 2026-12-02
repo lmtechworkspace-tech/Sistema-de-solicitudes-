@@ -57,6 +57,7 @@ const DocumentosVivos = require('../logica/documentosVivosSgc');
 const CargaDriveSgc = require('../logica/cargaDriveSgc');
 const Personas = require('../logica/personasSgc');
 const OficinaVirtual = require('../logica/oficinaVirtual');
+const Biblioteca = require('../logica/biblioteca');
 const NoConformidades = require('../logica/noConformidadesSgc');
 const Auditorias = require('../logica/auditoriasSgc');
 const Quejas = require('../logica/quejasSgc');
@@ -514,6 +515,15 @@ const ACCIONES = {
   // descriptor; ordenar quién se sienta dónde, solo quien gobierna Calidad.
   getOficinaVirtual: (db, data, contexto) => OficinaVirtual.getOficina(db, data, contexto),
   asignarPuestoOficina: (db, data, contexto) => OficinaVirtual.asignarPuesto(db, data, contexto),
+  // Biblioteca de material (2026-12-01): cualquier sesión ve, abre y comparte;
+  // ordenar el catálogo y ver el avance de todos, quien administra (biblioteca.js).
+  getBiblioteca: (db, data, contexto) => Biblioteca.getBiblioteca(db, data, contexto),
+  marcarVistoBiblioteca: (db, data, contexto) => Biblioteca.marcarVisto(db, data, contexto),
+  registrarEnvioBiblioteca: (db, data, contexto) => Biblioteca.registrarEnvio(db, data, contexto),
+  guardarMaterialBiblioteca: (db, data, contexto) => Biblioteca.guardarMaterial(db, data, contexto),
+  importarCatalogoBiblioteca: (db, data, contexto) => Biblioteca.importarCatalogo(db, data, contexto),
+  getAvanceBiblioteca: (db, data, contexto) => Biblioteca.getAvance(db, data, contexto),
+  retirarMaterialBiblioteca: (db, data, contexto) => Biblioteca.retirarMaterial(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),

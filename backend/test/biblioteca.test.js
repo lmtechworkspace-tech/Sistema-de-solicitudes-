@@ -1,0 +1,125 @@
+'use strict';
+
+// Biblioteca de material: catálogo importado de la planilla, inducción del
+// personal nuevo, envíos registrados y quién puede ordenar qué.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { abrirDb_, sembrarTabla_, agregarFila_, leerFilas_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+const B = require('../logica/biblioteca');
+const { ACCIONES } = require('../server/router');
+
+const TABLAS = ['BIBLIOTECA_MATERIAL', 'BIBLIOTECA_VISTAS', 'BIBLIOTECA_ENVIOS', 'CI_MIEMBROS', 'SGC_PERSONAS', 'SGC_ROLES', 'CUENTAS_PORTAL'];
+const ADM = { email: 'admin@homepymes.cl', emails: ['admin@homepymes.cl'], nombre: 'Admin', rol: 'ADM' };
+const NUEVA = { email: 'nueva@homepymes.cl', emails: ['nueva@homepymes.cl', 'nueva@gmail.com'], nombre: 'Nueva Persona', rol: 'DEV' };
+const MKT = { email: 'mkt@homepymes.cl', emails: ['mkt@homepymes.cl'], nombre: 'Marketing', rol: 'DEV' };
+
+// Como sale de «Catalogo de videos oficiales.xlsx» (título y resumen arriba, luego la tabla).
+const PLANILLA = [
+  ['Catálogo de videos oficiales'],
+  [],
+  ['Código', 'Empresa', 'Grupo', 'Video', 'Para quién', 'Cuándo enviarlo', 'Duración', 'Formato', 'Última versión', 'Estado', 'Carpeta en Drive', 'Archivo', 'Archivo WhatsApp', 'Link Drive', 'Link Drive WhatsApp', 'Nota'],
+  ['GDE-13', 'GDE', '', 'Presentación para mandantes (v2)', 'Gerencia de mandante', 'Reunión con mandante', '7:11', '16:9', '01/12/2026', 'Vigente', 'GDE', 'x.mp4', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAA13/view', '', ''],
+  ['RLD-01', 'RLD - Gestión Integral', '', 'Gestión Integral - video constructoras', 'Constructora', 'Primer contacto', '1:31', '16:9 + WhatsApp', '46347', 'Vigente', '', '', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAA01/view', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAAW1/view', ''],
+  ['RLD-P04', 'RLD - Gestión Integral', 'Preguntas frecuentes', 'Cómo cargo los documentos', 'Contratista', 'Soporte', '1:46', '16:9', '', 'Vigente', '', '', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAAP4/view', '', ''],
+  ['GDE-01', 'Retirados', '', 'Presentación para gerencias (corta)', 'Gerencia', '', '6:05', '16:9', '', 'Retirado', '', '', '', '', '', 'Reemplazada'],
+  ['INT-01', 'Interno', '', 'CRM comercial 2.0', 'Equipo GDE', 'Nunca a clientes', '11:55', '16:9', '', 'Interno', '', '', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAAI1/view', '', ''],
+  ['GDE-S01', 'GDE', 'Reels para redes (solo Marketing)', 'Todavía firmas en papel', 'Redes', '', '0:18', '9:16', '', 'Vigente', '', '', '', 'javascript:alert(1)', '', ''],
+  ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']
+];
+
+function db_() {
+  const db = abrirDb_();
+  TABLAS.forEach((h) => sembrarTabla_(db, h, COLUMNAS[h], []));
+  agregarFila_(db, 'CI_MIEMBROS', { miembro_id: 'm1', depto: 'MARKETING', usuario_email: 'mkt@homepymes.cl', rol: 'REGISTRA', activa: true });
+  agregarFila_(db, 'SGC_PERSONAS', { persona_id: 'p1', usuario_email: 'nueva@gmail.com', nombre: 'Nueva Persona', cargo: 'Asistente', jefatura_email: 'jefa@homepymes.cl', estado: 'ACTIVO', activa: true });
+  agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'c1', usuario: 'nueva', nombre: 'Nueva Persona', emails: JSON.stringify(['nueva@homepymes.cl', 'nueva@gmail.com']), rol: 'DEV', activo: true });
+  agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'c2', usuario: 'admin', nombre: 'Admin', emails: JSON.stringify(['admin@homepymes.cl']), rol: 'ADM', activo: true });
+  return db;
+}
+
+test('importa la planilla del catálogo: deduce empresa y tipo, limpia links raros y marca lo obligatorio por defecto', () => {
+  const db = db_();
+  const r = B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  assert.equal(r.creados, 6);
+  assert.equal(r.omitidos, 0);
+  const por = Object.fromEntries(leerFilas_(db, 'BIBLIOTECA_MATERIAL', COLUMNAS.BIBLIOTECA_MATERIAL).map((m) => [m.codigo, m]));
+  assert.equal(por['RLD-01'].empresa, 'RLD');
+  assert.equal(por['RLD-01'].version_fecha, '21/11/2026', 'la fecha de Excel se convierte');
+  assert.equal(por['RLD-P04'].tipo, 'soporte');
+  assert.equal(por['GDE-S01'].tipo, 'redes');
+  assert.equal(por['INT-01'].tipo, 'interno');
+  assert.equal(por['GDE-13'].tipo, 'comercial');
+  assert.equal(por['GDE-01'].estado, 'RETIRADO');
+  assert.equal(por['GDE-S01'].link, '', 'un link que no es https no entra');
+  assert.equal(por['GDE-13'].obligatorio, true);
+  assert.equal(por['RLD-P04'].obligatorio, false);
+  // Reimportar actualiza, no duplica, y respeta lo que se marcó a mano.
+  B.guardarMaterial(db, Object.assign({}, por['RLD-P04'], { obligatorio: true }), ADM);
+  const r2 = B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  assert.equal(r2.creados, 0);
+  assert.equal(r2.actualizados, 6);
+  const p4 = leerFilas_(db, 'BIBLIOTECA_MATERIAL', COLUMNAS.BIBLIOTECA_MATERIAL).find((m) => m.codigo === 'RLD-P04');
+  assert.equal(p4.obligatorio, true);
+});
+
+test('el personal ve lo vigente y lo interno, pero no los retirados; lo interno no se comparte', () => {
+  const db = db_();
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  const r = B.getBiblioteca(db, {}, NUEVA);
+  const codigos = r.materiales.map((m) => m.codigo);
+  assert.ok(codigos.includes('INT-01'));
+  assert.ok(!codigos.includes('GDE-01'), 'el retirado no se muestra al personal');
+  assert.equal(r.puede_administrar, false);
+  const int = r.materiales.find((m) => m.codigo === 'INT-01');
+  assert.equal(int.se_comparte, false);
+  const gde = r.materiales.find((m) => m.codigo === 'GDE-13');
+  assert.equal(gde.vista_previa, 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAA13/preview');
+  assert.ok(B.getBiblioteca(db, {}, ADM).materiales.some((m) => m.codigo === 'GDE-01'), 'quien administra sí ve los retirados');
+  const env = B.registrarEnvio(db, { material_id: int.material_id, canal: 'whatsapp' }, NUEVA);
+  assert.equal(env._validationError, true);
+});
+
+test('la inducción se cumple viendo lo obligatorio, con cualquiera de los correos de la cuenta, y avisa a la jefatura', () => {
+  const db = db_();
+  sembrarTabla_(db, 'NOTIFICACIONES_APP', COLUMNAS.NOTIFICACIONES_APP || ['id'], []);
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  let r = B.getBiblioteca(db, {}, NUEVA);
+  assert.deepEqual([r.induccion.vistos, r.induccion.total, r.induccion.completa], [0, 2, false]);
+  const [a, b] = r.materiales.filter((m) => m.obligatorio);
+  B.marcarVisto(db, { material_id: a.material_id }, NUEVA);
+  B.marcarVisto(db, { material_id: a.material_id }, NUEVA); // repetir no duplica
+  const fin = B.marcarVisto(db, { material_id: b.codigo }, Object.assign({}, NUEVA, { email: 'nueva@gmail.com' }));
+  assert.equal(fin.induccion.completa, true);
+  assert.equal(fin.aviso_jefatura, true);
+  assert.equal(leerFilas_(db, 'BIBLIOTECA_VISTAS', COLUMNAS.BIBLIOTECA_VISTAS).length, 2);
+  r = B.getBiblioteca(db, {}, NUEVA);
+  assert.equal(r.induccion.pct, 100);
+});
+
+test('ordenar el catálogo: Marketing y ADM sí, el resto no; el avance cuenta envíos y cuentas', () => {
+  const db = db_();
+  assert.equal(B.importarCatalogo(db, { filas: PLANILLA }, NUEVA)._forbidden, true);
+  assert.equal(B.importarCatalogo(db, { filas: PLANILLA }, MKT).creados, 6);
+  assert.equal(B.guardarMaterial(db, { codigo: 'mal código', titulo: 'x' }, MKT)._validationError, true);
+  assert.equal(B.guardarMaterial(db, { codigo: 'RLD-10', titulo: 'RLD agrícola', link: 'http://x' }, MKT)._validationError, true);
+  assert.equal(B.guardarMaterial(db, { codigo: 'RLD-10', titulo: 'RLD Gestión Agrícola', link: 'https://drive.google.com/file/d/BBBBBBBBBBBBBBBB10/view' }, MKT).creado, true);
+  const rld = B.getBiblioteca(db, {}, NUEVA).materiales.find((m) => m.codigo === 'RLD-01');
+  B.registrarEnvio(db, { material_id: rld.material_id, canal: 'whatsapp', destinatario: 'Constructora X' }, NUEVA);
+  B.marcarVisto(db, { material_id: rld.material_id }, NUEVA);
+  assert.equal(B.getAvance(db, {}, NUEVA)._forbidden, true);
+  const av = B.getAvance(db, {}, ADM);
+  assert.equal(av.resumen.envios, 1);
+  assert.equal(av.envios_por_video[0].codigo, 'RLD-01');
+  const nueva = av.personas.find((p) => p.email === 'nueva@homepymes.cl');
+  assert.deepEqual([nueva.vistos_obligatorios, nueva.total_obligatorios], [1, 2]);
+  assert.ok(av.sin_envios.some((m) => m.codigo === 'GDE-13'));
+  assert.equal(B.retirarMaterial(db, { material_id: rld.material_id }, MKT).retirado, true);
+  assert.ok(!B.getBiblioteca(db, {}, NUEVA).materiales.some((m) => m.codigo === 'RLD-01'));
+});
+
+test('las acciones están en el router y sin sesión no se ve nada', () => {
+  ['getBiblioteca', 'marcarVistoBiblioteca', 'registrarEnvioBiblioteca', 'guardarMaterialBiblioteca', 'importarCatalogoBiblioteca', 'getAvanceBiblioteca', 'retirarMaterialBiblioteca']
+    .forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
+  assert.equal(B.getBiblioteca(db_(), {}, null)._forbidden, true);
+});

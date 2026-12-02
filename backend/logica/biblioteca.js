@@ -1,0 +1,381 @@
+'use strict';
+
+/**
+ * biblioteca.js — Biblioteca de material (2026-12-01, etapa interna del
+ * Portal de Plataformas, documentacion/portal-plataformas/).
+ *
+ * Todo el material que se produce (videos comerciales, tutoriales, reels,
+ * cursos web) en un solo lugar de SIGSO, para TODO el personal interno y para
+ * quien recién ingresa. Los videos viven en Google Drive de soporte@rld.cl
+ * («Videos oficiales»): aquí se guarda el catálogo (código fijo, para quién es,
+ * cuándo enviarlo, link) y lo que pasa con él:
+ *   - BIBLIOTECA_MATERIAL: una fila por código. El código no cambia aunque el
+ *     video se actualice (en Drive se sube una nueva versión con el mismo link).
+ *   - BIBLIOTECA_VISTAS: quién vio qué (la inducción del personal nuevo se
+ *     cumple viendo los marcados como obligatorios).
+ *   - BIBLIOTECA_ENVIOS: quién compartió qué video, por qué canal y a quién.
+ *
+ * Quién administra el catálogo (editar, importar la planilla, ver el avance de
+ * todos): super admin, ADM, quien gobierna el SGC o el personal de Marketing
+ * (CI_MIEMBROS MARKETING con JEFATURA o REGISTRA). El resto ve y comparte.
+ *
+ * Los links NO están en el repositorio: se cargan importando la planilla
+ * «Catalogo de videos oficiales.xlsx» desde la pantalla (o con un script en el
+ * servidor). Los videos del grupo Interno no se pueden compartir hacia afuera.
+ */
+
+const crypto = require('node:crypto');
+const { leerFilas_, agregarFila_, actualizarFilaPorId_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+
+const EMPRESAS = ['GDE', 'RLD', 'HomePymes Digital', 'AyB', 'Vida de Contratistas', 'Interno'];
+const TIPOS = {
+  comercial: 'Comercial', capacitacion: 'Capacitación', soporte: 'Soporte', redes: 'Redes sociales', curso: 'Curso web', interno: 'Interno'
+};
+const ESTADOS = ['VIGENTE', 'REVISAR', 'NO_ENCONTRADO', 'INTERNO', 'RETIRADO'];
+// Lo que se le pide ver a quien entra a la empresa, si nadie dijo otra cosa al importar.
+const OBLIGATORIOS_POR_DEFECTO = ['GDE-13', 'GDE-14', 'RLD-01', 'RLD-02', 'RLD-05', 'RLD-07', 'HP-02', 'HP-03', 'AYB-01'];
+
+function esVerdadero_(v) { return v === true || v === 'TRUE' || v === 1 || v === 'true'; }
+function leerSeguro_(db, hoja) { try { return leerFilas_(db, hoja, COLUMNAS[hoja]); } catch (err) { return []; } }
+function correo_(v) { return String(v || '').trim().toLowerCase(); }
+function texto_(v, max) { return String(v === null || v === undefined ? '' : v).trim().slice(0, max || 300); }
+function listaCorreos_(valor) {
+  let l = valor;
+  if (typeof l === 'string') { try { l = JSON.parse(l); } catch (err) { l = l.split(/[,;\s]+/); } }
+  return (Array.isArray(l) ? l : []).map(correo_).filter(Boolean);
+}
+// Los correos de quien mira (una cuenta puede tener varios).
+function misCorreos_(contexto) { return [...new Set([].concat(contexto.emails || [], contexto.email || []).map(correo_).filter(Boolean))]; }
+function sinSesion_() { return { _forbidden: true, message: 'Ingresa a SIGSO para ver la biblioteca.' }; }
+
+function administra_(db, contexto) {
+  if (!contexto) return false;
+  if (contexto.super_admin === true || contexto.rol === 'ADM') return true;
+  try { if (require('./calidadSgc').gobiernaSgc_(db, contexto)) return true; } catch (err) { /* sin SGC */ }
+  const mios = new Set(misCorreos_(contexto));
+  return leerSeguro_(db, 'CI_MIEMBROS').some((m) => esVerdadero_(m.activa) && m.depto === 'MARKETING' &&
+    mios.has(correo_(m.usuario_email)) && (m.rol === 'JEFATURA' || m.rol === 'REGISTRA'));
+}
+
+// Lo que se deduce del código cuando la planilla no lo dice.
+function empresaDe_(codigo, empresa) {
+  const e = texto_(empresa, 60);
+  if (/^RLD/i.test(e)) return 'RLD';
+  if (/^Interno/i.test(e)) return 'Interno';
+  if (EMPRESAS.indexOf(e) !== -1) return e;
+  const c = String(codigo || '').toUpperCase();
+  if (c.startsWith('GDE')) return 'GDE';
+  if (c.startsWith('RLD')) return 'RLD';
+  if (c.startsWith('HP')) return 'HomePymes Digital';
+  if (c.startsWith('AYB')) return 'AyB';
+  if (c.startsWith('COM')) return 'Vida de Contratistas';
+  return 'Interno';
+}
+function tipoDe_(codigo, grupo) {
+  const c = String(codigo || '').toUpperCase();
+  const g = String(grupo || '');
+  if (c.startsWith('INT')) return 'interno';
+  if (/WEB\d*$/.test(c)) return 'curso';
+  if (/^GDE-S\d/.test(c) || c.startsWith('COM') || /redes/i.test(g)) return 'redes';
+  if (/^GDE-R\d/.test(c) || /^RLD-P\d/.test(c) || /preguntas/i.test(g)) return 'soporte';
+  if (/tutorial|manual|capacitaci/i.test(g) || /^GDE-M\d/.test(c)) return 'capacitacion';
+  return 'comercial';
+}
+function estadoDe_(v) {
+  const s = String(v || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (s === 'VIGENTE' || s === 'REVISAR' || s === 'INTERNO' || s === 'RETIRADO') return s;
+  if (s === 'NO_ENCONTRADO') return s;
+  return 'VIGENTE';
+}
+// La planilla trae las fechas como número de serie de Excel (46247 = 26/11/2026).
+function fechaTexto_(v) {
+  const s = texto_(v, 20);
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000);
+    return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + d.getUTCFullYear();
+  }
+  return s;
+}
+function linkValido_(v) {
+  const s = texto_(v, 500);
+  return /^https:\/\/[^\s"'<>]+$/.test(s) ? s : '';
+}
+// Para reproducir dentro de SIGSO: Drive se ve en un marco con /preview.
+function vistaPrevia_(link) {
+  const m = /drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,})/.exec(link || '');
+  return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : '';
+}
+
+function materiales_(db) { return leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa)); }
+function publico_(m, vistos, administra) {
+  const interno = m.empresa === 'Interno' || m.estado === 'INTERNO';
+  return {
+    material_id: m.material_id, codigo: m.codigo, empresa: m.empresa, grupo: m.grupo, titulo: m.titulo,
+    publico: m.publico, cuando: m.cuando, tipo: m.tipo, tipo_nombre: TIPOS[m.tipo] || '', duracion: m.duracion, formato: m.formato,
+    version_fecha: m.version_fecha, estado: m.estado, nota: m.nota, obligatorio: esVerdadero_(m.obligatorio),
+    link: m.link || '', link_whatsapp: m.link_whatsapp || '', vista_previa: vistaPrevia_(m.link),
+    se_comparte: !interno && m.estado !== 'RETIRADO' && !!m.link,
+    visto: vistos.has(m.material_id),
+    orden: Number(m.orden) || 0,
+    // Solo quien administra ve los retirados y los no encontrados (para ordenarlos).
+    _oculto: !administra && (m.estado === 'RETIRADO' || m.estado === 'NO_ENCONTRADO')
+  };
+}
+
+function induccion_(lista) {
+  const obligatorios = lista.filter((m) => m.obligatorio && m.estado !== 'RETIRADO');
+  const vistos = obligatorios.filter((m) => m.visto).length;
+  return { total: obligatorios.length, vistos, completa: obligatorios.length > 0 && vistos === obligatorios.length, pct: obligatorios.length ? Math.round((vistos * 100) / obligatorios.length) : 0 };
+}
+
+/** Todo lo que la pantalla necesita para quien la abre. */
+function getBiblioteca(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  const mios = new Set(misCorreos_(contexto));
+  const administra = administra_(db, contexto);
+  const vistos = new Set(leerSeguro_(db, 'BIBLIOTECA_VISTAS').filter((v) => mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
+  const lista = materiales_(db).map((m) => publico_(m, vistos, administra)).filter((m) => !m._oculto)
+    .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+  lista.forEach((m) => { delete m._oculto; });
+  const misEnvios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => mios.has(correo_(e.usuario_email))).length;
+  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: misEnvios, puede_administrar: administra };
+}
+
+function buscarMaterial_(db, id) {
+  const x = texto_(id, 80);
+  return materiales_(db).find((m) => m.material_id === x || m.codigo === x) || null;
+}
+
+/** Quien abre un video lo deja como visto. Al completar lo obligatorio, se avisa a su jefatura. */
+function marcarVisto(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  const m = buscarMaterial_(db, data && data.material_id);
+  if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  const yo = correo_(contexto.email);
+  const mios = new Set(misCorreos_(contexto));
+  const todas = leerSeguro_(db, 'BIBLIOTECA_VISTAS');
+  const yaVisto = todas.some((v) => v.material_id === m.material_id && mios.has(correo_(v.usuario_email)));
+  if (!yaVisto) {
+    agregarFila_(db, 'BIBLIOTECA_VISTAS', {
+      vista_id: crypto.randomUUID(), material_id: m.material_id, codigo: m.codigo, usuario_email: yo,
+      persona_nombre: texto_(contexto.nombre, 120), fecha: new Date().toISOString()
+    });
+  }
+  const antes = getBiblioteca(db, {}, contexto);
+  const ind = antes.induccion;
+  let avisoJefatura = false;
+  // Se completó justo ahora: aviso a la jefatura de su ficha (Calidad → Personas).
+  if (!yaVisto && m && esVerdadero_(m.obligatorio) && ind.completa) {
+    const ficha = leerSeguro_(db, 'SGC_PERSONAS').find((p) => esVerdadero_(p.activa) && mios.has(correo_(p.usuario_email)));
+    const jefe = ficha && correo_(ficha.jefatura_email);
+    if (jefe) {
+      try {
+        require('./notificacionesApp').encolarLote(db, [{
+          destinatario: jefe, tipo: 'BIBLIOTECA_INDUCCION',
+          titulo: (ficha.nombre || contexto.nombre || 'Una persona de tu equipo') + ' vio todo el material de inducción',
+          mensaje: 'Completó los ' + ind.total + ' videos obligatorios de la Biblioteca: ya conoce lo que vende cada empresa del grupo.',
+          modulo_id: 'biblioteca', texto_accion: 'Abrir la biblioteca', vidaHoras: 24 * 7
+        }]);
+        avisoJefatura = true;
+      } catch (err) { /* el registro vale aunque el aviso falle */ }
+    }
+  }
+  return { visto: true, induccion: ind, aviso_jefatura: avisoJefatura };
+}
+
+const CANALES = ['whatsapp', 'link', 'link_whatsapp'];
+/** Cada vez que alguien copia o envía un link queda registrado (reportabilidad comercial). */
+function registrarEnvio(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  const m = buscarMaterial_(db, data && data.material_id);
+  if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  if (m.empresa === 'Interno' || m.estado === 'INTERNO' || m.estado === 'RETIRADO') {
+    return { _validationError: true, message: 'Este material es de uso interno: no se comparte con clientes.' };
+  }
+  const canal = CANALES.indexOf(data && data.canal) !== -1 ? data.canal : 'link';
+  agregarFila_(db, 'BIBLIOTECA_ENVIOS', {
+    envio_id: crypto.randomUUID(), material_id: m.material_id, codigo: m.codigo, empresa: m.empresa,
+    usuario_email: correo_(contexto.email), persona_nombre: texto_(contexto.nombre, 120), canal,
+    destinatario: texto_(data && data.destinatario, 160), fecha: new Date().toISOString()
+  });
+  return { registrado: true };
+}
+
+const CAMPOS = ['codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo', 'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota', 'obligatorio', 'orden'];
+function normalizar_(d) {
+  const codigo = texto_(d.codigo, 20).toUpperCase();
+  return {
+    codigo,
+    empresa: empresaDe_(codigo, d.empresa),
+    grupo: texto_(d.grupo, 80),
+    titulo: texto_(d.titulo, 160),
+    publico: texto_(d.publico, 160),
+    cuando: texto_(d.cuando, 200),
+    tipo: TIPOS[d.tipo] ? d.tipo : tipoDe_(codigo, d.grupo),
+    duracion: texto_(d.duracion, 12),
+    formato: texto_(d.formato, 40),
+    version_fecha: fechaTexto_(d.version_fecha),
+    estado: estadoDe_(d.estado),
+    link: linkValido_(d.link),
+    link_whatsapp: linkValido_(d.link_whatsapp),
+    nota: texto_(d.nota, 400),
+    obligatorio: esVerdadero_(d.obligatorio) || d.obligatorio === 'on',
+    orden: Number(d.orden) || 0
+  };
+}
+
+/** Crear o corregir una ficha del catálogo (solo quien administra). */
+function guardarMaterial(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador ordenan la biblioteca.' };
+  const n = normalizar_(data || {});
+  if (!/^[A-Z0-9]{2,5}-[A-Z0-9]{1,6}$/.test(n.codigo)) return { _validationError: true, message: 'El código debe ser como GDE-01 o RLD-P03.', fields: { codigo: 'formato' } };
+  if (!n.titulo) return { _validationError: true, message: 'Falta el nombre del material.', fields: { titulo: 'requerido' } };
+  if ((data.link && !n.link) || (data.link_whatsapp && !n.link_whatsapp)) return { _validationError: true, message: 'El link debe empezar con https://', fields: { link: 'formato' } };
+  const existente = materiales_(db).find((m) => m.codigo === n.codigo);
+  const id = data && data.material_id ? texto_(data.material_id, 80) : '';
+  if (existente && existente.material_id !== id) {
+    if (id) return { _validationError: true, message: 'Ya existe otro material con el código ' + n.codigo + '.', fields: { codigo: 'duplicado' } };
+  }
+  const sello = { actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString() };
+  const destino = id ? materiales_(db).find((m) => m.material_id === id) : existente;
+  if (destino) {
+    actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', destino.material_id, Object.assign({}, n, sello));
+    return { material_id: destino.material_id, creado: false };
+  }
+  const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true }, n, sello);
+  agregarFila_(db, 'BIBLIOTECA_MATERIAL', nuevo);
+  return { material_id: nuevo.material_id, creado: true };
+}
+
+// Encabezados de la planilla «Catalogo de videos oficiales.xlsx» → campos.
+const ENCABEZADOS = {
+  'código': 'codigo', 'codigo': 'codigo', 'empresa': 'empresa', 'grupo': 'grupo', 'video': 'titulo', 'material': 'titulo',
+  'para quién': 'publico', 'para quien': 'publico', 'cuándo enviarlo': 'cuando', 'cuando enviarlo': 'cuando',
+  'duración': 'duracion', 'duracion': 'duracion', 'formato': 'formato', 'última versión': 'version_fecha', 'ultima version': 'version_fecha',
+  'estado': 'estado', 'link drive': 'link', 'link drive whatsapp': 'link_whatsapp', 'nota': 'nota', 'obligatorio': 'obligatorio'
+};
+
+/**
+ * Importa la planilla del catálogo: data.filas = [[celda…]] con la fila de
+ * encabezados primero (o data.items ya como objetos). Por código: actualiza
+ * lo que existe y crea lo nuevo. Lo que ya estaba marcado como obligatorio a
+ * mano se respeta; a lo nuevo se le aplica la lista por defecto.
+ */
+function importarCatalogo(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador importan el catálogo.' };
+  let items = Array.isArray(data && data.items) ? data.items : null;
+  if (!items) {
+    const filas = Array.isArray(data && data.filas) ? data.filas : [];
+    const iCab = filas.findIndex((f) => Array.isArray(f) && f.some((c) => /^c[oó]digo$/i.test(String(c || '').trim())));
+    if (iCab === -1) return { _validationError: true, message: 'No encontré la fila de encabezados (Código, Empresa, Video…). ¿Es la planilla del catálogo?' };
+    const cab = filas[iCab].map((c) => ENCABEZADOS[String(c || '').trim().toLowerCase()] || '');
+    items = filas.slice(iCab + 1).filter((f) => Array.isArray(f) && f.some((c) => String(c || '').trim()))
+      .map((f) => { const o = {}; cab.forEach((k, i) => { if (k) o[k] = f[i]; }); return o; });
+  }
+  if (items.length > 2000) return { _validationError: true, message: 'La planilla es demasiado grande.' };
+  const existentes = new Map(materiales_(db).map((m) => [m.codigo, m]));
+  let creados = 0, actualizados = 0;
+  const omitidos = [];
+  items.forEach((it, i) => {
+    const n = normalizar_(it || {});
+    if (!/^[A-Z0-9]{2,5}-[A-Z0-9]{1,6}$/.test(n.codigo) || !n.titulo) { omitidos.push(i + 1); return; }
+    const previo = existentes.get(n.codigo);
+    const tieneColObligatorio = it && it.obligatorio !== undefined && it.obligatorio !== '';
+    n.obligatorio = tieneColObligatorio ? n.obligatorio : (previo ? esVerdadero_(previo.obligatorio) : OBLIGATORIOS_POR_DEFECTO.indexOf(n.codigo) !== -1);
+    n.orden = i + 1;
+    const sello = { actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString() };
+    if (previo) {
+      actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', previo.material_id, Object.assign({}, n, sello));
+      actualizados++;
+    } else {
+      agregarFila_(db, 'BIBLIOTECA_MATERIAL', Object.assign({ material_id: crypto.randomUUID(), activa: true }, n, sello));
+      creados++;
+    }
+  });
+  return { creados, actualizados, omitidos: omitidos.length, filas_omitidas: omitidos.slice(0, 20) };
+}
+
+/**
+ * Para quien administra: el avance de inducción de cada cuenta activa y los
+ * envíos de los últimos `dias` días (por persona y por video).
+ */
+function getAvance(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador ven el avance de todos.' };
+  const dias = Math.max(7, Math.min(365, Number(data && data.dias) || 90));
+  const desde = Date.now() - dias * 86400000;
+  const mats = materiales_(db);
+  const obligatorios = mats.filter((m) => esVerdadero_(m.obligatorio) && m.estado !== 'RETIRADO');
+  const idsOblig = new Set(obligatorios.map((m) => m.material_id));
+  const vistas = leerSeguro_(db, 'BIBLIOTECA_VISTAS');
+  const porCorreo = new Map();
+  vistas.forEach((v) => {
+    const k = correo_(v.usuario_email);
+    if (!porCorreo.has(k)) porCorreo.set(k, { vistos: new Set(), ultima: '' });
+    const r = porCorreo.get(k);
+    r.vistos.add(v.material_id);
+    if (String(v.fecha) > r.ultima) r.ultima = String(v.fecha);
+  });
+  const fichas = new Map(leerSeguro_(db, 'SGC_PERSONAS').filter((p) => esVerdadero_(p.activa)).map((p) => [correo_(p.usuario_email), p]));
+  const cuentas = leerSeguro_(db, 'CUENTAS_PORTAL').filter((c) => c.activo === true || c.activo === 'TRUE' || c.activo === 1);
+  const personas = cuentas.map((c) => {
+    const correos = listaCorreos_(c.emails);
+    const k = correos[0] || correo_(c.usuario);
+    // Una cuenta puede tener varios correos: se juntan las vistas de todos.
+    const r = { vistos: new Set(), ultima: '' };
+    correos.forEach((x) => { const v = porCorreo.get(x); if (v) { v.vistos.forEach((id) => r.vistos.add(id)); if (v.ultima > r.ultima) r.ultima = v.ultima; } });
+    const ficha = correos.map((x) => fichas.get(x)).find(Boolean);
+    const vistosOblig = [...r.vistos].filter((id) => idsOblig.has(id)).length;
+    return {
+      email: k, nombre: (ficha && ficha.nombre) || c.nombre || k, cargo: (ficha && ficha.cargo) || '',
+      fecha_ingreso: (ficha && ficha.fecha_ingreso) || '', vistos_obligatorios: vistosOblig, total_obligatorios: obligatorios.length,
+      pct: obligatorios.length ? Math.round((vistosOblig * 100) / obligatorios.length) : 0, vistos_total: r.vistos.size, ultima_vista: r.ultima
+    };
+  }).sort((a, b) => a.pct - b.pct || a.nombre.localeCompare(b.nombre, 'es'));
+  const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => Date.parse(e.fecha) >= desde);
+  const porVideo = {};
+  const porPersona = {};
+  envios.forEach((e) => {
+    porVideo[e.codigo] = (porVideo[e.codigo] || 0) + 1;
+    const k = correo_(e.usuario_email);
+    porPersona[k] = porPersona[k] || { email: k, nombre: e.persona_nombre || k, envios: 0 };
+    porPersona[k].envios++;
+  });
+  const titulo = new Map(mats.map((m) => [m.codigo, m]));
+  const vigentes = mats.filter((m) => m.estado === 'VIGENTE' && m.empresa !== 'Interno' && m.tipo !== 'redes' && m.link);
+  return {
+    dias,
+    personas,
+    resumen: {
+      cuentas: personas.length,
+      completas: personas.filter((p) => p.total_obligatorios && p.vistos_obligatorios === p.total_obligatorios).length,
+      sin_empezar: personas.filter((p) => !p.vistos_total).length,
+      envios: envios.length,
+      // Los cursos web y lo de redes (YouTube, se publica aparte) no cuentan.
+      sin_link: mats.filter((m) => m.estado === 'VIGENTE' && !m.link && m.tipo !== 'curso' && m.tipo !== 'redes').length
+    },
+    envios_por_video: Object.keys(porVideo).map((c) => ({ codigo: c, titulo: (titulo.get(c) || {}).titulo || c, empresa: (titulo.get(c) || {}).empresa || '', envios: porVideo[c] }))
+      .sort((a, b) => b.envios - a.envios),
+    envios_por_persona: Object.values(porPersona).sort((a, b) => b.envios - a.envios),
+    // Videos para clientes que nadie envió en el período: candidatos a revisar o retirar.
+    sin_envios: vigentes.filter((m) => !porVideo[m.codigo]).map((m) => ({ codigo: m.codigo, titulo: m.titulo, empresa: m.empresa })),
+    ultimos_envios: envios.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 50)
+      .map((e) => ({ fecha: e.fecha, codigo: e.codigo, titulo: (titulo.get(e.codigo) || {}).titulo || e.codigo, persona: e.persona_nombre || e.usuario_email, canal: e.canal, destinatario: e.destinatario }))
+  };
+}
+
+/** Retirar (no se borra: queda el historial de vistas y envíos). */
+function retirarMaterial(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador ordenan la biblioteca.' };
+  const m = buscarMaterial_(db, data && data.material_id);
+  if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, {
+    estado: 'RETIRADO', obligatorio: false, actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString()
+  });
+  return { retirado: true };
+}
+
+module.exports = {
+  getBiblioteca, marcarVisto, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
+  administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS
+};

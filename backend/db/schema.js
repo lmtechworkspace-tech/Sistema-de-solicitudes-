@@ -486,6 +486,18 @@ const COLUMNAS = {
   OFICINA_RECORRIDOS: [
     'recorrido_id', 'persona_id', 'usuario_email', 'fecha', 'salas', 'duracion_seg', 'confirmado', 'observaciones'
   ],
+  // Biblioteca de material (2026-12-01, logica/biblioteca.js): el catálogo de
+  // videos y cursos del grupo (los archivos viven en Drive de soporte@rld.cl),
+  // quién vio qué (inducción del personal nuevo) y quién compartió qué.
+  BIBLIOTECA_MATERIAL: [
+    'material_id', 'codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo',
+    'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota',
+    'obligatorio', 'orden', 'actualizado_por', 'fecha_actualizacion', 'activa'
+  ],
+  BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha'],
+  BIBLIOTECA_ENVIOS: [
+    'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha'
+  ],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [
     'doc_id', 'persona_id', 'tipo', 'nombre',
