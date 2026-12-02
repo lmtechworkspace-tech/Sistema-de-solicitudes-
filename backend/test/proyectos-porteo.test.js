@@ -597,7 +597,8 @@ test('marcarSalaVisitada: actualiza ultima_visita_sala del integrante; no falla 
 test('salud: normal sin problemas; critico con P1 atrasada; override exige motivo', () => {
   const db = db_();
   const proyecto = crearProyectoBase(db);
-  Proyectos.crearTarea(db, { proyecto_id: proyecto.proyecto_id, titulo: 'Al día', responsable_email: 'leo@rld.cl', fecha_compromiso: '2026-12-01' }, CTX_LEO);
+  // Fecha lejana a propósito: con una fija cercana (era 2026-12-01) la prueba se rompe sola cuando pasa ese día.
+  Proyectos.crearTarea(db, { proyecto_id: proyecto.proyecto_id, titulo: 'Al día', responsable_email: 'leo@rld.cl', fecha_compromiso: '2099-12-31' }, CTX_LEO);
   assert.equal(Proyectos.getDetalle(db, { proyecto_id: proyecto.proyecto_id }, CTX_LEO).salud, 'normal');
 
   const db2 = db_();
