@@ -8,7 +8,11 @@
  * Vistas (árbol del sidebar):
  *   explorar   Todo el material, por empresa y tipo, con buscador.
  *   induccion  Mi inducción: lo obligatorio para conocer lo que vende cada empresa.
- *   queenvio   ¿Qué envío?: el procedimiento de uso, por momento.
+ *   queenvio   ¿Qué envío?: asistente de 4 preguntas (empresa, quién es, rubro y
+ *              momento) que sugiere 3 videos con el porqué, más el procedimiento por momento.
+ *   envios     Mis envíos: qué compartí, a quién y cuándo, con «Reenviar».
+ * En cualquier vista se pueden seleccionar varios videos y enviarlos en un solo
+ * mensaje (WhatsApp, correo o copiar); cada envío queda registrado.
  *   catalogo   (quien administra) ordenar el catálogo e importar la planilla.
  *   avance     (quien administra) avance de inducción de cada cuenta y envíos.
  */
