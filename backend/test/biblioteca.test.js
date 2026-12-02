@@ -63,21 +63,58 @@ test('importa la planilla del catálogo: deduce empresa y tipo, limpia links rar
   assert.equal(p4.obligatorio, true);
 });
 
-test('el personal ve lo vigente y lo interno, pero no los retirados; lo interno no se comparte', () => {
+test('el personal ve lo vigente pero no los retirados ni lo interno (por defecto solo quien administra); lo interno no se comparte', () => {
   const db = db_();
   B.importarCatalogo(db, { filas: PLANILLA }, ADM);
   const r = B.getBiblioteca(db, {}, NUEVA);
   const codigos = r.materiales.map((m) => m.codigo);
-  assert.ok(codigos.includes('INT-01'));
+  assert.ok(!codigos.includes('INT-01'), 'lo interno no se muestra por defecto');
   assert.ok(!codigos.includes('GDE-01'), 'el retirado no se muestra al personal');
   assert.equal(r.puede_administrar, false);
-  const int = r.materiales.find((m) => m.codigo === 'INT-01');
-  assert.equal(int.se_comparte, false);
   const gde = r.materiales.find((m) => m.codigo === 'GDE-13');
   assert.equal(gde.vista_previa, 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAA13/preview');
-  assert.ok(B.getBiblioteca(db, {}, ADM).materiales.some((m) => m.codigo === 'GDE-01'), 'quien administra sí ve los retirados');
-  const env = B.registrarEnvio(db, { material_id: int.material_id, canal: 'whatsapp' }, NUEVA);
-  assert.equal(env._validationError, true);
+  const deAdm = B.getBiblioteca(db, {}, ADM).materiales;
+  assert.ok(deAdm.some((m) => m.codigo === 'GDE-01'), 'quien administra sí ve los retirados');
+  const int = deAdm.find((m) => m.codigo === 'INT-01');
+  assert.equal(int.se_comparte, false);
+  assert.equal(int.acceso.modo, 'restringido');
+  assert.equal(B.registrarEnvio(db, { material_id: int.material_id, canal: 'whatsapp' }, NUEVA)._forbidden, true, 'no puede ni registrarlo');
+  assert.equal(B.registrarEnvio(db, { material_id: int.material_id, canal: 'whatsapp' }, ADM)._validationError, true, 'lo interno no se comparte con clientes');
+});
+
+test('¿quién ve qué?: por video (personas y áreas), por persona, y lo que no se ve no se puede abrir', () => {
+  const db = db_();
+  agregarFila_(db, 'CI_MIEMBROS', { miembro_id: 'm2', depto: 'RRHH', usuario_email: 'nueva@gmail.com', rol: 'REGISTRA', activa: true });
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  const permisos = B.getPermisos(db, {}, ADM);
+  assert.equal(B.getPermisos(db, {}, NUEVA)._forbidden, true);
+  const int = permisos.materiales.find((m) => m.codigo === 'INT-01');
+  const rld = permisos.materiales.find((m) => m.codigo === 'RLD-01');
+  assert.deepEqual([int.modo, int.por_defecto, rld.modo], ['restringido', true, 'todos']);
+  const nueva = permisos.personas.find((p) => p.email === 'nueva@homepymes.cl');
+  assert.ok(nueva.areas.includes('RRHH'), 'sus áreas salen de los departamentos, con cualquiera de sus correos');
+  const ve = (cod) => B.getBiblioteca(db, {}, NUEVA).materiales.some((m) => m.codigo === cod);
+  // Por área: RR.HH. ve el interno.
+  B.guardarAcceso(db, { material_ids: [int.material_id], modo: 'restringido', areas: ['RRHH', 'NO_EXISTE'] }, MKT);
+  assert.equal(ve('INT-01'), true);
+  // Restringir un video comercial a una persona que no es ella: deja de verlo y no puede marcarlo.
+  B.guardarAcceso(db, { material_ids: [rld.material_id, int.material_id], modo: 'restringido', personas: ['otra@homepymes.cl'] }, ADM);
+  assert.equal(ve('RLD-01'), false);
+  assert.equal(B.marcarVisto(db, { material_id: rld.material_id }, NUEVA)._forbidden, true);
+  // Por persona: darle los dos y luego quitarle uno.
+  assert.equal(B.guardarAcceso(db, { persona: 'nueva@homepymes.cl', dar: [rld.material_id, int.material_id] }, ADM).cambios, 2);
+  assert.deepEqual([ve('RLD-01'), ve('INT-01')], [true, true]);
+  B.guardarAcceso(db, { persona: 'nueva@homepymes.cl', quitar: [int.material_id] }, ADM);
+  assert.deepEqual([ve('RLD-01'), ve('INT-01')], [true, false]);
+  // Volver a «todos».
+  B.guardarAcceso(db, { material_ids: [rld.material_id], modo: 'todos' }, ADM);
+  const otra = B.getPermisos(db, {}, ADM).materiales.find((m) => m.codigo === 'RLD-01');
+  assert.deepEqual([otra.modo, otra.personas], ['todos', []]);
+  // Reimportar la planilla no toca los permisos.
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  assert.equal(ve('INT-01'), false);
+  assert.equal(typeof ACCIONES.getPermisosBiblioteca, 'function');
+  assert.equal(typeof ACCIONES.guardarAccesoBiblioteca, 'function');
 });
 
 test('la inducción se cumple viendo lo obligatorio, con cualquiera de los correos de la cuenta, y avisa a la jefatura', () => {

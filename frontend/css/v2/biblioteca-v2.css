@@ -159,3 +159,23 @@ button.bb-mini__titulo { cursor: pointer; } button.bb-mini__titulo:hover { color
 .bb-admin-version { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 var(--sx-e-4); font-size: .8125rem; }
 /* En el panel (columna flexible) ningún bloque de la ficha se encoge: si no, el video queda en 0 px. */
 .sx2-drawer__cuerpo > .bb-bloque, .sx2-drawer__cuerpo > .bb-quien, .sx2-drawer__cuerpo > .bb-ficha, .sx2-drawer__cuerpo > .bb-version-linea, .sx2-drawer__cuerpo > .bb-admin-version { flex: none; }
+
+/* ¿Quién ve qué? (2026-12-02) */
+.bb-perm-nota { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: .8125rem; max-width: 80ch; }
+.bb-perm-nota svg { flex: none; margin-top: 2px; }
+.bb-perm-quien { font-size: .8125rem; color: var(--sx-texto-2); }
+.bb-perm-lote { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--sx-radio); background: color-mix(in srgb, var(--sx-primario) 7%, var(--sx-superficie)); border: 1px solid color-mix(in srgb, var(--sx-primario) 25%, var(--sx-borde-suave)); }
+.bb-perm-persona { max-width: 460px; }
+.bb-perm-resumen { margin: 0; font-size: .9375rem; }
+.bb-perm-lista { list-style: none; margin: 0; padding: 0; }
+.bb-perm-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--sx-borde-suave); font-size: .875rem; }
+.bb-perm-item label { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.bb-perm-item input:disabled + .bb-mono { opacity: .7; }
+.bb-perm-item--no label { color: var(--sx-texto-3); }
+.bb-perm-item > .sx2-tenue { flex: none; font-size: .75rem; }
+.bb-perm-modo { border: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.bb-perm-modo label { display: flex; gap: 8px; align-items: center; font-size: .9375rem; cursor: pointer; }
+.bb-perm-detalle .sx2-campo__et { display: block; margin: 10px 0 6px; }
+.bb-perm-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; }
+.bb-perm-checks label { display: flex; gap: 6px; align-items: baseline; font-size: .875rem; cursor: pointer; }
+.bb-perm-checks--personas { max-height: 280px; overflow-y: auto; margin-top: 8px; padding: 8px; border: 1px solid var(--sx-borde-suave); border-radius: var(--sx-radio-sm); grid-template-columns: 1fr; }

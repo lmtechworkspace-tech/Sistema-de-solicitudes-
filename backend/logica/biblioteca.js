@@ -58,6 +58,44 @@ function administra_(db, contexto) {
     mios.has(correo_(m.usuario_email)) && (m.rol === 'JEFATURA' || m.rol === 'REGISTRA'));
 }
 
+// --- Quién ve qué (2026-12-02) ------------------------------------------------------------
+// Cada material es para «todos» o «restringido» a ciertas personas (correos) y/o áreas.
+// Sin decisión guardada, lo Interno es restringido (solo quien administra) y lo demás, de todos.
+// Quien administra ve todo siempre. Áreas: los departamentos (CI_MIEMBROS) más Gerencia y
+// Jefaturas por el rol de la cuenta.
+const AREAS = [
+  ['CONTABILIDAD', 'Contabilidad'], ['RRHH', 'Recursos Humanos'], ['PREVENCION', 'Prevención de riesgos'],
+  ['MARKETING', 'Marketing'], ['COBRANZAS', 'Facturación y Cobranzas'], ['ADMINISTRACION', 'Administración'],
+  ['GERENCIA', 'Gerencia'], ['JEFATURA', 'Jefaturas']
+];
+function listaJson_(v) {
+  if (Array.isArray(v)) return v;
+  try { const p = JSON.parse(v || '[]'); return Array.isArray(p) ? p : []; } catch (err) { return []; }
+}
+function acceso_(m) {
+  const modo = m.acceso_modo === 'todos' || m.acceso_modo === 'restringido' ? m.acceso_modo : (m.empresa === 'Interno' ? 'restringido' : 'todos');
+  return { modo, personas: listaJson_(m.acceso_personas).map(correo_).filter(Boolean), areas: listaJson_(m.acceso_areas).map(String), por_defecto: !m.acceso_modo };
+}
+function areasDe_(db, correos, rol) {
+  const set = new Set(correos);
+  const areas = new Set(leerSeguro_(db, 'CI_MIEMBROS').filter((m) => esVerdadero_(m.activa) && set.has(correo_(m.usuario_email))).map((m) => m.depto));
+  if (rol === 'GERENCIA') areas.add('GERENCIA');
+  if (rol === 'JEFATURA') areas.add('JEFATURA');
+  return areas;
+}
+// Quién es quien mira, una sola vez por pedido: sus correos, sus áreas y si administra.
+function perfil_(db, contexto) {
+  const correos = misCorreos_(contexto);
+  return { correos: new Set(correos), areas: areasDe_(db, correos, contexto && contexto.rol), administra: administra_(db, contexto) };
+}
+function puedeVer_(m, perfil) {
+  if (perfil.administra) return true;
+  const a = acceso_(m);
+  if (a.modo === 'todos') return true;
+  return a.personas.some((c) => perfil.correos.has(c)) || a.areas.some((x) => perfil.areas.has(x));
+}
+function noVisible_() { return { _forbidden: true, message: 'Este material no está disponible para tu cuenta.' }; }
+
 // Lo que se deduce del código cuando la planilla no lo dice.
 function empresaDe_(codigo, empresa) {
   const e = texto_(empresa, 60);
@@ -157,10 +195,16 @@ function induccion_(lista) {
 function getBiblioteca(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const mios = new Set(misCorreos_(contexto));
-  const administra = administra_(db, contexto);
+  const yo = perfil_(db, contexto);
+  const administra = yo.administra;
   const vistos = new Set(leerSeguro_(db, 'BIBLIOTECA_VISTAS').filter((v) => mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
   const vers = versionesDe_(db);
-  const lista = materiales_(db).map((m) => publico_(m, vistos, administra, Date.now(), vers.get(m.material_id))).filter((m) => !m._oculto)
+  // Lo que la cuenta no puede ver no sale del servidor (ni el link).
+  const lista = materiales_(db).filter((m) => puedeVer_(m, yo)).map((m) => {
+    const p = publico_(m, vistos, administra, Date.now(), vers.get(m.material_id));
+    if (administra) { const a = acceso_(m); p.acceso = { modo: a.modo, personas: a.personas.length, areas: a.areas.length }; }
+    return p;
+  }).filter((m) => !m._oculto)
     .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   lista.forEach((m) => { delete m._oculto; });
   const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS');
@@ -201,6 +245,7 @@ function marcarVisto(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const m = buscarMaterial_(db, data && data.material_id);
   if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
   const yo = correo_(contexto.email);
   const mios = new Set(misCorreos_(contexto));
   const todas = leerSeguro_(db, 'BIBLIOTECA_VISTAS');
@@ -239,6 +284,7 @@ function registrarEnvio(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const m = buscarMaterial_(db, data && data.material_id);
   if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
   if (m.empresa === 'Interno' || m.estado === 'INTERNO' || m.estado === 'RETIRADO') {
     return { _validationError: true, message: 'Este material es de uso interno: no se comparte con clientes.' };
   }
@@ -451,11 +497,14 @@ function getAvance(db, data, contexto) {
     const r = { vistos: new Set(), ultima: '' };
     correos.forEach((x) => { const v = porCorreo.get(x); if (v) { v.vistos.forEach((id) => r.vistos.add(id)); if (v.ultima > r.ultima) r.ultima = v.ultima; } });
     const ficha = correos.map((x) => fichas.get(x)).find(Boolean);
-    const vistosOblig = [...r.vistos].filter((id) => idsOblig.has(id)).length;
+    // Su inducción cuenta solo lo obligatorio que esa cuenta puede ver.
+    const suyos = obligatorios.filter((m) => puedeVer_(m, perfil_(db, { emails: correos, email: k, rol: c.rol, super_admin: esVerdadero_(c.super_admin) })));
+    const idsSuyos = new Set(suyos.map((m) => m.material_id));
+    const vistosOblig = [...r.vistos].filter((id) => idsOblig.has(id) && idsSuyos.has(id)).length;
     return {
       email: k, nombre: (ficha && ficha.nombre) || c.nombre || k, cargo: (ficha && ficha.cargo) || '',
-      fecha_ingreso: (ficha && ficha.fecha_ingreso) || '', vistos_obligatorios: vistosOblig, total_obligatorios: obligatorios.length,
-      pct: obligatorios.length ? Math.round((vistosOblig * 100) / obligatorios.length) : 0, vistos_total: r.vistos.size, ultima_vista: r.ultima
+      fecha_ingreso: (ficha && ficha.fecha_ingreso) || '', vistos_obligatorios: vistosOblig, total_obligatorios: suyos.length,
+      pct: suyos.length ? Math.round((vistosOblig * 100) / suyos.length) : 0, vistos_total: r.vistos.size, ultima_vista: r.ultima
     };
   }).sort((a, b) => a.pct - b.pct || a.nombre.localeCompare(b.nombre, 'es'));
   const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => Date.parse(e.fecha) >= desde);
@@ -501,7 +550,71 @@ function retirarMaterial(db, data, contexto) {
   return { retirado: true };
 }
 
+/**
+ * ¿Quién ve qué? (solo quien administra): el acceso de cada material, las personas
+ * (cuentas activas, con sus áreas) y las áreas que se pueden elegir.
+ */
+function getPermisos(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador deciden quién ve qué.' };
+  const fichas = new Map(leerSeguro_(db, 'SGC_PERSONAS').filter((p) => esVerdadero_(p.activa)).map((p) => [correo_(p.usuario_email), p]));
+  const personas = leerSeguro_(db, 'CUENTAS_PORTAL').filter((c) => c.activo === true || c.activo === 'TRUE' || c.activo === 1).map((c) => {
+    const correos = listaCorreos_(c.emails);
+    const ficha = correos.map((x) => fichas.get(x)).find(Boolean);
+    const p = perfil_(db, { emails: correos, email: correos[0] || '', rol: c.rol, super_admin: esVerdadero_(c.super_admin) });
+    return { email: correos[0] || correo_(c.usuario), correos, nombre: (ficha && ficha.nombre) || c.nombre || c.usuario, cargo: (ficha && ficha.cargo) || c.cargo || '',
+      rol: c.rol, areas: [...p.areas], administra: p.administra };
+  }).filter((p) => p.email).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const materiales = materiales_(db).filter((m) => m.estado !== 'RETIRADO')
+    .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || (Number(a.orden) || 0) - (Number(b.orden) || 0))
+    .map((m) => Object.assign({ material_id: m.material_id, codigo: m.codigo, titulo: m.titulo, empresa: m.empresa, tipo: m.tipo }, acceso_(m)));
+  return { materiales, personas, areas: AREAS.map(([clave, nombre]) => ({ clave, nombre })) };
+}
+
+/**
+ * Guardar el acceso de uno o varios materiales a la vez:
+ *   { material_ids, modo: 'todos'|'restringido', personas: [correos], areas: [claves] }
+ * O agregar/quitar a UNA persona de varios materiales restringidos:
+ *   { persona: correo, dar: [material_ids], quitar: [material_ids] }
+ */
+function guardarAcceso(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador deciden quién ve qué.' };
+  const porId = new Map(materiales_(db).map((m) => [m.material_id, m]));
+  const sello = { actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString() };
+  const claves = new Set(AREAS.map((a) => a[0]));
+  if (data && data.persona) {
+    const quien = correo_(data.persona);
+    if (!/^[^@\s]+@[^@\s]+$/.test(quien)) return { _validationError: true, message: 'Falta la persona.' };
+    let cambios = 0;
+    const tocar = (ids, dar) => (Array.isArray(ids) ? ids : []).forEach((id) => {
+      const m = porId.get(String(id));
+      if (!m) return;
+      const a = acceso_(m);
+      const lista = new Set(a.personas);
+      if (dar) lista.add(quien); else lista.delete(quien);
+      // Dar acceso a alguien deja el material restringido (si era de todos, ya lo veía).
+      if (a.modo === 'todos' && dar) return;
+      actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, Object.assign({
+        acceso_modo: 'restringido', acceso_personas: JSON.stringify([...lista]), acceso_areas: JSON.stringify(a.areas)
+      }, sello));
+      cambios++;
+    });
+    tocar(data.dar, true);
+    tocar(data.quitar, false);
+    return { cambios };
+  }
+  const ids = (Array.isArray(data && data.material_ids) ? data.material_ids : []).map(String).filter((id) => porId.has(id));
+  if (!ids.length) return { _validationError: true, message: 'Elige al menos un material.' };
+  const modo = data.modo === 'restringido' ? 'restringido' : 'todos';
+  const personas = [...new Set((Array.isArray(data.personas) ? data.personas : []).map(correo_).filter((c) => /^[^@\s]+@[^@\s]+$/.test(c)))];
+  const areas = [...new Set((Array.isArray(data.areas) ? data.areas : []).map(String).filter((a) => claves.has(a)))];
+  ids.forEach((id) => actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', id, Object.assign({
+    acceso_modo: modo, acceso_personas: JSON.stringify(modo === 'todos' ? [] : personas), acceso_areas: JSON.stringify(modo === 'todos' ? [] : areas)
+  }, sello)));
+  return { cambios: ids.length, modo };
+}
+
 module.exports = {
+  getPermisos, guardarAcceso, puedeVer_, acceso_,
   registrarVersion, parsearVersiones_,
   getMisEnvios, esReciente_, miniatura_,
   getBiblioteca, marcarVisto, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,

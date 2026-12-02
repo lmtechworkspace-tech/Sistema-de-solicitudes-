@@ -26,7 +26,8 @@
     queenvio: { titulo: '¿Qué envío?', sub: 'Responde cuatro preguntas y te digo qué video mandar, y por qué.' },
     envios: { titulo: 'Mis envíos', sub: 'Lo que compartiste, a quién y cuándo: para hacer seguimiento o reenviarlo.' },
     catalogo: { titulo: 'Catálogo', sub: 'Ordena el material: códigos, links, estado y qué es obligatorio.' },
-    avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' }
+    avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' },
+    permisos: { titulo: '¿Quién ve qué?', sub: 'Decide qué material ve cada persona. Lo interno, si no decides otra cosa, solo lo ve administración.' }
   };
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
   var ESTADO = { VIGENTE: ['Vigente', 'ok'], REVISAR: ['Por revisar', 'alerta'], NO_ENCONTRADO: ['Sin archivo', 'critico'], INTERNO: ['Interno', 'neutro'], RETIRADO: ['Retirado', 'neutro'] };
@@ -57,6 +58,7 @@
   var vista_ = 'explorar', datos_ = null, avance_ = null, misEnvios_ = null, turno_ = 0;
   var filtroEmpresa_ = '', filtroTipo_ = '', busca_ = '', buscaEnvios_ = '';
   var sel_ = [];          // material_id seleccionados para enviar juntos
+  var permisos_ = null, modoPerm_ = 'video', permSel_ = [], permPersona_ = '', permEmpresa_ = '';
   var resp_ = {};         // respuestas del asistente «¿Qué le envío?»
 
   // Asistente: cuatro preguntas → los videos que calzan, con el porqué.
@@ -110,9 +112,10 @@
         { id: 'queenvio', nombre: '¿Qué envío?', icono: 'bombilla', items: [{ id: 'queenvio', nombre: '¿Qué envío?' }] },
         { id: 'envios', nombre: 'Mis envíos', icono: 'comentario', items: [{ id: 'envios', nombre: 'Mis envíos' }] },
         { id: 'catalogo', nombre: 'Catálogo', icono: 'ajustes', items: [{ id: 'catalogo', nombre: 'Catálogo' }] },
+        { id: 'permisos', nombre: '¿Quién ve qué?', icono: 'candado', items: [{ id: 'permisos', nombre: '¿Quién ve qué?' }] },
         { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'Inducción y envíos', items: [{ id: 'avance', nombre: 'Avance y envíos' }] }
       ],
-      visible: function (llave) { return (llave === 'catalogo' || llave === 'avance') ? admin() : true; }
+      visible: function (llave) { return (llave === 'catalogo' || llave === 'avance' || llave === 'permisos') ? admin() : true; }
     });
     if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol();
   }
@@ -134,6 +137,7 @@
     var pedidos = [api('getBiblioteca', {})];
     if (vista_ === 'avance') pedidos.push(api('getAvanceBiblioteca', { dias: 90 }));
     if (vista_ === 'envios') pedidos.push(api('getMisEnviosBiblioteca', {}));
+    if (vista_ === 'permisos') pedidos.push(api('getPermisosBiblioteca', {}));
     Promise.all(pedidos).then(function (r) {
       if (t !== turno_) return;
       if (!r[0] || !r[0].ok) {
@@ -144,9 +148,10 @@
       var antes = admin();
       datos_ = r[0].data;
       if (antes !== admin()) registrarArbol();
-      if ((vista_ === 'catalogo' || vista_ === 'avance') && !admin()) vista_ = 'explorar';
+      if ((vista_ === 'catalogo' || vista_ === 'avance' || vista_ === 'permisos') && !admin()) vista_ = 'explorar';
       if (r[1] && vista_ === 'avance') avance_ = r[1].ok ? r[1].data : { error: r[1].message };
       if (r[1] && vista_ === 'envios') misEnvios_ = r[1].ok ? r[1].data : { error: r[1].message };
+      if (r[1] && vista_ === 'permisos') permisos_ = r[1].ok ? r[1].data : { error: r[1].message };
       pintar(!!silencioso);
     });
   }
@@ -154,7 +159,7 @@
     var c = contenedor();
     if (!c || !datos_) return;
     var y = window.scrollY;
-    var cuerpo = vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : vistaExplorar();
+    var cuerpo = vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : vistaExplorar();
     c.innerHTML = '<div class="sx2-pagina bb">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
     if (silencioso) { c.querySelectorAll('.sx2-entra').forEach(function (el) { el.style.animation = 'none'; }); window.scrollTo(0, y); }
     U.animar(c);
@@ -355,6 +360,119 @@
           '<td>' + chipEmpresa(e) + ' <span class="bb-mono">' + U.esc(e.codigo) + '</span> ' + U.esc(e.titulo) + '</td><td>' + U.esc(CANAL[e.canal] || e.canal) + '</td>' +
           '<td>' + (e.vigente ? U.boton({ texto: 'Reenviar', icono: 'derivar', sm: true, variante: 'fantasma', clase: 'js-bb-reenviar' }) : '<span class="sx2-tenue">Retirado</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div></section>';
+  }
+
+  // --- ¿Quién ve qué? (quien administra) -------------------------------------------------------
+  function nombreArea(clave) { var a = ((permisos_ && permisos_.areas) || []).filter(function (x) { return x.clave === clave; })[0]; return a ? a.nombre : clave; }
+  function nombrePersona(correo) { var p = ((permisos_ && permisos_.personas) || []).filter(function (x) { return x.correos.indexOf(correo) !== -1; })[0]; return p ? p.nombre : correo; }
+  function quienLoVe(m) {
+    if (m.modo === 'todos') return U.badge('Todo el personal', 'ok');
+    var partes = m.areas.map(nombreArea).concat(m.personas.map(nombrePersona));
+    if (!partes.length) return U.badge('Solo administración', 'neutro') + (m.por_defecto ? ' <span class="sx2-tenue" style="font-size:.75rem">(por ser interno)</span>' : '');
+    return U.badge('Solo algunos', 'alerta') + ' <span class="bb-perm-quien">' + U.esc(partes.join(', ')) + '</span>';
+  }
+  function vistaPermisos() {
+    if (!permisos_) return U.esqueleto('tabla', 6);
+    if (permisos_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: permisos_.error }) });
+    var mats = permisos_.materiales || [];
+    var restringidos = mats.filter(function (m) { return m.modo === 'restringido'; }).length;
+    var cab = '<div class="sx2-fila-kpis">' +
+        U.kpi({ i: 0, icono: 'libro', tono: 'ok', etiqueta: 'Para todo el personal', valor: mats.length - restringidos, unidad: 'materiales' }) +
+        U.kpi({ i: 1, icono: 'candado', tono: restringidos ? 'alerta' : 'neutro', etiqueta: 'Restringidos', valor: restringidos, unidad: 'solo algunos o administración' }) +
+        U.kpi({ i: 2, icono: 'equipo', tono: 'primario', etiqueta: 'Personas', valor: (permisos_.personas || []).length, unidad: 'cuentas activas' }) +
+      '</div>' +
+      '<div class="sx2-entra">' + U.segmento([{ id: 'video', texto: 'Por video', icono: 'libro' }, { id: 'persona', texto: 'Por persona', icono: 'persona' }], modoPerm_, 'js-bb-perm-modo') + '</div>' +
+      '<p class="sx2-tenue bb-perm-nota sx2-entra">' + U.ico('info', 14) + ' Esto decide qué aparece en SIGSO. Quien ya tenga un link de Drive guardado lo puede seguir abriendo: para lo más sensible, conviene además dejar su carpeta de Drive privada.</p>';
+    return cab + (modoPerm_ === 'persona' ? permisosPorPersona() : permisosPorVideo());
+  }
+  function permisosPorVideo() {
+    var mats = (permisos_.materiales || []).filter(function (m) { return !permEmpresa_ || m.empresa === permEmpresa_; });
+    var empresas = []; (permisos_.materiales || []).forEach(function (m) { if (empresas.indexOf(m.empresa) === -1) empresas.push(m.empresa); });
+    var todosMarcados = mats.length && mats.every(function (m) { return permSel_.indexOf(m.material_id) !== -1; });
+    return '<div class="sx2-chips sx2-entra">' + U.chip({ texto: 'Todas', activo: !permEmpresa_, clase: 'js-bb-perm-emp', datos: { v: '' } }) +
+        empresas.map(function (e) { return U.chip({ texto: e, activo: permEmpresa_ === e, clase: 'js-bb-perm-emp', datos: { v: e } }); }).join('') + '</div>' +
+      (permSel_.length ? '<div class="bb-perm-lote sx2-entra"><strong>' + permSel_.length + ' seleccionados</strong>' +
+        U.boton({ texto: 'Cambiar quién los ve', icono: 'candado', sm: true, variante: 'primario', clase: 'js-bb-perm-lote' }) +
+        U.boton({ texto: 'Quitar selección', sm: true, variante: 'fantasma', clase: 'js-bb-perm-limpiar' }) + '</div>' : '') +
+      '<section class="sx2-card sx2-card--sin-relleno sx2-entra"><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr>' +
+        '<th><input type="checkbox" class="js-bb-perm-todos" aria-label="Seleccionar todos"' + (todosMarcados ? ' checked' : '') + ' /></th><th>Código</th><th>Material</th><th>Quién lo ve</th><th></th></tr></thead><tbody>' +
+      mats.map(function (m) {
+        return '<tr data-perm="' + U.esc(m.material_id) + '"><td><input type="checkbox" class="js-bb-perm-sel" aria-label="Seleccionar ' + U.esc(m.codigo) + '"' + (permSel_.indexOf(m.material_id) !== -1 ? ' checked' : '') + ' /></td>' +
+          '<td class="bb-mono">' + U.esc(m.codigo) + '</td><td>' + chipEmpresa(m) + ' ' + U.esc(m.titulo) + '</td><td>' + quienLoVe(m) + '</td>' +
+          '<td>' + U.boton({ texto: 'Cambiar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-bb-perm-editar' }) + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>';
+  }
+  function permisosPorPersona() {
+    var personas = permisos_.personas || [];
+    var p = personas.filter(function (x) { return x.email === permPersona_; })[0];
+    var selector = '<label class="sx2-campo bb-perm-persona sx2-entra"><span class="sx2-campo__et">Persona</span><select class="sx2-input js-bb-perm-persona" id="bb-perm-persona"><option value="">Elige a una persona…</option>' +
+      personas.map(function (x) { return '<option value="' + U.esc(x.email) + '"' + (x.email === permPersona_ ? ' selected' : '') + '>' + U.esc(x.nombre + (x.cargo ? ' — ' + x.cargo : '')) + '</option>'; }).join('') + '</select></label>';
+    if (!p) return selector + U.card({ cuerpo: U.vacio({ icono: 'persona', titulo: 'Elige a una persona', texto: 'Verás todo el material que puede ver y podrás darle o quitarle lo restringido, como lo interno.' }) });
+    if (p.administra) return selector + U.card({ cuerpo: U.vacio({ icono: 'escudo', titulo: p.nombre + ' administra la Biblioteca', texto: 'Ve todo el material siempre, incluido lo interno y lo retirado.' }) });
+    var grupos = {};
+    (permisos_.materiales || []).forEach(function (m) { (grupos[m.empresa] = grupos[m.empresa] || []).push(m); });
+    var puede = function (m) {
+      if (m.modo === 'todos') return { ve: true, por: 'todos' };
+      if (m.personas.some(function (c) { return p.correos.indexOf(c) !== -1; })) return { ve: true, por: 'persona' };
+      var area = m.areas.filter(function (a) { return p.areas.indexOf(a) !== -1; })[0];
+      return area ? { ve: true, por: 'area', area: area } : { ve: false };
+    };
+    var cuenta = (permisos_.materiales || []).filter(function (m) { return puede(m).ve; }).length;
+    return selector + '<p class="bb-perm-resumen sx2-entra"><strong>' + U.esc(p.nombre) + '</strong> ve <strong>' + cuenta + '</strong> de ' + (permisos_.materiales || []).length + ' materiales' +
+        (p.areas.length ? ' · áreas: ' + U.esc(p.areas.map(nombreArea).join(', ')) : '') + '.</p>' +
+      Object.keys(grupos).map(function (e) {
+        return '<section class="sx2-card sx2-entra"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">' + chipEmpresa({ empresa: e }) + '</h2></div><ul class="bb-perm-lista">' + grupos[e].map(function (m) {
+          var x = puede(m);
+          var fijo = x.por === 'todos' || x.por === 'area';
+          var nota = x.por === 'todos' ? 'Para todo el personal' : x.por === 'area' ? 'Por su área (' + nombreArea(x.area) + ')' : x.ve ? 'Asignado a esta persona' : 'No lo ve';
+          return '<li class="bb-perm-item' + (x.ve ? '' : ' bb-perm-item--no') + '" data-perm="' + U.esc(m.material_id) + '"><label>' +
+            '<input type="checkbox" class="js-bb-perm-dar"' + (x.ve ? ' checked' : '') + (fijo ? ' disabled' : '') + ' /> <span class="bb-mono">' + U.esc(m.codigo) + '</span> ' + U.esc(m.titulo) + '</label>' +
+            '<span class="sx2-tenue">' + U.esc(nota) + '</span></li>';
+        }).join('') + '</ul></section>';
+      }).join('') +
+      '<p class="sx2-tenue" style="font-size:.8125rem">Lo que es «para todo el personal» se cambia en la vista Por video. Lo que ve por su área, en las áreas del video.</p>';
+  }
+  function editarAcceso(ids) {
+    var mats = (permisos_.materiales || []).filter(function (m) { return ids.indexOf(m.material_id) !== -1; });
+    if (!mats.length) return;
+    var base = mats.length === 1 ? mats[0] : { modo: 'restringido', personas: [], areas: [] };
+    var personas = permisos_.personas || [];
+    U.formulario({
+      titulo: mats.length === 1 ? '¿Quién ve ' + mats[0].codigo + '?' : '¿Quién ve estos ' + mats.length + ' materiales?',
+      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">' + U.esc(mats.map(function (m) { return m.codigo; }).join(', ')) + '</span>',
+      ancho: true,
+      campos: '<fieldset class="bb-perm-modo"><legend class="sx2-campo__et">Quién lo ve</legend>' +
+          '<label><input type="radio" name="modo" value="todos"' + (base.modo === 'todos' ? ' checked' : '') + ' /> <strong>Todo el personal</strong></label>' +
+          '<label><input type="radio" name="modo" value="restringido"' + (base.modo !== 'todos' ? ' checked' : '') + ' /> <strong>Solo administración y quienes elija abajo</strong></label></fieldset>' +
+        '<div class="bb-perm-detalle"><p class="sx2-campo__et">Áreas</p><div class="bb-perm-checks">' + (permisos_.areas || []).map(function (a) {
+          return '<label><input type="checkbox" name="area" value="' + U.esc(a.clave) + '"' + (base.areas.indexOf(a.clave) !== -1 ? ' checked' : '') + ' /> ' + U.esc(a.nombre) + '</label>';
+        }).join('') + '</div>' +
+        '<p class="sx2-campo__et">Personas</p><input type="search" class="sx2-input js-bb-perm-filtro" id="bb-perm-filtro" placeholder="Buscar persona…" />' +
+        '<div class="bb-perm-checks bb-perm-checks--personas">' + personas.filter(function (p) { return !p.administra; }).map(function (p) {
+          var marcada = base.personas.some(function (c) { return p.correos.indexOf(c) !== -1; });
+          return '<label data-nombre="' + U.esc((p.nombre + ' ' + p.cargo).toLowerCase()) + '"><input type="checkbox" name="persona" value="' + U.esc(p.email) + '"' + (marcada ? ' checked' : '') + ' /> ' + U.esc(p.nombre) +
+            (p.cargo ? ' <span class="sx2-tenue">' + U.esc(p.cargo) + '</span>' : '') + '</label>';
+        }).join('') + '</div></div>',
+      boton: 'Guardar',
+      aviso: 'Permisos guardados.',
+      alMontar: function (form) {
+        var detalle = form.querySelector('.bb-perm-detalle');
+        var sync = function () { detalle.hidden = form.querySelector('input[name=modo]:checked').value === 'todos'; };
+        form.addEventListener('change', sync); sync();
+        form.querySelector('.js-bb-perm-filtro').addEventListener('input', function (ev) {
+          var q = ev.target.value.trim().toLowerCase();
+          form.querySelectorAll('.bb-perm-checks--personas label').forEach(function (l) { l.hidden = q && l.getAttribute('data-nombre').indexOf(q) === -1; });
+        });
+      },
+      enviar: function (datos, form) {
+        return api('guardarAccesoBiblioteca', {
+          material_ids: ids, modo: form.querySelector('input[name=modo]:checked').value,
+          areas: [].map.call(form.querySelectorAll('input[name=area]:checked'), function (i) { return i.value; }),
+          personas: [].map.call(form.querySelectorAll('input[name=persona]:checked'), function (i) { return i.value; })
+        });
+      },
+      listo: function () { permSel_ = []; cargar(true); }
+    });
   }
 
   // --- Varios a la vez --------------------------------------------------------------------
@@ -661,6 +779,14 @@
     if (ev.target.closest('.js-bb-sel-correo')) { enviarVarios('correo'); return; }
     if (ev.target.closest('.js-bb-sel-copiar')) { enviarVarios('copiar'); return; }
     if (ev.target.closest('.js-bb-sel-limpiar')) { sel_ = []; pintar(true); return; }
+    var pm = ev.target.closest('.js-bb-perm-modo');
+    if (pm) { modoPerm_ = pm.getAttribute('data-id'); pintar(true); return; }
+    var pe = ev.target.closest('.js-bb-perm-emp');
+    if (pe) { permEmpresa_ = pe.getAttribute('data-v') || ''; pintar(true); return; }
+    if (ev.target.closest('.js-bb-perm-lote')) { editarAcceso(permSel_.slice()); return; }
+    if (ev.target.closest('.js-bb-perm-limpiar')) { permSel_ = []; pintar(true); return; }
+    var ped = ev.target.closest('.js-bb-perm-editar');
+    if (ped) { editarAcceso([ped.closest('[data-perm]').getAttribute('data-perm')]); return; }
     var fila = ev.target.closest('[data-bb]');
     var m = fila && porId(fila.getAttribute('data-bb'));
     if (!m) return;
@@ -670,6 +796,33 @@
     else if (ev.target.closest('.js-bb-wsp')) enviarWsp(m, '');
     else if (ev.target.closest('.js-bb-copiar')) copiarLink(m, '');
     else if (ev.target.closest('.js-bb-editar')) editar(m);
+  });
+  // ¿Quién ve qué?: casillas de la tabla, persona elegida y dar/quitar a una persona.
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t.matches || !t.closest('#biblioteca-v2')) return;
+    if (t.matches('.js-bb-perm-todos')) {
+      var visibles = [].map.call(document.querySelectorAll('#biblioteca-v2 [data-perm]'), function (f) { return f.getAttribute('data-perm'); });
+      permSel_ = t.checked ? visibles : [];
+      pintar(true); return;
+    }
+    if (t.matches('.js-bb-perm-sel')) {
+      var id = t.closest('[data-perm]').getAttribute('data-perm');
+      var k = permSel_.indexOf(id);
+      if (t.checked && k === -1) permSel_.push(id);
+      if (!t.checked && k !== -1) permSel_.splice(k, 1);
+      pintar(true); return;
+    }
+    if (t.matches('.js-bb-perm-persona')) { permPersona_ = t.value; pintar(true); return; }
+    if (t.matches('.js-bb-perm-dar')) {
+      var mid = t.closest('[data-perm]').getAttribute('data-perm');
+      t.disabled = true;
+      api('guardarAccesoBiblioteca', { persona: permPersona_, dar: t.checked ? [mid] : [], quitar: t.checked ? [] : [mid] }).then(function (r) {
+        if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); }
+        else aviso(t.checked ? 'Ahora lo puede ver.' : 'Ya no lo ve.');
+        cargar(true);
+      });
+    }
   });
   document.addEventListener('change', function (ev) {
     if (!ev.target.matches || !ev.target.matches('#biblioteca-v2 .js-bb-sel')) return;
@@ -705,9 +858,9 @@
 
   function irA(v) {
     vista_ = VISTAS[v] ? v : 'explorar';
-    if ((vista_ === 'catalogo' || vista_ === 'avance') && datos_ && !admin()) vista_ = 'explorar';
+    if ((vista_ === 'catalogo' || vista_ === 'avance' || vista_ === 'permisos') && datos_ && !admin()) vista_ = 'explorar';
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
-    cargar(!!datos_ && !!document.getElementById('biblioteca-v2') && vista_ !== 'avance' && vista_ !== 'envios');
+    cargar(!!datos_ && !!document.getElementById('biblioteca-v2') && vista_ !== 'avance' && vista_ !== 'envios' && vista_ !== 'permisos');
   }
 
   registrarArbol();

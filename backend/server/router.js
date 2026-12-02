@@ -525,6 +525,8 @@ const ACCIONES = {
   getAvanceBiblioteca: (db, data, contexto) => Biblioteca.getAvance(db, data, contexto),
   getMisEnviosBiblioteca: (db, data, contexto) => Biblioteca.getMisEnvios(db, data, contexto),
   registrarVersionBiblioteca: (db, data, contexto) => Biblioteca.registrarVersion(db, data, contexto),
+  getPermisosBiblioteca: (db, data, contexto) => Biblioteca.getPermisos(db, data, contexto),
+  guardarAccesoBiblioteca: (db, data, contexto) => Biblioteca.guardarAcceso(db, data, contexto),
   retirarMaterialBiblioteca: (db, data, contexto) => Biblioteca.retirarMaterial(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).

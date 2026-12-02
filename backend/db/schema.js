@@ -495,7 +495,9 @@ const COLUMNAS = {
     'obligatorio', 'orden', 'actualizado_por', 'fecha_actualizacion', 'activa',
     // Ficha para quien envía (2026-12-01): de qué trata, lo que dice, a quién sí y a
     // quién no, mensaje sugerido, respaldo y qué mandar después.
-    'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados', 'creado_en'
+    'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados', 'creado_en',
+    // Quién lo ve (2026-12-02): 'todos' | 'restringido' + correos y áreas (JSON).
+    'acceso_modo', 'acceso_personas', 'acceso_areas'
   ],
   // Historial de versiones de cada material (qué cambió y cuándo).
   BIBLIOTECA_VERSIONES: [
