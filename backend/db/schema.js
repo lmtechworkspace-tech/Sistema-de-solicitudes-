@@ -497,6 +497,10 @@ const COLUMNAS = {
     // quién no, mensaje sugerido, respaldo y qué mandar después.
     'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados', 'creado_en'
   ],
+  // Historial de versiones de cada material (qué cambió y cuándo).
+  BIBLIOTECA_VERSIONES: [
+    'version_id', 'material_id', 'codigo', 'numero', 'fecha', 'duracion', 'cambios', 'registrado_por', 'registrado_en'
+  ],
   BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha'],
   BIBLIOTECA_ENVIOS: [
     'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha'

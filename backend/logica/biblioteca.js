@@ -124,10 +124,14 @@ function diasDesde_(fecha, ahora) {
 function esReciente_(m, ahora) { return diasDesde_(m.creado_en, ahora) <= 14; }
 
 function materiales_(db) { return leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa)); }
-function publico_(m, vistos, administra, ahora) {
+function publico_(m, vistos, administra, ahora, versiones) {
   const interno = m.empresa === 'Interno' || m.estado === 'INTERNO';
   return {
     miniatura: miniatura_(m.link), reciente: esReciente_(m, ahora || Date.now()),
+    // Versión actual e historial (sin filas: una sola versión, la 1, con su fecha).
+    version: versiones && versiones.length ? versiones[0].numero : 1,
+    versiones: versiones && versiones.length ? versiones : [{ numero: 1, fecha: m.version_fecha || '', duracion: m.duracion || '', cambios: '' }],
+    creado_en: m.creado_en || '',
     material_id: m.material_id, codigo: m.codigo, empresa: m.empresa, grupo: m.grupo, titulo: m.titulo,
     publico: m.publico, cuando: m.cuando, tipo: m.tipo, tipo_nombre: TIPOS[m.tipo] || '', duracion: m.duracion, formato: m.formato,
     version_fecha: m.version_fecha, estado: m.estado, nota: m.nota, obligatorio: esVerdadero_(m.obligatorio),
@@ -155,7 +159,8 @@ function getBiblioteca(db, data, contexto) {
   const mios = new Set(misCorreos_(contexto));
   const administra = administra_(db, contexto);
   const vistos = new Set(leerSeguro_(db, 'BIBLIOTECA_VISTAS').filter((v) => mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
-  const lista = materiales_(db).map((m) => publico_(m, vistos, administra)).filter((m) => !m._oculto)
+  const vers = versionesDe_(db);
+  const lista = materiales_(db).map((m) => publico_(m, vistos, administra, Date.now(), vers.get(m.material_id))).filter((m) => !m._oculto)
     .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   lista.forEach((m) => { delete m._oculto; });
   const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS');
@@ -306,8 +311,71 @@ const ENCABEZADOS = {
   'duración': 'duracion', 'duracion': 'duracion', 'formato': 'formato', 'última versión': 'version_fecha', 'ultima version': 'version_fecha',
   'estado': 'estado', 'link drive': 'link', 'link drive whatsapp': 'link_whatsapp', 'nota': 'nota', 'obligatorio': 'obligatorio',
   'de qué trata': 'resumen', 'de que trata': 'resumen', 'lo que dice': 'claves', 'enviar a': 'enviar_a', 'no enviar a': 'no_enviar',
-  'mensaje sugerido': 'mensaje', 'respaldo': 'respaldo', 'después enviar': 'relacionados', 'despues enviar': 'relacionados'
+  'mensaje sugerido': 'mensaje', 'respaldo': 'respaldo', 'después enviar': 'relacionados', 'despues enviar': 'relacionados',
+  'versiones': 'versiones', 'historial de versiones': 'versiones', 'qué cambió': 'que_cambio', 'que cambio': 'que_cambio'
 };
+
+// --- Versiones ---------------------------------------------------------------------------
+// Cada video puede tener varias versiones (en Drive se sube encima con el mismo link).
+// Sin filas en BIBLIOTECA_VERSIONES, el material tiene una sola: la 1, con su fecha.
+function versionesDe_(db) {
+  const por = new Map();
+  leerSeguro_(db, 'BIBLIOTECA_VERSIONES').forEach((v) => {
+    if (!por.has(v.material_id)) por.set(v.material_id, []);
+    por.get(v.material_id).push({ numero: Number(v.numero) || 0, fecha: v.fecha || '', duracion: v.duracion || '', cambios: v.cambios || '', registrado_por: v.registrado_por || '' });
+  });
+  por.forEach((l) => l.sort((a, b) => b.numero - a.numero));
+  return por;
+}
+// Columna «Versiones» de la planilla: «1 | 20/11/2026 | Primera versión || 2 | 21/11/2026 | Logo en colores originales».
+function parsearVersiones_(texto) {
+  return String(texto || '').split('||').map((x) => x.split('|').map((y) => y.trim()))
+    .filter((p) => p.length >= 2 && /^\d{1,3}$/.test(p[0]))
+    .map((p) => ({ numero: Number(p[0]), fecha: fechaTexto_(p[1]), cambios: texto_(p.slice(2).join(' | '), 600) }));
+}
+function agregarVersion_(db, material, v, quien) {
+  agregarFila_(db, 'BIBLIOTECA_VERSIONES', {
+    version_id: crypto.randomUUID(), material_id: material.material_id, codigo: material.codigo, numero: v.numero,
+    fecha: v.fecha || '', duracion: v.duracion || '', cambios: v.cambios || '', registrado_por: quien || '', registrado_en: new Date().toISOString()
+  });
+}
+/**
+ * Al importar: las versiones que trae la planilla se agregan si no estaban (por número).
+ * Si la planilla no trae historial pero la fecha de la última versión cambió, se
+ * registra sola una versión nueva (con «Qué cambió», si viene) y la anterior como la 1.
+ */
+function sincronizarVersiones_(db, material, previo, it, quien, existentes) {
+  const ya = existentes.get(material.material_id) || [];
+  const numeros = new Set(ya.map((v) => v.numero));
+  const desdePlanilla = parsearVersiones_(it && it.versiones);
+  if (desdePlanilla.length) {
+    desdePlanilla.forEach((v) => { if (!numeros.has(v.numero)) { agregarVersion_(db, material, v, quien); numeros.add(v.numero); } });
+    return;
+  }
+  const nueva = fechaTexto_(it && it.version_fecha);
+  if (!previo || !previo.version_fecha || !nueva || previo.version_fecha === nueva) return;
+  if (!ya.length) agregarVersion_(db, material, { numero: 1, fecha: previo.version_fecha, duracion: previo.duracion, cambios: 'Primera versión' }, quien);
+  const max = Math.max(1, ...ya.map((v) => v.numero));
+  agregarVersion_(db, material, { numero: max + 1, fecha: nueva, duracion: texto_(it.duracion, 12), cambios: texto_(it && it.que_cambio, 600) }, quien);
+}
+
+/** Registrar a mano una versión nueva (quien administra): número siguiente, fecha y qué cambió. */
+function registrarVersion(db, data, contexto) {
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador registran versiones.' };
+  const m = buscarMaterial_(db, data && data.material_id);
+  if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  const cambios = texto_(data && data.cambios, 600);
+  if (!cambios) return { _validationError: true, message: 'Cuenta qué cambió respecto de la versión anterior.', fields: { cambios: 'requerido' } };
+  const fecha = fechaTexto_(data && data.fecha) || fechaTexto_(new Date().toLocaleDateString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/-/g, '/'));
+  const ya = versionesDe_(db).get(m.material_id) || [];
+  const quien = correo_(contexto.email);
+  if (!ya.length) agregarVersion_(db, m, { numero: 1, fecha: m.version_fecha, duracion: m.duracion, cambios: 'Primera versión' }, quien);
+  const numero = Math.max(1, ...ya.map((v) => v.numero)) + 1;
+  const duracion = texto_(data && data.duracion, 12) || m.duracion;
+  agregarVersion_(db, m, { numero, fecha, duracion, cambios }, quien);
+  actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, { version_fecha: fecha, duracion, actualizado_por: quien, fecha_actualizacion: new Date().toISOString() });
+  return { numero, fecha };
+}
 
 /**
  * Importa la planilla del catálogo: data.filas = [[celda…]] con la fila de
@@ -328,6 +396,8 @@ function importarCatalogo(db, data, contexto) {
   }
   if (items.length > 2000) return { _validationError: true, message: 'La planilla es demasiado grande.' };
   const existentes = new Map(materiales_(db).map((m) => [m.codigo, m]));
+  const versiones = versionesDe_(db);
+  const quien = correo_(contexto.email);
   let creados = 0, actualizados = 0;
   const omitidos = [];
   items.forEach((it, i) => {
@@ -340,9 +410,12 @@ function importarCatalogo(db, data, contexto) {
     const sello = { actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString() };
     if (previo) {
       actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', previo.material_id, Object.assign({}, n, sello));
+      sincronizarVersiones_(db, previo, previo, it, quien, versiones);
       actualizados++;
     } else {
-      agregarFila_(db, 'BIBLIOTECA_MATERIAL', Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello));
+      const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello);
+      agregarFila_(db, 'BIBLIOTECA_MATERIAL', nuevo);
+      sincronizarVersiones_(db, nuevo, null, it, quien, versiones);
       creados++;
     }
   });
@@ -429,6 +502,7 @@ function retirarMaterial(db, data, contexto) {
 }
 
 module.exports = {
+  registrarVersion, parsearVersiones_,
   getMisEnvios, esReciente_, miniatura_,
   getBiblioteca, marcarVisto, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
   administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS

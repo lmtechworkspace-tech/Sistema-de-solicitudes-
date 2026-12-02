@@ -158,3 +158,35 @@ test('mejoras: portada de Drive, recientes, a quién le envié antes, lo más co
   assert.deepEqual(mis.envios.map((e) => e.canal).sort(), ['correo', 'whatsapp']);
   assert.equal(typeof ACCIONES.getMisEnviosBiblioteca, 'function');
 });
+
+test('versiones: historial desde la planilla (sin duplicar), versión nueva sola al cambiar la fecha y registro a mano', () => {
+  const db = db_();
+  sembrarTabla_(db, 'BIBLIOTECA_VERSIONES', COLUMNAS.BIBLIOTECA_VERSIONES, []);
+  const cab = PLANILLA[2].concat(['Versiones', 'Qué cambió']);
+  const con = (fila, versiones, cambio) => PLANILLA[fila].concat([versiones, cambio || '']);
+  B.importarCatalogo(db, { filas: [cab, con(4, '1 | 21/11/2026 | Primera versión || 2 | 21/11/2026 | Logo en colores originales y solo tomas de obra'), con(3, '')] }, ADM);
+  B.importarCatalogo(db, { filas: [cab, con(4, '1 | 21/11/2026 | Primera versión || 2 | 21/11/2026 | Logo en colores originales y solo tomas de obra'), con(3, '')] }, ADM);
+  let r = B.getBiblioteca(db, {}, NUEVA);
+  const rld = r.materiales.find((m) => m.codigo === 'RLD-01');
+  assert.equal(rld.version, 2);
+  assert.deepEqual(rld.versiones.map((v) => v.numero), [2, 1], 'reimportar no duplica');
+  assert.equal(rld.versiones[0].cambios, 'Logo en colores originales y solo tomas de obra');
+  const gde = r.materiales.find((m) => m.codigo === 'GDE-13');
+  assert.equal(gde.version, 1, 'sin historial: versión 1');
+  // Cambia la fecha de la última versión en la planilla → versión 2 sola, con «Qué cambió».
+  const fila = PLANILLA[3].slice(); fila[8] = '02/12/2026';
+  B.importarCatalogo(db, { filas: [cab, fila.concat(['', 'Reportes nuevos según el equipo'])] }, ADM);
+  r = B.getBiblioteca(db, {}, NUEVA);
+  const g2 = r.materiales.find((m) => m.codigo === 'GDE-13');
+  assert.deepEqual(g2.versiones.map((v) => [v.numero, v.fecha, v.cambios]), [[2, '02/12/2026', 'Reportes nuevos según el equipo'], [1, '01/12/2026', 'Primera versión']]);
+  // A mano: pide qué cambió; solo quien administra.
+  assert.equal(B.registrarVersion(db, { material_id: g2.material_id, cambios: 'x' }, NUEVA)._forbidden, true);
+  assert.equal(B.registrarVersion(db, { material_id: g2.material_id }, ADM)._validationError, true);
+  const v3 = B.registrarVersion(db, { material_id: g2.material_id, fecha: '05/12/2026', cambios: 'Música más baja', duracion: '7:05' }, ADM);
+  assert.equal(v3.numero, 3);
+  const g3 = B.getBiblioteca(db, {}, NUEVA).materiales.find((m) => m.codigo === 'GDE-13');
+  assert.equal(g3.version, 3);
+  assert.equal(g3.version_fecha, '05/12/2026');
+  assert.equal(g3.duracion, '7:05');
+  assert.equal(typeof ACCIONES.registrarVersionBiblioteca, 'function');
+});

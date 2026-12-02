@@ -182,6 +182,8 @@
         (m.resumen ? '<p class="bb-tarjeta__resumen">' + U.esc(m.resumen) + '</p>' : '') +
         (m.publico ? '<p class="bb-tarjeta__dato"><span>Para</span> ' + U.esc(m.publico) + '</p>' : '') +
         (m.cuando ? '<p class="bb-tarjeta__dato"><span>Cuándo</span> ' + U.esc(m.cuando) + '</p>' : '') +
+        '<p class="bb-tarjeta__version" title="' + (m.version > 1 ? 'Tiene ' + m.version + ' versiones; esta es la más actualizada' : 'Única versión') + '">' + U.ico('capas', 12) + ' v' + (m.version || 1) +
+          ((m.versiones && m.versiones[0] && m.versiones[0].fecha) || m.version_fecha ? ' · ' + U.esc((m.versiones && m.versiones[0] && m.versiones[0].fecha) || m.version_fecha) : '') + '</p>' +
       '</div>' +
       '<div class="bb-tarjeta__pie">' +
         (m.se_comparte
@@ -391,14 +393,14 @@
       var est = ESTADO[m.estado] || ESTADO.VIGENTE;
       return '<tr data-bb="' + U.esc(m.material_id) + '"><td class="bb-mono">' + U.esc(m.codigo) + '</td><td>' + chipEmpresa(m) + '</td>' +
         '<td><strong>' + U.esc(m.titulo) + '</strong><div class="sx2-tenue" style="font-size:.75rem">' + U.esc(m.publico || '') + '</div></td>' +
-        '<td>' + U.esc(m.tipo_nombre || '') + '</td><td class="bb-mono">' + U.esc(m.duracion || '') + '</td><td>' + U.badge(est[0], est[1]) + '</td>' +
+        '<td>' + U.esc(m.tipo_nombre || '') + '</td><td class="bb-mono">' + U.esc(m.duracion || '') + '</td><td class="bb-mono">v' + (m.version || 1) + (m.version_fecha ? ' · ' + U.esc(m.version_fecha) : '') + '</td><td>' + U.badge(est[0], est[1]) + '</td>' +
         '<td>' + (m.link ? U.badge('Con link', 'ok', true) : U.badge('Sin link', 'alerta', true)) + '</td><td>' + (m.obligatorio ? U.badge('Sí', 'info') : '<span class="sx2-tenue">No</span>') + '</td>' +
         '<td>' + U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', sm: true, variante: 'fantasma', clase: 'js-bb-editar' }) + '</td></tr>';
     };
     return '<section class="sx2-card sx2-entra" style="--i:1"><p style="margin:0">Para cargar o actualizar todo de una vez, usa <strong>Importar planilla</strong> con «Catalogo de videos oficiales.xlsx» (Drive de soporte@rld.cl › Videos oficiales). ' +
       'Se actualiza por código: lo que ya existe se corrige y lo nuevo se agrega. Lo que marques como obligatorio a mano se respeta.</p></section>' +
-      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:2"><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Código</th><th>Empresa</th><th>Material</th><th>Tipo</th><th>Dur.</th><th>Estado</th><th>Link</th><th>Inducción</th><th></th></tr></thead><tbody>' +
-      (mats.length ? mats.map(fila).join('') : '<tr><td colspan="9" class="sx2-tenue">Sin material todavía.</td></tr>') + '</tbody></table></div></section>';
+      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:2"><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Código</th><th>Empresa</th><th>Material</th><th>Tipo</th><th>Dur.</th><th>Versión</th><th>Estado</th><th>Link</th><th>Inducción</th><th></th></tr></thead><tbody>' +
+      (mats.length ? mats.map(fila).join('') : '<tr><td colspan="10" class="sx2-tenue">Sin material todavía.</td></tr>') + '</tbody></table></div></section>';
   }
 
   function vistaAvance() {
@@ -479,6 +481,8 @@
       subtitulo: '<span class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</span>',
       cuerpo: (m.vista_previa ? '<div class="bb-video"><iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>' : '') +
         (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: solo para el equipo, no se envía a clientes.</p>' : '') +
+        lineaVersion(m) +
+        (m.version > 1 && m.versiones[0].cambios ? '<section class="bb-bloque bb-bloque--nuevo"><h3>' + U.ico('destello', 14) + ' Lo nuevo en la versión ' + m.version + '</h3><p>' + U.esc(m.versiones[0].cambios) + '</p></section>' : '') +
         (m.resumen ? '<section class="bb-bloque"><h3>De qué trata</h3><p>' + U.esc(m.resumen) + '</p></section>' : '') +
         ((m.claves || []).length ? '<section class="bb-bloque"><h3>Lo que dice</h3><ul class="bb-claves">' + m.claves.map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul></section>' : '') +
         ((m.enviar_a || m.publico || m.no_enviar) ? '<div class="bb-quien">' +
@@ -488,11 +492,14 @@
         '</div>' : '') +
         (m.respaldo ? '<section class="bb-bloque bb-bloque--respaldo"><h3>' + U.ico('escudo', 14) + ' Respaldo: qué decir si preguntan</h3><p>' + U.esc(m.respaldo) + '</p></section>' : '') +
         relacionados(m) +
+        historial(m) +
         '<dl class="bb-ficha">' +
           (m.formato ? '<dt>Formato</dt><dd>' + U.esc(m.formato) + '</dd>' : '') +
-          (m.version_fecha ? '<dt>Última versión</dt><dd>' + U.esc(m.version_fecha) + '</dd>' : '') +
+          (m.creado_en ? '<dt>En la biblioteca desde</dt><dd>' + U.esc(fechaCorta(m.creado_en)) + '</dd>' : '') +
           (m.nota ? '<dt>Nota</dt><dd>' + U.esc(m.nota) + '</dd>' : '') +
         '</dl>' +
+        (admin() ? '<div class="bb-admin-version">' + U.boton({ texto: 'Registrar nueva versión', icono: 'mas', sm: true, variante: 'fantasma', clase: 'js-bb-d-version' }) +
+          '<span class="sx2-tenue">Súbela en Drive con «Administrar versiones» (el link no cambia) y anota aquí qué cambió.</span></div>' : '') +
         (m.se_comparte ? '<section class="bb-bloque bb-enviar"><h3>Enviar al cliente</h3>' +
           '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-texto">Mensaje <span class="sx2-tenue">(puedes cambiarlo; el link se agrega solo)</span></label>' +
           '<textarea id="bb-texto" class="sx2-input" rows="4" maxlength="600">' + U.esc(textoMensaje(m)) + '</textarea></div>' +
@@ -515,6 +522,44 @@
       }
       var rel = ev.target.closest('.js-bb-rel');
       if (rel) { var otro = porCodigo(rel.getAttribute('data-codigo')); if (otro) { d.cerrar(true); ver(otro); } }
+      if (ev.target.closest('.js-bb-d-version')) { d.cerrar(true); nuevaVersion(m); }
+    });
+  }
+
+  // --- Versiones ---------------------------------------------------------------------------
+  function fechaCorta(iso) {
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(iso || '')) return iso;
+    var t = Date.parse(iso);
+    return isNaN(t) ? (iso || '') : new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/-/g, '/');
+  }
+  // «Versión 2 · 01/12/2026» bajo el título del panel.
+  function lineaVersion(m) {
+    var v = m.versiones && m.versiones[0];
+    return '<p class="bb-version-linea">' + U.ico('capas', 14) + ' <strong>Versión ' + (m.version || 1) + '</strong>' +
+      (v && v.fecha ? ' · ' + U.esc(v.fecha) : (m.version_fecha ? ' · ' + U.esc(m.version_fecha) : '')) +
+      (m.version > 1 ? ' <span class="sx2-tenue">(es la más actualizada; hay ' + (m.version - 1) + (m.version === 2 ? ' anterior' : ' anteriores') + ')</span>' : ' <span class="sx2-tenue">(única versión)</span>') + '</p>';
+  }
+  function historial(m) {
+    if (!m.versiones || m.versiones.length < 2) return '';
+    return '<section class="bb-bloque"><h3>' + U.ico('reloj', 14) + ' Historial de versiones</h3><ol class="bb-versiones">' + m.versiones.map(function (v, i) {
+      return '<li class="' + (i === 0 ? 'bb-versiones__actual' : '') + '"><div class="bb-versiones__cab"><strong>Versión ' + v.numero + '</strong>' +
+        (i === 0 ? U.badge('Actual', 'ok') : '') + '<span class="sx2-tenue">' + U.esc(v.fecha || 'sin fecha') + (v.duracion ? ' · ' + U.esc(v.duracion) : '') + '</span></div>' +
+        (v.cambios ? '<p>' + U.esc(v.cambios) + '</p>' : '') + '</li>';
+    }).join('') + '</ol></section>';
+  }
+  function nuevaVersion(m) {
+    var hoy = new Date().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/-/g, '/');
+    U.formulario({
+      titulo: 'Nueva versión de ' + m.codigo,
+      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">' + U.esc(m.titulo) + ' · hoy está en la versión ' + (m.version || 1) + '</span>',
+      campos: '<input type="hidden" name="material_id" value="' + U.esc(m.material_id) + '" />' +
+        U.campo('Fecha de la versión', '<input class="sx2-input" id="bb-v-fecha" name="fecha" value="' + hoy + '" placeholder="dd/mm/aaaa" />') +
+        U.campo('Duración (si cambió)', '<input class="sx2-input" id="bb-v-duracion" name="duracion" value="' + U.esc(m.duracion || '') + '" />') +
+        U.campo('¿Qué cambió respecto de la versión anterior?', '<textarea class="sx2-input" id="bb-v-cambios" name="cambios" rows="4" required placeholder="Ej.: se rehicieron los reportes; se sacó lo de imposiciones"></textarea>'),
+      boton: 'Registrar versión ' + ((m.version || 1) + 1),
+      aviso: function (r) { return 'Versión ' + r.data.numero + ' registrada.'; },
+      enviar: function (datos) { return api('registrarVersionBiblioteca', datos); },
+      listo: function () { cargar(true); }
     });
   }
   // «Después puedes enviar»: los videos que siguen en la conversación con el cliente.
