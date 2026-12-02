@@ -123,3 +123,17 @@ test('las acciones están en el router y sin sesión no se ve nada', () => {
     .forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
   assert.equal(B.getBiblioteca(db_(), {}, null)._forbidden, true);
 });
+
+test('la ficha para quien envía se importa de la planilla: de qué trata, a quién sí y no, mensaje, respaldo y qué sigue', () => {
+  const db = db_();
+  const cab = PLANILLA[2].concat(['De qué trata', 'Lo que dice', 'Enviar a', 'No enviar a', 'Mensaje sugerido', 'Respaldo', 'Después enviar']);
+  const fila = PLANILLA[4].concat(['Video para constructoras.', 'Gestor documental\nHoja de Ruta', 'Gerentes de obra', 'Agrícolas', 'Estimado/a, le comparto…', 'Ley 20.123', 'rld-02, XX, GDE-13']);
+  B.importarCatalogo(db, { filas: [cab, fila] }, ADM);
+  const m = B.getBiblioteca(db, {}, NUEVA).materiales.find((x) => x.codigo === 'RLD-01');
+  assert.equal(m.resumen, 'Video para constructoras.');
+  assert.deepEqual(m.claves, ['Gestor documental', 'Hoja de Ruta']);
+  assert.equal(m.enviar_a, 'Gerentes de obra');
+  assert.equal(m.no_enviar, 'Agrícolas');
+  assert.equal(m.respaldo, 'Ley 20.123');
+  assert.deepEqual(m.relacionados, ['RLD-02', 'GDE-13'], 'solo códigos válidos, en mayúscula');
+});

@@ -115,6 +115,9 @@ function publico_(m, vistos, administra) {
     publico: m.publico, cuando: m.cuando, tipo: m.tipo, tipo_nombre: TIPOS[m.tipo] || '', duracion: m.duracion, formato: m.formato,
     version_fecha: m.version_fecha, estado: m.estado, nota: m.nota, obligatorio: esVerdadero_(m.obligatorio),
     link: m.link || '', link_whatsapp: m.link_whatsapp || '', vista_previa: vistaPrevia_(m.link),
+    resumen: m.resumen || '', claves: String(m.claves || '').split(/\r?\n|•/).map((x) => x.trim()).filter(Boolean), // la planilla separa con «•»
+    enviar_a: m.enviar_a || '', no_enviar: m.no_enviar || '', mensaje: m.mensaje || '', respaldo: m.respaldo || '',
+    relacionados: String(m.relacionados || '').split(/[\s,;]+/).filter(Boolean),
     se_comparte: !interno && m.estado !== 'RETIRADO' && !!m.link,
     visto: vistos.has(m.material_id),
     orden: Number(m.orden) || 0,
@@ -202,7 +205,7 @@ function registrarEnvio(db, data, contexto) {
   return { registrado: true };
 }
 
-const CAMPOS = ['codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo', 'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota', 'obligatorio', 'orden'];
+const CAMPOS = ['codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo', 'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota', 'obligatorio', 'orden', 'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados'];
 function normalizar_(d) {
   const codigo = texto_(d.codigo, 20).toUpperCase();
   return {
@@ -221,7 +224,14 @@ function normalizar_(d) {
     link_whatsapp: linkValido_(d.link_whatsapp),
     nota: texto_(d.nota, 400),
     obligatorio: esVerdadero_(d.obligatorio) || d.obligatorio === 'on',
-    orden: Number(d.orden) || 0
+    orden: Number(d.orden) || 0,
+    resumen: texto_(d.resumen, 800),
+    claves: texto_(d.claves, 1200),
+    enviar_a: texto_(d.enviar_a, 400),
+    no_enviar: texto_(d.no_enviar, 400),
+    mensaje: texto_(d.mensaje, 600),
+    respaldo: texto_(d.respaldo, 800),
+    relacionados: texto_(d.relacionados, 200).toUpperCase().split(/[\s,;]+/).filter((c) => /^[A-Z0-9]{2,5}-[A-Z0-9]{1,6}$/.test(c)).join(', ')
   };
 }
 
@@ -253,7 +263,9 @@ const ENCABEZADOS = {
   'código': 'codigo', 'codigo': 'codigo', 'empresa': 'empresa', 'grupo': 'grupo', 'video': 'titulo', 'material': 'titulo',
   'para quién': 'publico', 'para quien': 'publico', 'cuándo enviarlo': 'cuando', 'cuando enviarlo': 'cuando',
   'duración': 'duracion', 'duracion': 'duracion', 'formato': 'formato', 'última versión': 'version_fecha', 'ultima version': 'version_fecha',
-  'estado': 'estado', 'link drive': 'link', 'link drive whatsapp': 'link_whatsapp', 'nota': 'nota', 'obligatorio': 'obligatorio'
+  'estado': 'estado', 'link drive': 'link', 'link drive whatsapp': 'link_whatsapp', 'nota': 'nota', 'obligatorio': 'obligatorio',
+  'de qué trata': 'resumen', 'de que trata': 'resumen', 'lo que dice': 'claves', 'enviar a': 'enviar_a', 'no enviar a': 'no_enviar',
+  'mensaje sugerido': 'mensaje', 'respaldo': 'respaldo', 'después enviar': 'relacionados', 'despues enviar': 'relacionados'
 };
 
 /**

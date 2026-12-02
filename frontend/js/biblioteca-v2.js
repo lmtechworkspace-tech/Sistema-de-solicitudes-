@@ -146,6 +146,7 @@
         '<div class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + (m.tipo_nombre ? U.badge(m.tipo_nombre, 'neutro', true) : '') +
           (m.estado !== 'VIGENTE' ? U.badge(est[0], est[1]) : '') + (m.obligatorio ? U.badge('Inducción', 'info') : '') + (m.visto ? U.badge('Visto', 'ok') : '') + '</div>' +
         '<h3 class="bb-tarjeta__titulo">' + U.esc(m.titulo) + '</h3>' +
+        (m.resumen ? '<p class="bb-tarjeta__resumen">' + U.esc(m.resumen) + '</p>' : '') +
         (m.publico ? '<p class="bb-tarjeta__dato"><span>Para</span> ' + U.esc(m.publico) + '</p>' : '') +
         (m.cuando ? '<p class="bb-tarjeta__dato"><span>Cuándo</span> ' + U.esc(m.cuando) + '</p>' : '') +
       '</div>' +
@@ -161,7 +162,7 @@
       if (filtroEmpresa_ && m.empresa !== filtroEmpresa_) return false;
       if (filtroTipo_ && m.tipo !== filtroTipo_) return false;
       if (!q) return true;
-      return (m.codigo + ' ' + m.titulo + ' ' + m.publico + ' ' + m.cuando + ' ' + m.empresa).toLowerCase().indexOf(q) !== -1;
+      return (m.codigo + ' ' + m.titulo + ' ' + m.publico + ' ' + m.cuando + ' ' + m.empresa + ' ' + (m.enviar_a || '') + ' ' + (m.resumen || '')).toLowerCase().indexOf(q) !== -1;
     });
   }
 
@@ -287,8 +288,12 @@
 
   // --- Acciones -------------------------------------------------------------------------
   function linkPara(m, canal) { return canal === 'whatsapp' ? (m.link_whatsapp || m.link) : m.link; }
-  function mensaje(m) {
-    return 'Hola, le comparto «' + m.titulo + '»' + (m.duracion ? ' (' + m.duracion + ')' : '') + ': ' + linkPara(m, 'whatsapp');
+  // El texto del mensaje (sin link): el sugerido en la ficha o uno genérico.
+  function textoMensaje(m) {
+    return m.mensaje || ('Hola, le comparto «' + m.titulo + '»' + (m.duracion ? ' (' + m.duracion + ')' : '') + '.');
+  }
+  function mensaje(m, texto) {
+    return (texto || textoMensaje(m)).trim() + '\n' + linkPara(m, 'whatsapp');
   }
   function registrar(m, canal, destinatario) {
     api('registrarEnvioBiblioteca', { material_id: m.material_id, canal: canal, destinatario: destinatario || '' }).then(function (r) {
@@ -302,8 +307,8 @@
       try { document.execCommand('copy') ? ok() : mal(); } catch (e) { mal(e); } t.remove();
     });
   }
-  function enviarWsp(m, destinatario) {
-    window.open('https://wa.me/?text=' + encodeURIComponent(mensaje(m)), '_blank', 'noopener');
+  function enviarWsp(m, destinatario, texto) {
+    window.open('https://wa.me/?text=' + encodeURIComponent(mensaje(m, texto)), '_blank', 'noopener');
     registrar(m, 'whatsapp', destinatario);
   }
   function copiarLink(m, destinatario) {
@@ -326,25 +331,46 @@
       subtitulo: '<span class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</span>',
       cuerpo: (m.vista_previa ? '<div class="bb-video"><iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>' : '') +
         (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: solo para el equipo, no se envía a clientes.</p>' : '') +
+        (m.resumen ? '<section class="bb-bloque"><h3>De qué trata</h3><p>' + U.esc(m.resumen) + '</p></section>' : '') +
+        ((m.claves || []).length ? '<section class="bb-bloque"><h3>Lo que dice</h3><ul class="bb-claves">' + m.claves.map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul></section>' : '') +
+        ((m.enviar_a || m.publico || m.no_enviar) ? '<div class="bb-quien">' +
+          '<section class="bb-quien__si"><h3>' + U.ico('check', 14) + ' Envíalo a</h3><p>' + U.esc(m.enviar_a || m.publico || '—') + '</p>' +
+            (m.cuando ? '<p class="bb-quien__cuando"><strong>Cuándo:</strong> ' + U.esc(m.cuando) + '</p>' : '') + '</section>' +
+          (m.no_enviar ? '<section class="bb-quien__no"><h3>' + U.ico('equis', 14) + ' No lo envíes a</h3><p>' + U.esc(m.no_enviar) + '</p></section>' : '') +
+        '</div>' : '') +
+        (m.respaldo ? '<section class="bb-bloque bb-bloque--respaldo"><h3>' + U.ico('escudo', 14) + ' Respaldo: qué decir si preguntan</h3><p>' + U.esc(m.respaldo) + '</p></section>' : '') +
+        relacionados(m) +
         '<dl class="bb-ficha">' +
-          (m.publico ? '<dt>Para quién</dt><dd>' + U.esc(m.publico) + '</dd>' : '') +
-          (m.cuando ? '<dt>Cuándo enviarlo</dt><dd>' + U.esc(m.cuando) + '</dd>' : '') +
           (m.formato ? '<dt>Formato</dt><dd>' + U.esc(m.formato) + '</dd>' : '') +
           (m.version_fecha ? '<dt>Última versión</dt><dd>' + U.esc(m.version_fecha) + '</dd>' : '') +
           (m.nota ? '<dt>Nota</dt><dd>' + U.esc(m.nota) + '</dd>' : '') +
         '</dl>' +
-        (m.se_comparte ? '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-destino">¿A quién se lo envías? <span class="sx2-tenue">(opcional, queda en el registro)</span></label>' +
-          '<input id="bb-destino" class="sx2-input" maxlength="160" placeholder="Ej.: Constructora del Sur, Juan Pérez" /></div>' : ''),
+        (m.se_comparte ? '<section class="bb-bloque bb-enviar"><h3>Enviar al cliente</h3>' +
+          '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-texto">Mensaje <span class="sx2-tenue">(puedes cambiarlo; el link se agrega solo)</span></label>' +
+          '<textarea id="bb-texto" class="sx2-input" rows="4" maxlength="600">' + U.esc(textoMensaje(m)) + '</textarea></div>' +
+          '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-destino">¿A quién se lo envías? <span class="sx2-tenue">(opcional, queda en el registro)</span></label>' +
+          '<input id="bb-destino" class="sx2-input" maxlength="160" placeholder="Ej.: Constructora del Sur, Juan Pérez" /></div></section>' : ''),
       pie: '<a class="sx2-boton sx2-boton--fantasma" href="' + U.esc(m.link) + '" target="_blank" rel="noopener">' + U.ico('enlace', 16) + '<span>Abrir en Drive</span></a><span style="flex:1"></span>' +
         (m.se_comparte ? U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bb-d-copiar' }) + U.boton({ texto: 'Enviar por WhatsApp', icono: 'comentario', variante: 'primario', clase: 'js-bb-d-wsp' }) : '')
     });
     d.el.classList.add('sx2-drawer--ancho');
     marcarVisto(m);
     var destino = function () { var i = d.el.querySelector('#bb-destino'); return i ? i.value.trim() : ''; };
+    var texto = function () { var i = d.el.querySelector('#bb-texto'); return i ? i.value.trim() : ''; };
     d.el.addEventListener('click', function (ev) {
-      if (ev.target.closest('.js-bb-d-wsp')) enviarWsp(m, destino());
+      if (ev.target.closest('.js-bb-d-wsp')) enviarWsp(m, destino(), texto());
       if (ev.target.closest('.js-bb-d-copiar')) copiarLink(m, destino());
+      var rel = ev.target.closest('.js-bb-rel');
+      if (rel) { var otro = porCodigo(rel.getAttribute('data-codigo')); if (otro) { d.cerrar(true); ver(otro); } }
     });
+  }
+  // «Después puedes enviar»: los videos que siguen en la conversación con el cliente.
+  function relacionados(m) {
+    var lista = (m.relacionados || []).map(porCodigo).filter(function (x) { return x && x.estado !== 'RETIRADO'; });
+    if (!lista.length) return '';
+    return '<section class="bb-bloque"><h3>Después puedes enviar</h3><div class="bb-rel">' + lista.map(function (x) {
+      return '<button type="button" class="bb-rel__item js-bb-rel" data-codigo="' + U.esc(x.codigo) + '">' + chipEmpresa(x) + '<span class="bb-mono">' + U.esc(x.codigo) + '</span><span>' + U.esc(x.titulo) + '</span></button>';
+    }).join('') + '</div></section>';
   }
 
   var OPC_EMPRESA = ['GDE', 'RLD', 'HomePymes Digital', 'AyB', 'Vida de Contratistas', 'Interno'];
@@ -355,6 +381,7 @@
     m = m || {};
     var tipos = Object.keys(datos_.tipos || {}).map(function (k) { return [k, datos_.tipos[k]]; });
     var campo = function (id, etiqueta, valor, extra) { return U.campo(etiqueta, '<input class="sx2-input" id="bb-f-' + id + '" name="' + id + '" value="' + U.esc(valor || '') + '"' + (extra || '') + ' />'); };
+    var area = function (id, etiqueta, valor, filas) { return U.campo(etiqueta, '<textarea class="sx2-input" id="bb-f-' + id + '" name="' + id + '" rows="' + (filas || 3) + '">' + U.esc(valor || '') + '</textarea>'); };
     U.formulario({
       titulo: m.material_id ? 'Editar ' + m.codigo : 'Agregar material',
       ancho: true,
@@ -369,7 +396,14 @@
         campo('duracion', 'Duración', m.duracion, ' placeholder="1:31"') + campo('version_fecha', 'Última versión', m.version_fecha, ' placeholder="01/12/2026"') +
         U.campo('Estado', '<select class="sx2-input" id="bb-f-estado" name="estado">' + opciones([['VIGENTE', 'Vigente'], ['REVISAR', 'Por revisar'], ['INTERNO', 'Interno'], ['NO_ENCONTRADO', 'Sin archivo'], ['RETIRADO', 'Retirado']], m.estado || 'VIGENTE') + '</select>') +
         U.campo('Inducción', '<span class="sx2-flex" style="gap:8px"><input type="checkbox" id="bb-f-obligatorio" name="obligatorio" value="true"' + (m.obligatorio ? ' checked' : '') + ' /> Obligatorio para el personal nuevo</span>') +
-        campo('nota', 'Nota', m.nota),
+        campo('nota', 'Nota', m.nota) +
+        '<h3 class="bb-form-sub">Ficha para quien envía</h3>' +
+        area('resumen', 'De qué trata', m.resumen, 3) +
+        area('claves', 'Lo que dice (una idea por línea)', (m.claves || []).join('\n'), 4) +
+        area('enviar_a', 'Envíalo a', m.enviar_a, 2) + area('no_enviar', 'No lo envíes a', m.no_enviar, 2) +
+        area('mensaje', 'Mensaje sugerido para WhatsApp (sin el link)', m.mensaje, 3) +
+        area('respaldo', 'Respaldo: qué decir si preguntan', m.respaldo, 3) +
+        campo('relacionados', 'Después enviar (códigos separados por coma)', (m.relacionados || []).join(', '), ' placeholder="RLD-02, RLD-07"'),
       boton: 'Guardar',
       aviso: 'Material guardado.',
       enviar: function (datos) {

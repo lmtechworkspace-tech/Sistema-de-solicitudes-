@@ -492,7 +492,10 @@ const COLUMNAS = {
   BIBLIOTECA_MATERIAL: [
     'material_id', 'codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo',
     'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota',
-    'obligatorio', 'orden', 'actualizado_por', 'fecha_actualizacion', 'activa'
+    'obligatorio', 'orden', 'actualizado_por', 'fecha_actualizacion', 'activa',
+    // Ficha para quien envía (2026-12-01): de qué trata, lo que dice, a quién sí y a
+    // quién no, mensaje sugerido, respaldo y qué mandar después.
+    'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados'
   ],
   BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha'],
   BIBLIOTECA_ENVIOS: [
