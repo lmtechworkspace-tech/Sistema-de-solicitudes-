@@ -1430,7 +1430,9 @@
     novedades: function (id) { return window.SigsoNovedades && window.SigsoNovedades.irAItem && window.SigsoNovedades.irAItem(id); },
     pausas_coordinacion: function (id) { return window.SigsoCoordinacion && window.SigsoCoordinacion.irAItem && window.SigsoCoordinacion.irAItem(id); },
     hompy: function (id) { return window.SigsoHompy && window.SigsoHompy.irAItem(id); },
-    finanzas: function (id) { return window.SigsoFinanzas && window.SigsoFinanzas.irAItem && window.SigsoFinanzas.irAItem(id); }
+    finanzas: function (id) { return window.SigsoFinanzas && window.SigsoFinanzas.irAItem && window.SigsoFinanzas.irAItem(id); },
+    // Biblioteca (2026-12-02): sin esto, el menú marcaba la vista pero la pantalla no cambiaba.
+    biblioteca: function (id) { return window.SigsoBibliotecaV2 && window.SigsoBibliotecaV2.mostrar(id); }
   };
   IDS_DEPARTAMENTO.forEach(function (dep) { IR_A_ITEM_POR_MODULO[dep] = function (id) { var m = moduloDepartamento_(dep); return m && m.irAItem(id); }; });
 
