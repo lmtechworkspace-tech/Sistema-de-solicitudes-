@@ -19,6 +19,11 @@
  * todos): super admin, ADM, quien gobierna el SGC o el personal de Marketing
  * (CI_MIEMBROS MARKETING con JEFATURA o REGISTRA). El resto ve y comparte.
  *
+ * Quién ve qué (2026-12-02): cada material es para todo el personal o
+ * restringido a ciertas personas y áreas (vista «¿Quién ve qué?»). Sin decisión
+ * guardada, lo Interno queda solo para quien administra. Lo que una cuenta no
+ * puede ver no sale del servidor (ni su link).
+ *
  * Los links NO están en el repositorio: se cargan importando la planilla
  * «Catalogo de videos oficiales.xlsx» desde la pantalla (o con un script en el
  * servidor). Los videos del grupo Interno no se pueden compartir hacia afuera.
