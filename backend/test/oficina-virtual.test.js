@@ -116,6 +116,9 @@ test('una persona con dos cargos (dos fichas, mismo correo) aparece UNA vez, con
   assert.equal(r.personas.find((p) => p.persona_id === 'pre2').jefatura_persona_id, camilas[0].persona_id);
   assert.equal(Oficina.salaSugerida_('Practicante de Prevención de Riesgos'), 'prevencion');
   assert.equal(Oficina.salaSugerida_('Practicante Administración de Plataformas'), 'plataformas');
+  assert.equal(Oficina.salaSugerida_('Practicante de RR.HH.'), 'operativo');
+  assert.equal(Oficina.salaSugerida_('Practicante de Recursos Humanos'), 'operativo');
+  assert.equal(Oficina.salaSugerida_('Practicante'), 'plataformas');
 
   // asignarla por una ficha la mueve entera, y no queda otro puesto viejo de la otra ficha
   Oficina.asignarPuesto(db, { persona_id: 'cam2', sala_id: 'jefaturas' }, CTX_ADM);

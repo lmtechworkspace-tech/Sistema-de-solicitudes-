@@ -38,6 +38,7 @@ const SALAS_OFICINA = ['recepcion', 'reuniones', 'operativo', 'jefaturas', 'plat
 // Sugerencia por cargo, en orden: la primera que calza gana.
 const REGLAS_CARGO = [
   [/prevenci|riesgo/i, 'prevencion'], // antes que «practicante»: la practicante de Prevención va a Prevención
+  [/practicante.*(rr\.?\s*hh|recursos\s+humanos|contab)/i, 'operativo'], // y la de RR.HH. o Contabilidad, con su equipo
   [/practicante|plataforma/i, 'plataformas'],
   [/podcast|entrevist/i, 'podcast'],
   [/gerent[ea].*(administraci|finanz)|encargad[ao]\s+de\s+administraci|jef[ea]\s+de\s+administraci/i, 'jefaturas'],
