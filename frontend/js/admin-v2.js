@@ -131,8 +131,11 @@
   }
 
   function mostrarClave(r) {
-    var d = U.drawer({ titulo: 'Clave temporal generada', subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Entrégala a la persona por un canal privado. Al entrar, SIGSO le pedirá cambiarla.</span>',
-      cuerpo: '<dl class="sx2-dato"><dt>Usuario</dt><dd><strong>' + U.esc(r.usuario || '') + '</strong></dd><dt>Clave temporal</dt><dd><code class="ad2-clave">' + U.esc(r.password_temporal) + '</code></dd></dl>' +
+    var co = r.correo, avisoCorreo = !co ? '' : co.enviado
+      ? '<p class="ad2-correo ad2-correo--ok">✉️ Le enviamos el usuario, la clave y el enlace para entrar a <strong>' + U.esc(co.a || '') + '</strong>.</p>'
+      : '<p class="ad2-correo ad2-correo--mal">⚠️ No se pudo enviar el correo' + (co.a ? ' a <strong>' + U.esc(co.a) + '</strong>' : '') + '. Entrégale la clave por un canal privado.</p>';
+    var d = U.drawer({ titulo: 'Clave temporal generada', subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">' + (co && co.enviado ? 'Ya le llegó por correo. Al entrar, SIGSO le pedirá cambiarla.' : 'Entrégala a la persona por un canal privado. Al entrar, SIGSO le pedirá cambiarla.') + '</span>',
+      cuerpo: avisoCorreo + '<dl class="sx2-dato"><dt>Usuario</dt><dd><strong>' + U.esc(r.usuario || '') + '</strong></dd><dt>Clave temporal</dt><dd><code class="ad2-clave">' + U.esc(r.password_temporal) + '</code></dd></dl>' +
         '<p class="sx2-tenue" style="margin:0;font-size:.8125rem">No la volverás a ver: cópiala ahora.</p>',
       pie: U.boton({ texto: 'Copiar clave', icono: 'copiar', variante: 'primario', clase: 'js-ad2-copiar' }) + U.boton({ texto: 'Listo', clase: 'js-sx2-drawer-cerrar' }) });
     d.el.querySelector('.js-ad2-copiar').addEventListener('click', function () {
@@ -311,6 +314,7 @@
           '<div class="sx2-campo"><span class="sx2-campo__et">Módulos que ve</span><div class="sx2-chips">' + MODULOS.map(function (m) {
             return U.chip({ texto: m[1], activo: mods.indexOf(m[0]) !== -1, clase: 'js-ad2c-mod', datos: { mod: m[0] } });
           }).join('') + '</div><small class="sx2-tenue">Novedades lo ven todos. ' + (nueva ? 'Si no eliges ninguno, se usan los del rol.' : '') + '</small></div>' +
+          (nueva ? '<label class="ad2-enviar"><input type="checkbox" name="enviar_correo" checked> <span><strong>Enviarle el usuario y la clave por correo</strong><br><small class="sx2-tenue">Le llega al primer correo de la lista, con el botón para entrar. Al entrar, SIGSO le pide cambiar la clave.</small></span></label>' : '') +
           '<p class="sx2-campo__error js-ad2c-error" hidden></p>' +
         '</form>');
       d.el.querySelector('.sx2-drawer__pie').innerHTML = U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) +
@@ -319,7 +323,7 @@
     function error(m) { var e = d.el.querySelector('.js-ad2c-error'); e.textContent = m; e.hidden = false; }
     function trasCambio(r, aviso) {
       if (!r || !r.ok) { PY.aviso((r && r.message) || 'No se pudo aplicar.', 'error'); return false; }
-      if (r.data && (r.data.password_temporal || r.data.password)) mostrarClave({ usuario: r.data.usuario, password_temporal: r.data.password_temporal || r.data.password });
+      if (r.data && (r.data.password_temporal || r.data.password)) mostrarClave({ usuario: r.data.usuario, password_temporal: r.data.password_temporal || r.data.password, correo: r.data.correo });
       else if (aviso) PY.aviso(aviso, 'exito');
       cargarCuentas(true);
       return true;
@@ -351,7 +355,7 @@
         if (!x.nombre) return error('Indica el nombre.');
         if (!x.emails) return error('Indica al menos un correo.');
         var datos = { operacion: nueva ? 'crear' : 'actualizar', nombre: x.nombre, cargo: x.cargo, emails: x.emails, rol: x.rol, empresa_id: x.empresa_id };
-        if (nueva) datos.usuario = x.usuario; else datos.cuenta_id = c.cuenta_id;
+        if (nueva) { datos.usuario = x.usuario; datos.enviar_correo = !!form.querySelector('[name=enviar_correo]:checked'); } else datos.cuenta_id = c.cuenta_id;
         if (mods.length) datos.modulos = mods;
         else if (!nueva) return error('Deja al menos un módulo marcado.');
         var bt = t.closest('.js-ad2c-guardar'); bt.disabled = true;
@@ -365,8 +369,8 @@
       }
       if (!c) return;
       if (t.closest('.js-ad2c-reset')) {
-        U.confirmar({ titulo: '¿Generar una clave temporal nueva?', texto: 'La clave actual de ' + (c.nombre || c.usuario) + ' deja de servir. Te mostraremos la nueva para que se la entregues.', boton: 'Generar', peligro: true })
-          .then(function (si) { if (si) gestionar({ operacion: 'resetear_password', cuenta_id: c.cuenta_id }).then(function (r) { trasCambio(r); }); });
+        U.confirmar({ titulo: '¿Generar una clave temporal nueva?', texto: 'La clave actual de ' + (c.nombre || c.usuario) + ' deja de servir. La nueva le llegará por correo (' + ((c.emails || [])[0] || 'sin correo') + ') y también te la mostraremos.', boton: 'Generar y enviar', peligro: true })
+          .then(function (si) { if (si) gestionar({ operacion: 'resetear_password', cuenta_id: c.cuenta_id, enviar_correo: true }).then(function (r) { trasCambio(r); }); });
         return;
       }
       if (t.closest('.js-ad2c-asignar')) {

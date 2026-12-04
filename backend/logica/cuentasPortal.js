@@ -115,9 +115,9 @@ function gestionar(db, data, contexto) {
     return errorForbidden('Solo Admin puede gestionar cuentas de la plataforma.');
   }
   switch (data.operacion) {
-    case 'crear': return crear(db, data, contexto);
+    case 'crear': return conCorreo_(db, data, crear(db, data, contexto), 'nueva');
     case 'actualizar': return actualizar(db, data);
-    case 'resetear_password': return resetearPassword(db, data);
+    case 'resetear_password': return conCorreo_(db, data, resetearPassword(db, data), 'clave');
     case 'activar': return activar(db, data);
     case 'renombrar': return renombrar(db, data);
     case 'asignar_password': return asignarPassword(db, data);
@@ -125,6 +125,29 @@ function gestionar(db, data, contexto) {
     default:
       return errorValidacion('operacion', 'Operacion invalida: ' + data.operacion);
   }
+}
+
+// 2026-12-04: si la administración lo pide (enviar_correo), las credenciales le
+// llegan a la persona a su primer correo, con el botón para entrar. La clave
+// igual se devuelve una vez, por si el correo no llega. Sin correo que mandar
+// la respuesta sigue siendo inmediata (sin promesa), como siempre.
+function conCorreo_(db, data, resultado, motivo) {
+  if (!data.enviar_correo || !resultado || !resultado.password_temporal) return resultado;
+  return enviarCredenciales_(db, resultado, motivo);
+}
+async function enviarCredenciales_(db, resultado, motivo) {
+  const cuenta = buscarCuenta(db, resultado.cuenta_id);
+  const destinatario = cuenta ? parsearListaPortal(cuenta.emails)[0] : '';
+  let correo;
+  try {
+    correo = await require('./notificaciones').enviarCredencialesCuenta(db, {
+      destinatario, nombre: cuenta && cuenta.nombre, usuario: resultado.usuario,
+      clave: resultado.password_temporal, cargo: cuenta && cuenta.cargo, motivo
+    });
+  } catch (err) {
+    correo = { enviado: false, a: destinatario, motivo: 'error_envio' };
+  }
+  return Object.assign({}, resultado, { correo });
 }
 
 function crear(db, data, contexto) {

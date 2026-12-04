@@ -113,3 +113,9 @@
   .av2-canal { align-items: flex-start; }
   .av2-subs li { flex-wrap: wrap; }
 }
+/* 2026-12-04: credenciales por correo al crear la cuenta */
+.ad2-enviar { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--sx-borde, #e5e7eb); border-radius: 10px; background: var(--sx-superficie-2); cursor: pointer; font-size: .875rem; line-height: 1.4; }
+.ad2-enviar input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--sx-primario, #2d4bd8); }
+.ad2-correo { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-size: .8125rem; line-height: 1.45; }
+.ad2-correo--ok { background: #ecfdf3; color: #065f46; }
+.ad2-correo--mal { background: #fff7ed; color: #9a3412; }
