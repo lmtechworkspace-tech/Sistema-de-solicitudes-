@@ -109,7 +109,7 @@ function entrar() {
   J.propio = !A.control();
   if (J.propio) A.iniciarControl();
   const c = A.control(); if (!c) return;
-  J.on = true; A.fps = true; J.caido = false; J.vy = 0; J.piso = true;
+  J.on = true; A.fps = true; J.caido = false; J.vy = 0; J.piso = true; J.alto = OJOS; J.inclina = 0;
   J.guardado = { fov: camera.fov, near: camera.near, pos: camera.position.clone(), target: controls.target.clone(), padre: camera.parent };
   controls.enabled = false;
   c.pj.visible = false; c.et.visible = false;
@@ -171,6 +171,7 @@ function bloquear() {
 document.addEventListener('pointerlockchange', () => {
   if (J.libre) return;
   J.bloqueado = document.pointerLockElement === renderer.domElement;
+  if (J.bloqueado) J.desdeBloqueo = performance.now();
   if (!J.on) return;
   if (!J.bloqueado) { J.teclas.clear(); pausa(true, !J.iniciado); }
 });
@@ -185,9 +186,12 @@ G.estadoExtra.push(() => J.on ? { juego: true, color, caido: J.caido } : null);
 document.addEventListener('mousemove', e => {
   if (!J.on || !J.bloqueado || J.caido) return;
   if (J.libre) { if (!(e.buttons & 1)) return; J.arrastre = (J.arrastre || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
-  if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return; // salto falso del navegador al capturar el mouse
+  // Recién capturado, el navegador a veces manda un salto falso enorme: solo ese se ignora.
+  // Los movimientos rápidos de verdad se acotan (antes se descartaban y la vista daba tirones).
+  if (performance.now() - (J.desdeBloqueo || 0) < 120 && (Math.abs(e.movementX) > 200 || Math.abs(e.movementY) > 200)) return;
+  const mxv = Math.max(-120, Math.min(120, e.movementX)), myv = Math.max(-120, Math.min(120, e.movementY));
   const k = J.libre ? 0.0045 : 0.0022;
-  J.yaw -= e.movementX * k; J.pitch -= e.movementY * k;
+  J.yaw -= mxv * k; J.pitch -= myv * k;
   J.pitch = Math.max(-1.45, Math.min(1.45, J.pitch));
 });
 const MIAS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' '];
@@ -207,7 +211,7 @@ addEventListener('blur', () => J.teclas.clear());
 
 function mover(dt) {
   const c = A.control(), pj = c.pj;
-  dt = Math.min(dt, 0.05);
+  dt = Math.min(dt, 0.1); // si un cuadro se atrasa, se avanza lo que corresponde (sin frenazos)
   const t = J.teclas, ad = (t.has('w') || t.has('arrowup')) - (t.has('s') || t.has('arrowdown')), de = (t.has('d') || t.has('arrowright')) - (t.has('a') || t.has('arrowleft'));
   let mx = 0, mz = 0;
   if (!J.caido && (ad || de)) {
@@ -224,15 +228,19 @@ function mover(dt) {
   J.vy -= GRAV * dt; pj.position.y += J.vy * dt;
   if (pj.position.y <= 0) { pj.position.y = 0; J.vy = 0; J.piso = true; }
   pj.rotation.y = J.yaw + Math.PI; pj.rotation.x = J.caido ? -1.45 : 0;
-  // cámara en los ojos (al caer, queda a ras de suelo mirando al cielo)
-  const ojos = J.caido ? 0.35 : OJOS + (c.moviendo && J.piso ? Math.sin(performance.now() / 95) * 0.025 : 0);
-  camera.position.set(pj.position.x, pj.position.y + ojos, pj.position.z);
-  camera.rotation.set(J.caido ? 0.9 : J.pitch, J.yaw, J.caido ? 0.4 : 0);
-  // retroceso del arma
+  // Cámara en los ojos, FIJA a la altura de la vista: sin balanceo al caminar (el dueño 04-12:
+  // «la pantalla va como si el personaje estuviera saltando a cada rato»). Al caer pintado
+  // baja suave al suelo y vuelve suave al revivir, en vez de saltar de golpe.
+  const k = 1 - Math.exp(-dt * 8);
+  J.alto = J.alto ?? OJOS; J.alto += ((J.caido ? 0.35 : OJOS) - J.alto) * k;
+  J.inclina = J.inclina ?? 0; J.inclina += ((J.caido ? 1 : 0) - J.inclina) * k;
+  camera.position.set(pj.position.x, pj.position.y + J.alto, pj.position.z);
+  camera.rotation.set(J.pitch + (0.9 - J.pitch) * J.inclina, J.yaw, 0.4 * J.inclina);
+  // retroceso del arma (solo al disparar; caminando el arma queda quieta)
   J.retroceso = Math.max(0, J.retroceso - dt * 6);
   arma.position.z = -0.3 + J.retroceso * 0.04; arma.rotation.x = J.retroceso * 0.2;
   arma.visible = !J.caido;
-  arma.position.y = -0.11 + (c.moviendo ? Math.sin(performance.now() / 120) * 0.008 : 0);
+  arma.position.y = -0.11;
 }
 
 // ---------- a quién se le puede pegar ----------
