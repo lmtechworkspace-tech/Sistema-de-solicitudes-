@@ -796,39 +796,14 @@ async function enviarCorreoRecuperacion(db, destinatario, resetId, enlace, minut
 function enlaceIngreso_(usuario) {
   return urlPortal_().replace(/[?#].*$/, '') + '?usuario=' + encodeURIComponent(usuario);
 }
-async function enviarCredencialesCuenta(db, { destinatario, nombre, usuario, clave, cargo, motivo }) {
+async function enviarCredencialesCuenta(db, { destinatario, nombre, usuario, clave, cargo, motivo, modulos }) {
   if (!destinatario) return { enviado: false, motivo: 'sin_destinatario' };
   if (/\.invalid$/i.test(String(destinatario).trim())) return { enviado: false, motivo: 'sin_correo' };
   const nueva = motivo !== 'clave';
   const primerNombre = String(nombre || '').trim().split(/\s+/)[0] || '';
   const enlace = enlaceIngreso_(usuario);
-  const asunto = nueva ? 'SIGSO — Tu cuenta está lista' : 'SIGSO — Tu nueva clave temporal';
-  const e = escaparHtmlCorreo_;
-  const intro = nueva
-    ? 'Te damos la bienvenida a <strong>SIGSO</strong>, la plataforma donde el equipo trabaja día a día: solicitudes, tareas, documentos y la oficina virtual.' +
-      (cargo ? ' Tu cuenta quedó creada como <strong>' + e(cargo) + '</strong>.' : '')
-    : 'Se generó una <strong>clave temporal nueva</strong> para tu cuenta de SIGSO. La clave anterior ya no sirve.';
-  const paso = (n, texto) => '<tr><td style="width:28px;vertical-align:top;padding:5px 0;"><span style="display:inline-block;width:22px;height:22px;line-height:22px;border-radius:11px;background:#E8EDF7;color:#14213D;font-size:12px;font-weight:bold;text-align:center;">' + n + '</span></td>' +
-    '<td style="padding:6px 0 6px 6px;color:#374151;font-size:14px;line-height:1.5;">' + texto + '</td></tr>';
-  const html =
-    '<p style="margin:0 0 14px;font-size:17px;color:#14213D;"><strong>Hola' + (primerNombre ? ' ' + e(primerNombre) : '') + ',</strong></p>' +
-    '<p style="margin:0 0 20px;">' + intro + '</p>' +
-    '<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#F8FAFC;border:1px solid #E5E7EB;border-left:4px solid #14213D;margin:0 0 22px;">' +
-    '<tr><td style="padding:16px 18px 6px;font-size:11px;letter-spacing:0.8px;color:#6B7280;text-transform:uppercase;font-weight:bold;">Tus datos de acceso</td></tr>' +
-    '<tr><td style="padding:4px 18px;"><span style="color:#6B7280;font-size:13px;">Usuario</span><br><span style="font-family:Consolas,\'Courier New\',monospace;font-size:18px;color:#111827;font-weight:bold;">' + e(usuario) + '</span></td></tr>' +
-    '<tr><td style="padding:10px 18px 16px;"><span style="color:#6B7280;font-size:13px;">Clave temporal</span><br><span style="font-family:Consolas,\'Courier New\',monospace;font-size:18px;color:#111827;font-weight:bold;letter-spacing:1px;background:#ffffff;border:1px dashed #CBD5E1;padding:3px 8px;display:inline-block;margin-top:3px;">' + e(clave) + '</span></td></tr>' +
-    '</table>' +
-    '<table cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 22px;"><tr><td style="background:#2D4BD8;border-radius:6px;">' +
-    '<a href="' + e(enlace) + '" style="display:inline-block;padding:13px 26px;color:#ffffff;font-size:15px;font-weight:bold;text-decoration:none;font-family:Arial,Helvetica,sans-serif;">Entrar a SIGSO &rarr;</a>' +
-    '</td></tr></table>' +
-    '<p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#14213D;">Cómo entrar la primera vez</p>' +
-    '<table cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 20px;">' +
-    paso(1, 'Toca el botón <strong>Entrar a SIGSO</strong>: tu usuario ya viene escrito.') +
-    paso(2, 'Escribe la clave temporal de arriba.') +
-    paso(3, 'SIGSO te pedirá elegir <strong>tu propia clave</strong> (mínimo 8 caracteres). Desde ahí entras siempre con ella.') +
-    '</table>' +
-    '<p style="margin:0 0 10px;font-size:13px;color:#6B7280;">Si el botón no funciona, copia este enlace en tu navegador:<br><a href="' + e(enlace) + '" style="color:#2D4BD8;word-break:break-all;">' + e(enlace) + '</a></p>' +
-    '<p style="margin:0;font-size:13px;color:#6B7280;">La clave es personal: no la compartas. Si no esperabas este correo, avísale a la administración.</p>';
+  const asunto = nueva ? (primerNombre ? primerNombre + ', tu' : 'Tu') + ' cuenta en SIGSO ya está lista ✨' : 'Tu nueva clave temporal de SIGSO 🔑';
+  const html = require('./correoCredenciales').htmlCredenciales({ nombre, usuario, clave, cargo, nueva, enlace, modulos });
   const texto =
     'Hola' + (primerNombre ? ' ' + primerNombre : '') + ',\n\n' +
     (nueva ? 'Tu cuenta de SIGSO está lista' + (cargo ? ' (' + cargo + ')' : '') + '.' : 'Se generó una clave temporal nueva para tu cuenta de SIGSO.') + '\n\n' +
@@ -843,7 +818,7 @@ async function enviarCredencialesCuenta(db, { destinatario, nombre, usuario, cla
   try {
     await Resend.enviarCorreoResend_({
       from: remitente_(), to: [destinatario], subject: asunto,
-      html: plantillaCorreoHtml_(nueva ? 'Bienvenida a SIGSO' : 'Clave temporal nueva', html), text: texto
+      html, text: texto
     });
     actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', logId, { resultado: 'ENVIADO' });
     return { enviado: true, a: destinatario };

@@ -40,11 +40,11 @@ test('crear con enviar_correo: le llega usuario, clave y enlace al primer correo
   assert.equal(enviados.length, 1);
   const m = enviados[0];
   assert.deepEqual(m.to, ['ayalalobos64@gmail.com']);
-  assert.match(m.subject, /Tu cuenta está lista/);
+  assert.match(m.subject, /Andrea, tu cuenta en SIGSO ya está lista/);
   assert.ok(m.html.includes(r.password_temporal) && m.text.includes(r.password_temporal));
   assert.ok(m.html.includes('?usuario=aayala'), 'el enlace trae el usuario');
   assert.ok(!/[?&](clave|password)=/.test(m.html), 'la clave nunca va en el enlace');
-  assert.ok(m.html.includes('Hola Andrea') && m.html.includes('Practicante de Prevención de Riesgos'));
+  assert.ok(m.html.includes('¡Hola, Andrea!') && m.html.includes('Practicante de Prevención de Riesgos'));
   // en el registro queda el envío, pero con la clave tapada
   const log = leerFilas_(db, 'LOG_NOTIFICACIONES', COLUMNAS.LOG_NOTIFICACIONES);
   assert.equal(log.length, 1);
@@ -81,7 +81,7 @@ test('clave temporal nueva con enviar_correo: le llega la clave nueva', async (t
   const c = await CuentasPortal.gestionar(db, { operacion: 'crear', usuario: 'leo', nombre: 'Leo', emails: 'leo@rld.cl' }, ADMIN);
   const r = await CuentasPortal.gestionar(db, { operacion: 'resetear_password', cuenta_id: c.cuenta_id, enviar_correo: true }, ADMIN);
   assert.equal(r.correo.enviado, true);
-  assert.match(enviados[0].subject, /nueva clave temporal/);
+  assert.match(enviados[0].subject, /nueva clave temporal/i);
   assert.ok(enviados[0].text.includes(r.password_temporal));
 });
 

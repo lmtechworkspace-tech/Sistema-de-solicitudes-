@@ -142,7 +142,8 @@ async function enviarCredenciales_(db, resultado, motivo) {
   try {
     correo = await require('./notificaciones').enviarCredencialesCuenta(db, {
       destinatario, nombre: cuenta && cuenta.nombre, usuario: resultado.usuario,
-      clave: resultado.password_temporal, cargo: cuenta && cuenta.cargo, motivo
+      clave: resultado.password_temporal, cargo: cuenta && cuenta.cargo, motivo,
+      modulos: cuenta ? parsearListaPortal(cuenta.modulos) : []
     });
   } catch (err) {
     correo = { enviado: false, a: destinatario, motivo: 'error_envio' };
