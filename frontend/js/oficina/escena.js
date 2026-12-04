@@ -190,8 +190,11 @@ function marcoPuerta(horiz, fijo, u0, u1, grosor) {
   add(malla(horiz ? new THREE.BoxGeometry(u1 - u0 + 0.14, 0.07, grosor + 0.04) : new THREE.BoxGeometry(grosor + 0.04, 0.07, u1 - u0 + 0.14), matMarcoPuerta, horiz ? (u0 + u1) / 2 : fijo, 2.12, horiz ? fijo : (u0 + u1) / 2));
 }
 // Muro sólido recto con huecos {a,b,t:'puerta'|'ventana'|'libre'|'entrada'}; normal = hacia dónde abre la puerta / lado interior.
+// Los pasos (puertas y huecos) quedan libres de muebles en el modo juego: [x0, z0, x1, z1].
+const PASOS = [];
 function muro(ax, az, bx, bz, huecos = [], { grosor = T, normal = [0, 1], persiana } = {}) {
   const horiz = az === bz, fijo = horiz ? az : ax;
+  for (const h of huecos) if (h.t !== 'ventana') PASOS.push(horiz ? [h.a, fijo - 0.7, h.b, fijo + 0.7] : [fijo - 0.7, h.a, fijo + 0.7, h.b]);
   let u = Math.min(horiz ? ax : az, horiz ? bx : bz); const fin = Math.max(horiz ? ax : az, horiz ? bx : bz);
   for (const h of [...huecos].sort((p, q) => p.a - q.a)) {
     pieza(horiz, fijo, u, h.a, 0, H, grosor, matMuro);
@@ -202,7 +205,7 @@ function muro(ax, az, bx, bz, huecos = [], { grosor = T, normal = [0, 1], persia
       const n = h.n || normal;
       hoja.position.set(horiz ? h.a + 0.02 : fijo + n[0] * 0.05, 0, horiz ? fijo + n[1] * 0.05 : h.a + 0.02);
       hoja.rotation.y = horiz ? (n[1] > 0 ? -1.2 : 1.2) : (n[0] > 0 ? -0.37 : -Math.PI + 0.37);
-      scene.add(hoja);
+      hoja.userData.sinChoque = true; scene.add(hoja); // en el modo juego se pasa por la puerta
     } else if (h.t === 'ventana') {
       pieza(horiz, fijo, h.a, h.b, 0, 0.95, grosor, matMuro, { tope: false });
       pieza(horiz, fijo, h.a, h.b, 2.0, H, grosor, matMuro, { zocalo: false });
@@ -220,7 +223,7 @@ function muro(ax, az, bx, bz, huecos = [], { grosor = T, normal = [0, 1], persia
           hoja.position.set(fijo, 0, s ? h.b : h.a);
           hoja.rotation.y = s ? (e > 0 ? 0.3 : Math.PI - 0.3) : (e > 0 ? -0.3 : -Math.PI + 0.3);
         }
-        scene.add(hoja);
+        hoja.userData.sinChoque = true; scene.add(hoja); // en el modo juego se pasa por la puerta
       }
     }
     u = h.b;
@@ -257,7 +260,7 @@ function muroVidrio(ax, az, bx, bz, huecos = [], { franja = 'esmerilado' } = {})
     else hoja.add(malla(new THREE.BoxGeometry(l, 0.42, 0.025), MAT.franjaOscura, l / 2, 1.1, 0, false));
     if (h.t === 'corredera') { hoja.position.set(...(horiz ? [h.b - 0.05, 0, fijo + 0.06] : [fijo + 0.06, 0, h.b - 0.05])); if (!horiz) hoja.rotation.y = -Math.PI / 2; }
     else { hoja.position.set(...(horiz ? [h.a, 0, fijo] : [fijo, 0, h.a])); hoja.rotation.y = horiz ? -1.2 : -Math.PI / 2 - 1.2; }
-    scene.add(hoja);
+    hoja.userData.sinChoque = true; scene.add(hoja); // en el modo juego se pasa por la puerta
   }
 }
 
@@ -1936,6 +1939,28 @@ function firma(m) {
     + '|' + [m.map, m.normalMap, m.roughnessMap, m.alphaMap, m.emissiveMap].map(t => t ? t.uuid : '').join(',');
   firmasMat.set(m, f); return f;
 }
+// Muebles sólidos para el modo juego (en primera persona no se puede atravesar un escritorio
+// ni un estante). Se anota la caja de cada pieza antes de juntarlas; queda fuera lo que está en
+// el piso (alfombras), lo que cuelga arriba (lámparas), lo enorme (pisos) y las hojas de puerta.
+const MUEBLES = [], cajaTmp = new THREE.Box3();
+function guardarMueble(o) {
+  for (let x = o; x && x !== scene; x = x.parent) if (x.userData && x.userData.sinChoque) return;
+  if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+  cajaTmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+  const b = cajaTmp, ax = b.max.x - b.min.x, az = b.max.z - b.min.z;
+  if (b.max.y < 0.3 || b.min.y > 1.0 || ax > 5 || az > 5 || (ax < 0.04 && az < 0.04)) return;
+  // la sala de basureros es el paso al baño de mujeres: sus tarros no cierran el camino
+  if (salaEn((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) === 'basura') return;
+  // ni un mueble junto a una puerta (ni el marco) la tapa
+  for (const p of PASOS) if (b.min.x < p[2] && b.max.x > p[0] && b.min.z < p[3] && b.max.z > p[1]) return;
+  MUEBLES.push([b.min.x, b.min.z, b.max.x, b.max.z]);
+}
+function chocaJuego(x, z) {
+  if (choca(x, z)) return true;
+  const r = 0.2;
+  for (const c of MUEBLES) if (x > c[0] - r && x < c[2] + r && z > c[1] - r && z < c[3] + r) return true;
+  return false;
+}
 function fusionarEstaticos() {
   const vivos = new Set([
     ...Object.values(personas3D), ...fantasmas.map(f => f.pj), ...mensajeros.map(m => m.pj), arcos,
@@ -1948,6 +1973,7 @@ function fusionarEstaticos() {
   scene.traverse(o => {
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material) || !o.visible || esVivo(o)) return;
     const m = o.material; if (m.transparent) return; // los vidrios se ordenan por distancia: quedan aparte
+    guardarMueble(o);
     const g = o.geometry; if (!g.attributes.position || !g.attributes.normal) return;
     const clave = firma(m) + (o.castShadow ? 'S' : '') + (o.receiveShadow ? 'R' : '');
     if (!grupos.has(clave)) grupos.set(clave, { m, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
@@ -2036,7 +2062,7 @@ Object.assign(API, { DIST_MOVERME,
   THREE, K, D, scene, camera, controls, renderer, css2d, CSS2DObject, composer, reloj, PLANO, H, centro,
   personas3D, personaPorId, salaPorId, etiquetas, globos, carteles, fantasmas, mensajeros, remotos, pisos, piezas, panel,
   esc, toast, hablar, callar, decir, abrirSala, abrirPersona, cerrarPanel, volarA, volarGeneral, vistaSala, detenerTour,
-  iniciarControl, terminarControl, rutaHacia, salaEn, choca, aplicarEstados, refrescarVivo, resaltar, armarClicables,
+  iniciarControl, terminarControl, rutaHacia, salaEn, choca, chocaJuego, MUEBLES, aplicarEstados, refrescarVivo, resaltar, armarClicables,
   control: () => control, enSigso, OPCIONES_SALA,
   // manda algo por la presencia (chat, gesto, golpe, señal…) sin esperar al latido
   enviar: datos => window.llamarApi(window.SIGSO_CONFIG.NODE_API_URL, 'presenciaOficina', Object.assign({ ligero: canal.abierto }, datos)),

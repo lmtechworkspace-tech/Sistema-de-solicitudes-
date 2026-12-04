@@ -90,12 +90,14 @@ const techo = new THREE.Group();
   }
   techo.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
 }
+// En el juego chocan los muros Y los muebles (en primera persona no se atraviesa un escritorio).
+const choque = (x, z) => (A.chocaJuego || A.choca)(x, z);
 // Si el mono quedó metido en un mueble (se levantó junto a su escritorio), se busca el lugar libre más cercano.
 function liberar(pj) {
-  if (!A.choca(pj.position.x, pj.position.z)) return;
-  for (let r = 0.2; r <= 3; r += 0.2) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+  if (!choque(pj.position.x, pj.position.z)) return;
+  for (let r = 0.2; r <= 4; r += 0.2) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
     const x = pj.position.x + Math.cos(a) * r, z = pj.position.z + Math.sin(a) * r;
-    if (!A.choca(x, z) && A.salaEn(x, z)) { pj.position.set(x, 0, z); return; }
+    if (!choque(x, z) && A.salaEn(x, z)) { pj.position.set(x, 0, z); return; }
   }
 }
 pintarArma();
@@ -161,9 +163,9 @@ function bloquear() {
   pausa(false);
   if (J.libre) { J.bloqueado = true; return; }
   try {
-    let p; // unadjustedMovement: el mouse en crudo, sin aceleración ni saltos (si el navegador lo permite)
-    try { p = renderer.domElement.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p = p.catch(() => renderer.domElement.requestPointerLock()); }
-    catch (e) { p = renderer.domElement.requestPointerLock(); }
+    // Captura normal del mouse (el modo «en crudo» daba giros bruscos con mouses de mucha
+    // sensibilidad: el dueño 04-12 lo vio como la vista que vibra y se va hacia arriba).
+    const p = renderer.domElement.requestPointerLock();
     if (p && p.catch) p.catch(modoLibre);
     setTimeout(() => { if (J.on && !J.bloqueado && $('hPausa').hidden) modoLibre(); }, 700);
   } catch (e) { modoLibre(); }
@@ -187,9 +189,15 @@ document.addEventListener('mousemove', e => {
   if (!J.on || !J.bloqueado || J.caido) return;
   if (J.libre) { if (!(e.buttons & 1)) return; J.arrastre = (J.arrastre || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
   // Recién capturado, el navegador a veces manda un salto falso enorme: solo ese se ignora.
-  // Los movimientos rápidos de verdad se acotan (antes se descartaban y la vista daba tirones).
-  if (performance.now() - (J.desdeBloqueo || 0) < 120 && (Math.abs(e.movementX) > 200 || Math.abs(e.movementY) > 200)) return;
-  const mxv = Math.max(-120, Math.min(120, e.movementX)), myv = Math.max(-120, Math.min(120, e.movementY));
+  if (performance.now() - (J.desdeBloqueo || 0) < 150) return;
+  // Chrome en Windows a veces manda un movimiento falso, mucho más grande que los de
+  // alrededor (la vista pegaba un tirón hacia arriba o al lado): se descarta el que se sale
+  // muchísimo del ritmo que trae la mano; los giros rápidos de verdad crecen de a poco y pasan.
+  const mag = Math.hypot(e.movementX, e.movementY);
+  J.ritmo = J.ritmo ?? 8;
+  if (mag > 60 && mag > J.ritmo * 5) { J.ritmo = Math.min(J.ritmo * 1.6, 200); return; }
+  J.ritmo += (Math.max(4, mag) - J.ritmo) * 0.25;
+  const mxv = Math.max(-80, Math.min(80, e.movementX)), myv = Math.max(-80, Math.min(80, e.movementY));
   const k = J.libre ? 0.0045 : 0.0022;
   J.yaw -= mxv * k; J.pitch -= myv * k;
   J.pitch = Math.max(-1.45, Math.min(1.45, J.pitch));
@@ -220,8 +228,8 @@ function mover(dt) {
     const l = Math.hypot(mx, mz); mx /= l; mz /= l;
     const paso = (t.has('shift') ? 5.4 : 3.3) * dt;
     const nx = pj.position.x + mx * paso, nz = pj.position.z + mz * paso;
-    if (!A.choca(nx, pj.position.z)) pj.position.x = nx;
-    if (!A.choca(pj.position.x, nz)) pj.position.z = nz;
+    if (!choque(nx, pj.position.z)) pj.position.x = nx;
+    if (!choque(pj.position.x, nz)) pj.position.z = nz;
   }
   c.moviendo = !!(ad || de) && !J.caido;
   // saltar y caer
@@ -385,7 +393,7 @@ function revivir() {
   for (let intento = 0; intento < 40; intento++) {
     const id = SALAS_REVIVIR[Math.floor(Math.random() * SALAS_REVIVIR.length)], p = PLANO[id];
     const x = p.x0 + 0.4 + Math.random() * (p.x1 - p.x0 - 0.8), z = p.z0 + 0.4 + Math.random() * (p.z1 - p.z0 - 0.8);
-    if (!A.choca(x, z)) { c.pj.position.set(x, 0, z); break; }
+    if (!choque(x, z)) { c.pj.position.set(x, 0, z); break; }
   }
   J.caido = false; $('hRojo').classList.remove('on');
   centroTexto('✨ ¡Reviviste!', 'Invencible por un momento', 1500);
