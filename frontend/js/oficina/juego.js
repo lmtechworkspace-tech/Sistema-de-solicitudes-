@@ -62,15 +62,42 @@ $('hPausa').addEventListener('click', e => {
 });
 
 // ---------- el arma (lanzador de pintura pegado a la cámara) ----------
+// Se dibuja siempre encima de todo (depthTest off): así nunca se mete dentro de un escritorio o un muro.
 const arma = new THREE.Group();
-const matCuerpo = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.5, metalness: 0.3 });
-const matTolva = new THREE.MeshStandardMaterial({ color, roughness: 0.3, transparent: true, opacity: 0.85 });
-arma.add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.32), matCuerpo));
-const canon = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.3, 12), matCuerpo); canon.rotation.x = Math.PI / 2; canon.position.set(0, 0.02, -0.28); arma.add(canon);
-const tolva = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), matTolva); tolva.position.set(0, 0.1, -0.02); tolva.scale.y = 1.2; arma.add(tolva);
-const mango = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.06), matCuerpo); mango.position.set(0, -0.09, 0.08); mango.rotation.x = 0.3; arma.add(mango);
-arma.scale.setScalar(0.55); arma.position.set(0.17, -0.17, -0.42); arma.visible = false;
-function pintarArma() { matTolva.color.set(color); document.documentElement.style.setProperty('--color-juego', color); }
+const sobre = m => { m.material.depthTest = false; m.material.depthWrite = false; m.renderOrder = 999; m.castShadow = false; m.frustumCulled = false; return m; };
+const matCuerpo = () => new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.35 });
+const matColor = new THREE.MeshStandardMaterial({ color, roughness: 0.35 });
+const pieza = (geo, mat, x, y, z) => { const m = sobre(new THREE.Mesh(geo, mat)); m.position.set(x, y, z); arma.add(m); return m; };
+pieza(new THREE.BoxGeometry(0.05, 0.06, 0.22), matCuerpo(), 0, 0, 0);                                 // cuerpo
+pieza(new THREE.CylinderGeometry(0.012, 0.014, 0.2, 14), matCuerpo(), 0, 0.012, -0.2).rotation.x = Math.PI / 2; // cañón
+pieza(new THREE.CylinderGeometry(0.017, 0.017, 0.02, 14), matColor, 0, 0.012, -0.3).rotation.x = Math.PI / 2;  // punta de color
+pieza(new THREE.CylinderGeometry(0.03, 0.022, 0.07, 16), matColor, 0, 0.065, -0.02);                 // tolva de pintura
+pieza(new THREE.BoxGeometry(0.035, 0.08, 0.04), matCuerpo(), 0, -0.06, 0.06).rotation.x = 0.35;       // empuñadura
+arma.scale.setScalar(0.55); arma.position.set(0.12, -0.11, -0.3); arma.visible = false;
+function pintarArma() { matColor.color.set(color); document.documentElement.style.setProperty('--color-juego', color); }
+
+// Techo con luces (solo en primera persona: desde arriba la oficina se ve sin techo, como siempre)
+const techo = new THREE.Group();
+{
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of Object.values(PLANO)) { x0 = Math.min(x0, p.x0); x1 = Math.max(x1, p.x1); z0 = Math.min(z0, p.z0); z1 = Math.max(z1, p.z1); }
+  const losa = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 1, z1 - z0 + 1), new THREE.MeshBasicMaterial({ color: '#e9e7e2' }));
+  losa.rotation.x = Math.PI / 2; losa.position.set((x0 + x1) / 2, A.H - 0.005, (z0 + z1) / 2); techo.add(losa);
+  const matLuz = new THREE.MeshBasicMaterial({ color: '#fffdf5' });
+  for (const p of Object.values(PLANO)) {
+    const l = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(1.1, (p.x1 - p.x0) * 0.4), Math.min(0.5, (p.z1 - p.z0) * 0.3)), matLuz);
+    l.rotation.x = Math.PI / 2; l.position.set((p.x0 + p.x1) / 2, A.H - 0.01, (p.z0 + p.z1) / 2); techo.add(l);
+  }
+  techo.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+}
+// Si el mono quedó metido en un mueble (se levantó junto a su escritorio), se busca el lugar libre más cercano.
+function liberar(pj) {
+  if (!A.choca(pj.position.x, pj.position.z)) return;
+  for (let r = 0.2; r <= 3; r += 0.2) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+    const x = pj.position.x + Math.cos(a) * r, z = pj.position.z + Math.sin(a) * r;
+    if (!A.choca(x, z) && A.salaEn(x, z)) { pj.position.set(x, 0, z); return; }
+  }
+}
 pintarArma();
 
 // ---------- entrar y salir ----------
@@ -86,12 +113,14 @@ function entrar() {
   J.guardado = { fov: camera.fov, near: camera.near, pos: camera.position.clone(), target: controls.target.clone(), padre: camera.parent };
   controls.enabled = false;
   c.pj.visible = false; c.et.visible = false;
+  liberar(c.pj); c.pj.position.y = 0;
   const fw = new THREE.Vector3(Math.sin(c.pj.rotation.y), 0, Math.cos(c.pj.rotation.y));
   J.yaw = Math.atan2(-fw.x, -fw.z); J.pitch = 0;
-  camera.fov = 75; camera.near = 0.05; camera.updateProjectionMatrix();
+  camera.fov = 72; camera.updateProjectionMatrix();
   camera.rotation.order = 'YXZ';
   if (!camera.parent) scene.add(camera);
   camera.add(arma); arma.visible = true;
+  scene.add(techo);
   c.externo = mover;
   A.murosSolidos();
   document.body.classList.add('jugando'); hud.hidden = false; bJuego.classList.add('on');
@@ -103,18 +132,21 @@ function salir() {
   J.on = false; A.fps = false; J.teclas.clear(); J.bloqueado = false;
   if (document.pointerLockElement) document.exitPointerLock();
   const c = A.control();
-  camera.remove(arma); arma.visible = false;
+  camera.remove(arma); arma.visible = false; scene.remove(techo);
+  for (const el of document.querySelectorAll('.fps-lejos')) el.classList.remove('fps-lejos');
   if (J.guardado.padre !== camera.parent && !J.guardado.padre) scene.remove(camera);
-  camera.fov = J.guardado.fov; camera.near = J.guardado.near; camera.updateProjectionMatrix();
+  camera.fov = J.guardado.fov; camera.updateProjectionMatrix();
   camera.rotation.set(0, 0, 0);
   controls.enabled = true;
   document.body.classList.remove('jugando'); hud.hidden = true; bJuego.classList.remove('on'); pausa(false);
   for (const n of pintados.values()) revivirNpc(n);
   if (c) {
     c.externo = null; c.pj.visible = true; c.et.visible = true; c.pj.position.y = 0; c.pj.rotation.x = 0;
+    // vuelve a la vista de siempre, desde arriba, a una distancia cómoda
     controls.target.copy(c.pj.position).setY(1);
-    camera.position.copy(c.pj.position).add(new THREE.Vector3(Math.sin(J.yaw) * 6, 6, Math.cos(J.yaw) * 6));
+    camera.position.copy(c.pj.position).setY(14);
     controls.update();
+    A.volarA(c.pj.position.clone().setY(1), A.DIST_MOVERME || 16, 0.9);
     if (J.propio) A.iniciarControl(); // lo había empezado el juego: se termina igual
   }
   if (real && A.control()) A.enviar({ estado: estadoAhora() }).catch(() => {});
@@ -129,7 +161,9 @@ function bloquear() {
   pausa(false);
   if (J.libre) { J.bloqueado = true; return; }
   try {
-    const p = renderer.domElement.requestPointerLock();
+    let p; // unadjustedMovement: el mouse en crudo, sin aceleración ni saltos (si el navegador lo permite)
+    try { p = renderer.domElement.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p = p.catch(() => renderer.domElement.requestPointerLock()); }
+    catch (e) { p = renderer.domElement.requestPointerLock(); }
     if (p && p.catch) p.catch(modoLibre);
     setTimeout(() => { if (J.on && !J.bloqueado && $('hPausa').hidden) modoLibre(); }, 700);
   } catch (e) { modoLibre(); }
@@ -151,6 +185,7 @@ G.estadoExtra.push(() => J.on ? { juego: true, color, caido: J.caido } : null);
 document.addEventListener('mousemove', e => {
   if (!J.on || !J.bloqueado || J.caido) return;
   if (J.libre) { if (!(e.buttons & 1)) return; J.arrastre = (J.arrastre || 0) + Math.abs(e.movementX) + Math.abs(e.movementY); }
+  if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return; // salto falso del navegador al capturar el mouse
   const k = J.libre ? 0.0045 : 0.0022;
   J.yaw -= e.movementX * k; J.pitch -= e.movementY * k;
   J.pitch = Math.max(-1.45, Math.min(1.45, J.pitch));
@@ -195,9 +230,9 @@ function mover(dt) {
   camera.rotation.set(J.caido ? 0.9 : J.pitch, J.yaw, J.caido ? 0.4 : 0);
   // retroceso del arma
   J.retroceso = Math.max(0, J.retroceso - dt * 6);
-  arma.position.z = -0.42 + J.retroceso * 0.05; arma.rotation.x = J.retroceso * 0.2;
+  arma.position.z = -0.3 + J.retroceso * 0.04; arma.rotation.x = J.retroceso * 0.2;
   arma.visible = !J.caido;
-  arma.position.y = -0.17 + (c.moviendo ? Math.sin(performance.now() / 120) * 0.008 : 0);
+  arma.position.y = -0.11 + (c.moviendo ? Math.sin(performance.now() / 120) * 0.008 : 0);
 }
 
 // ---------- a quién se le puede pegar ----------
@@ -396,6 +431,15 @@ G.cuadro.push((dt, t) => {
     J.ultApuntar = ahora;
     const r = apuntar(true);
     $('hMira').classList.toggle('pega', !!(r && r.objetivo));
+  }
+  if (J.on && ahora - (J.ultNombres || 0) > 250) { // en primera persona solo se ven los nombres de quienes están cerca
+    J.ultNombres = ahora;
+    const yo = camera.position, w = new THREE.Vector3();
+    scene.traverse(o => {
+      if (!o.isCSS2DObject || !o.element.classList.contains('nombre')) return;
+      o.getWorldPosition(w);
+      o.element.classList.toggle('fps-lejos', w.distanceTo(yo) > 7);
+    });
   }
 });
 

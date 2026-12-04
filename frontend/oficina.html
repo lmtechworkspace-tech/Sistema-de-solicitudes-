@@ -306,6 +306,8 @@
   body:has(.voz-estado:not([hidden])) .invitacion { bottom:64px; }
   .nombre[data-voz="1"]::after { content:' 🎙️'; }
   .nombre.jugando::before { content:'🎯 '; }
+  /* primera persona: sin rótulos de salas ni globos de tarea flotando a través de los muros */
+  body.jugando .rotulo, body.jugando .cartel, body.jugando .globo:not(.hablando), body.jugando .fps-lejos { visibility:hidden !important; }
   @media (max-width: 760px) { .aviso, .ayuda, .estado, .minimapa { display:none; } .panel { top:auto; height:56vh; } .buscador input { width:150px; } .grupo-tit { display:none; } .gestos { bottom:120px; } }
   @media (max-height: 640px) { .minimapa { display:none; } }
 </style>

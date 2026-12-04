@@ -83,6 +83,29 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(GENERAL.target);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.44; controls.minDistance = 3; controls.maxDistance = 90;
+// Zoom con la rueda (pedido del dueño 04-12: «se hace mucho zoom o se aleja demasiado»): suave y
+// acotado. Cada movimiento de la rueda acerca o aleja como máximo ~12 % y se llega de a poco.
+// Va en captura y corta el evento para que OrbitControls no aplique además su propio salto
+// (el pellizco en pantallas táctiles lo sigue haciendo OrbitControls).
+const DIST_MOVERME = 16, ZOOM_GENERAL = [6, 80], ZOOM_MOVERME = [8, 30];
+let zoomMeta = null;
+renderer.domElement.addEventListener('wheel', e => {
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (API.fps) return;
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  const f = Math.exp(THREE.MathUtils.clamp(dy, -100, 100) * 0.0012);
+  if (anim) { camera.position.copy(anim.p1); controls.target.copy(anim.t1); anim = null; } // si venía volando, queda donde iba
+  const [min, max] = control ? ZOOM_MOVERME : ZOOM_GENERAL;
+  zoomMeta = THREE.MathUtils.clamp((zoomMeta ?? camera.position.distanceTo(controls.target)) * f, min, max);
+}, { capture: true, passive: false });
+const vZoom = new THREE.Vector3();
+function aplicarZoom(dt) {
+  if (zoomMeta == null || anim) { if (anim) zoomMeta = null; return; }
+  vZoom.copy(camera.position).sub(controls.target);
+  const d = vZoom.length(), nd = d + (zoomMeta - d) * (1 - Math.exp(-dt * 10));
+  camera.position.copy(controls.target).addScaledVector(vZoom.normalize(), nd);
+  if (Math.abs(nd - zoomMeta) < 0.01) zoomMeta = null;
+}
 
 scene.add(new THREE.HemisphereLight('#ffffff', '#b8a58c', 0.9));
 const sol = new THREE.DirectionalLight('#fff1dc', 2.6);
@@ -1405,7 +1428,7 @@ function iniciarControl() {
   ultEnviado = null; ultimaPresencia = 0; // que los demás te vean de inmediato
   bMover.classList.add('on'); bMover.querySelector('span').textContent = 'Dejar de moverme';
   ayudaEl.innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o flechas para caminar · <kbd>Shift</kbd> correr · clic en el piso para ir · <kbd>E</kbd> saludar · <kbd>Esc</kbd> salir';
-  volarA(pj.position.clone().setY(1), 9, 1.2);
+  volarA(pj.position.clone().setY(1), DIST_MOVERME, 1.2); // se ve tu mono y la oficina alrededor (antes 9: muy encima)
   toast(origen === 'visita' ? 'Entraste como visita' : 'Ahora controlas tu mono', origen === 'visita' ? 'No encontré tu ficha en Calidad → Personas, así que entras por la puerta.' : 'Camina por la oficina y saluda a tus compañeros.');
 }
 function terminarControl() {
@@ -2009,7 +2032,7 @@ function ajustarCalidad(ahora) {
   if (medidor.nivel === 3) { renderer.setPixelRatio(1); composer.setPixelRatio(1); }
 }
 // ---------- lo que necesitan convivir.js, juego.js y voz.js ----------
-Object.assign(API, {
+Object.assign(API, { DIST_MOVERME,
   THREE, K, D, scene, camera, controls, renderer, css2d, CSS2DObject, composer, reloj, PLANO, H, centro,
   personas3D, personaPorId, salaPorId, etiquetas, globos, carteles, fantasmas, mensajeros, remotos, pisos, piezas, panel,
   esc, toast, hablar, callar, decir, abrirSala, abrirPersona, cerrarPanel, volarA, volarGeneral, vistaSala, detenerTour,
@@ -2049,7 +2072,7 @@ renderer.setAnimationLoop(() => {
   for (const v of viajeros) { v.t = (v.t + dt * 0.25) % 1; v.b.position.copy(v.curva.getPoint(v.t)); }
   for (const v of ventiladores) v.userData.aspas.rotation.z += dt * 18;
   for (const c of camaras) c.userData.luz.visible = Math.sin(t * 4) > -0.3; // grabando
-  if (!API.fps) { actualizarMuros(); controls.update(); }
+  if (!API.fps) { aplicarZoom(dt); actualizarMuros(); controls.update(); }
   if (++cuadro % medidor.cada === 0) renderer.shadowMap.needsUpdate = true;
   composer.render();
   css2d.render(scene, camera);
