@@ -1584,7 +1584,8 @@
   // 2026-10-19: módulos que no son v2 pero igual van a pantalla completa
   // (Credenciales: la tabla de claves de clientes aprovecha todo el ancho; Finanzas: la planilla
   // del banco y sus reportes usan toda la pantalla, 2026-10-22).
-  var MODULOS_ANCHO_TOTAL = ['credenciales', 'finanzas'];
+  // Oficina virtual (2026-12-04): «se ve muy compacta» -- la escena usa todo el ancho y el alto.
+  var MODULOS_ANCHO_TOTAL = ['credenciales', 'finanzas', 'oficina'];
 
   // SIGSO v2 (documentacion/SIGSO-v2-hoja-de-ruta.md). Desde el 2026-09-25 la
   // versión clásica está retirada: cada módulo tiene UNA implementación, la v2.

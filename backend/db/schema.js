@@ -486,6 +486,20 @@ const COLUMNAS = {
   OFICINA_RECORRIDOS: [
     'recorrido_id', 'persona_id', 'usuario_email', 'fecha', 'salas', 'duracion_seg', 'confirmado', 'observaciones'
   ],
+  // Convivir en la oficina virtual (2026-12-04, logica/oficinaConvivencia.js):
+  // eventos (fiesta, cumpleaños, pausa activa, desayuno, celebración) en una sala,
+  // cumpleaños del equipo (SOLO día y mes, nunca el año) y saludos (la tarjeta de
+  // cumpleaños de cada año y el muro de cada evento).
+  OFICINA_EVENTOS: [
+    'evento_id', 'tipo', 'titulo', 'descripcion', 'sala_id', 'inicio', 'fin', 'organizador_id', 'organizador_nombre',
+    'festejado_id', 'asistentes', 'creado_por', 'fecha_creacion', 'activa'
+  ],
+  OFICINA_CUMPLEANOS: [
+    'cumple_id', 'persona_id', 'dia', 'mes', 'actualizado_por', 'fecha', 'activa'
+  ],
+  OFICINA_MENSAJES: [
+    'mensaje_id', 'para_tipo', 'para_id', 'anio', 'autor_id', 'autor_nombre', 'texto', 'creado_por', 'fecha', 'activa'
+  ],
   // Biblioteca de material (2026-12-01, logica/biblioteca.js): el catálogo de
   // videos y cursos del grupo (los archivos viven en Drive de soporte@rld.cl),
   // quién vio qué (inducción del personal nuevo) y quién compartió qué.

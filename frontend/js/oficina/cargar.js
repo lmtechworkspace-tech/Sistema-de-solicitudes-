@@ -52,6 +52,7 @@ async function cargar() {
       id: p.persona_id, real: true, nombre: p.nombre, cargo: p.cargo, sala_asignada: p.sala_asignada,
       // los fantasmas no tienen puesto: recorren la oficina
       sala: p.fantasma ? '' : p.sala_id, fantasma: !!p.fantasma,
+      practicante: !!p.practicante, sin_ficha: !!p.sin_ficha, // practicantes: entran con su cuenta, sin ficha en Calidad
       jefatura: p.jefatura_persona_id || null, corto: corto(p.nombre),
       genero: t.genero || null, audifonos: !!t.audifonos,
       tarea: t.tarea || (d && d.funciones && d.funciones[0]) || p.cargo,

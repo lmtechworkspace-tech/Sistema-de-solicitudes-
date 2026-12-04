@@ -14,6 +14,20 @@ const K = await import('./modelos.js' + new URL(import.meta.url).search); // mis
 const { MAT, malla, rbox, pon } = K;
 
 const D = window.OFICINA;
+// Ganchos para las partes que se cargan aparte (convivir.js, juego.js, voz.js,
+// 2026-12-04): se cuelgan aquí y la escena los llama en su momento. Al final de
+// este archivo se completa window.OFICINA_3D con lo que necesitan de la escena.
+const G = {
+  cuadro: [],        // (dt, t) en cada cuadro
+  canal: {},         // tipo de evento del canal en vivo -> [fn(ev)]
+  estadoExtra: [],   // () => campos extra para mi posición (juego, voz…)
+  persona: [],       // (p) => HTML extra en el panel de una persona
+  sala: [],          // (id) => HTML extra en el panel de una sala
+  remoto: [],        // (r, o) al llegar la posición de alguien en vivo
+  remotoSale: []     // (r) cuando alguien en vivo se va
+};
+const API = window.OFICINA_3D = { G, fps: false };
+const llamar = (fns, ...a) => { for (const f of fns || []) { try { f(...a); } catch (e) { console.error('oficina:', e); } } };
 const salaPorId = Object.fromEntries(D.salas.map(s => [s.id, s]));
 const personaPorId = Object.fromEntries(D.personas.map(p => [p.id, p]));
 
@@ -294,7 +308,7 @@ function sentado(pid, x, z, ang, asiento) {
 function etiquetaPersona(pj, p, color, alto = 1.98) {
   const el = document.createElement('div'); el.className = 'nombre';
   el.innerHTML = `<i style="background:${color}"></i>`;
-  el.append((p.fantasma ? '👻 ' : '') + (p.corto || p.nombre.split(' ')[0]));
+  el.append((p.fantasma ? '👻 ' : '') + (p.practicante ? '🎓 ' : '') + (p.corto || p.nombre.split(' ')[0]));
   el.addEventListener('click', e => { e.stopPropagation(); detenerTour(); abrirPersona(p.id); });
   const o = new CSS2DObject(el); o.position.set(0, alto, 0); pj.add(o); etiquetas[p.id] = el;
   const gl = document.createElement('div'); gl.className = 'globo'; gl.textContent = p.tarea || p.cargo;
@@ -753,9 +767,10 @@ function abrirSala(id, { volar = true } = {}) {
       ${D.puede_auditar && SALAS_AUDITOR.includes(id) ? `<button class="enlace-pizarra" data-evidencia="${id}">🔍 Evidencia ISO de esta oficina</button>` : ''}
       ${bloqueFlujosReales(id)}
       ${s.comunica.length ? `<h3>${hayReales() ? 'Cómo se comunica (según el proceso)' : 'Cómo se comunica'}</h3><ul class="flujo">${s.comunica.map(c => filaFlujo(c, s)).join('')}</ul>` : ''}
+      ${G.sala.map(f => f(id) || '').join('')}
       ${ids.length ? `<h3>Quiénes trabajan aquí</h3><div class="gente">${ids.map(pid => { const p = personaPorId[pid]; return `
         <button class="persona" data-persona="${p.id}"><span class="avatar" style="background:${s.color}">${iniciales(p.nombre)}</span>
-          <span><b>${esc(p.nombre)}</b><small>${esc(p.cargo)}</small></span><em>Ver descriptor ›</em></button>`; }).join('')}</div>` : ''}
+          <span><b>${p.practicante ? '🎓 ' : ''}${esc(p.nombre)}</b><small>${esc(p.cargo)}</small></span><em>${p.sin_ficha ? 'Ver ficha ›' : 'Ver descriptor ›'}</em></button>`; }).join('')}</div>` : ''}
     </div>`;
   panel.classList.add('abierto');
   resaltar(); mostrarFlujos();
@@ -769,7 +784,8 @@ function bloqueOrdenar(p) { // solo quien administra Calidad: cambiar a la perso
   if (!D.puede_ordenar || !p.real) return '';
   const fant = `<label class="chk"><input type="checkbox" data-fantasma="${p.id}" ${p.fantasma ? 'checked' : ''}> 👻 Fantasma: sin puesto fijo, recorre la oficina</label>`;
   if (p.fantasma) return `<div class="ordenar">${fant}</div>`;
-  return `<div class="ordenar"><label>Se sienta en <select data-asignar="${p.id}">${OPCIONES_SALA.replace(`value="${p.sala}"`, `value="${p.sala}" selected`)}</select></label>
+  const fuera = p.sin_ficha ? '<option value="FUERA">Sacar de la oficina</option>' : ''; // cuentas sin ficha (practicantes)
+  return `<div class="ordenar"><label>Se sienta en <select data-asignar="${p.id}">${OPCIONES_SALA.replace(`value="${p.sala}"`, `value="${p.sala}" selected`)}${fuera}</select></label>
     <small>${p.sala_asignada ? 'Asignada a mano' : 'Sugerida por su cargo'}</small>${fant}</div>`;
 }
 function bloqueDescriptores(p, lista) { // con dos cargos, un descriptor por cargo
@@ -1017,10 +1033,12 @@ function abrirPersona(pid, { volar = true } = {}) {
         <dt>Reporta a</dt><dd>${jefe ? `<span class="enlace" data-persona="${jefe.id}">${esc(jefe.nombre)}</span><br><small>${esc(jefe.cargo)}</small>` : 'Directorio'}</dd>
         <dt>A su cargo</dt><dd>${aCargo.length ? aCargo.map(x => `<span class="enlace" data-persona="${x.id}">${esc(x.nombre)}</span>`).join(', ') : '—'}</dd>
       </dl>
+      ${p.practicante ? `<div class="chip-practica">🎓 En práctica${p.sin_ficha ? ' · entra con su cuenta de SIGSO' : ''}</div>` : ''}
+      ${G.persona.map(f => f(p) || '').join('')}
       ${bloquePedir(p.sala)}
       ${bloqueInduccion(p)}
       ${bloqueOrdenar(p)}
-      ${bloqueDescriptores(p, lista)}
+      ${p.sin_ficha ? `<div class="descriptor"><div class="desc-cab">Descriptor de cargo</div><p class="sin-desc">Entra con su cuenta de SIGSO y aún no tiene ficha en Calidad → Personas. Cuando se la creen, aquí aparecerá su descriptor.</p></div>` : bloqueDescriptores(p, lista)}
       ${s.comunica.length ? `<h3>Con quién se comunica su área</h3><ul class="flujo">${s.comunica.map(c => filaFlujo(c, s)).join('')}</ul>` : ''}
     </div>`;
   panel.classList.add('abierto');
@@ -1210,13 +1228,15 @@ function hablar(texto, { forzar = false } = {}) {
 function callar() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 function guardarVoz() { try { localStorage.setItem('oficina_voz', JSON.stringify(Object.assign(prefVoz, { activa: voz }))); } catch (e) { /* sin almacenamiento */ } }
 const bVoz = document.getElementById('bVoz'), ajustesVoz = document.getElementById('ajustesVoz');
-function pintarVoz() { bVoz.classList.toggle('on', voz); bVoz.querySelector('span').textContent = voz ? 'Voz activada' : 'Voz'; }
+function pintarVoz() { bVoz.classList.toggle('on', voz); bVoz.querySelector('span').textContent = voz ? 'Lectura activada' : 'Lectura'; }
 bVoz.onclick = () => { voz = !voz; pintarVoz(); guardarVoz(); if (!voz) callar(); else hablar('Hola. Te voy a contar qué hace cada oficina.'); };
 document.getElementById('bVozAjustes').onclick = e => {
   e.stopPropagation();
   const sel = document.getElementById('vozNombre'), vs = vocesEs(), elegida = vozElegida();
   sel.innerHTML = vs.length ? vs.map(v => `<option ${v === elegida ? 'selected' : ''}>${esc(v.name)}</option>`).join('') : '<option>Sin voces en español en este navegador</option>';
   document.getElementById('vozVel').value = prefVoz.velocidad || 1.02;
+  const rb = e.currentTarget.getBoundingClientRect(); // se abre bajo su botón
+  Object.assign(ajustesVoz.style, { left: Math.max(8, Math.min(innerWidth - 300, rb.left - 200)) + 'px', top: rb.bottom + 8 + 'px' });
   ajustesVoz.hidden = !ajustesVoz.hidden;
 };
 document.getElementById('vozNombre').onchange = e => { prefVoz.nombre = e.target.value; guardarVoz(); hablar('Así sueno yo.', { forzar: true }); };
@@ -1429,6 +1449,7 @@ function irHaciaPersona(pid) {
 const vAdelante = new THREE.Vector3(), vDerecha = new THREE.Vector3(), wTmp = new THREE.Vector3();
 function actualizarControl(dt, t) {
   if (!control) return;
+  if (control.externo) { control.externo(dt, t); control.previo.copy(control.pj.position); return; } // el modo juego mueve el mono a su manera
   const { pj } = control, fantasma = control.origen === 'fantasma';
   let mx = 0, mz = 0;
   const ad = (teclas.has('w') || teclas.has('arrowup')) - (teclas.has('s') || teclas.has('arrowdown'));
@@ -1522,7 +1543,7 @@ document.getElementById('interaccion').addEventListener('click', e => {
 bMover.onclick = iniciarControl;
 const esCampo = el => el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
 addEventListener('keydown', e => {
-  if (esCampo(document.activeElement)) return;
+  if (esCampo(document.activeElement) || API.fps) return; // en el modo juego manda juego.js
   const k = e.key.toLowerCase();
   if (!control) { if (k === 'm') iniciarControl(); return; }
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { teclas.add(k); e.preventDefault(); }
@@ -1581,7 +1602,8 @@ function registrarPos(r, o, ahora) {
       r.vel = { x: vx, z: vz };
     } else r.vel = { x: 0, z: 0 };
   } else r.vel = { x: 0, z: 0 };
-  r.ult = { x: o.x, z: o.z, ry: o.ry, t: ahora }; r.mov = o.mov;
+  r.ult = { x: o.x, y: o.y || 0, z: o.z, ry: o.ry, t: ahora }; r.mov = o.mov;
+  Object.assign(r, { juego: !!o.juego, voz: !!o.voz, caido: !!o.caido, color: o.color || '' });
 }
 function ponerRemoto(o) {
   if (o.persona_id && D.yo && o.persona_id === D.yo.persona_id) return; // yo mismo en otra pestaña
@@ -1592,9 +1614,10 @@ function ponerRemoto(o) {
     toast(`🟢 ${o.nombre} entró a la oficina`, 'Se está moviendo ahora mismo', 2500);
   }
   registrarPos(r, o, performance.now());
+  llamar(G.remoto, r, o);
   actualizarEstado();
 }
-function sacarRemoto(clave) { const r = remotos.get(clave); if (!r) return; quitarRemoto(r); remotos.delete(clave); actualizarEstado(); }
+function sacarRemoto(clave) { const r = remotos.get(clave); if (!r) return; llamar(G.remotoSale, r); quitarRemoto(r); remotos.delete(clave); actualizarEstado(); }
 function recibirSaludo(s) {
   toast(`👋 ${s.nombre} te saluda`, control ? 'Acércate y apreta E para responderle' : 'Apreta «Moverme» para ir a saludar');
   hablar(`${s.nombre} te saluda`, { forzar: true });
@@ -1629,10 +1652,11 @@ async function abrirCanal() {
         const bloque = resto.slice(0, i); resto = resto.slice(i + 2);
         const linea = bloque.split('\n').find(l => l.startsWith('data: ')); if (!linea) continue;
         let ev; try { ev = JSON.parse(linea.slice(6)); } catch (e) { continue; }
-        if (ev.tipo === 'estado') aplicarPresencia(ev);
+        if (ev.tipo === 'estado') { API.miClave = ev.yo; aplicarPresencia(ev); }
         else if (ev.tipo === 'pos') ponerRemoto(ev);
         else if (ev.tipo === 'sale') sacarRemoto(ev.clave);
         else if (ev.tipo === 'saludo') recibirSaludo(ev);
+        llamar(G.canal[ev.tipo], ev); // chat, gestos, eventos, juego, voz…
       }
     }
   } catch (e) { canal.fallas++; }
@@ -1656,18 +1680,24 @@ async function latidoPresencia() {
   const datos = {};
   if (control) {
     const p = control.pj.position, ry = control.pj.rotation.y;
-    const cambio = !ultEnviado || Math.hypot(p.x - ultEnviado.x, p.z - ultEnviado.z) > 0.03 || Math.abs(ry - ultEnviado.ry) > 0.08 || ultEnviado.mov !== !!control.moviendo;
-    const espera = cambio ? 160 : 1500;
+    const extra = Object.assign({}, ...G.estadoExtra.map(f => f() || {})); // juego, voz, caído, color…
+    const firmaExtra = JSON.stringify(extra);
+    const cambio = !ultEnviado || Math.hypot(p.x - ultEnviado.x, p.z - ultEnviado.z) > 0.03 || Math.abs(ry - ultEnviado.ry) > 0.08 || ultEnviado.mov !== !!control.moviendo
+      || Math.abs(p.y - ultEnviado.y) > 0.05 || firmaExtra !== ultEnviado.extra;
+    const espera = cambio ? (API.fps ? 90 : 160) : 1500;
     if (ahora - ultimaPresencia < espera && !pendienteSaludo) return;
-    datos.estado = { x: +p.x.toFixed(2), z: +p.z.toFixed(2), ry: +ry.toFixed(2), mov: !!control.moviendo };
-    ultEnviado = { x: p.x, z: p.z, ry, mov: !!control.moviendo };
+    datos.estado = Object.assign({ x: +p.x.toFixed(2), y: +Math.max(0, p.y).toFixed(2), z: +p.z.toFixed(2), ry: +ry.toFixed(2), mov: !!control.moviendo }, extra);
+    ultEnviado = { x: p.x, y: p.y, z: p.z, ry, mov: !!control.moviendo, extra: firmaExtra };
   } else if (pendienteSaludo) { /* manda solo el saludo */ }
   else if (sinCanal && !document.hidden && innerWidth && ahora - ultimaPresencia > 1200) { /* sin canal: pregunta */ }
   else return;
   if (pendienteSaludo) { datos.saludar_a = pendienteSaludo; pendienteSaludo = ''; }
   if (canal.abierto) datos.ligero = true;
   ultimaPresencia = ahora; presenciaOcupada = true;
-  try { const r = await window.llamarApi(window.SIGSO_CONFIG.NODE_API_URL, 'presenciaOficina', datos); if (r && r.ok && !datos.ligero) aplicarPresencia(r.data); }
+  try {
+    const r = await window.llamarApi(window.SIGSO_CONFIG.NODE_API_URL, 'presenciaOficina', datos);
+    if (r && r.ok && !datos.ligero) { API.miClave = r.data.yo; aplicarPresencia(r.data); llamar(G.canal.estado, r.data); } // sin canal: chat y marcador llegan aquí
+  }
   catch (e) { /* sin red: se reintenta en el próximo latido */ }
   finally { presenciaOcupada = false; }
 }
@@ -1681,7 +1711,11 @@ function actualizarRemotos(dt, t) {
     if (dist > 5) { pj.position.x = px; pj.position.z = pz; } else { pj.position.x += dx * k; pj.position.z += dz * k; }
     let dif = r.ult.ry - pj.rotation.y; dif = Math.atan2(Math.sin(dif), Math.cos(dif)); pj.rotation.y += dif * k;
     const anda = r.mov || Math.hypot(r.vel.x, r.vel.z) > 0.2 || dist > 0.1;
-    if (r.base !== 'fantasma') { if (anda) K.animarPersonaje(pj, t, { caminando: true }); else K.quieto(pj); }
+    if (r.base !== 'fantasma') {
+      pj.position.y += ((r.ult.y || 0) - pj.position.y) * k;   // salta (modo juego)
+      pj.rotation.x += ((r.caido ? -1.45 : 0) - pj.rotation.x) * k; // pintado: al suelo
+      if (anda) K.animarPersonaje(pj, t, { caminando: true }); else K.quieto(pj);
+    }
     K.animarSaludo(pj, t);
   }
 }
@@ -1815,7 +1849,7 @@ function tocado(e) {
 }
 renderer.domElement.addEventListener('pointerdown', e => { abajo = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) return;
+  if (API.fps || !abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) return;
   const u = tocado(e);
   if (u?.pizarra) { detenerTour(); abrirPendientes(u.pizarra, { volar: !control }); return; }
   if (control) { // controlando: clic en el piso = caminar hasta ahí; clic en alguien = ir hacia esa persona
@@ -1831,6 +1865,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (u.persona) abrirPersona(u.persona); else if (u.sala) abrirSala(u.sala);
 });
 renderer.domElement.addEventListener('pointermove', e => {
+  if (API.fps) { tip.style.display = 'none'; return; }
   const u = tocado(e);
   renderer.domElement.style.cursor = u ? 'pointer' : 'grab';
   if (u?.persona) { const p = personaPorId[u.persona]; tip.innerHTML = `<b>${esc(p.nombre)}</b> · ${esc(p.cargo)}`; }
@@ -1973,9 +2008,27 @@ function ajustarCalidad(ahora) {
   if (medidor.nivel === 2) { medidor.cada = 2; sol.shadow.mapSize.set(2048, 2048); sol.shadow.map?.dispose(); sol.shadow.map = null; }
   if (medidor.nivel === 3) { renderer.setPixelRatio(1); composer.setPixelRatio(1); }
 }
+// ---------- lo que necesitan convivir.js, juego.js y voz.js ----------
+Object.assign(API, {
+  THREE, K, D, scene, camera, controls, renderer, css2d, CSS2DObject, composer, reloj, PLANO, H, centro,
+  personas3D, personaPorId, salaPorId, etiquetas, globos, carteles, fantasmas, mensajeros, remotos, pisos, piezas, panel,
+  esc, toast, hablar, callar, decir, abrirSala, abrirPersona, cerrarPanel, volarA, volarGeneral, vistaSala, detenerTour,
+  iniciarControl, terminarControl, rutaHacia, salaEn, choca, aplicarEstados, refrescarVivo, resaltar, armarClicables,
+  control: () => control, enSigso, OPCIONES_SALA,
+  // manda algo por la presencia (chat, gesto, golpe, señal…) sin esperar al latido
+  enviar: datos => window.llamarApi(window.SIGSO_CONFIG.NODE_API_URL, 'presenciaOficina', Object.assign({ ligero: canal.abierto }, datos)),
+  canalAbierto: () => canal.abierto
+});
+// En el modo juego los muros vuelven a ser sólidos (no se transparentan).
+API.murosSolidos = () => { for (const pz of piezas) { pz.opacidad = 1; for (const m of pz.mallas) { const mat = m.material; if (pz.vidrio) { mat.opacity = 0.24; continue; } if (mat.transparent) { mat.transparent = false; mat.depthWrite = true; mat.needsUpdate = true; } mat.opacity = 1; m.castShadow = true; } } };
+{ // las partes nuevas, con la misma versión que esta página
+  const v = new URL(import.meta.url).search;
+  for (const m of ['convivir.js', 'juego.js', 'voz.js']) { try { await import('./' + m + v); } catch (e) { console.error('oficina: no cargó ' + m, e); } }
+}
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, reloj.getDelta()), t = reloj.elapsedTime, ahora = performance.now();
   ajustarCalidad(ahora);
+  if (anim && API.fps) anim = null; // en primera persona la cámara es de juego.js
   if (anim) {
     const k = Math.min(1, (ahora - anim.ini) / anim.dur), e = easing(k);
     camera.position.lerpVectors(anim.p0, anim.p1, e); controls.target.lerpVectors(anim.t0, anim.t1, e);
@@ -1990,13 +2043,13 @@ renderer.setAnimationLoop(() => {
   for (const f of fantasmas) moverFantasma(f, dt, t);
   actualizarControl(dt, t);
   actualizarRemotos(dt, t);
+  for (const f of G.cuadro) { try { f(dt, t); } catch (e) { if (!f._fallo) { f._fallo = 1; console.error('oficina (módulo):', e); } } } // un módulo con error no congela la oficina
   if (ahora - ultimoMini > 110) { dibujarMini(t); ultimoMini = ahora; }
   for (const m of mensajeros) moverMensajero(m, dt, t);
   for (const v of viajeros) { v.t = (v.t + dt * 0.25) % 1; v.b.position.copy(v.curva.getPoint(v.t)); }
   for (const v of ventiladores) v.userData.aspas.rotation.z += dt * 18;
   for (const c of camaras) c.userData.luz.visible = Math.sin(t * 4) > -0.3; // grabando
-  actualizarMuros();
-  controls.update();
+  if (!API.fps) { actualizarMuros(); controls.update(); }
   if (++cuadro % medidor.cada === 0) renderer.shadowMap.needsUpdate = true;
   composer.render();
   css2d.render(scene, camera);

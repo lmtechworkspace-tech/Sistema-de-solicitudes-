@@ -173,3 +173,8 @@ body.sx2, body.sx2 .plataforma-shell { background: var(--sx-fondo); }
 
 /* Oficina virtual (2026-11-26): la escena 3D en un marco que llena el módulo. */
 .oficina-marco { display: block; width: 100%; height: calc(100dvh - 190px); min-height: 520px; border: 0; border-radius: 16px; background: #e9eef2; box-shadow: 0 6px 24px rgba(20, 33, 61, .10); }
+/* 2026-12-04 («se ve muy compacta»): a ancho total, casi sin margen y con todo el alto.
+   El enlace a pantalla completa pasó a un botón dentro de la oficina (⛶). */
+.plataforma-contenido--total #modulo-oficina { padding: 10px 14px 10px !important; }
+#modulo-oficina > .sigso-ayuda { display: none; }
+.plataforma-contenido--total .oficina-marco { height: calc(100dvh - 104px); min-height: 600px; border-radius: 14px; }

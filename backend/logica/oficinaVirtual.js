@@ -45,6 +45,9 @@ const REGLAS_CARGO = [
   [/contab|contador|rr\.?\s*hh|recursos\s+humanos|remuneraci|personal/i, 'operativo']
 ];
 
+// Practicantes (2026-12-04): por el cargo de su ficha o de su cuenta de SIGSO.
+const RE_PRACTICANTE = /practicante|en\s+pr[aá]ctica/i;
+
 function esVerdadero_(v) { return v === true || v === 'TRUE' || v === 1; }
 function leerSeguro_(db, hoja) { try { return leerFilas_(db, hoja, COLUMNAS[hoja]); } catch (err) { return []; } }
 function normalizarEmail_(e) { return String(e || '').trim().toLowerCase(); }
@@ -132,7 +135,8 @@ function getOficina(db, data, contexto) {
       sala_id: sala, sala_asignada: !!asignada,
       jefatura_persona_id: fichaPorEmail.get(normalizarEmail_(principal.jefatura_email)) || '',
       descriptor: descs.length ? descs[0].d : null,
-      descriptores: descs.map((x) => Object.assign({ cargo: x.cargo }, x.d))
+      descriptores: descs.map((x) => Object.assign({ cargo: x.cargo }, x.d)),
+      practicante: grupo.some((p) => RE_PRACTICANTE.test(String(p.cargo || '')))
     };
     // Recorrido de inducción: la fecha la ve cualquiera; los ítems por registrar,
     // solo su jefatura directa o quien gobierna Calidad (la misma regla de siempre).
@@ -155,6 +159,24 @@ function getOficina(db, data, contexto) {
     personas.push({ persona_id: id, nombre: c.nombre || 'Sin nombre', cargo: c.cargo || '', sala_id: '', sala_asignada: false,
       jefatura_persona_id: '', descriptor: null, descriptores: [], fantasma: true });
   }
+  // Practicantes y otras cuentas SIN ficha (2026-12-04, pedido del dueño): las
+  // practicantes entran a SIGSO con su cuenta, pero no tienen ficha en Calidad.
+  // Se sientan solas si su cargo dice «practicante», o donde las siente quien
+  // ordena (puesto con persona_id 'cuenta:<id>'; sala «FUERA» = no aparece).
+  const cuentasEnOficina = new Set();
+  for (const c of cuentas) {
+    if (correosDe(c).some((e) => grupos.has(e)) || cuentasFantasma.includes(c)) continue;
+    const id = 'cuenta:' + c.cuenta_id, puesto = puestoDe.get(id) || '';
+    if (puesto === 'FUERA') continue;
+    const asignada = SALAS_OFICINA.indexOf(puesto) !== -1 ? puesto : '';
+    const cargo = String(c.cargo || '').trim();
+    if (!asignada && !RE_PRACTICANTE.test(cargo)) continue;
+    cuentasEnOficina.add(c);
+    if (String(contexto.cuenta_id || '') === String(c.cuenta_id)) yoId = id;
+    personas.push({ persona_id: id, nombre: c.nombre || 'Sin nombre', cargo: cargo || 'Practicante',
+      sala_id: asignada || salaSugerida_(cargo) || 'plataformas', sala_asignada: !!asignada,
+      jefatura_persona_id: '', descriptor: null, descriptores: [], practicante: !cargo || RE_PRACTICANTE.test(cargo), sin_ficha: true });
+  }
   // la jefatura apunta a la persona (su ficha principal), y nadie se reporta a sí mismo
   personas.forEach((f) => {
     const jefe = idPrincipal.get(f.jefatura_persona_id) || '';
@@ -165,7 +187,7 @@ function getOficina(db, data, contexto) {
   const miCuenta = cuentas.find((c) => String(c.cuenta_id) === String(contexto.cuenta_id || ''));
   // Para marcar fantasmas: las cuentas sin ficha que aún no lo son (solo nombre y cargo).
   const candidatos = ordenar ? cuentas
-    .filter((c) => !correosDe(c).some((e) => grupos.has(e)) && !cuentasFantasma.includes(c))
+    .filter((c) => !correosDe(c).some((e) => grupos.has(e)) && !cuentasFantasma.includes(c) && !cuentasEnOficina.has(c))
     .map((c) => ({ persona_id: 'cuenta:' + c.cuenta_id, nombre: c.nombre || '', cargo: c.cargo || '' }))
     .filter((c) => c.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre)) : [];
   return {
@@ -294,6 +316,7 @@ function asignarPuesto(db, data, contexto) {
   if (!puedeOrdenar_(db, contexto)) return { _validationError: true, message: 'Solo quien administra Calidad puede ordenar la oficina.' };
   const personaId = String((data && data.persona_id) || '');
   const salaId = String((data && data.sala_id) || '');
+  if (personaId.indexOf('cuenta:') === 0) return asignarCuenta_(db, personaId, salaId, contexto);
   const ficha = leerSeguro_(db, 'SGC_PERSONAS').find((p) => p.persona_id === personaId && esVerdadero_(p.activa));
   if (!ficha) return { _validationError: true, campo: 'persona_id', message: 'No encontré a esa persona en Calidad → Personas.' };
   if (salaId && SALAS_OFICINA.indexOf(salaId) === -1) return { _validationError: true, campo: 'sala_id', message: 'Esa oficina no está en el plano.' };
@@ -310,6 +333,24 @@ function asignarPuesto(db, data, contexto) {
     });
   }
   return { persona_id: personaId, sala_id: salaId || salaSugerida_(ficha.cargo), sala_asignada: !!salaId };
+}
+// Una cuenta de SIGSO sin ficha (p. ej. una practicante): se sienta en una sala,
+// se saca de la oficina («FUERA») o vuelve a lo que diga su cargo (vacío).
+function asignarCuenta_(db, personaId, salaId, contexto) {
+  const cuentaId = personaId.slice(7);
+  const cuenta = leerSeguro_(db, 'CUENTAS_PORTAL').find((c) => esVerdadero_(c.activo) && String(c.cuenta_id) === cuentaId);
+  if (!cuenta) return { _validationError: true, campo: 'persona_id', message: 'No encontré esa cuenta de SIGSO (o está inactiva).' };
+  const correosFicha = new Set(leerSeguro_(db, 'SGC_PERSONAS').filter((p) => esVerdadero_(p.activa) && p.estado !== 'DESVINCULADO').map((p) => normalizarEmail_(p.usuario_email)).filter(Boolean));
+  if (listaCorreos_(cuenta.emails).some((e) => correosFicha.has(e))) return { _validationError: true, campo: 'persona_id', message: 'Esa cuenta ya tiene ficha en Calidad → Personas: se ordena desde su ficha.' };
+  if (salaId && salaId !== 'FUERA' && SALAS_OFICINA.indexOf(salaId) === -1) return { _validationError: true, campo: 'sala_id', message: 'Esa oficina no está en el plano.' };
+  leerSeguro_(db, 'OFICINA_PUESTOS').filter((p) => p.persona_id === personaId && esVerdadero_(p.activa))
+    .forEach((p) => actualizarFilaPorId_(db, 'OFICINA_PUESTOS', 'puesto_id', p.puesto_id, { activa: false }));
+  if (salaId) {
+    agregarFila_(db, 'OFICINA_PUESTOS', { puesto_id: crypto.randomUUID(), persona_id: personaId, sala_id: salaId,
+      actualizado_por: contexto.email || '', fecha: new Date().toISOString(), activa: true });
+  }
+  YO_CACHE.clear(); // quien se mueve con esa cuenta pasa a ser esa persona
+  return { persona_id: personaId, sala_id: salaId, sala_asignada: !!salaId && salaId !== 'FUERA' };
 }
 
 /**
@@ -344,11 +385,12 @@ function activarModuloEnCuentas_(db) {
 // oficina abierta manda su posición cada ~0,7 s y recibe la de los demás. Quien
 // deja de reportar 8 s desaparece. La clave es un hash de la cuenta (no su id).
 // ===========================================================================
-const PRESENCIA = new Map();   // clave -> { clave, persona_id, nombre, x, z, ry, mov, ts }
+const PRESENCIA = new Map();   // clave -> { clave, persona_id, nombre, x, y, z, ry, mov, juego, voz, caido, color, ts }
 const BUZON = new Map();       // clave -> [{ de, nombre, ts }]   saludos por entregar
 const YO_CACHE = new Map();    // cuenta -> { v: {persona_id, nombre}, ts }
 const VIDA_MS = 8000, MAX_PRESENTES = 200;
 const recortar = (n, a, b) => Math.max(a, Math.min(b, Number(n) || 0));
+const primerNombre_ = (n, def) => String(n || def || '').trim().split(/\s+/)[0] || def;
 function claveDe_(contexto) {
   return crypto.createHash('sha1').update('oficina:' + String(contexto.cuenta_id || contexto.email || '')).digest('hex').slice(0, 12);
 }
@@ -367,59 +409,174 @@ function yoCacheado_(db, contexto) { // quién es (su ficha o su fantasma), reco
 // (POST /v1/oficina/vivo, text/event-stream) y el servidor le EMPUJA cada
 // posición apenas llega, en vez de que cada uno pregunte cada tantos segundos.
 const SUSCRIPTORES = new Set();   // { clave, emitir }
-const publico_ = (v, ahora) => ({ clave: v.clave, persona_id: v.persona_id, nombre: v.nombre, x: v.x, z: v.z, ry: v.ry, mov: v.mov, edad: ahora - v.ts });
+const publico_ = (v, ahora) => ({ clave: v.clave, persona_id: v.persona_id, nombre: v.nombre, x: v.x, y: v.y || 0, z: v.z, ry: v.ry, mov: v.mov,
+  juego: !!v.juego, voz: !!v.voz, caido: !!v.caido, color: v.color || '', edad: ahora - v.ts });
 function difundir_(ev, excepto) {
   for (const s of SUSCRIPTORES) if (s.clave !== excepto) { try { s.emitir(ev); } catch (err) { SUSCRIPTORES.delete(s); } }
+}
+function emitirA_(clave, ev) { // solo a las oficinas abiertas de esa persona
+  let n = 0;
+  for (const s of SUSCRIPTORES) if (s.clave === clave) { try { s.emitir(ev); n++; } catch (err) { SUSCRIPTORES.delete(s); } }
+  return n;
 }
 function barrer_(ahora) { // quien no reporta en 8 s se va, y se avisa a todos
   for (const [k, v] of PRESENCIA) if (ahora - v.ts > VIDA_MS) { PRESENCIA.delete(k); difundir_({ tipo: 'sale', clave: k }); }
 }
-const barrendero = setInterval(() => barrer_(Date.now()), 2000);
+const barrendero = setInterval(() => {
+  const ahora = Date.now(); barrer_(ahora);
+  for (const [k, t] of LIMITES) if (ahora - t > 60000) LIMITES.delete(k);
+}, 2000);
 if (barrendero.unref) barrendero.unref(); // no impide que el proceso (o las pruebas) terminen
 function otrosDe_(clave, ahora) { return [...PRESENCIA.values()].filter((v) => v.clave !== clave).map((v) => publico_(v, ahora)); }
+
+// ===========================================================================
+// Convivir en vivo (2026-12-04, pedido del dueño: «que interactúen todos»).
+// Todo vive SOLO en memoria (nada en la base) y se reparte por el mismo canal:
+//  · chat de la oficina (los últimos 60 mensajes, 2 h)
+//  · gestos (👋 👍 😂 ❤️ 🎉 💃…) sobre la cabeza del mono
+//  · modo juego «guerra de pintura»: quién pintó a quién y el marcador del día
+//  · señales de la voz en vivo (WebRTC): el audio va directo entre navegadores;
+//    el servidor solo pasa el «apretón de manos» de una persona a otra.
+// Con límites por persona para que nadie inunde el canal.
+// ===========================================================================
+const CHAT = [];                 // { id, clave, persona_id, nombre, texto, ts }
+const CHAT_MAX = 60, CHAT_VIDA_MS = 2 * 3600000;
+const LIMITES = new Map();       // 'clave|tipo' -> último ts
+const GESTOS = ['hola', 'ok', 'risa', 'corazon', 'fiesta', 'aplauso', 'baile', 'estirar'];
+const MARCADOR = { dia: '', puntos: new Map(), ultimo: 0 }; // clave -> { nombre, puntos, pintados, caidas }
+const INVULNERABLE_MS = 2500;
+function permitido_(clave, tipo, ms, ahora) {
+  const k = clave + '|' + tipo, u = LIMITES.get(k);
+  if (u !== undefined && ahora - u < ms) return false;
+  LIMITES.set(k, ahora); return true;
+}
+function diaChile_(ahora) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date(ahora)); }
+function chatReciente_(ahora) { return CHAT.filter((m) => ahora - m.ts < CHAT_VIDA_MS).slice(-40); }
+function listaMarcador_(ahora) {
+  if (MARCADOR.dia !== diaChile_(ahora)) { MARCADOR.dia = diaChile_(ahora); MARCADOR.puntos.clear(); }
+  return [...MARCADOR.puntos.entries()].map(([clave, m]) => ({ clave, nombre: m.nombre, puntos: m.puntos, pintados: m.pintados, caidas: m.caidas }))
+    .sort((a, b) => b.puntos - a.puntos || a.caidas - b.caidas).slice(0, 10);
+}
+function sumar_(clave, nombre, ahora, { puntos = 0, pintados = 0, caidas = 0 } = {}) {
+  listaMarcador_(ahora); // cambia de día si corresponde
+  const m = MARCADOR.puntos.get(clave) || { nombre, puntos: 0, pintados: 0, caidas: 0 };
+  m.nombre = nombre || m.nombre; m.puntos += puntos; m.pintados += pintados; m.caidas += caidas;
+  MARCADOR.puntos.set(clave, m);
+}
+function difundirMarcador_(ahora, forzar) {
+  if (!forzar && ahora - MARCADOR.ultimo < 1000) return;
+  MARCADOR.ultimo = ahora;
+  difundir_({ tipo: 'marcador', lista: listaMarcador_(ahora) });
+}
+// Un disparo que pegó. 'npc:<id>' = un compañero de la oficina (no juega: solo
+// suma 1 punto); otra clave = alguien que está jugando ahora (3 puntos, cae y
+// revive en su pantalla). Quien recién revivió no se puede pintar por 2,5 s.
+function golpe_(clave, destino, nombre, ahora) {
+  const yo = PRESENCIA.get(clave);
+  if (!yo || !yo.juego || yo.caido) return { ok: false, motivo: 'Entra al modo juego para pintar.' };
+  if (destino.indexOf('npc:') === 0) {
+    if (!permitido_(clave, 'npc', 500, ahora)) return { ok: false, motivo: 'rapido' };
+    sumar_(clave, nombre, ahora, { puntos: 1, pintados: 1 }); difundirMarcador_(ahora);
+    return { ok: true, puntos: 1 };
+  }
+  const v = PRESENCIA.get(destino);
+  if (!v || v === yo || !v.juego || v.caido || ahora - (v.vivoDesde || 0) < INVULNERABLE_MS) return { ok: false, motivo: 'no' };
+  if (!permitido_(clave, 'golpe', 250, ahora)) return { ok: false, motivo: 'rapido' };
+  v.caido = true; v.caidoDesde = ahora;
+  sumar_(clave, nombre, ahora, { puntos: 3, pintados: 1 });
+  sumar_(destino, v.nombre, ahora, { caidas: 1 });
+  emitirA_(destino, { tipo: 'golpe', de: clave, nombre, color: yo.color || '' });
+  difundir_({ tipo: 'pintado', de: clave, a: destino, de_nombre: nombre, a_nombre: v.nombre });
+  difundirMarcador_(ahora, true);
+  return { ok: true, puntos: 3 };
+}
+/** Avisa algo a TODAS las oficinas abiertas (p. ej. «empezó una pausa activa»). */
+function avisarTodos(ev) { difundir_(ev); }
+
 /** Abre el canal en vivo de una oficina: le manda quiénes están y luego cada cambio. Devuelve cómo cerrarlo. */
 function suscribir(db, contexto, emitir, ahora = Date.now()) {
   const clave = claveDe_(contexto);
   const s = { clave, emitir };
   SUSCRIPTORES.add(s);
   barrer_(ahora);
-  emitir({ tipo: 'estado', yo: clave, otros: otrosDe_(clave, ahora) });
+  emitir({ tipo: 'estado', yo: clave, otros: otrosDe_(clave, ahora), chat: chatReciente_(ahora), marcador: listaMarcador_(ahora) });
   const pendientes = (BUZON.get(clave) || []).filter((x) => ahora - x.ts < 30000);
   BUZON.delete(clave);
   pendientes.forEach((x) => emitir({ tipo: 'saludo', de: x.de, nombre: x.nombre }));
   return () => SUSCRIPTORES.delete(s);
 }
 
+const COLOR_OK = /^#[0-9a-f]{6}$/i;
 function presencia(db, data, contexto, ahora = Date.now()) {
   if (!contexto) return { _validationError: true, message: 'Ingresa a SIGSO para ver la oficina.' };
   data = data || {};
   const clave = claveDe_(contexto);
+  const nombreYo = () => primerNombre_(yoCacheado_(db, contexto).nombre, 'Visita');
+  const salida = {};
   const e = data.estado;
   if (e && Number.isFinite(Number(e.x)) && Number.isFinite(Number(e.z)) && (PRESENCIA.has(clave) || PRESENCIA.size < MAX_PRESENTES)) {
-    const yo = yoCacheado_(db, contexto);
+    const yo = yoCacheado_(db, contexto), antes = PRESENCIA.get(clave);
+    const caido = !!e.caido && !!e.juego;
     const v = {
-      clave, persona_id: yo.persona_id, nombre: String(yo.nombre || 'Visita').trim().split(/\s+/)[0],
-      x: recortar(e.x, -12, 12), z: recortar(e.z, -25, 12), ry: recortar(e.ry, -100, 100), mov: !!e.mov, ts: ahora
+      clave, persona_id: yo.persona_id, nombre: primerNombre_(yo.nombre, 'Visita'),
+      x: recortar(e.x, -12, 12), y: recortar(e.y, 0, 3), z: recortar(e.z, -25, 12), ry: recortar(e.ry, -100, 100), mov: !!e.mov,
+      juego: !!e.juego, voz: !!e.voz, caido, color: COLOR_OK.test(String(e.color || '')) ? String(e.color) : '', ts: ahora,
+      // entra al juego o se levanta tras caer: unos segundos sin que lo puedan pintar
+      vivoDesde: (antes && antes.juego && !(antes.caido && !caido)) ? antes.vivoDesde : ahora
     };
+    // el servidor manda: quien fue pintado sigue en el suelo hasta que su pantalla diga que revivió
+    if (antes && antes.caido && caido === false && ahora - (antes.caidoDesde || 0) < 2500) { v.caido = true; v.vivoDesde = antes.vivoDesde; }
+    if (v.caido) v.caidoDesde = (antes && antes.caido && antes.caidoDesde) || ahora;
     PRESENCIA.set(clave, v);
     difundir_(Object.assign({ tipo: 'pos' }, publico_(v, ahora)), clave);
   } else if (data.fin) { if (PRESENCIA.delete(clave)) difundir_({ tipo: 'sale', clave }, clave); }
+
   const destino = String(data.saludar_a || '');
   if (destino && destino !== clave && PRESENCIA.has(destino)) {
+    const saludo = { de: clave, nombre: nombreYo(), ts: ahora };
+    if (!emitirA_(destino, { tipo: 'saludo', de: saludo.de, nombre: saludo.nombre })) BUZON.set(destino, (BUZON.get(destino) || []).concat(saludo).slice(-5));
+  }
+  // gestos sobre la cabeza
+  if (GESTOS.indexOf(String(data.gesto || '')) !== -1 && permitido_(clave, 'gesto', 300, ahora)) {
+    difundir_({ tipo: 'gesto', clave, gesto: String(data.gesto), nombre: nombreYo() }, clave);
+  }
+  // chat de la oficina (lo ve cualquiera que tenga la oficina abierta)
+  const texto = String(data.chat || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (texto) {
+    if (!permitido_(clave, 'chat', 700, ahora)) return { _validationError: true, message: 'Más despacio: un mensaje por segundo.' };
     const yo = yoCacheado_(db, contexto);
-    const saludo = { de: clave, nombre: String(yo.nombre || 'Alguien').trim().split(/\s+/)[0], ts: ahora };
-    const conectados = [...SUSCRIPTORES].filter((s) => s.clave === destino);
-    if (conectados.length) conectados.forEach((s) => { try { s.emitir({ tipo: 'saludo', de: saludo.de, nombre: saludo.nombre }); } catch (err) { SUSCRIPTORES.delete(s); } });
-    else BUZON.set(destino, (BUZON.get(destino) || []).concat(saludo).slice(-5));
+    const m = { id: crypto.randomUUID().slice(0, 8), clave, persona_id: yo.persona_id, nombre: primerNombre_(yo.nombre, 'Visita'), texto, ts: ahora };
+    CHAT.push(m); while (CHAT.length > CHAT_MAX) CHAT.shift();
+    difundir_(Object.assign({ tipo: 'chat' }, m), clave);
+    salida.chat = m;
+  }
+  // modo juego: el vuelo de la bolita (solo se dibuja) y los golpes (suman puntos)
+  const yoV = PRESENCIA.get(clave);
+  if (data.tiro && yoV && yoV.juego && !yoV.caido && permitido_(clave, 'tiro', 110, ahora)) {
+    const p = (a) => (Array.isArray(a) ? a.slice(0, 3).map((n, i) => recortar(n, i === 1 ? -1 : -30, i === 1 ? 6 : 30)) : null);
+    const o = p(data.tiro.o), d = p(data.tiro.d);
+    if (o && d && o.length === 3 && d.length === 3) difundir_({ tipo: 'tiro', clave, o, d, color: yoV.color || '' }, clave);
+  }
+  if (data.golpe) salida.golpe = golpe_(clave, String(data.golpe), nombreYo(), ahora);
+  // voz en vivo: se pasa la señal (oferta, respuesta, candidatos) solo a quien va dirigida
+  if (data.senal && typeof data.senal === 'object') {
+    const a = String(data.senal.a || ''), d = data.senal.d;
+    let largo = Infinity; try { largo = JSON.stringify(d === undefined ? null : d).length; } catch (err) { /* circular */ }
+    if (a && a !== clave && largo <= 16000 && PRESENCIA.has(a)) {
+      salida.senal = emitirA_(a, { tipo: 'senal', de: clave, nombre: nombreYo(), d }) > 0;
+    }
   }
   barrer_(ahora);
-  if (data.ligero) return { yo: clave }; // con el canal en vivo abierto, no hace falta devolver la lista
+  if (data.ligero) return Object.assign({ yo: clave }, salida); // con el canal en vivo abierto, no hace falta devolver la lista
   const otros = otrosDe_(clave, ahora);
   const saludos = (BUZON.get(clave) || []).filter((s) => ahora - s.ts < 30000).map((s) => ({ de: s.de, nombre: s.nombre }));
   BUZON.delete(clave);
-  return { yo: clave, otros, saludos };
+  return Object.assign({ yo: clave, otros, saludos, chat: chatReciente_(ahora), marcador: listaMarcador_(ahora) }, salida);
 }
-function reiniciarPresencia_() { PRESENCIA.clear(); BUZON.clear(); YO_CACHE.clear(); SUSCRIPTORES.clear(); } // pruebas
+function reiniciarPresencia_() { // pruebas
+  PRESENCIA.clear(); BUZON.clear(); YO_CACHE.clear(); SUSCRIPTORES.clear();
+  CHAT.length = 0; LIMITES.clear(); MARCADOR.puntos.clear(); MARCADOR.dia = ''; MARCADOR.ultimo = 0;
+}
 
 // ===========================================================================
 // 4 · Estado de cada persona (2026-11-26). Lo pone cada uno (o quien ordena la
@@ -462,7 +619,10 @@ function estadoOficina(db, data, contexto, ahora = Date.now()) {
       estados[pid] = { estado: 'REUNION', nota: r.sala_id === 'podcast' ? 'Grabando en el podcast' : 'En la sala de reuniones', hasta: r.fin, auto: true };
     }
   }
-  return { estados, reservas };
+  // eventos (fiestas, pausas activas, cumpleaños…) y cumpleaños del equipo
+  let convivencia = { eventos: [], cumpleanos: { hoy: [], proximos: [] } };
+  try { convivencia = require('./oficinaConvivencia').resumen_(db, contexto, ahora); } catch (err) { /* sin tablas aún */ }
+  return Object.assign({ estados, reservas }, convivencia);
 }
 
 function ponerEstado(db, data, contexto) {
@@ -649,5 +809,5 @@ function flujos_(db, ahora = Date.now(), dias = 30) {
   return v;
 }
 
-module.exports = { getAuditoria, flujos_, puedeAuditar_, estadoOficina, ponerEstado, crearReserva, cancelarReserva, ESTADOS_PERSONA, SALAS_RESERVABLES,
+module.exports = { avisarTodos, organizador_, puedeOrdenar_, RE_PRACTICANTE, getAuditoria, flujos_, puedeAuditar_, estadoOficina, ponerEstado, crearReserva, cancelarReserva, ESTADOS_PERSONA, SALAS_RESERVABLES,
   getOficina, getPizarras, registrarRecorrido, asignarPuesto, marcarFantasma, presencia, suscribir, reiniciarPresencia_, activarModuloEnCuentas_, salaSugerida_, SALAS_OFICINA };
