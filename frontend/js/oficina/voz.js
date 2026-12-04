@@ -127,30 +127,34 @@ G.remotoSale.push(r => cerrar(r.clave));
 
 // ---------- cada medio segundo: con quién conectarse, y volumen por distancia ----------
 const nivel = an => { const b = new Uint8Array(an.fftSize); an.getByteTimeDomainData(b); let s = 0; for (const v of b) s += (v - 128) * (v - 128); return Math.sqrt(s / b.length) / 128; };
+// Va en un temporizador y no en el dibujo: con la oficina en segundo plano (otro módulo de
+// SIGSO abierto) no se dibuja, pero la conversación debe seguir escuchándose.
+// La posición del otro es la última que llegó (r.ult), que no depende de dibujar.
+const posDe = r => (r.ult ? r.ult : r.pj.position);
+let vuelta = 0;
 setInterval(() => {
   if (!V.on) return;
   const c = A.control();
   if (!c) { if (V.pares.size) for (const k of [...V.pares.keys()]) { enviarSenal(k, { tipo: 'colgar' }); cerrar(k); } return; }
   const yo = c.pj.position;
+  for (const p of V.pares.values()) { // volumen por distancia y quién está hablando
+    const r = A.remotos.get(p.clave); if (!r || !p.ganancia) continue;
+    const o = posDe(r), d = Math.hypot(o.x - yo.x, o.z - yo.z);
+    const g = d <= 1.5 ? 1 : d >= LEJOS ? 0 : Math.pow(1 - (d - 1.5) / (LEJOS - 1.5), 1.6);
+    p.ganancia.gain.setTargetAtTime(g, V.ctx.currentTime, 0.12);
+    if (p.analizador) r.et?.element.classList.toggle('hablando-voz', nivel(p.analizador) > 0.04 && g > 0.02);
+  }
+  if (vuelta++ % 2) return; // conectar y cortar: cada medio segundo
   for (const r of A.remotos.values()) {
-    const d = Math.hypot(r.pj.position.x - yo.x, r.pj.position.z - yo.z), par = V.pares.get(r.clave);
+    const o = posDe(r), d = Math.hypot(o.x - yo.x, o.z - yo.z), par = V.pares.get(r.clave);
     if (r.voz && d < CERCA && !par && A.miClave && A.miClave < r.clave) llamar(r.clave, r.nombre); // llama siempre el de clave menor: sin choques
     if (par && (d > LEJOS || !r.voz)) { enviarSenal(r.clave, { tipo: 'colgar' }); cerrar(r.clave); }
     if (par && !par.conectado && performance.now() - par.desde > 15000) cerrar(r.clave); // no se logró: se reintenta solo
   }
   for (const k of [...V.pares.keys()]) if (!A.remotos.has(k)) cerrar(k);
-}, 500);
-G.cuadro.push(() => {
+}, 250);
+G.cuadro.push(() => { // el medidor del micrófono propio sí va con el dibujo (solo se ve en pantalla)
   if (!V.on) return;
-  const c = A.control(); if (!c) return;
-  const yo = c.pj.position;
-  for (const p of V.pares.values()) {
-    const r = A.remotos.get(p.clave); if (!r || !p.ganancia) continue;
-    const d = Math.hypot(r.pj.position.x - yo.x, r.pj.position.z - yo.z);
-    const g = d <= 1.5 ? 1 : d >= LEJOS ? 0 : Math.pow(1 - (d - 1.5) / (LEJOS - 1.5), 1.6);
-    p.ganancia.gain.setTargetAtTime(g, V.ctx.currentTime, 0.1);
-    if (p.analizador) r.et?.element.classList.toggle('hablando-voz', nivel(p.analizador) > 0.04 && g > 0.02);
-  }
   if (V.analizadorMio) { const n = V.mudo ? 0 : Math.min(1, nivel(V.analizadorMio) * 6); caja.querySelector('#vNivel').style.width = (n * 100).toFixed(0) + '%'; }
 });
 // quien tiene la voz encendida se marca con 🎙️ en su nombre
