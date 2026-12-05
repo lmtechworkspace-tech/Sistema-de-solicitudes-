@@ -147,6 +147,8 @@
 /* Formularios */
 .mn2-conectar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px 12px; align-items: center; }
 .mn2-conectar span { font: 600 .875rem/1.3 var(--fuente); color: var(--sx-texto); }
+.mn2-rol-ayuda { display: block; font: 400 .75rem/1.3 var(--fuente); font-style: normal; color: var(--sx-texto-3); margin-top: 2px; }
+.mn2-form-sub { font: 700 .9375rem/1.3 var(--fuente); color: var(--sx-texto); margin: var(--sx-e-4, 16px) 0 var(--sx-e-2, 8px); }
 .mn2-ayuda { font: var(--sx-t-chico); color: var(--sx-texto-3); margin: 0 0 var(--sx-e-3); }
 .mn2-check-campo { display: flex; gap: 8px; align-items: center; font: var(--sx-t-chico); color: var(--sx-texto-2); }
 

@@ -632,6 +632,8 @@ const ACCIONES = {
   vincularPersonasMinuta: (db, data, contexto) => Minutas.vincularPersonas(db, data, contexto),
   eliminarMinuta: (db, data, contexto) => Minutas.eliminar(db, data, contexto),
   importarMinuta: (db, data, contexto) => Minutas.importar(db, data, contexto),
+  getPlantillasMinuta: (db, data, contexto) => Minutas.plantillas(db, data, contexto),
+  crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),
   proponerResponsabilidades: (db, data, contexto) => Responsabilidades.proponer(db, data, contexto),

@@ -427,7 +427,43 @@ async function importar(db, data, contexto) {
   return { minuta_id: m.minuta_id, correlativo: m.correlativo, compromisos: compromisosDe_(db, m.minuta_id).length, tareas_creadas: tareas, avisos };
 }
 
+// --- plantillas (p. ej. «Capítulo de podcast») ------------------------------------------------
+// La lista de plantillas con sus roles y las personas para elegir quién
+// cumple cada rol (la persona sugerida por nombre, si hay una sola).
+function plantillas(db, data, contexto) {
+  if (!permisos_(db, contexto).gestiona) return { _forbidden: true, message: 'Las minutas las crea Control de Gestión, ADM o gerencia.' };
+  const P = require('./minutasPlantillas');
+  const nombres = usuarios_(db);
+  const lista = P.resumenPlantillas_().map((p) => Object.assign({}, p, {
+    roles: p.roles.map((r) => ({ clave: r.clave, nombre: r.nombre, ayuda: r.ayuda || '', sugerido: r.sugerir ? sugerirCuenta_(r.sugerir, nombres) : '' }))
+  }));
+  return { plantillas: lista, personas: Object.keys(nombres).map((e) => ({ email: e, nombre: nombres[e] })).sort((a, b) => a.nombre.localeCompare(b.nombre)), hoy: hoy_() };
+}
+
+// Crea la minuta de la plantilla: cada paso, un compromiso con el responsable
+// de su rol y la fecha desde el día de referencia; con cuenta, tarea en Mi trabajo.
+async function crearDesdePlantilla(db, data, contexto) {
+  if (!permisos_(db, contexto).gestiona) return { _forbidden: true, message: 'Las minutas las crea Control de Gestión, ADM o gerencia.' };
+  const d = Object.assign({}, data || {});
+  const nombres = usuarios_(db);
+  const roles = {};
+  Object.keys(d.roles || {}).forEach((k) => {
+    const x = d.roles[k];
+    const email = norm_(typeof x === 'string' ? (x.indexOf('@') !== -1 ? x : '') : x && x.email);
+    const nombre = typeof x === 'string' ? (x.indexOf('@') !== -1 ? '' : x) : (x && x.nombre) || '';
+    // Un correo que no es cuenta de SIGSO se guarda como nombre libre.
+    roles[k] = email && nombres[email] ? { email, nombre: nombres[email] } : { email: '', nombre: texto_(nombre || email, 120) };
+  });
+  d.roles = roles;
+  const armado = require('./minutasPlantillas').armar_(d, hoy_());
+  if (armado.error) return errorValidacion_('plantilla', armado.error);
+  const r = await importar(db, armado, contexto);
+  if (r.minuta_id) r.plantilla = d.plantilla;
+  return r;
+}
+
 module.exports = {
   listar, obtener, crear, guardar, guardarCompromiso, marcarCompromiso, eliminarCompromiso, vincularPersonas, eliminar, importar,
+  plantillas, crearDesdePlantilla,
   estadoCompromiso_, sugerirCuenta_, vistaMinuta_, ESTADO, ORIGEN_TAREA
 };

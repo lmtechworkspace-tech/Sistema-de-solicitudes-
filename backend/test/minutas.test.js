@@ -127,3 +127,45 @@ test('importar una minuta completa con sesiones, temas y compromisos', async () 
   assert.equal(v.compromisos[2].estado, 'EN_CURSO');
   assert.deepEqual(v.compromisos.map((c) => c.numero), [1, 2, 3]);
 });
+
+test('plantilla «Capítulo de podcast»: 25 pasos con fecha desde la grabación, tareas por rol y «Por asignar» sin persona', async () => {
+  const db = crearDb();
+  assert.ok(M.plantillas(db, {}, OTRA)._forbidden);
+  const pl = M.plantillas(db, {}, SGC);
+  const pod = pl.plantillas.find((p) => p.id === 'podcast');
+  assert.equal(pod.pasos, 25);
+  assert.ok(pod.roles.some((r) => r.clave === 'anfitrion') && pod.roles.some((r) => r.clave === 'comercial'));
+  assert.ok((await M.crearDesdePlantilla(db, { plantilla: 'podcast', fecha: '2027-03-15' }, SGC))._validationError, 'falta el invitado');
+  const r = await M.crearDesdePlantilla(db, {
+    plantilla: 'podcast', fecha: '2027-03-15', invitado: 'Juan Soto', empresa: 'Constructora Sur',
+    roles: { produccion: { email: ANA }, entrevistador: 'Felipe Álvarez', anfitrion: { email: ANA }, comercial: { email: SGC.email } }
+  }, SGC);
+  assert.ok(r.minuta_id, JSON.stringify(r));
+  assert.equal(r.compromisos, 25);
+  const v = M.obtener(db, { minuta_id: r.minuta_id }, SGC);
+  assert.equal(v.titulo, 'Podcast · Juan Soto');
+  assert.deepEqual(v.sesiones.map((s) => s.titulo), ['Preparación', 'Grabación', 'Seguimiento']);
+  const primero = v.compromisos[0];
+  assert.equal(primero.fecha_limite, '2027-02-22', 'G−21');
+  assert.equal(primero.responsables[0].email, ANA);
+  assert.ok(primero.actividad_id, 'con cuenta → tarea');
+  const ultimo = v.compromisos[24];
+  assert.equal(ultimo.fecha_limite, '2027-05-14', 'G+60');
+  assert.equal(ultimo.responsables[0].email, SGC.email);
+  const despedida = v.compromisos.find((c) => /^Despedir/.test(c.texto));
+  assert.equal(despedida.responsables.length, 2, 'anfitrión + entrevistador');
+  const edicion = v.compromisos.find((c) => /editado/.test(c.texto));
+  assert.equal(edicion.responsables[0].nombre, 'Por asignar · Edición');
+  assert.equal(edicion.actividad_id, '', 'sin persona no hay tarea');
+  assert.ok(v.sin_cuenta.some((s) => s.nombre === 'Felipe Álvarez'));
+  assert.ok(v.temas.some((t) => t.titulo === 'Ficha comercial'));
+  assert.ok(r.tareas_creadas >= 10);
+});
+
+test('plantilla: un paso cuya fecha ya pasó queda para hoy', () => {
+  const P = require('../logica/minutasPlantillas');
+  const a = P.armar_({ plantilla: 'podcast', fecha: '2026-12-10', invitado: 'X' }, '2026-12-05');
+  assert.equal(a.compromisos[0].fecha_limite, '2026-12-05');
+  assert.equal(a.compromisos[0].plazo_texto, 'G−21');
+  assert.equal(a.compromisos.find((c) => c.plazo_texto === 'Día de grabación').fecha_limite, '2026-12-10');
+});

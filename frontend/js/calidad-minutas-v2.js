@@ -99,6 +99,7 @@
   function pintarLista(silencioso) {
     var L = st_.lista;
     var nueva = L.puede_gestionar ? U.boton({ texto: 'Cargar desde archivo', icono: 'subir', clase: 'js-mn2-archivo' }) +
+      U.boton({ texto: 'Desde plantilla', icono: 'documento', clase: 'js-mn2-plantilla' }) +
       '<input type="file" accept=".json,application/json" class="js-mn2-archivo-input" hidden>' +
       U.boton({ texto: 'Nueva minuta', icono: 'nueva', variante: 'primario', clase: 'js-mn2-nueva' }) : '';
     if (!L.minutas.length) {
@@ -188,12 +189,15 @@
   function documento(d) {
     var a = d.avance, hoy = d.hoy;
     var ses = d.sesiones || [];
-    var seguimientos = ses.slice(1).map(function (s) { return f3(s.fecha); });
+    // Con sesiones con nombre propio (p. ej. las de una plantilla: Preparación,
+    // Grabación, Seguimiento) se muestran todas con su nombre; si no, «Seguimientos».
+    var conNombre = ses.some(function (s) { return s.titulo && !/^(reuni[oó]n|seguimiento)$/i.test(s.titulo); });
+    var seguimientos = conNombre ? ses.map(function (s) { return (s.titulo || 'Sesión') + ' ' + f3(s.fecha); }) : ses.slice(1).map(function (s) { return f3(s.fecha); });
     var parts = d.participantes.length ? d.participantes.map(function (p) { return '<b>' + esc(p.nombre) + '</b>' + (p.cargo ? '<i>' + esc(p.cargo) + '</i>' : ''); }).join('') : '<i>Sin participantes anotados</i>';
     var html = '<div class="mn2-hero"><span class="mn2-hero__circ"></span><span class="mn2-hero__eti">Minuta de reunión · ' + esc(d.correlativo) + '</span>' +
       '<h1>' + esc(d.titulo) + '</h1>' + (d.subtitulo ? '<p>' + esc(d.subtitulo) + '</p>' : '') + '</div>' +
       '<div class="mn2-meta"><div><span class="mn2-meta__k">Fecha</span><b>' + esc(fLarga(d.fecha)) + '</b>' +
-        (seguimientos.length ? '<i>Seguimientos: ' + esc(seguimientos.join(', ')) + '</i>' : '') + '</div>' +
+        (seguimientos.length ? '<i>' + (conNombre ? 'Sesiones: ' : 'Seguimientos: ') + esc(seguimientos.join(' · ')) + '</i>' : '') + '</div>' +
         '<div><span class="mn2-meta__k">Participantes</span>' + parts + '</div>' +
         '<div><span class="mn2-meta__k">Objetivo</span><b>' + esc(d.objetivo || '—') + '</b></div></div>' +
       (d.resumen ? '<div class="mn2-llamado">' + rico(d.resumen) + '</div>' : '');
@@ -402,6 +406,52 @@
     });
   }
 
+  // --- desde plantilla (p. ej. «Capítulo de podcast») -------------------------------------
+  // El equipo de cada rol se recuerda en este navegador: el próximo capítulo
+  // parte con las mismas personas.
+  var CLAVE_ROLES = 'sigso.minutas.roles.';
+  function rolesGuardados(id) { try { return JSON.parse(localStorage.getItem(CLAVE_ROLES + id) || '{}') || {}; } catch (e) { return {}; } }
+  function formPlantilla() {
+    api('getPlantillasMinuta', {}).then(function (r) {
+      if (!r || !r.ok) { PY.aviso((r && r.message) || 'No se pudieron cargar las plantillas.', 'error'); return; }
+      var P = r.data.plantillas || [];
+      if (!P.length) { PY.aviso('No hay plantillas.', 'info'); return; }
+      var p = P[0];
+      var previos = rolesGuardados(p.id);
+      var personas = r.data.personas || [];
+      var opciones = function (sel) {
+        return '<option value="">— Por asignar —</option>' + personas.map(function (x) {
+          return '<option value="' + esc(x.email) + '"' + (sel === x.email ? ' selected' : '') + '>' + esc(x.nombre) + '</option>';
+        }).join('');
+      };
+      var elegir = P.length > 1 ? U.campo('Plantilla', '<select class="sx2-select" name="plantilla">' + P.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>'; }).join('') + '</select>')
+        : '<input type="hidden" name="plantilla" value="' + esc(p.id) + '">';
+      var campos = '<p class="mn2-ayuda">' + esc(p.descripcion) + ' Cada paso con persona queda como tarea en su Mi trabajo; un rol «por asignar» se conecta después con «Conectar personas».</p>' + elegir +
+        p.campos.map(function (c) { return U.campo(c.nombre, '<input class="sx2-input" name="c_' + esc(c.clave) + '" maxlength="160"' + (c.requerido ? ' required' : '') + '>'); }).join('') +
+        U.campo(p.referencia, '<input class="sx2-input" type="date" name="fecha" required min="' + esc(r.data.hoy) + '">', 'Los pasos se fechan desde este día; uno que ya pasó queda para hoy.') +
+        '<h4 class="mn2-form-sub">Quién cumple cada rol</h4><div class="mn2-conectar">' +
+        p.roles.map(function (x) {
+          return '<span title="' + esc(x.ayuda) + '">' + esc(x.nombre) + '<i class="mn2-rol-ayuda">' + esc(x.ayuda) + '</i></span><select class="sx2-select" name="r_' + esc(x.clave) + '">' + opciones(previos[x.clave] || x.sugerido) + '</select>';
+        }).join('') + '</div>';
+      U.formulario({
+        titulo: 'Nueva minuta desde plantilla', subtitulo: esc(p.nombre) + ' · ' + plural(p.pasos, 'paso', 'pasos'), boton: 'Crear', ancho: true, campos: campos, ocupado: 'Creando pasos y tareas…',
+        enviar: function (x) {
+          if (!x.fecha) return Promise.resolve({ ok: false, message: 'Elige la ' + p.referencia.toLowerCase() + '.' });
+          var datos = { plantilla: x.plantilla || p.id, fecha: x.fecha, roles: {} };
+          p.campos.forEach(function (c) { datos[c.clave] = x['c_' + c.clave] || ''; });
+          var falta = p.campos.filter(function (c) { return c.requerido && !datos[c.clave]; })[0];
+          if (falta) return Promise.resolve({ ok: false, message: 'Escribe ' + falta.nombre.toLowerCase() + '.' });
+          var guardar = {};
+          p.roles.forEach(function (rol) { var em = x['r_' + rol.clave]; if (em) { datos.roles[rol.clave] = { email: em }; guardar[rol.clave] = em; } });
+          try { localStorage.setItem(CLAVE_ROLES + p.id, JSON.stringify(guardar)); } catch (e) { /* sin almacenamiento */ }
+          return api('crearMinutaDesdePlantilla', datos);
+        },
+        aviso: function (r2) { return 'Minuta ' + r2.data.correlativo + ' creada: ' + plural(r2.data.compromisos, 'paso', 'pasos') + ', ' + plural(r2.data.tareas_creadas, 'tarea', 'tareas') + ' en Mi trabajo.'; },
+        listo: function (r2) { st_.minuta = r2.data.minuta_id; window.scrollTo(0, 0); cargar(false); }
+      });
+    });
+  }
+
   // --- eventos ----------------------------------------------------------------------------
   function marcar(c) {
     var hecho = c.estado !== 'HECHO';
@@ -425,6 +475,7 @@
     if ((b = t.closest('.js-mn2-abrir'))) { st_.minuta = b.getAttribute('data-id'); window.scrollTo(0, 0); cargar(false); return; }
     if (t.closest('.js-mn2-volver')) { st_.minuta = ''; st_.datos = null; cargar(false); return; }
     if (t.closest('.js-mn2-nueva')) { formMinuta(null); return; }
+    if (t.closest('.js-mn2-plantilla')) { formPlantilla(); return; }
     if (t.closest('.js-mn2-archivo')) { var inp = raiz.querySelector('.js-mn2-archivo-input'); if (inp) { inp.value = ''; inp.click(); } return; }
     if (!st_.datos) return;
     if ((b = t.closest('.js-mn2-pdf'))) {
