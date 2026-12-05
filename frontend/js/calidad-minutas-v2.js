@@ -29,6 +29,14 @@
   var MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var st_ = { lista: null, datos: null, minuta: '', turno: 0 };
+  // Dónde se pinta: Calidad › Reuniones › Minutas, o dentro de otro módulo
+  // (el Podcast monta aquí la minuta de un capítulo con montar()).
+  var HOST_CALIDAD = {
+    contenedor: function () { return C().contenedor(VISTA); },
+    ocupa: function () { return C().ocupa(VISTA); },
+    migas: 'Calidad · Reuniones', titulo: 'Minutas', textoVolver: 'Minutas', volver: null, extra: null
+  };
+  var host_ = HOST_CALIDAD;
   var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
 
   // --- utilidades -----------------------------------------------------------------------
@@ -65,12 +73,12 @@
   }
 
   function cabecera(acciones, sub) {
-    return '<header class="sx2-cabecera sx2-entra js-no-pdf"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Calidad · Reuniones</span>' +
-      '<h1>Minutas</h1><span class="sx2-tenue" style="font-size:.875rem">' + esc(sub || 'Lo que se conversó y lo que cada uno se comprometió a hacer. Cada compromiso con fecha es una tarea en Mi trabajo y se marca solo al terminarla.') + '</span></div>' +
+    return '<header class="sx2-cabecera sx2-entra js-no-pdf"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + esc(host_.migas) + '</span>' +
+      '<h1>' + esc(host_.titulo) + '</h1><span class="sx2-tenue" style="font-size:.875rem">' + esc(sub || 'Lo que se conversó y lo que cada uno se comprometió a hacer. Cada compromiso con fecha es una tarea en Mi trabajo y se marca solo al terminarla.') + '</span></div>' +
       '<div class="sx2-cabecera__acciones">' + (acciones || '') + U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-mn2-recargar' }) + '</div></header>';
   }
   function pagina(html, silencioso) {
-    var c = C().contenedor(VISTA);
+    var c = host_.contenedor();
     if (!c) return;
     var y = window.scrollY;
     c.innerHTML = '<div class="sx2-pagina mn2">' + html + '</div>';
@@ -80,12 +88,13 @@
 
   function cargar(silencioso) {
     var t = ++st_.turno;
-    if (!C().contenedor(VISTA)) return;
+    if (!host_.contenedor()) return;
     if (!silencioso || (!st_.datos && !st_.lista)) pagina(cabecera() + U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6));
     var pedido = st_.minuta ? api('getMinuta', { minuta_id: st_.minuta }) : api('listarMinutas', {});
     pedido.then(function (r) {
-      if (t !== st_.turno || !C().ocupa(VISTA)) return;
+      if (t !== st_.turno || !host_.ocupa()) return;
       if (!r || !r.ok) {
+        if (st_.minuta && host_.volver) { PY.aviso((r && r.message) || 'No se pudo abrir la minuta.', 'error'); host_.volver(); return; }
         if (st_.minuta) { st_.minuta = ''; st_.datos = null; cargar(false); PY.aviso((r && r.message) || 'No se pudo abrir la minuta.', 'error'); return; }
         pagina(cabecera() + U.card({ cuerpo: U.vacio({ icono: 'candado', titulo: 'No se pudo abrir', texto: (r && r.message) || 'Inténtalo de nuevo.' }) }));
         return;
@@ -244,7 +253,7 @@
 
   function pintarMinuta(silencioso) {
     var d = st_.datos;
-    var acc = U.boton({ texto: 'Minutas', icono: 'izquierda', variante: 'fantasma', clase: 'js-mn2-volver' }) +
+    var acc = U.boton({ texto: host_.textoVolver, icono: 'izquierda', variante: 'fantasma', clase: 'js-mn2-volver' }) +
       U.boton({ texto: 'Descargar PDF', icono: 'descargar', variante: 'primario', clase: 'js-mn2-pdf' });
     var barra = puede() ? '<div class="mn2-barra sx2-entra js-no-pdf" style="--i:1">' +
       U.boton({ texto: 'Agregar compromiso', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-mn2-comp-nuevo' }) +
@@ -258,7 +267,8 @@
       '<p><strong>' + plural(d.sin_cuenta.length, 'persona sin cuenta', 'personas sin cuenta') + '</strong> (' + esc(d.sin_cuenta.map(function (s) { return s.nombre; }).join(', ')) + '): sus compromisos se marcan a mano.' +
         (conPend.length ? ' SIGSO reconoce a ' + plural(conPend.length, 'una', 'varias').replace(/^\d+ /, '') + ': conéctalas y sus compromisos pasan a ser tareas en su Mi trabajo.' : '') + '</p>' +
       U.boton({ texto: 'Conectar personas', icono: 'equipo', sm: true, clase: 'js-mn2-conectar' }) + '</div>' : '';
-    pagina(cabecera(acc, d.correlativo + ' · actualizada ' + f3((d.actualizado_en || '').slice(0, 10))) + barra + aviso + (d.derivacion ? tarjetaDeriv(d) : '') + documento(d), silencioso);
+    pagina(cabecera(acc, d.correlativo + ' · actualizada ' + f3((d.actualizado_en || '').slice(0, 10))) + barra + aviso +
+      (host_.extra ? host_.extra(d) : '') + (d.derivacion ? tarjetaDeriv(d) : '') + documento(d), silencioso);
   }
 
   // --- formularios ------------------------------------------------------------------------
@@ -670,12 +680,12 @@
   function compromiso(id) { return (st_.datos.compromisos || []).filter(function (x) { return x.compromiso_id === id; })[0]; }
 
   document.addEventListener('click', function (ev) {
-    var raiz = document.getElementById('calidad-v2');
-    if (!raiz || raiz.getAttribute('data-vista') !== VISTA || !raiz.contains(ev.target)) return;
+    var raiz = ev.target.closest && ev.target.closest('#calidad-v2, #podcast-mn2');
+    if (!raiz || raiz.getAttribute('data-vista') !== VISTA) return;
     var t = ev.target, b;
     if (t.closest('.js-mn2-recargar')) { cargar(true); return; }
     if ((b = t.closest('.js-mn2-abrir'))) { st_.minuta = b.getAttribute('data-id'); window.scrollTo(0, 0); cargar(false); return; }
-    if (t.closest('.js-mn2-volver')) { st_.minuta = ''; st_.datos = null; cargar(false); return; }
+    if (t.closest('.js-mn2-volver')) { if (host_.volver) { host_.volver(); return; } st_.minuta = ''; st_.datos = null; cargar(false); return; }
     if (t.closest('.js-mn2-nueva')) { formMinuta(null); return; }
     if (t.closest('.js-mn2-plantilla')) { formPlantilla(); return; }
     if (t.closest('.js-mn2-archivo')) { var inp = raiz.querySelector('.js-mn2-archivo-input'); if (inp) { inp.value = ''; inp.click(); } return; }
@@ -712,6 +722,7 @@
         api('eliminarMinuta', { minuta_id: st_.datos.minuta_id }).then(function (r) {
           if (!r || !r.ok) { PY.aviso((r && r.message) || 'No se pudo eliminar.', 'error'); return; }
           PY.aviso('Minuta eliminada.', 'exito');
+          if (host_.volver) { host_.volver(); return; }
           st_.minuta = ''; st_.datos = null; cargar(false);
         });
       });
@@ -739,12 +750,39 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     var el = ev.target;
-    if (!el.closest || !el.closest('#calidad-v2[data-vista="' + VISTA + '"]')) return;
+    if (!el.closest || !el.closest('#calidad-v2[data-vista="' + VISTA + '"], #podcast-mn2[data-vista="' + VISTA + '"]')) return;
     if (el.classList.contains('js-mn2-comp') || el.classList.contains('js-mn2-tema')) { ev.preventDefault(); el.click(); }
   });
 
   window.SigsoCalidadMinutasV2 = {
-    mostrar: function () { cargar(C().ocupa(VISTA) && !!(st_.datos || st_.lista)); },
+    mostrar: function () {
+      // Volviendo desde otro módulo que tenía montada una minuta: Calidad parte de su lista.
+      if (host_ !== HOST_CALIDAD) { host_ = HOST_CALIDAD; st_.minuta = ''; st_.datos = null; st_.lista = null; }
+      cargar(C().ocupa(VISTA) && !!(st_.datos || st_.lista));
+    },
+    // Pinta una minuta dentro de `el` (otro módulo). `o` = { migas, titulo,
+    // textoVolver, volver(), extra(datos) → html sobre la hoja }.
+    montar: function (el, minutaId, o) {
+      o = o || {};
+      var caja = document.getElementById('podcast-mn2');
+      if (!caja || caja.parentNode !== el) {
+        if (caja) caja.remove();
+        caja = document.createElement('div');
+        caja.id = 'podcast-mn2';
+        caja.className = 'sx2';
+        el.appendChild(caja);
+      }
+      caja.setAttribute('data-vista', VISTA);
+      host_ = {
+        contenedor: function () { return document.body.contains(caja) ? caja : null; },
+        ocupa: function () { return document.body.contains(caja) && caja.getAttribute('data-vista') === VISTA; },
+        migas: o.migas || '', titulo: o.titulo || 'Minuta', textoVolver: o.textoVolver || 'Volver', volver: o.volver || null, extra: o.extra || null
+      };
+      st_.minuta = minutaId; st_.datos = null; st_.lista = null;
+      window.scrollTo(0, 0);
+      cargar(false);
+    },
+    recargar: function () { cargar(true); },
     vistas: [VISTA],
     // Para cargar una minuta armada fuera de SIGSO (p. ej. la de cierre 2026).
     importar: function (json) { return api('importarMinuta', json).then(function (r) { if (r && r.ok) { st_.minuta = r.data.minuta_id; cargar(false); } return r; }); }

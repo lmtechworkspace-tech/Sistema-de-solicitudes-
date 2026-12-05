@@ -890,6 +890,12 @@ const COLUMNAS = {
   // oportunidades, próximo paso, resultado). Se descarga en Word editable o
   // PDF; `version` sube cuando se descarga con contenido distinto (`firma`) y
   // `envios` = [{ version, fecha, por, formato }]. Una por minuta.
+  // PODCAST «Vida de Contratistas» (2026-12-05, podcast.js): un capítulo con
+  // sus datos públicos (YouTube) y, opcional, su minuta (pasos y derivación).
+  PODCAST_CAPITULOS: [
+    'capitulo_id', 'numero', 'titulo', 'invitado', 'cargo', 'empresa', 'youtube_id', 'fecha_publicacion', 'fecha_grabacion', 'duracion',
+    'vistas', 'vistas_al', 'descripcion', 'minuta_id', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
   MINUTA_DERIVACIONES: [
     'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
   ],

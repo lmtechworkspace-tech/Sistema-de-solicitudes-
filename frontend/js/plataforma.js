@@ -85,7 +85,9 @@
     // Hompy (2026-10-06, hompy-v2.js): la mascota. Se asigna en la cuenta
     // (módulo `hompy`) y el servidor lo exige en cada acción. Su ícono es la
     // cara de Hompy (iconos.js la dibuja como imagen).
-    hompy: { icono: 'hompy', nombre: 'Hompy', descripcion: 'La mascota: calendario, salidas a terreno y contenido' }
+    hompy: { icono: 'hompy', nombre: 'Hompy', descripcion: 'La mascota: calendario, salidas a terreno y contenido' },
+    // 2026-12-05: Podcast «Vida de Contratistas» (podcast-v2.js): capítulos, sus pasos y la derivación a comercial.
+    podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' }
   };
 
   // 2026-10-03: los DEPARTAMENTOS del organigrama, un módulo cada uno
@@ -144,7 +146,8 @@
     portal_clientes: { acento: 'var(--mod-portal)', suave: 'var(--mod-portal-suave)' },
     hompy: { acento: 'var(--mod-hompy)', suave: 'var(--mod-hompy-suave)' },
     oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
-    biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' }
+    biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' },
+    podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' }
   };
   // Barra lateral, segunda versión (2026-10-05): cada área con su color, para reconocerla de lejos.
   var COLOR_AREA = { dep_contabilidad: 'contab', dep_rrhh: 'rrhh', dep_prevencion: 'prev', dep_marketing: 'mkt', dep_cobranzas: 'fact', dep_administracion: 'admarea' };
@@ -622,6 +625,9 @@
         break;
       case 'hompy':
         if (window.SigsoHompy) window.SigsoHompy.refrescar();
+        break;
+      case 'podcast':
+        if (window.SigsoPodcast) window.SigsoPodcast.refrescar();
         break;
       default:
         break; // nueva_solicitud / administracion: sin auto-refresco
@@ -1345,6 +1351,8 @@
     if (propios.indexOf('novedades') === -1) propios = ['novedades'].concat(propios);
     // Biblioteca (2026-12-01): también core, para todo el personal y quien ingresa.
     if (propios.indexOf('biblioteca') === -1) propios.push('biblioteca');
+    // Podcast (2026-12-05): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).
+    if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('podcast') === -1) propios.push('podcast');
     // Oficina virtual: ya no se fuerza; es un módulo de la cuenta (activo en
     // todas desde el 26-11 y el Admin lo pone o lo quita en Administración).
     return propios;
@@ -1374,7 +1382,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: 'Mi espacio', modulos: ['home', 'novedades', 'mi_trabajo', 'bandeja', 'oficina', 'biblioteca'] },
     // Cada persona ve solo su(s) área(s); el orden es el del organigrama.
-    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.concat(['hompy', 'proyectos', 'jefatura', 'gerencia', 'pausas_coordinacion', 'calidad']) },
+    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.concat(['hompy', 'podcast', 'proyectos', 'jefatura', 'gerencia', 'pausas_coordinacion', 'calidad']) },
     { titulo: 'Sistema', modulos: ['administracion', 'portal_clientes'] }
   ];
   var FUERA_DEL_RIEL = ['mis_solicitudes', 'pausas'];
@@ -1582,7 +1590,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1764,6 +1772,7 @@
     if (id === 'credenciales' && window.SigsoCredenciales) window.SigsoCredenciales.cargar();
     if (id === 'portal_clientes' && window.SigsoPortalClientesAdmin) window.SigsoPortalClientesAdmin.cargar();
     if (id === 'hompy' && window.SigsoHompy) window.SigsoHompy.cargar();
+    if (id === 'podcast' && window.SigsoPodcast) window.SigsoPodcast.cargar();
     if (id === 'pausas' && moduloImpl_('pausas')) {
       moduloImpl_('pausas').cargar();
     }

@@ -349,7 +349,10 @@ function crear(db, data, contexto) {
       !!rolEnProyecto_(db, data.proyecto_id, contexto) &&
       !!rolEnProyecto_(db, data.proyecto_id, { email: responsableEmail });
     const esTareaDelSgc = !!data.sgc_origen_tipo && gobiernaSgc_(db, contexto);
-    if (!esDelEquipoJefatura && !esDelEquipoProyecto && !esTareaDelSgc) {
+    // Pasos de un capítulo del podcast (minutas.js con contexto._podcast, que
+    // solo pone el servidor tras verificar el módulo Podcast).
+    const esPasoDelPodcast = data.sgc_origen_tipo === 'MINUTA' && contexto._podcast === true;
+    if (!esDelEquipoJefatura && !esDelEquipoProyecto && !esTareaDelSgc && !esPasoDelPodcast) {
       return { _forbidden: true, message: 'Solo puedes crear actividades para tu equipo.' };
     }
   }

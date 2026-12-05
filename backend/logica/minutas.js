@@ -59,6 +59,8 @@ function usuarios_(db) {
 // Quien participa o tiene un compromiso ve ESA minuta (solo lectura).
 function permisos_(db, contexto) {
   if (!contexto) return { gestiona: false, ve: false };
+  // El módulo Podcast llama con contexto._podcast (lo pone solo podcast.js en el servidor).
+  if (contexto._podcast === true) return { gestiona: true, ve: true };
   const C = require('./calidadSgc');
   const gestiona = contexto.rol === 'ADM' || contexto.rol === 'GERENCIA' || C.gobiernaSgc_(db, contexto);
   let jefe = false;
@@ -66,6 +68,15 @@ function permisos_(db, contexto) {
   let veTodo = false;
   try { veTodo = C.veTodoSgc_(db, contexto, C.rolSgc_(db, contexto), false); } catch (e) { veTodo = false; }
   return { gestiona, ve: gestiona || jefe || veTodo };
+}
+// La minuta de un capítulo del podcast la gestiona además quien tiene el
+// módulo Podcast (podcast.js); en Calidad › Minutas no se lista.
+function permisosMinuta_(db, contexto, m) {
+  const base = permisos_(db, contexto);
+  if (base.gestiona || !m) return base;
+  const P = require('./podcast');
+  if (P.puede_(contexto) && P.esMinutaDeCapitulo_(db, m.minuta_id)) return { gestiona: true, ve: true };
+  return base;
 }
 function involucrado_(m, compromisos, email) {
   const e = norm_(email);
@@ -174,7 +185,9 @@ function vistaMinuta_(db, m, contexto, p, opts) {
 // --- lectura --------------------------------------------------------------------------------
 function listar(db, data, contexto) {
   const p = permisos_(db, contexto);
-  const minutas = leer_(db, 'MINUTAS').filter(activa_);
+  // Las de capítulos del podcast viven en su módulo.
+  const dePodcast = require('./podcast').idsMinutasDeCapitulos_(db);
+  const minutas = leer_(db, 'MINUTAS').filter((m) => activa_(m) && !dePodcast.has(m.minuta_id));
   const visibles = minutas.filter((m) => p.ve || involucrado_(m, compromisosDe_(db, m.minuta_id), contexto && contexto.email));
   if (!p.ve && !visibles.length) return { _forbidden: true, message: 'Las minutas las ven Control de Gestión, gerencia, las jefaturas y quienes participan en ellas.' };
   const hoy = hoy_();
@@ -196,7 +209,7 @@ function obtener(db, data, contexto) {
   const d = data || {};
   const m = leer_(db, 'MINUTAS').find((x) => x.minuta_id === d.minuta_id && activa_(x));
   if (!m) return errorValidacion_('minuta_id', 'La minuta no existe.');
-  const p = permisos_(db, contexto);
+  const p = permisosMinuta_(db, contexto, m);
   if (!p.ve && !involucrado_(m, compromisosDe_(db, m.minuta_id), contexto && contexto.email)) return { _forbidden: true, message: 'No participas en esta minuta.' };
   const v = vistaMinuta_(db, m, contexto, p);
   v.personas = p.gestiona ? Object.keys(usuarios_(db)).map((e) => ({ email: e, nombre: usuarios_(db)[e] })).sort((a, b) => a.nombre.localeCompare(b.nombre)) : [];
@@ -209,8 +222,8 @@ function obtener(db, data, contexto) {
 
 // --- escritura ------------------------------------------------------------------------------
 function gestionable_(db, minutaId, contexto) {
-  if (!permisos_(db, contexto).gestiona) return { _forbidden: true, message: 'Las minutas las edita Control de Gestión, ADM o gerencia.' };
   const m = leer_(db, 'MINUTAS').find((x) => x.minuta_id === minutaId && activa_(x));
+  if (!permisosMinuta_(db, contexto, m).gestiona) return { _forbidden: true, message: 'Las minutas las edita Control de Gestión, ADM o gerencia.' };
   if (!m) return errorValidacion_('minuta_id', 'La minuta no existe.');
   return { m };
 }
@@ -289,6 +302,9 @@ async function asegurarTarea_(db, m, c, contexto) {
   const principal = resp.find((r) => norm_(r.email) && nombres[norm_(r.email)]);
   if (!principal) return { aviso: 'El responsable no tiene cuenta en SIGSO: se marca a mano en la minuta.' };
   const otros = resp.filter((r) => r !== principal).map((r) => (norm_(r.email) && nombres[norm_(r.email)]) || r.nombre).filter(Boolean);
+  // Los pasos de un capítulo del podcast los asigna quien tiene el módulo Podcast.
+  const P = require('./podcast');
+  if (contexto._podcast !== true && P.puede_(contexto) && P.esMinutaDeCapitulo_(db, m.minuta_id)) contexto = Object.assign({}, contexto, { _podcast: true });
   const act = await require('./actividades').crear(db, {
     titulo: c.texto, responsable_email: norm_(principal.email), fecha_compromiso: fecha, prioridad: 'P2', origen: 'ASIGNADA', requiere_validacion: false,
     descripcion: 'Compromiso ' + c.numero + ' de la minuta «' + m.titulo + '» (' + m.correlativo + ').' + (otros.length ? ' Junto con: ' + otros.join(', ') + '.' : '') + (c.nota ? ' ' + c.nota : ''),
@@ -476,5 +492,5 @@ async function crearDesdePlantilla(db, data, contexto) {
 module.exports = {
   listar, obtener, crear, guardar, guardarCompromiso, marcarCompromiso, eliminarCompromiso, vincularPersonas, eliminar, importar,
   plantillas, crearDesdePlantilla,
-  estadoCompromiso_, sugerirCuenta_, vistaMinuta_, permisos_, involucrado_, ESTADO, ORIGEN_TAREA
+  estadoCompromiso_, sugerirCuenta_, vistaMinuta_, permisos_, permisosMinuta_, involucrado_, ESTADO, ORIGEN_TAREA
 };

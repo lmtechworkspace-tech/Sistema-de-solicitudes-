@@ -83,7 +83,7 @@ function acceso_(db, minutaId, contexto) {
   const M = require('./minutas');
   const m = leer_(db, 'MINUTAS').find((x) => x.minuta_id === minutaId && activa_(x));
   if (!m) return { error: errorValidacion_('minuta_id', 'La minuta no existe.') };
-  const p = M.permisos_(db, contexto);
+  const p = M.permisosMinuta_(db, contexto, m);
   const participa = arreglo_(m.participantes).some((x) => norm_(x.email) && norm_(x.email) === norm_(contexto && contexto.email));
   const edita = p.gestiona || participa;
   const ve = edita || p.ve || M.involucrado_(m, leer_(db, 'MINUTA_COMPROMISOS').filter((c) => activa_(c) && c.minuta_id === m.minuta_id), contexto && contexto.email);

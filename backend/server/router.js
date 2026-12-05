@@ -639,6 +639,12 @@ const ACCIONES = {
   crearDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').crear(db, data, contexto),
   guardarDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').guardar(db, data, contexto),
   descargarDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').descargar(db, data, contexto),
+  // Podcast «Vida de Contratistas» (módulo propio, 2026-12-05).
+  podcastDatos: (db, data, contexto) => require('../logica/podcast').datos(db, data, contexto),
+  podcastNuevoCapitulo: (db, data, contexto) => require('../logica/podcast').nuevo(db, data, contexto),
+  podcastGuardarCapitulo: (db, data, contexto) => require('../logica/podcast').guardar(db, data, contexto),
+  podcastActivarSeguimiento: (db, data, contexto) => require('../logica/podcast').activarSeguimiento(db, data, contexto),
+  podcastActualizarVistas: (db, data, contexto) => require('../logica/podcast').actualizarVistas(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),
   proponerResponsabilidades: (db, data, contexto) => Responsabilidades.proponer(db, data, contexto),
