@@ -251,13 +251,14 @@
       U.boton({ texto: 'Agregar tema', icono: 'comentario', sm: true, clase: 'js-mn2-tema-nuevo' }) +
       U.boton({ texto: 'Nueva sesión o seguimiento', icono: 'calendario', sm: true, clase: 'js-mn2-sesion' }) +
       U.boton({ texto: 'Datos de la minuta', icono: 'editar', sm: true, clase: 'js-mn2-datos' }) +
+      (d.derivacion ? '' : U.boton({ texto: 'Derivación a comercial', icono: 'derivar', sm: true, clase: 'js-mn2-dv-crear' })) +
       '<span class="mn2-espacio"></span>' + U.boton({ texto: 'Eliminar', icono: 'basura', variante: 'fantasma', sm: true, clase: 'js-mn2-eliminar' }) + '</div>' : '';
     var conPend = (d.sin_cuenta || []).filter(function (s) { return s.sugerido; });
     var aviso = puede() && d.sin_cuenta && d.sin_cuenta.length ? '<div class="mn2-aviso sx2-entra js-no-pdf" style="--i:1">' + U.ico('persona', 18) +
       '<p><strong>' + plural(d.sin_cuenta.length, 'persona sin cuenta', 'personas sin cuenta') + '</strong> (' + esc(d.sin_cuenta.map(function (s) { return s.nombre; }).join(', ')) + '): sus compromisos se marcan a mano.' +
         (conPend.length ? ' SIGSO reconoce a ' + plural(conPend.length, 'una', 'varias').replace(/^\d+ /, '') + ': conéctalas y sus compromisos pasan a ser tareas en su Mi trabajo.' : '') + '</p>' +
       U.boton({ texto: 'Conectar personas', icono: 'equipo', sm: true, clase: 'js-mn2-conectar' }) + '</div>' : '';
-    pagina(cabecera(acc, d.correlativo + ' · actualizada ' + f3((d.actualizado_en || '').slice(0, 10))) + barra + aviso + documento(d), silencioso);
+    pagina(cabecera(acc, d.correlativo + ' · actualizada ' + f3((d.actualizado_en || '').slice(0, 10))) + barra + aviso + (d.derivacion ? tarjetaDeriv(d) : '') + documento(d), silencioso);
   }
 
   // --- formularios ------------------------------------------------------------------------
@@ -452,6 +453,207 @@
     });
   }
 
+  // --- derivación a comercial (backend minutasDerivacion.js) -------------------------------
+  // No hay módulo comercial: lo que se lleva comercial de un capítulo se llena
+  // aquí y se DESCARGA en Word editable (o PDF) para enviarlo. SIGSO es el
+  // registro fiel: las correcciones de contenido se hacen aquí y se vuelve a
+  // descargar (la versión sube sola si el contenido cambió).
+  var INTERES = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo' };
+  function siNo(v) { return v === 'si' ? 'Sí' : v === 'no' ? 'No' : ''; }
+  function etiAutoriza(v) { return v === 'si' ? 'Sí' : v === 'no' ? 'No' : v === 'consultar' ? 'Consultar antes' : ''; }
+  function fHora(iso) {
+    if (!iso) return '';
+    var x = new Date(iso);
+    return x.getDate() + ' ' + MES3[x.getMonth()] + ', ' + String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0');
+  }
+  function nombrePor(email) {
+    var d = st_.datos || {};
+    var p = (d.participantes || []).concat(d.personas || []).filter(function (x) { return x.email && x.email === email; })[0];
+    return p ? p.nombre : String(email || '').split('@')[0];
+  }
+  function tonoResultado(e) { return e === 'ganada' ? 'ok' : e === 'abierta' ? 'info' : e ? 'neutro' : 'alerta'; }
+
+  function tarjetaDeriv(d) {
+    var dv = d.derivacion, x = dv.datos, inv = x.invitado, ult = dv.envios[0];
+    var ops = dv.lineas.filter(function (l) { return x.oportunidades[l] && (x.oportunidades[l].interes || x.oportunidades[l].nota); });
+    var autorizan = x.contactos.filter(function (c) { return c.autoriza === 'si'; }).length;
+    var ver = ult ? U.badge('Versión ' + dv.version, 'info') + '<span class="mn2-dv__ult">Descargada ' + esc(fHora(ult.fecha)) + ' por ' + esc(corto(nombrePor(ult.por))) + '</span>'
+      : U.badge('Sin descargar todavía', 'neutro');
+    if (dv.cambios_sin_descargar) ver += U.badge('Cambios sin descargar: la próxima es la versión ' + (dv.version + 1), 'alerta');
+    var celda = function (k, v, sub) { return '<div class="mn2-dv__c"><span>' + esc(k) + '</span><b>' + v + '</b>' + (sub ? '<i>' + sub + '</i>' : '') + '</div>'; };
+    var res = x.resultado;
+    var acc = (dv.puede_editar ? U.boton({ texto: 'Llenar o corregir', icono: 'editar', sm: true, clase: 'js-mn2-dv-editar' }) +
+        U.boton({ texto: 'Anotar resultado', icono: 'check', sm: true, clase: 'js-mn2-dv-resultado' }) : '') +
+      '<span class="mn2-espacio"></span>' +
+      U.boton({ texto: 'PDF', icono: 'descargar', sm: true, clase: 'js-mn2-dv-pdf' }) +
+      U.boton({ texto: 'Descargar Word', icono: 'descargar', variante: 'primario', sm: true, clase: 'js-mn2-dv-word' });
+    var hist = dv.envios.length > 1 ? '<details class="mn2-dv__hist"><summary>' + plural(dv.envios.length, 'descarga', 'descargas') + '</summary><ul>' +
+      dv.envios.map(function (e) { return '<li>' + esc(fHora(e.fecha)) + ' · versión ' + e.version + ' · ' + (e.formato === 'pdf' ? 'PDF' : 'Word') + ' · ' + esc(nombrePor(e.por)) + '</li>'; }).join('') + '</ul></details>' : '';
+    return '<section class="mn2-dv sx2-entra js-no-pdf" style="--i:1">' +
+      '<div class="mn2-dv__cab"><span class="mn2-dv__ic">' + U.ico('derivar', 20) + '</span><div class="mn2-dv__tit"><h2>Derivación a comercial</h2>' +
+        '<p>Lo que se lleva comercial de este capítulo. Se descarga en Word para editarla y enviarla al equipo comercial; si algo del contenido está mal, corrígelo aquí y vuelve a descargar.</p></div>' +
+        '<div class="mn2-dv__ver">' + ver + '</div></div>' +
+      '<div class="mn2-dv__datos">' +
+        celda('Invitado', esc(inv.nombre || '—'), esc([inv.cargo, inv.empresa].filter(Boolean).join(' · ') || (inv.telefono || inv.correo ? '' : 'Falta teléfono o correo'))) +
+        celda('Acuerdos', String(x.acuerdos.length), x.acuerdos.length ? esc(x.acuerdos[0].que) : 'Ninguno anotado') +
+        celda('Contactos que nombró', String(x.contactos.length), x.contactos.length ? autorizan + ' se pueden contactar' : 'Ninguno anotado') +
+        celda('Oportunidades', String(ops.length), ops.length ? esc(ops.map(function (l) { var o = x.oportunidades[l]; return l + (o.interes ? ' (' + INTERES[o.interes].toLowerCase() + ')' : ''); }).join(', ')) : 'Ninguna anotada') +
+        '<div class="mn2-dv__c"><span>Resultado</span>' + U.badge(dv.estados[res.estado] || 'Sin resultado todavía', tonoResultado(res.estado)) +
+          '<i>' + esc([res.contactado ? 'Contactado: ' + siNo(res.contactado).toLowerCase() : '', res.reunion ? 'reunión: ' + siNo(res.reunion).toLowerCase() : ''].filter(Boolean).join(' · ') || 'Lo informa comercial en los seguimientos') + '</i></div>' +
+      '</div>' +
+      '<div class="mn2-dv__acc">' + acc + '</div>' + hist + '</section>';
+  }
+
+  // La misma hoja que el Word, en HTML, para el PDF (SigsoReportes).
+  function docDeriv(d, version, preparado) {
+    var dv = d.derivacion, x = dv.datos, i = x.invitado, r = x.resultado, hoy = d.hoy;
+    var entrevistador = (d.participantes || []).filter(function (p) { return /entrevistador/i.test(p.cargo || ''); })[0];
+    var tabla = function (cab, filas) {
+      return '<table><thead><tr>' + cab.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        filas.map(function (f) { return '<tr>' + f.map(function (c) { return '<td>' + esc(c || '').replace(/\n/g, '<br>') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+    };
+    var clave = function (filas) { return '<table class="mn2-dvdoc__clave"><tbody>' + filas.map(function (f) { return '<tr><th>' + esc(f[0]) + '</th><td>' + esc(f[1] || '') + '</td></tr>'; }).join('') + '</tbody></table>'; };
+    var vacio = function (t) { return '<p class="mn2-dvdoc__tenue">' + esc(t) + '</p>'; };
+    var ops = dv.lineas.filter(function (l) { return x.oportunidades[l].interes || x.oportunidades[l].nota; });
+    var h = '<div class="mn2-dvdoc__eti">Derivación a comercial · ' + esc(d.correlativo) + '</div>' +
+      '<h1>' + esc(i.nombre + (i.empresa ? ' — ' + i.empresa : '')) + '</h1>' +
+      '<p class="mn2-dvdoc__tenue">' + esc([d.titulo, d.fecha ? 'grabado el ' + fLarga(d.fecha).toLowerCase() : '', entrevistador ? 'entrevistador: ' + entrevistador.nombre : ''].filter(Boolean).join(' · ')) + '</p>' +
+      '<h2>Datos del invitado</h2>' + clave([['Nombre', i.nombre], ['Cargo', i.cargo], ['Empresa', i.empresa], ['Rubro', i.rubro], ['Teléfono', i.telefono], ['Correo', i.correo], ['Cómo prefiere que lo contacten', i.preferencia]]) +
+      '<h2>Acuerdos</h2>' + (x.acuerdos.length ? tabla(['N.º', 'Qué se acordó', 'Con quién', 'Para cuándo'], x.acuerdos.map(function (a, k) { return [String(k + 1), a.que, a.con_quien, a.para_cuando]; })) : vacio('Sin acuerdos anotados.')) +
+      '<h2>Contactos que nombró</h2>' + (x.contactos.length ? tabla(['Nombre', 'Empresa y cargo', 'Teléfono / correo', 'Relación con el invitado', '¿Se puede contactar?'],
+        x.contactos.map(function (c) { return [c.nombre, [c.empresa, c.cargo].filter(Boolean).join('\n'), [c.telefono, c.correo].filter(Boolean).join('\n'), c.relacion, etiAutoriza(c.autoriza)]; })) : vacio('No nombró contactos.')) +
+      '<h2>Oportunidades</h2>' + (ops.length ? tabla(['Línea', 'Interés', 'Qué se habló'], ops.map(function (l) { var o = x.oportunidades[l]; return [l, INTERES[o.interes] || '', o.nota]; })) : vacio('Sin oportunidades anotadas.')) +
+      '<h2>Próximo paso sugerido</h2><p>' + esc((x.proximo_paso.texto || 'Por definir con comercial.') + (x.proximo_paso.fecha ? ' (' + fLarga(x.proximo_paso.fecha).toLowerCase() + ')' : '')) + '</p>' +
+      (x.observaciones ? '<h2>Observaciones del entrevistador</h2><p>' + esc(x.observaciones).replace(/\n/g, '<br>') + '</p>' : '') +
+      '<h2>Resultado</h2>' + vacio('Lo completa comercial y se informa a producción en los seguimientos.') +
+      clave([['¿Se contactó al invitado?', siNo(r.contactado)], ['¿Hubo reunión o visita?', siNo(r.reunion)], ['Estado de la oportunidad', dv.estados[r.estado] || ''], ['Comentarios', r.nota]]) +
+      '<p class="mn2-dvdoc__firma">Preparado por <b>' + esc(x.preparado_por || preparado || '—') + '</b> · descargado de SIGSO el ' + esc(fLarga(hoy).toLowerCase()) + ' · versión ' + version + '</p>';
+    return '<div class="mn2-dvdoc">' + h + '</div>';
+  }
+
+  // Filas que se agregan y quitan dentro del formulario.
+  function filaAcuerdo(a) {
+    a = a || {};
+    return '<div class="mn2-dvf__fila mn2-dvf__fila--acuerdo js-dvf-fila" data-tipo="acuerdo">' +
+      '<input class="sx2-input" data-k="que" maxlength="600" placeholder="Qué se acordó" value="' + esc(a.que || '') + '">' +
+      '<input class="sx2-input" data-k="con_quien" maxlength="160" placeholder="Con quién" value="' + esc(a.con_quien || '') + '">' +
+      '<input class="sx2-input" data-k="para_cuando" maxlength="80" placeholder="Para cuándo" value="' + esc(a.para_cuando || '') + '">' +
+      '<button type="button" class="mn2-dvf__quitar js-dvf-quitar" title="Quitar">' + U.ico('equis', 14) + '</button></div>';
+  }
+  function filaContacto(c) {
+    c = c || {};
+    var aut = '<select class="sx2-select" data-k="autoriza"><option value="">¿Se puede contactar?</option>' + [['si', 'Sí, autoriza'], ['no', 'No'], ['consultar', 'Consultar antes']].map(function (o) {
+      return '<option value="' + o[0] + '"' + (c.autoriza === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+    var inp = function (k, ph, tope) { return '<input class="sx2-input" data-k="' + k + '" maxlength="' + tope + '" placeholder="' + ph + '" value="' + esc(c[k] || '') + '">'; };
+    return '<div class="mn2-dvf__fila mn2-dvf__fila--contacto js-dvf-fila" data-tipo="contacto">' +
+      inp('nombre', 'Nombre', 120) + inp('empresa', 'Empresa', 160) + inp('cargo', 'Cargo', 120) + inp('telefono', 'Teléfono', 60) + inp('correo', 'Correo', 160) +
+      inp('relacion', 'Relación con el invitado', 200) + aut +
+      '<button type="button" class="mn2-dvf__quitar js-dvf-quitar" title="Quitar">' + U.ico('equis', 14) + '</button></div>';
+  }
+  function leerFilas(form, tipo) {
+    return Array.prototype.map.call(form.querySelectorAll('.js-dvf-fila[data-tipo="' + tipo + '"]'), function (f) {
+      var o = {};
+      Array.prototype.forEach.call(f.querySelectorAll('[data-k]'), function (el) { o[el.getAttribute('data-k')] = String(el.value || '').trim(); });
+      return o;
+    });
+  }
+
+  function formDerivacion() {
+    var d = st_.datos, dv = d.derivacion, x = dv.datos, i = x.invitado;
+    var inp = function (n, v, ph, tope, req) { return '<input class="sx2-input" name="' + n + '" maxlength="' + (tope || 160) + '"' + (req ? ' required' : '') + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' value="' + esc(v || '') + '">'; };
+    var ops = dv.lineas.map(function (l, k) {
+      var o = x.oportunidades[l] || {};
+      return '<span class="mn2-dvf__linea">' + esc(l) + '</span><select class="sx2-select" name="oi' + k + '"><option value="">Sin interés anotado</option>' +
+        ['alto', 'medio', 'bajo'].map(function (v) { return '<option value="' + v + '"' + (o.interes === v ? ' selected' : '') + '>Interés ' + v + '</option>'; }).join('') + '</select>' +
+        '<input class="sx2-input" name="on' + k + '" maxlength="600" placeholder="Qué se habló" value="' + esc(o.nota || '') + '">';
+    }).join('');
+    U.formulario({
+      titulo: 'Derivación a comercial', subtitulo: esc(i.nombre || d.titulo), boton: 'Guardar', ancho: true,
+      campos: '<p class="mn2-ayuda">Se llena durante o justo después de la entrevista. Lo que se guarda aquí es lo que sale en el Word para el equipo comercial.</p>' +
+        '<h4 class="mn2-form-sub">Datos del invitado</h4><div class="mn2-dvf__dos">' +
+          U.campo('Nombre', inp('i_nombre', i.nombre, '', 120, true)) + U.campo('Cargo', inp('i_cargo', i.cargo, '', 120)) +
+          U.campo('Empresa', inp('i_empresa', i.empresa, '', 160)) + U.campo('Rubro', inp('i_rubro', i.rubro, 'Ej.: construcción, agrícola', 120)) +
+          U.campo('Teléfono', inp('i_telefono', i.telefono, '+56 9 …', 60)) + U.campo('Correo', inp('i_correo', i.correo, '', 160)) + '</div>' +
+          U.campo('Cómo prefiere que lo contacten', inp('i_preferencia', i.preferencia, 'Ej.: WhatsApp, en la tarde', 200)) +
+        '<h4 class="mn2-form-sub">Acuerdos</h4><div class="js-dvf-lista" data-tipo="acuerdo">' + (x.acuerdos.length ? x.acuerdos : [{}]).map(filaAcuerdo).join('') + '</div>' +
+          U.boton({ texto: 'Agregar acuerdo', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-dvf-mas', datos: { tipo: 'acuerdo' } }) +
+        '<h4 class="mn2-form-sub">Contactos que nombró</h4><div class="js-dvf-lista" data-tipo="contacto">' + (x.contactos.length ? x.contactos : [{}]).map(filaContacto).join('') + '</div>' +
+          U.boton({ texto: 'Agregar contacto', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-dvf-mas', datos: { tipo: 'contacto' } }) +
+        '<h4 class="mn2-form-sub">Oportunidades</h4><div class="mn2-dvf__ops">' + ops + '</div>' +
+        '<h4 class="mn2-form-sub">Próximo paso sugerido</h4><div class="mn2-dvf__paso">' +
+          U.campo('Qué', inp('pp_texto', x.proximo_paso.texto, 'Visita, reunión o llamada', 600)) +
+          U.campo('Fecha', '<input class="sx2-input" type="date" name="pp_fecha" value="' + esc(x.proximo_paso.fecha || '') + '">') + '</div>' +
+        U.campo('Observaciones del entrevistador', '<textarea class="sx2-input" name="observaciones" rows="3" maxlength="3000">' + esc(x.observaciones || '') + '</textarea>') +
+        U.campo('Preparado por', inp('preparado_por', x.preparado_por, 'Nombre de quien la prepara', 120)),
+      alMontar: function (form) {
+        form.addEventListener('click', function (ev) {
+          var b = ev.target.closest('.js-dvf-mas');
+          if (b) {
+            var tipo = b.getAttribute('data-tipo');
+            var lista = form.querySelector('.js-dvf-lista[data-tipo="' + tipo + '"]');
+            lista.insertAdjacentHTML('beforeend', tipo === 'acuerdo' ? filaAcuerdo() : filaContacto());
+            var nueva = lista.lastElementChild.querySelector('input');
+            if (nueva) nueva.focus();
+            return;
+          }
+          var q = ev.target.closest('.js-dvf-quitar');
+          if (q) q.closest('.js-dvf-fila').remove();
+        });
+      },
+      enviar: function (v, form) {
+        if (!v.i_nombre) return Promise.resolve({ ok: false, message: 'Escribe el nombre del invitado.' });
+        var oportunidades = {};
+        dv.lineas.forEach(function (l, k) { oportunidades[l] = { interes: v['oi' + k] || '', nota: v['on' + k] || '' }; });
+        return api('guardarDerivacionMinuta', { minuta_id: d.minuta_id, datos: {
+          invitado: { nombre: v.i_nombre, cargo: v.i_cargo, empresa: v.i_empresa, rubro: v.i_rubro, telefono: v.i_telefono, correo: v.i_correo, preferencia: v.i_preferencia },
+          acuerdos: leerFilas(form, 'acuerdo'), contactos: leerFilas(form, 'contacto'), oportunidades: oportunidades,
+          proximo_paso: { texto: v.pp_texto, fecha: v.pp_fecha }, observaciones: v.observaciones, preparado_por: v.preparado_por
+        } });
+      },
+      aviso: 'Derivación guardada.', listo: function () { cargar(true); }
+    });
+  }
+
+  function formResultado() {
+    var d = st_.datos, dv = d.derivacion, r = dv.datos.resultado;
+    var sel = function (n, v, ops) { return '<select class="sx2-select" name="' + n + '"><option value="">Sin respuesta todavía</option>' + ops.map(function (o) { return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+    U.formulario({
+      titulo: 'Resultado de la derivación', subtitulo: esc(dv.datos.invitado.nombre), boton: 'Guardar',
+      campos: '<p class="mn2-ayuda">Lo que informa comercial en los seguimientos (G+14, G+30 y G+60). Queda en SIGSO y sale en la próxima descarga.</p>' +
+        U.campo('¿Se contactó al invitado?', sel('contactado', r.contactado, [['si', 'Sí'], ['no', 'No']])) +
+        U.campo('¿Hubo reunión o visita?', sel('reunion', r.reunion, [['si', 'Sí'], ['no', 'No']])) +
+        U.campo('Estado de la oportunidad', sel('estado', r.estado, Object.keys(dv.estados).map(function (k) { return [k, dv.estados[k]]; }))) +
+        U.campo('Comentarios', '<textarea class="sx2-input" name="nota" rows="3" maxlength="1500">' + esc(r.nota || '') + '</textarea>'),
+      enviar: function (v) { return api('guardarDerivacionMinuta', { minuta_id: d.minuta_id, datos: { resultado: { contactado: v.contactado, reunion: v.reunion, estado: v.estado, nota: v.nota } } }); },
+      aviso: 'Resultado guardado.', listo: function () { cargar(true); }
+    });
+  }
+
+  function descargarDeriv(formato, b) {
+    var d = st_.datos;
+    if (b) b.disabled = true;
+    api('descargarDerivacionMinuta', { minuta_id: d.minuta_id, formato: formato }).then(function (r) {
+      if (!r || !r.ok) { if (b) b.disabled = false; PY.aviso((r && r.message) || 'No se pudo descargar.', 'error'); return; }
+      var listo = function () { if (b) b.disabled = false; cargar(true); };
+      if (formato === 'docx') {
+        PY.descargarBase64(r.data.contenido_base64, r.data.nombre_archivo, r.data.mime);
+        PY.aviso('Word versión ' + r.data.version + ' descargado: edítalo si hace falta y envíalo al equipo comercial.', 'exito');
+        listo();
+        return;
+      }
+      if (!window.SigsoReportes) { listo(); return; }
+      // Directo en body: el motor del PDF copia los contenedores del elemento
+      // (sus clases, no su estilo en línea) y la tarjeta no debe ir en la hoja.
+      var caja = document.createElement('div');
+      caja.style.cssText = 'position:absolute;left:-99999px;top:0;width:800px';
+      caja.setAttribute('aria-hidden', 'true');
+      caja.innerHTML = docDeriv(d, r.data.version, r.data.preparado);
+      document.body.appendChild(caja);
+      SigsoReportes.descargarPdf(caja.firstChild, { titulo: 'Derivación a comercial — ' + d.derivacion.datos.invitado.nombre, nombreArchivo: r.data.nombre_archivo.replace(/\.pdf$/, '') })
+        .then(function () { caja.remove(); listo(); }, function () { caja.remove(); listo(); });
+    });
+  }
+
   // --- eventos ----------------------------------------------------------------------------
   function marcar(c) {
     var hecho = c.estado !== 'HECHO';
@@ -484,6 +686,19 @@
       return;
     }
     if (t.closest('.js-mn2-datos')) { formMinuta(st_.datos); return; }
+    if ((b = t.closest('.js-mn2-dv-word'))) { descargarDeriv('docx', b); return; }
+    if ((b = t.closest('.js-mn2-dv-pdf'))) { descargarDeriv('pdf', b); return; }
+    if (t.closest('.js-mn2-dv-editar')) { formDerivacion(); return; }
+    if (t.closest('.js-mn2-dv-resultado')) { formResultado(); return; }
+    if (t.closest('.js-mn2-dv-crear')) {
+      api('crearDerivacionMinuta', { minuta_id: st_.datos.minuta_id }).then(function (r) {
+        if (!r || !r.ok) { PY.aviso((r && r.message) || 'No se pudo crear.', 'error'); return; }
+        st_.datos.derivacion = r.data.derivacion;
+        formDerivacion();
+        cargar(true);
+      });
+      return;
+    }
     if (t.closest('.js-mn2-sesion')) { formSesion(); return; }
     if (t.closest('.js-mn2-tema-nuevo')) { formTema(null); return; }
     if ((b = t.closest('.js-mn2-tema'))) { formTema((st_.datos.temas || []).filter(function (x) { return x.tema_id === b.getAttribute('data-id'); })[0]); return; }

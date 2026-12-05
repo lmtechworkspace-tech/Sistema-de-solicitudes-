@@ -885,6 +885,14 @@ const COLUMNAS = {
     'compromiso_id', 'minuta_id', 'numero', 'sesion_id', 'texto', 'responsables', 'plazo_texto', 'fecha_limite',
     'en_curso', 'actividad_id', 'hecho_en', 'hecho_por', 'nota', 'creado_por', 'fecha_creacion', 'activa'
   ],
+  // DERIVACIÓN A COMERCIAL de una minuta (2026-12-05, podcast): lo que el
+  // entrevistador anotó para comercial (invitado, acuerdos, contactos,
+  // oportunidades, próximo paso, resultado). Se descarga en Word editable o
+  // PDF; `version` sube cuando se descarga con contenido distinto (`firma`) y
+  // `envios` = [{ version, fecha, por, formato }]. Una por minuta.
+  MINUTA_DERIVACIONES: [
+    'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
   SGC_PREP_ENTREVISTAS: [
     'entrevista_id', 'informe_id', 'area', 'persona_email', 'persona_nombre', 'cargo', 'entrevistador_email',
     'fecha', 'respuestas', 'autoevaluacion', 'autoevaluacion_motivo', 'comentario', 'actualizado_en', 'activa'

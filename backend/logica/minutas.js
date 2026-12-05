@@ -200,6 +200,10 @@ function obtener(db, data, contexto) {
   if (!p.ve && !involucrado_(m, compromisosDe_(db, m.minuta_id), contexto && contexto.email)) return { _forbidden: true, message: 'No participas en esta minuta.' };
   const v = vistaMinuta_(db, m, contexto, p);
   v.personas = p.gestiona ? Object.keys(usuarios_(db)).map((e) => ({ email: e, nombre: usuarios_(db)[e] })).sort((a, b) => a.nombre.localeCompare(b.nombre)) : [];
+  // Derivación a comercial (podcast): la edita quien gestiona o participa en esta minuta.
+  const participa = arreglo_(m.participantes).some((x) => norm_(x.email) && norm_(x.email) === norm_(contexto && contexto.email));
+  v.derivacion = require('./minutasDerivacion').vista_(db, m.minuta_id, p.gestiona || participa);
+  v.puede_derivar = !!(p.gestiona || participa);
   return v;
 }
 
@@ -458,12 +462,19 @@ async function crearDesdePlantilla(db, data, contexto) {
   const armado = require('./minutasPlantillas').armar_(d, hoy_());
   if (armado.error) return errorValidacion_('plantilla', armado.error);
   const r = await importar(db, armado, contexto);
-  if (r.minuta_id) r.plantilla = d.plantilla;
+  if (r.minuta_id) {
+    r.plantilla = d.plantilla;
+    // La plantilla del podcast nace con su derivación a comercial (invitado y entrevistador).
+    if (armado.derivacion) {
+      const m = leer_(db, 'MINUTAS').find((x) => x.minuta_id === r.minuta_id);
+      require('./minutasDerivacion').crearPara_(db, m, armado.derivacion, contexto);
+    }
+  }
   return r;
 }
 
 module.exports = {
   listar, obtener, crear, guardar, guardarCompromiso, marcarCompromiso, eliminarCompromiso, vincularPersonas, eliminar, importar,
   plantillas, crearDesdePlantilla,
-  estadoCompromiso_, sugerirCuenta_, vistaMinuta_, ESTADO, ORIGEN_TAREA
+  estadoCompromiso_, sugerirCuenta_, vistaMinuta_, permisos_, involucrado_, ESTADO, ORIGEN_TAREA
 };

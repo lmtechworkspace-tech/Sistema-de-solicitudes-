@@ -634,6 +634,11 @@ const ACCIONES = {
   importarMinuta: (db, data, contexto) => Minutas.importar(db, data, contexto),
   getPlantillasMinuta: (db, data, contexto) => Minutas.plantillas(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
+  // Derivación a comercial de una minuta (podcast): Word editable / PDF.
+  getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),
+  crearDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').crear(db, data, contexto),
+  guardarDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').guardar(db, data, contexto),
+  descargarDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').descargar(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),
   proponerResponsabilidades: (db, data, contexto) => Responsabilidades.proponer(db, data, contexto),

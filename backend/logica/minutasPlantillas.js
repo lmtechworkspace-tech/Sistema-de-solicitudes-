@@ -8,7 +8,10 @@
  * coordina al invitado, quién lo recibe (agua, café, bebidas, galletas), la
  * ficha comercial que llena Felipe en la entrevista para comercial, quién lo
  * despide (foto, reacciones, preguntas) y la relación posterior (visitas,
- * referidos). El procedimiento escrito está en el Doc «Proceso estándar del
+ * referidos). Decisión del dueño (05-12): NO hay módulo ni rol comercial en
+ * SIGSO; lo de comercial viaja como DERIVACIÓN (minutasDerivacion.js): Word
+ * editable que producción envía al equipo comercial y cuyo resultado anota
+ * en los seguimientos. El procedimiento escrito está en el Doc «Proceso estándar del
  * podcast · Vida de Contratistas»; esta plantilla es su control en SIGSO.
  *
  * Una plantilla crea una minuta normal (Calidad › Reuniones › Minutas) con:
@@ -24,7 +27,8 @@
 const PODCAST = {
   id: 'podcast',
   nombre: 'Capítulo de podcast',
-  descripcion: 'Vida de Contratistas: los 25 pasos del procedimiento, desde el contacto con el invitado hasta los referidos, con fecha contada desde la grabación.',
+  descripcion: 'Vida de Contratistas: los pasos del procedimiento, desde el contacto con el invitado hasta el resultado de la derivación a comercial, con fecha contada desde la grabación.',
+  derivacion: true,
   referencia: 'Fecha de grabación',
   campos: [
     { clave: 'invitado', nombre: 'Invitado', requerido: true },
@@ -33,48 +37,45 @@ const PODCAST = {
   ],
   roles: [
     { clave: 'produccion', nombre: 'Producción', ayuda: 'Contacta al invitado, coordina fecha y temas, autorizaciones y la ficha.' },
-    { clave: 'entrevistador', nombre: 'Entrevistador', ayuda: 'Conduce la entrevista y llena la ficha comercial.', sugerir: 'felipe alvarez' },
+    { clave: 'entrevistador', nombre: 'Entrevistador', ayuda: 'Conduce la entrevista y llena la derivación a comercial.', sugerir: 'felipe alvarez' },
     { clave: 'anfitrion', nombre: 'Anfitrión', ayuda: 'Recibe al invitado con la atención y lo despide.' },
     { clave: 'camara', nombre: 'Cámara y sonido', ayuda: 'Set, grabación, minutos y respaldo.' },
     { clave: 'edicion', nombre: 'Edición', ayuda: 'Capítulo, miniatura y reels.' },
     { clave: 'aprobacion', nombre: 'Aprobación', ayuda: 'Revisa el capítulo antes de publicar.' },
-    { clave: 'redes', nombre: 'Redes', ayuda: 'Publica y le envía el link al invitado.' },
-    { clave: 'comercial', nombre: 'Comercial', ayuda: 'Trabaja los acuerdos, los contactos nombrados y la relación.' }
+    { clave: 'redes', nombre: 'Redes', ayuda: 'Publica y le envía el link al invitado.' }
   ],
   // sesion: 0 Preparación · 1 Grabación · 2 Seguimiento. dias: desde G.
   pasos: [
     [-21, 0, 'produccion', 'Contactar a {invitado} y confirmar su interés en el podcast'],
     [-18, 0, 'produccion', 'Acordar con {invitado} y el entrevistador la fecha, hora, lugar y temas'],
     [-14, 0, 'produccion', 'Enviar a {invitado} la autorización de imagen y pedirle fotos u objetos'],
-    [-14, 0, 'comercial', 'Revisar si {invitado}{empresa_de} ya es cliente y qué oportunidades hay (antecedentes para el entrevistador)'],
+    [-14, 0, 'produccion', 'Pedir a comercial los antecedentes de {invitado}{empresa_de}: si ya es cliente y qué oportunidades hay (para el entrevistador)'],
     [-7, 0, 'entrevistador', 'Tener lista la pauta personalizada del capítulo con {invitado}'],
     [-7, 0, 'anfitrion', 'Reservar set y estacionamiento; comprar agua, café, bebidas y galletas'],
     [-1, 0, 'produccion', 'Recordar a {invitado} la hora, dirección, estacionamiento y qué traer'],
     [-1, 0, 'camara', 'Probar el equipo y cargar baterías y tarjetas'],
     [0, 1, 'anfitrion', 'Recibir a {invitado} en la entrada y ofrecerle agua, café, bebidas y galletas'],
     [0, 1, 'produccion', 'Firmar la autorización de imagen y recibir fotos u objetos'],
-    [0, 1, 'entrevistador', 'Llenar la ficha comercial durante la entrevista: acuerdos, contactos y oportunidades'],
+    [0, 1, 'entrevistador', 'Llenar la derivación a comercial durante la entrevista: acuerdos, contactos y oportunidades'],
     [0, 1, 'camara', 'Grabar, anotar los minutos de las frases buenas y respaldar en dos lugares'],
     [0, 1, 'anfitrion+entrevistador', 'Despedir a {invitado}: foto juntos, testimonio corto, preguntas y reacciones'],
     [0, 1, 'produccion', 'Registrar la ficha del invitado en esta minuta, con sus reacciones y la foto'],
-    [1, 2, 'entrevistador', 'Entregar la ficha comercial a comercial (acuerdos y contactos como compromisos de esta minuta)'],
-    [2, 2, 'comercial', 'Contactar a {invitado} por los acuerdos y abrir las oportunidades'],
+    [1, 2, 'entrevistador', 'Completar y revisar la derivación a comercial de {invitado}'],
+    [1, 2, 'produccion', 'Descargar la derivación en Word y enviarla al equipo comercial'],
     [2, 2, 'produccion', 'Enviar el agradecimiento a {invitado}'],
     [7, 2, 'edicion', 'Tener el capítulo editado con intro, miniatura y reels'],
     [9, 2, 'aprobacion', 'Revisar y aprobar el capítulo'],
     [10, 2, 'redes', 'Publicar el capítulo, programar los reels y enviarle el link a {invitado}'],
-    [14, 2, 'comercial', 'Contactar a las personas que nombró {invitado}'],
+    [14, 2, 'produccion', 'Preguntar a comercial si contactó a {invitado} y a quienes nombró; anotar el resultado en la derivación'],
     [14, 2, 'produccion', 'Medir el capítulo y escribir el informe corto'],
-    [30, 2, 'comercial', 'Visitar o llamar a {invitado} y pedirle que presente a más personas'],
+    [30, 2, 'produccion', 'Preguntar a comercial por la visita o llamada a {invitado} y los referidos; actualizar el resultado'],
     [30, 2, 'produccion', 'Proponer próximos invitados a partir de los referidos de {invitado}'],
-    [60, 2, 'comercial', 'Segundo seguimiento a {invitado} y resultado de las oportunidades']
+    [60, 2, 'produccion', 'Cerrar con comercial el resultado de la derivación de {invitado} (se concretó, sigue abierta o no)']
   ],
   sesiones: [[-21, 'Preparación'], [0, 'Grabación'], [1, 'Seguimiento']],
   temas: [
-    [1, 'Ficha del invitado', 'La completa producción el día de la grabación.',
-      '## Datos\n- Nombre: {invitado}\n- Cargo: {cargo}\n- Empresa: {empresa}\n- Rubro:\n- Teléfono:\n- Correo:\n- Redes:\n## Reacciones\n- Qué le gustó:\n- Qué preguntó:\n- Qué le preocupa:\n## Registro\n- Foto con el entrevistador: sí / no\n- Testimonio en video: sí / no\n- Autorización firmada: sí / no'],
-    [1, 'Ficha comercial', 'La llena el entrevistador durante la entrevista; cada acuerdo y cada contacto se agrega abajo como compromiso de comercial.',
-      '## Acuerdos\n- Qué, con quién y para cuándo:\n## Contactos que nombró\n- Nombre, empresa, relación y si autoriza contactarlo:\n## Oportunidades\n- RLD Gestión Integral:\n- GDE:\n- HomePymes:\n- Prevención:\n## Próximo paso\n- Visita, reunión o llamada, con fecha:']
+    [1, 'Ficha del invitado', 'La completa producción el día de la grabación. Lo comercial (contacto, acuerdos, referidos) va en «Derivación a comercial», arriba de la minuta.',
+      '## Datos\n- Nombre: {invitado}\n- Cargo: {cargo}\n- Empresa: {empresa}\n- Redes:\n## Reacciones\n- Qué le gustó:\n- Qué preguntó:\n- Qué le preocupa:\n## Registro\n- Foto con el entrevistador: sí / no\n- Testimonio en video: sí / no\n- Autorización firmada: sí / no']
   ]
 };
 
@@ -144,10 +145,15 @@ function armar_(d, hoy) {
       subtitulo: 'Vida de Contratistas' + (v.cargo || v.empresa ? ' · ' + [v.cargo, v.empresa].filter(Boolean).join(', ') : ''),
       fecha: G,
       objetivo: 'Grabar el capítulo con ' + v.invitado + ' y aprovechar la visita como relación comercial: acuerdos, contactos y referidos.',
-      resumen: 'Minuta creada desde la plantilla «' + p.nombre + '». Los pasos siguen el procedimiento estándar del podcast; los acuerdos de la ficha comercial se agregan como compromisos de comercial.',
+      resumen: 'Minuta creada desde la plantilla «' + p.nombre + '». Los pasos siguen el procedimiento estándar del podcast; lo comercial (acuerdos, contactos, oportunidades) va en la **derivación a comercial**, que se descarga en Word y se envía al equipo comercial.',
       participantes, sesiones, temas
     },
-    compromisos
+    compromisos,
+    // Lo que ya se sabe para la derivación a comercial (minutasDerivacion).
+    derivacion: p.derivacion ? {
+      invitado: { nombre: v.invitado, cargo: v.cargo, empresa: v.empresa },
+      preparado_por: roles.entrevistador && !/^Por asignar/.test(roles.entrevistador.nombre) ? (roles.entrevistador.nombre || roles.entrevistador.email) : ''
+    } : null
   };
 }
 

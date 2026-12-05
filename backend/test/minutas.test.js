@@ -134,11 +134,12 @@ test('plantilla «Capítulo de podcast»: 25 pasos con fecha desde la grabación
   const pl = M.plantillas(db, {}, SGC);
   const pod = pl.plantillas.find((p) => p.id === 'podcast');
   assert.equal(pod.pasos, 25);
-  assert.ok(pod.roles.some((r) => r.clave === 'anfitrion') && pod.roles.some((r) => r.clave === 'comercial'));
+  assert.ok(pod.roles.some((r) => r.clave === 'anfitrion'));
+  assert.ok(!pod.roles.some((r) => r.clave === 'comercial'), 'sin rol comercial: viaja como derivación');
   assert.ok((await M.crearDesdePlantilla(db, { plantilla: 'podcast', fecha: '2027-03-15' }, SGC))._validationError, 'falta el invitado');
   const r = await M.crearDesdePlantilla(db, {
     plantilla: 'podcast', fecha: '2027-03-15', invitado: 'Juan Soto', empresa: 'Constructora Sur',
-    roles: { produccion: { email: ANA }, entrevistador: 'Felipe Álvarez', anfitrion: { email: ANA }, comercial: { email: SGC.email } }
+    roles: { produccion: { email: ANA }, entrevistador: 'Felipe Álvarez', anfitrion: { email: ANA } }
   }, SGC);
   assert.ok(r.minuta_id, JSON.stringify(r));
   assert.equal(r.compromisos, 25);
@@ -151,15 +152,76 @@ test('plantilla «Capítulo de podcast»: 25 pasos con fecha desde la grabación
   assert.ok(primero.actividad_id, 'con cuenta → tarea');
   const ultimo = v.compromisos[24];
   assert.equal(ultimo.fecha_limite, '2027-05-14', 'G+60');
-  assert.equal(ultimo.responsables[0].email, SGC.email);
+  assert.equal(ultimo.responsables[0].email, ANA, 'el cierre con comercial lo hace producción');
+  assert.ok(/derivación/.test(ultimo.texto));
   const despedida = v.compromisos.find((c) => /^Despedir/.test(c.texto));
   assert.equal(despedida.responsables.length, 2, 'anfitrión + entrevistador');
   const edicion = v.compromisos.find((c) => /editado/.test(c.texto));
   assert.equal(edicion.responsables[0].nombre, 'Por asignar · Edición');
   assert.equal(edicion.actividad_id, '', 'sin persona no hay tarea');
   assert.ok(v.sin_cuenta.some((s) => s.nombre === 'Felipe Álvarez'));
-  assert.ok(v.temas.some((t) => t.titulo === 'Ficha comercial'));
+  assert.ok(!v.temas.some((t) => t.titulo === 'Ficha comercial'), 'la ficha comercial pasó a ser la derivación');
   assert.ok(r.tareas_creadas >= 10);
+  // Nace con su derivación a comercial: invitado y quién la prepara.
+  assert.ok(v.derivacion, 'la plantilla crea la derivación');
+  assert.equal(v.derivacion.datos.invitado.nombre, 'Juan Soto');
+  assert.equal(v.derivacion.datos.invitado.empresa, 'Constructora Sur');
+  assert.equal(v.derivacion.datos.preparado_por, 'Felipe Álvarez');
+  assert.equal(v.derivacion.version, 0);
+});
+
+test('derivación a comercial: guardar por partes, Word válido y versión que sube solo si cambió', async () => {
+  const D = require('../logica/minutasDerivacion');
+  const db = crearDb();
+  const r = await M.crearDesdePlantilla(db, { plantilla: 'podcast', fecha: '2027-03-15', invitado: 'Juan Soto', roles: { entrevistador: { email: ANA } } }, SGC);
+  const id = r.minuta_id;
+  // ANA participa (entrevistadora) y no gestiona minutas: igual la edita. OTRA no participa: no la ve.
+  assert.ok(D.obtener(db, { minuta_id: id }, OTRA)._forbidden);
+  const anaCtx = { email: ANA, rol: 'DEV', modulos: [] };
+  const g = D.guardar(db, { minuta_id: id, datos: {
+    acuerdos: [{ que: 'Enviar propuesta', con_quien: 'Juan', para_cuando: '15 dic' }, { que: '' }],
+    contactos: [{ nombre: 'María Lagos', autoriza: 'SI' }, { nombre: '' }],
+    oportunidades: { 'RLD Gestión Integral': { interes: 'alto', nota: '3 obras' }, 'Otra línea': { interes: 'alto' } },
+    resultado: { estado: 'inventado' }
+  } }, anaCtx);
+  assert.ok(g.derivacion, JSON.stringify(g));
+  const dd = g.derivacion.datos;
+  assert.equal(dd.invitado.nombre, 'Juan Soto', 'lo que no viene se mantiene');
+  assert.equal(dd.acuerdos.length, 1, 'filas vacías fuera');
+  assert.equal(dd.contactos[0].autoriza, 'si');
+  assert.equal(dd.oportunidades['RLD Gestión Integral'].interes, 'alto');
+  assert.ok(!dd.oportunidades['Otra línea'], 'solo las líneas conocidas');
+  assert.equal(dd.resultado.estado, '');
+  assert.ok(D.guardar(db, { minuta_id: id, datos: { invitado: { nombre: '' } } }, SGC)._validationError, 'el invitado no puede quedar vacío');
+  // Primera descarga en Word: versión 1 y un .docx (ZIP con document.xml).
+  const w1 = D.descargar(db, { minuta_id: id, formato: 'docx' }, anaCtx);
+  assert.equal(w1.version, 1);
+  assert.ok(/v1\.docx$/.test(w1.nombre_archivo), w1.nombre_archivo);
+  const zip = require('../logica/xlsxZip').leerZip_(Buffer.from(w1.contenido_base64, 'base64'));
+  const nombres = Array.isArray(zip) ? zip.map((e) => e.nombre) : Object.keys(zip);
+  assert.ok(nombres.indexOf('word/document.xml') !== -1, JSON.stringify(nombres));
+  // Mismo contenido (ahora en PDF): sigue en versión 1, pero queda anotada.
+  const p1 = D.descargar(db, { minuta_id: id, formato: 'pdf' }, SGC);
+  assert.equal(p1.version, 1);
+  assert.ok(!p1.contenido_base64);
+  // Cambio → aviso de cambios sin descargar y la próxima es la 2.
+  const g2 = D.guardar(db, { minuta_id: id, datos: { resultado: { contactado: 'si', estado: 'abierta' } } }, SGC);
+  assert.equal(g2.derivacion.cambios_sin_descargar, true);
+  assert.equal(D.descargar(db, { minuta_id: id }, SGC).version, 2);
+  const v = M.obtener(db, { minuta_id: id }, SGC).derivacion;
+  assert.equal(v.envios.length, 3);
+  assert.equal(v.envios[0].version, 2, 'la más reciente primero');
+  assert.equal(v.cambios_sin_descargar, false);
+});
+
+test('derivación: una minuta cualquiera no la tiene hasta crearla', () => {
+  const D = require('../logica/minutasDerivacion');
+  const db = crearDb();
+  const { minuta_id } = M.crear(db, { titulo: 'Reunión con cliente', fecha: '2026-12-01' }, SGC);
+  assert.equal(M.obtener(db, { minuta_id }, SGC).derivacion, null);
+  assert.ok(D.descargar(db, { minuta_id }, SGC)._validationError);
+  assert.ok(D.crear(db, { minuta_id }, SGC).derivacion);
+  assert.ok(D.descargar(db, { minuta_id }, SGC)._validationError, 'sin nombre del invitado no se descarga');
 });
 
 test('plantilla: un paso cuya fecha ya pasó queda para hoy', () => {
