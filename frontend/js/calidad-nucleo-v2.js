@@ -27,7 +27,11 @@
     // Plan de control (P6): la evaluación antes de la auditoría de certificación. Solo quien supervisa el SGC.
     { id: 'preparacion', nombre: '¿Listos para certificar?', icono: 'escudo', plano: true, items: [{ id: 'preparacion', nombre: '¿Listos para certificar?', permiso: 'tablero' }] },
     // Plan de control (P5): la reunión de coordinación de los lunes.
-    { id: 'reunion', nombre: 'Reunión semanal', icono: 'equipo', plano: true, items: [{ id: 'reunion', nombre: 'Reunión semanal', permiso: 'tablero' }] },
+    { id: 'reunion', nombre: 'Reuniones', icono: 'equipo', descripcion: 'Coordinación y minutas', items: [
+      { id: 'reunion', nombre: 'Reunión semanal', permiso: 'tablero' },
+      // Minutas de reunión con su checklist de compromisos (cada uno, tarea en Mi trabajo).
+      { id: 'minutas', nombre: 'Minutas', permiso: 'tablero' }
+    ] },
     { id: 'documentos', nombre: 'Documentos', icono: 'documento', plano: true, items: [{ id: 'documentos', nombre: 'Documentos', permiso: 'documentos' }] },
     { id: 'personas', nombre: 'Personas', icono: 'persona', items: [
       { id: 'personas', nombre: 'Personal', permiso: 'personas' }, { id: 'capacitaciones', nombre: 'Capacitaciones' },
@@ -98,6 +102,7 @@
     [function () { return window.SigsoCalidadOperacionV2; }, 'mostrar'],
     [function () { return window.SigsoCalidadPreparacionV2; }, 'mostrar'],
     [function () { return window.SigsoCalidadReunionV2; }, 'mostrar'],
+    [function () { return window.SigsoCalidadMinutasV2; }, 'mostrar'],
     [function () { return window.SigsoCalidadResponsabilidadesV2; }, 'mostrar']
   ];
   function render() {

@@ -868,6 +868,23 @@ const COLUMNAS = {
   REUNION_COORD_ACUERDOS: [
     'acuerdo_id', 'reunion_id', 'texto', 'responsable_email', 'fecha_compromiso', 'actividad_id', 'creado_por', 'fecha_creacion', 'activa'
   ],
+  // MINUTAS de reunión (2026-12-05): reuniones con dirección u otras, con
+  // temas, varios seguimientos y una lista de compromisos que se va marcando.
+  // `participantes` = [{ email, nombre, cargo }] (email vacío = sin cuenta).
+  // `sesiones` = [{ sesion_id, fecha, titulo }] (la reunión y sus seguimientos).
+  // `temas` = [{ tema_id, sesion_id, titulo, intro, cuerpo }] (cuerpo en texto
+  // con viñetas «- », subtítulos «## » y negritas «**x**»).
+  MINUTAS: [
+    'minuta_id', 'correlativo', 'titulo', 'subtitulo', 'fecha', 'objetivo', 'resumen', 'participantes', 'sesiones', 'temas',
+    'estado', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
+  // Un compromiso de la minuta. `responsables` = [{ email, nombre }]: el
+  // primero con cuenta recibe la TAREA (actividad_id) cuando hay fecha; desde
+  // ahí el estado lo manda la tarea. Sin tarea, se marca a mano (hecho_en).
+  MINUTA_COMPROMISOS: [
+    'compromiso_id', 'minuta_id', 'numero', 'sesion_id', 'texto', 'responsables', 'plazo_texto', 'fecha_limite',
+    'en_curso', 'actividad_id', 'hecho_en', 'hecho_por', 'nota', 'creado_por', 'fecha_creacion', 'activa'
+  ],
   SGC_PREP_ENTREVISTAS: [
     'entrevista_id', 'informe_id', 'area', 'persona_email', 'persona_nombre', 'cargo', 'entrevistador_email',
     'fecha', 'respuestas', 'autoevaluacion', 'autoevaluacion_motivo', 'comentario', 'actualizado_en', 'activa'
