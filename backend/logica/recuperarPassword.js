@@ -65,7 +65,7 @@ function excedeLimite_(db, cuentaId) {
 }
 
 function urlRecuperacion_(token) {
-  const base = process.env.PORTAL_URL || 'https://lmtechworkspace-tech.github.io/Sistema-de-solicitudes-/plataforma.html';
+  const base = process.env.PORTAL_URL || 'https://sigso.ctrly.cl/plataforma.html';
   return base + '?reset=' + encodeURIComponent(token);
 }
 

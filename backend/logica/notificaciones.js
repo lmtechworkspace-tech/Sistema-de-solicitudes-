@@ -471,7 +471,7 @@ async function avisarAtencionDirectaRegistrada(db, solicitud, atencion, destinat
 
 function etiquetaEstado_(codigo) { return ETIQUETA_ESTADO[codigo] || codigo || '—'; }
 function urlPortal_() {
-  return process.env.PORTAL_URL || 'https://lmtechworkspace-tech.github.io/Sistema-de-solicitudes-/plataforma.html';
+  return process.env.PORTAL_URL || 'https://sigso.ctrly.cl/plataforma.html';
 }
 // ¿El solicitante entra a SIGSO? Con cuenta, el enlace lleva a Mis solicitudes
 // y los avisos van también a la campana; sin cuenta (un cliente), a la

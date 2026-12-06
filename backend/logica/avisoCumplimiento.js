@@ -49,7 +49,7 @@ function fechaTxt_(dia) { return dia ? Number(dia.slice(8, 10)) + ' ' + MES_CORT
 function mesTxt_(periodo) { return MESES[Number(periodo.slice(5, 7)) - 1] + ' ' + periodo.slice(0, 4); }
 function pct_(p) { return p === null || p === undefined ? '—' : String(p).replace('.', ',') + ' %'; }
 function plural_(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
-function urlSigso_() { return process.env.PORTAL_URL || 'https://lmtechworkspace-tech.github.io/Sistema-de-solicitudes-/plataforma.html'; }
+function urlSigso_() { return process.env.PORTAL_URL || 'https://sigso.ctrly.cl/plataforma.html'; }
 function variacion_(a, b, periodoB) {
   if (a === null || a === undefined || b === null || b === undefined) return '';
   const d = Math.round((a - b) * 10) / 10;

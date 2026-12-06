@@ -46,7 +46,7 @@ const MENSAJE_ENTRADA = 'RUT o clave incorrectos.';
 const MENSAJE_INVITACION = 'Este enlace ya no sirve. Pídele uno nuevo a tu encargado.';
 // Dónde vive la aplicación del contratista. Mientras no exista
 // homepymes.ctrly.cl, GitHub Pages; se cambia con una variable de entorno.
-const URL_PORTAL = process.env.PORTAL_CLIENTES_URL || 'https://lmtechworkspace-tech.github.io/Sistema-de-solicitudes-/portal.html';
+const URL_PORTAL = process.env.PORTAL_CLIENTES_URL || 'https://sigso.ctrly.cl/portal.html';
 
 // ---------------------------------------------------------------- utilidades
 function ahora_() { return new Date().toISOString(); }
