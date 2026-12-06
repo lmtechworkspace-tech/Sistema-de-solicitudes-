@@ -190,6 +190,9 @@ const ACCIONES_PUBLICAS = new Set([
   // prueba la propiedad con el correo (ver archivosSolicitud.js) y crearQuejaSgc
   // es el formulario público de quejas, sin cuenta por diseño (PRO-07).
   'subirArchivo', 'crearQuejaSgc',
+  // Podcast (2026-12-05): el formulario del invitado, sin cuenta por diseño (enlace
+  // personal con token o postulación abierta si el módulo la activó; topes adentro).
+  'podcastFormularioPublico', 'podcastEnviarFormulario',
   // Fase "Recuperar contraseña" (Arquitectura de Accesos, 2026-09-19):
   // quien la pide todavía no tiene sesión -- es justamente el problema
   // que resuelven. Anti-enumeración adentro de recuperarPassword.js, no
@@ -649,6 +652,13 @@ const ACCIONES = {
   podcastMarcarPaso: (db, data, contexto) => require('../logica/podcast').marcarPaso(db, data, contexto),
   podcastMarcarLista: (db, data, contexto) => require('../logica/podcast').marcarLista(db, data, contexto),
   podcastGuardarLista: (db, data, contexto) => require('../logica/podcast').guardarLista(db, data, contexto),
+  // Formulario del invitado (05-12, etapa 2): público y revisión en el módulo.
+  podcastFormularioPublico: (db, data) => require('../logica/podcastInvitados').formularioPublico(db, data),
+  podcastEnviarFormulario: (db, data, meta) => require('../logica/podcastInvitados').enviarFormulario(db, data, meta),
+  podcastInvitados: (db, data, contexto) => require('../logica/podcastInvitados').lista(db, data, contexto),
+  podcastCrearInvitacion: (db, data, contexto) => require('../logica/podcastInvitados').crearInvitacion(db, data, contexto),
+  podcastRevisarPostulacion: (db, data, contexto) => require('../logica/podcastInvitados').revisar(db, data, contexto),
+  podcastConfigInvitados: (db, data, contexto) => require('../logica/podcastInvitados').configurar(db, data, contexto),
   podcastGuardarMiembro: (db, data, contexto) => require('../logica/podcast').guardarMiembro(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),

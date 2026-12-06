@@ -18,12 +18,16 @@
   var U = UIv2;
   var esc = U.esc;
   var datos_ = null, turno_ = 0, vista_ = 'capitulos', abierto_ = '', pestana_ = 'recorrido';
+  var inv_ = null, filtroInv_ = 'RECIBIDA', cargandoInv_ = false;
+  var FILTROS_INV = [['RECIBIDA', 'Por revisar'], ['ENVIADA', 'Invitaciones enviadas'], ['EN_ESPERA', 'En espera'], ['APROBADA', 'Aprobadas'], ['DESCARTADA', 'Descartadas']];
+  var TONO_INV = { RECIBIDA: 'alerta', ENVIADA: 'primario', EN_ESPERA: 'neutro', APROBADA: 'ok', DESCARTADA: 'neutro' };
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   var ESTADO = { PUBLICADO: ['Publicado', 'ok'], GRABADO: ['Grabado, por publicar', 'alerta'], PREPARACION: ['En preparación', 'primario'] };
   var RESULTADO = { abierta: ['Oportunidad abierta', 'alerta'], ganada: ['Ganada', 'ok'], perdida: ['Perdida', 'neutro'], sin_interes: ['Sin interés', 'neutro'] };
   var VISTAS = [
     { id: 'capitulos', texto: 'Capítulos', icono: 'megafono' },
+    { id: 'invitados', texto: 'Invitados', icono: 'persona' },
     { id: 'mio', texto: 'Lo mío', icono: 'check' },
     { id: 'equipo', texto: 'Equipo', icono: 'equipo' },
     { id: 'procedimiento', texto: 'Procedimiento', icono: 'documento' }
@@ -47,6 +51,13 @@
     if (!iso) return '';
     var p = iso.split('-');
     return Number(p[2]) + ' ' + MESES[Number(p[1]) - 1] + ' ' + p[0];
+  }
+  // Un instante ISO (UTC) como día de Chile (AAAA-MM-DD), para que «llegó» no muestre el día siguiente.
+  function diaLocal(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d)) return String(iso).slice(0, 10);
+    return d.toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
   }
   function fechaCorta(iso) {
     if (!iso) return 'sin fecha';
@@ -76,7 +87,11 @@
   }
   function pestanas() {
     var nMio = (datos_ && datos_.mio || []).length;
-    var ops = VISTAS.map(function (v) { return v.id === 'mio' && nMio ? { id: v.id, icono: v.icono, texto: v.texto + ' (' + nMio + ')' } : v; });
+    var nRev = (datos_ && datos_.resumen && datos_.resumen.por_revisar) || 0;
+    var ops = VISTAS.map(function (v) {
+      var n = v.id === 'mio' ? nMio : v.id === 'invitados' ? nRev : 0;
+      return n ? { id: v.id, icono: v.icono, texto: v.texto + ' (' + n + ')' } : v;
+    });
     return '<nav class="pc2-tabs sx2-entra">' + U.segmento(ops, vista_, 'js-pc-vista') + '</nav>';
   }
   function pintar() {
@@ -84,7 +99,7 @@
     if (!c || !datos_) return;
     if (abierto_ && porId(abierto_)) { pintarCapitulo(); return; }
     abierto_ = '';
-    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
+    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
     c.innerHTML = '<div class="sx2-pagina pc2">' + cabecera(accionesPortada()) + pestanas() + cuerpo + '</div>';
     U.animar(c);
   }
@@ -281,10 +296,12 @@
     var conProc = !!c.pasos;
     if (!conProc && pestana_ !== 'derivacion') pestana_ = 'derivacion';
     var ops = conProc ? [{ id: 'recorrido', texto: 'Recorrido (' + c.avance.hechos + '/' + c.avance.total + ')', icono: 'tareas' },
+      { id: 'invitado', texto: 'Ficha del invitado' + (c.invitacion && c.invitacion.estado === 'RECIBIDA' ? ' (por revisar)' : ''), icono: 'persona' },
       { id: 'lista', texto: 'Todo listo para grabar (' + c.lista.hechos + '/' + c.lista.total + ')', icono: 'check' }, { id: 'derivacion', texto: 'Derivación y notas', icono: 'derivar' }]
       : [{ id: 'derivacion', texto: 'Derivación y notas', icono: 'derivar' }];
     var cuerpo;
     if (pestana_ === 'recorrido') cuerpo = U.card({ cuerpo: recorrido(c) });
+    else if (pestana_ === 'invitado') cuerpo = tabInvitado(c);
     else if (pestana_ === 'lista') cuerpo = U.card({ titulo: 'Todo listo para grabar', icono: 'check', sub: c.lista.hechos + ' de ' + c.lista.total,
       cuerpo: (c.lista.completa ? '<p class="pc2-listo">' + U.ico('check', 18) + ' Todo listo: se puede grabar.</p>' : '<p class="pc2-ayuda">Revisar el día de grabación, antes de encender las cámaras. Al completarla se marca solo el paso del recorrido.</p>') + listaAgrupada(c) });
     else cuerpo = (c.minuta_id ? '<div class="pc2-deriv js-pc-deriv"></div>'
@@ -308,6 +325,199 @@
     pestana_ = pestana || (c.pasos ? 'recorrido' : 'derivacion');
     window.scrollTo(0, 0);
     pintarCapitulo();
+  }
+
+  // --- Invitados: formulario del invitado, revisión y filtro ------------------------------
+  function enlaceFormulario(token) {
+    var base = location.origin + location.pathname.replace(/[^/]*$/, '') + 'podcast.html';
+    return token ? base + '?i=' + encodeURIComponent(token) : base;
+  }
+  function urlRed(red, v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (/^https?:\/\//i.test(v)) return v;
+    var u = v.replace(/^@/, '');
+    if (red === 'instagram') return 'https://www.instagram.com/' + encodeURIComponent(u) + '/';
+    if (red === 'tiktok') return 'https://www.tiktok.com/@' + encodeURIComponent(u);
+    return /\./.test(v) ? 'https://' + v : '';
+  }
+  var NOMBRE_RED = { instagram: 'Instagram', tiktok: 'TikTok', linkedin: 'LinkedIn', facebook: 'Facebook', web: 'Web' };
+  function cargarInvitados() {
+    if (cargandoInv_) return;
+    cargandoInv_ = true;
+    api('podcastInvitados', {}).then(function (r) {
+      cargandoInv_ = false;
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudieron cargar los invitados.', 'error'); return; }
+      inv_ = r.data;
+      if (datos_ && datos_.resumen) datos_.resumen.por_revisar = inv_.por_revisar;
+      if (vista_ === 'invitados' && !abierto_) conservarScroll(pintar);
+    });
+  }
+  function filaInvitado(p, i) {
+    var foto = p.foto_url ? '<img class="pc2-inv__foto" src="' + esc(p.foto_url) + '" alt="" loading="lazy">' : '<span class="pc2-inv__foto pc2-inv__foto--ini">' + esc(iniciales(p.nombre)) + '</span>';
+    var sub = [p.cargo, p.empresa].filter(Boolean).join(' · ');
+    var marcas = (p.origen === 'ABIERTA' ? U.badge('Postulación abierta', 'neutro', true) : '') +
+      (p.capitulo_numero ? U.badge(cap2(p.capitulo_numero), 'primario', true) : '') +
+      (p.foto_baja ? U.badge('Foto pequeña', 'alerta', true) : '');
+    var cuando = p.enviado_en ? 'Llegó ' + fechaCorta(diaLocal(p.enviado_en)) : 'Creada ' + fechaCorta(diaLocal(p.fecha_creacion));
+    return '<button type="button" class="pc2-inv sx2-entra js-pc-postulacion" style="--i:' + i + '" data-id="' + esc(p.postulacion_id) + '">' + foto +
+      '<span class="pc2-inv__txt"><strong>' + esc(p.nombre || 'Sin nombre') + '</strong><span class="sx2-tenue">' + esc(sub || p.rubro || '—') + '</span>' +
+      (marcas ? '<span class="pc2-inv__marcas">' + marcas + '</span>' : '') + '</span>' +
+      '<span class="pc2-inv__cuando sx2-tenue">' + esc(cuando) + '</span></button>';
+  }
+  function vistaInvitados() {
+    if (!inv_) { cargarInvitados(); return U.esqueleto('tarjetas', 3); }
+    var L = inv_.postulaciones || [];
+    var ops = FILTROS_INV.map(function (f) {
+      var n = L.filter(function (p) { return p.estado === f[0]; }).length;
+      return { id: f[0], texto: f[1] + (n ? ' (' + n + ')' : '') };
+    });
+    var vis = L.filter(function (p) { return p.estado === filtroInv_; });
+    var vacioTxt = { RECIBIDA: 'Cuando un invitado envíe su formulario aparece aquí para revisarlo.', ENVIADA: 'Las invitaciones que aún no se completan.', EN_ESPERA: 'Nadie en espera.', APROBADA: 'Todavía no se aprueba a nadie.', DESCARTADA: 'Nada descartado.' };
+    var lista = vis.length ? '<div class="pc2-invs">' + vis.map(filaInvitado).join('') + '</div>'
+      : U.vacio({ icono: 'persona', titulo: 'Sin invitados aquí', texto: vacioTxt[filtroInv_] });
+    var abierta = !!inv_.abierta;
+    var publica = '<div class="pc2-abierta">' +
+      '<div><strong>Postulación abierta: ' + (abierta ? 'activada' : 'desactivada') + '</strong><p class="pc2-ayuda">' +
+      (abierta ? 'Cualquiera con el enlace general puede postular para ser invitado; llega aquí a «Por revisar».' : 'Por ahora solo responden quienes reciben una invitación personal. Cuando el podcast crezca, se activa para recibir postulaciones.') + '</p>' +
+      (abierta ? '<code class="pc2-enlace-caja">' + esc(enlaceFormulario('')) + '</code>' : '') + '</div>' +
+      '<div class="pc2-abierta__acc">' + (abierta ? U.boton({ texto: 'Copiar enlace', icono: 'copiar', variante: 'fantasma', sm: true, clase: 'js-pc-copiar', datos: { url: enlaceFormulario('') } }) : '') +
+      U.boton({ texto: abierta ? 'Desactivar' : 'Activar', variante: abierta ? 'fantasma' : 'secundario', sm: true, clase: 'js-pc-abierta' }) + '</div></div>';
+    return U.card({ titulo: 'Formulario del invitado', icono: 'persona',
+      accion: { texto: 'Invitar a alguien', clase: 'js-pc-invitar' },
+      cuerpo: '<p class="pc2-ayuda">Lo completa el invitado desde su enlace (solo o con ayuda de alguien del podcast): datos, temas, una foto para la portada, su logo y sus redes. Aquí se revisa y se filtra.</p>' +
+        '<nav class="pc2-tabs">' + U.segmento(ops, filtroInv_, 'js-pc-filtro-inv') + '</nav>' + lista }) +
+      U.card({ cuerpo: publica });
+  }
+  // La ficha que mandó el invitado: se usa en el panel de revisión y en el capítulo.
+  function fichaInvitado(p) {
+    var redes = Object.keys(p.redes || {}).map(function (k) {
+      var u = urlRed(k, p.redes[k]);
+      return '<li><b>' + esc(NOMBRE_RED[k] || k) + '</b> ' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(p.redes[k]) + '</a>' : esc(p.redes[k])) + '</li>';
+    }).join('');
+    var imgs = '<div class="pc2-ficha__imgs">' +
+      (p.foto_url ? '<figure><a href="' + esc(p.foto_url) + '" target="_blank" rel="noopener"><img src="' + esc(p.foto_url) + '" alt="Foto de ' + esc(p.nombre) + '"></a>' +
+        '<figcaption>Foto' + (p.foto_dims ? ' · ' + esc(p.foto_dims.replace('x', '×')) : '') + (p.foto_baja ? ' · ' + U.badge('pequeña para portada', 'alerta', true) : '') +
+        ' · <a href="' + esc(p.foto_url) + '" target="_blank" rel="noopener" download>Descargar</a></figcaption></figure>' : '<figure class="pc2-ficha__sin">Sin foto</figure>') +
+      (p.logo_url ? '<figure class="pc2-ficha__logo"><a href="' + esc(p.logo_url) + '" target="_blank" rel="noopener"><img src="' + esc(p.logo_url) + '" alt="Logo"></a>' +
+        '<figcaption>Logo · <a href="' + esc(p.logo_url) + '" target="_blank" rel="noopener" download>Descargar</a></figcaption></figure>' : '<figure class="pc2-ficha__sin">Sin logo</figure>') + '</div>';
+    var datos = [['Cargo u oficio', p.cargo], ['Empresa', p.empresa], ['Rubro', p.rubro], ['Comuna', p.comuna], ['Años en la construcción', p.anios],
+      ['Teléfono', p.telefono ? '<a href="tel:' + esc(p.telefono.replace(/\s+/g, '')) + '">' + esc(p.telefono) + '</a>' : ''],
+      ['Correo', p.correo ? '<a href="mailto:' + esc(p.correo) + '">' + esc(p.correo) + '</a>' : ''], ['Cómo conoció el podcast', p.como_supo]]
+      .filter(function (d) { return d[1]; }).map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + (/^</.test(d[1]) ? d[1] : esc(d[1])) + '</dd></div>'; }).join('');
+    var textos = [['De qué quiere conversar', p.temas], ['Su historia', p.trayectoria], ['Una anécdota de obra', p.anecdota], ['Prefiere no tocar', p.no_tocar],
+      ['Disponibilidad para grabar', p.disponibilidad], ['A quién nos recomienda invitar', p.referidos]]
+      .filter(function (d) { return d[1]; }).map(function (d) { return '<h4>' + d[0] + '</h4><p>' + esc(d[1]) + '</p>'; }).join('');
+    return '<div class="pc2-ficha">' + imgs + '<dl class="pc2-epi__datos">' + datos + '</dl>' +
+      (redes ? '<h4>Redes</h4><ul class="pc2-ficha__redes">' + redes + '</ul>' : '') + textos +
+      '<p class="pc2-ayuda">' + (p.autoriza_en ? 'Autorizó el uso de su imagen y voz el ' + esc(fechaTxt(diaLocal(p.autoriza_en))) + '. ' : '') +
+      (p.envios > 1 ? 'Lo envió ' + p.envios + ' veces (vale la última). ' : '') +
+      (p.revisado_en ? 'Revisado el ' + esc(fechaTxt(diaLocal(p.revisado_en))) + (p.nota_revision ? ': «' + esc(p.nota_revision) + '»' : '') + '.' : '') + '</p></div>';
+  }
+  function cajaEnlace(p) {
+    var url = enlaceFormulario(p.token);
+    var wsp = 'Hola ' + (String(p.nombre || '').split(/\s+/)[0] || '') + ', te invitamos a Vida de Contratistas, el podcast de los que construyen Chile. Para preparar tu capítulo, completa este formulario (toma unos 10 minutos): ' + url;
+    return '<div class="pc2-enlace-inv"><p class="pc2-ayuda">Envíale este enlace a <b>' + esc(p.nombre) + '</b>. Lo puede completar solo o con ayuda de alguien del podcast; al enviarlo llega a «Por revisar»' + (p.capitulo_id ? ' y el paso del recorrido se marca solo' : '') + '.</p>' +
+      '<code class="pc2-enlace-caja">' + esc(url) + '</code><div class="pc2-enlace-inv__acc">' +
+      U.boton({ texto: 'Copiar enlace', icono: 'copiar', variante: 'secundario', sm: true, clase: 'js-pc-copiar', datos: { url: url } }) +
+      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="https://wa.me/?text=' + encodeURIComponent(wsp) + '" target="_blank" rel="noopener">' + U.ico('comentario') + '<span>Enviar por WhatsApp</span></a>' +
+      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Abrir el formulario</span></a></div></div>';
+  }
+  function copiar(url, boton) {
+    var ok = function () { aviso('Enlace copiado.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, function () { window.prompt('Copia el enlace:', url); });
+    else window.prompt('Copia el enlace:', url);
+  }
+  function postulacion(id) { return ((inv_ && inv_.postulaciones) || []).filter(function (p) { return p.postulacion_id === id; })[0]; }
+  function refrescarTodo() { inv_ = null; return cargar(true).then(function () { cargarInvitados(); }); }
+  function abrirPostulacion(p) {
+    var revisable = p.estado === 'RECIBIDA' || p.estado === 'EN_ESPERA';
+    var pie = '<span style="flex:1"></span>' +
+      (p.estado === 'ENVIADA' ? U.boton({ texto: 'Anular invitación', icono: 'basura', variante: 'fantasma', clase: 'js-rev', datos: { estado: 'DESCARTADA' } }) : '') +
+      (revisable ? U.boton({ texto: 'Descartar', variante: 'fantasma', clase: 'js-rev', datos: { estado: 'DESCARTADA' } }) : '') +
+      (p.estado === 'RECIBIDA' ? U.boton({ texto: 'En espera', icono: 'reloj', variante: 'fantasma', clase: 'js-rev', datos: { estado: 'EN_ESPERA' } }) : '') +
+      (p.estado === 'DESCARTADA' && p.enviado_en || p.estado === 'APROBADA' && !p.capitulo_id ? U.boton({ texto: 'Volver a revisar', variante: 'fantasma', clase: 'js-rev', datos: { estado: 'RECIBIDA' } }) : '') +
+      (revisable ? U.boton({ texto: p.capitulo_id ? 'Aprobar' : 'Aprobar y crear capítulo', icono: 'check', variante: 'primario', clase: 'js-rev', datos: { estado: 'APROBADA' } }) : '') +
+      (p.capitulo_id ? U.boton({ texto: 'Ir al ' + cap2(p.capitulo_numero), icono: 'derecha', variante: 'secundario', clase: 'js-ir-cap' }) : '');
+    var d = U.drawer({
+      titulo: p.nombre || 'Invitado',
+      subtitulo: '<span class="pc2-inv__marcas">' + U.badge(p.estado_txt, TONO_INV[p.estado] || 'neutro') + (p.origen === 'ABIERTA' ? U.badge('Postulación abierta', 'neutro', true) : '') + '</span>',
+      cuerpo: p.estado === 'ENVIADA' ? cajaEnlace(p) : fichaInvitado(p) + (p.token && revisable ? '<details class="pc2-detalles"><summary>Enlace del formulario</summary>' + cajaEnlace(p) + '</details>' : ''),
+      pie: pie
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    d.el.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      if (!b) return;
+      if (b.classList.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+      else if (b.classList.contains('js-ir-cap')) { d.cerrar(true); abrir(p.capitulo_id, 'invitado'); }
+      else if (b.classList.contains('js-rev')) { d.cerrar(true); formRevision(p, b.getAttribute('data-estado')); }
+    });
+  }
+  function formRevision(p, estado) {
+    var crear = estado === 'APROBADA' && !p.capitulo_id;
+    var titulos = { APROBADA: crear ? 'Aprobar y crear el capítulo' : 'Aprobar a ' + p.nombre, EN_ESPERA: 'Dejar en espera', DESCARTADA: p.estado === 'ENVIADA' ? 'Anular la invitación' : 'Descartar', RECIBIDA: 'Volver a «Por revisar»' };
+    var ayuda = { APROBADA: crear ? 'Se crea el capítulo con su procedimiento estándar y los datos que mandó.' : 'Se completan en el capítulo el cargo y la empresa que mandó, si faltaban. Su enlace queda cerrado.',
+      EN_ESPERA: 'Para un próximo ciclo de capítulos. Su enlace queda cerrado.', DESCARTADA: 'El enlace deja de funcionar.', RECIBIDA: '' };
+    U.formulario({
+      titulo: titulos[estado], boton: titulos[estado].split(' ')[0] === 'Aprobar' ? 'Aprobar' : 'Guardar', ancho: crear,
+      campos: (ayuda[estado] ? '<p class="pc2-ayuda">' + ayuda[estado] + '</p>' : '') +
+        (crear ? '<div class="pc2-form-fila">' + U.campo('Número', '<input class="sx2-input" type="number" min="1" name="numero" value="' + (datos_.siguiente_numero || '') + '">') +
+          U.campo('Fecha de grabación', '<input class="sx2-input" type="date" name="fecha_grabacion">', 'Si aún no está, se pone después.') + '</div>' : '') +
+        U.campo('Nota de la revisión', '<textarea class="sx2-input" name="nota" rows="3" maxlength="1000" placeholder="Opcional: por qué, qué falta, qué temas tomar…"></textarea>'),
+      enviar: function (x) {
+        return api('podcastRevisarPostulacion', { postulacion_id: p.postulacion_id, estado: estado, nota: x.nota, crear_capitulo: crear, numero: x.numero, fecha_grabacion: x.fecha_grabacion });
+      },
+      aviso: estado === 'APROBADA' ? (crear ? 'Aprobado: capítulo creado.' : 'Aprobado.') : 'Guardado.',
+      listo: function (r) {
+        refrescarTodo().then(function () { if (estado === 'APROBADA' && r && r.data && r.data.capitulo_id) abrir(r.data.capitulo_id, 'invitado'); });
+      }
+    });
+  }
+  function formInvitar() {
+    U.formulario({
+      titulo: 'Invitar a alguien', boton: 'Crear enlace',
+      campos: '<p class="pc2-ayuda">Se crea un enlace personal al formulario del podcast. Si el invitado ya tiene capítulo, mejor envíalo desde el capítulo (pestaña «Ficha del invitado»): así queda ligado y el paso se marca solo.</p>' +
+        U.campo('Nombre del invitado', '<input class="sx2-input" name="nombre" required maxlength="120">') +
+        '<div class="pc2-form-fila">' + U.campo('Cargo u oficio', '<input class="sx2-input" name="cargo" maxlength="120">') + U.campo('Empresa', '<input class="sx2-input" name="empresa" maxlength="160">') + '</div>' +
+        U.campo('Teléfono', '<input class="sx2-input" name="telefono" maxlength="40">', 'Solo para el equipo; el invitado lo confirma en el formulario.'),
+      enviar: function (x) {
+        if (!x.nombre) return Promise.resolve({ ok: false, message: 'Escribe el nombre del invitado.' });
+        return api('podcastCrearInvitacion', x);
+      },
+      listo: function (r) {
+        filtroInv_ = 'ENVIADA';
+        inv_ = null;
+        api('podcastInvitados', {}).then(function (rr) {
+          if (rr && rr.ok) inv_ = rr.data;
+          if (vista_ === 'invitados' && !abierto_) pintar();
+          var p = postulacion(r.data && r.data.postulacion_id);
+          if (p) abrirPostulacion(p);
+        });
+      }
+    });
+  }
+  function enviarFormularioCapitulo(c, boton) {
+    if (boton) boton.disabled = true;
+    api('podcastCrearInvitacion', { capitulo_id: c.capitulo_id }).then(function (r) {
+      if (!r || !r.ok) { if (boton) boton.disabled = false; aviso((r && r.message) || 'No se pudo crear el enlace.', 'error'); return; }
+      inv_ = null;
+      cargar(true).then(function () { pestana_ = 'invitado'; conservarScroll(pintarCapitulo); });
+    });
+  }
+  function tabInvitado(c) {
+    var p = c.invitacion;
+    if (!p) {
+      return U.card({ titulo: 'Ficha del invitado', icono: 'persona', cuerpo: '<p class="pc2-ayuda">Envíale a ' + esc(c.invitado) + ' el formulario del podcast: sus datos, de qué quiere conversar, una foto buena para la portada, su logo y sus redes. ' +
+        'Lo completa solo o con ayuda de alguien del podcast, y llega aquí para revisarlo.</p>' +
+        U.boton({ texto: 'Enviar formulario', icono: 'enlace', variante: 'primario', clase: 'js-pc-invitar-cap', datos: { id: c.capitulo_id } }) });
+    }
+    if (p.estado === 'ENVIADA') {
+      return U.card({ titulo: 'Ficha del invitado', icono: 'persona', sub: 'Esperando que la complete', cuerpo: cajaEnlace(p) });
+    }
+    var revisar = (p.estado === 'RECIBIDA' || p.estado === 'EN_ESPERA') ? U.boton({ texto: 'Revisar', icono: 'check', variante: 'primario', sm: true, clase: 'js-pc-postulacion', datos: { id: p.postulacion_id } }) : '';
+    return U.card({ titulo: 'Ficha del invitado', icono: 'persona', sub: p.estado_txt,
+      cuerpo: (revisar ? '<div class="pc2-epi__acciones" style="margin-bottom:12px">' + revisar + '</div>' : '') + fichaInvitado(p) });
   }
 
   // --- Formularios -------------------------------------------------------------------------
@@ -445,6 +655,24 @@
     else if (cl.contains('js-pc-recargar')) cargar(false);
     else if (cl.contains('js-pc-miembro')) formMiembro(id ? (datos_.equipo || []).filter(function (m) { return m.miembro_id === id; })[0] : null);
     else if (cl.contains('js-pc-editar-lista')) formLista();
+    else if (cl.contains('js-pc-filtro-inv')) { filtroInv_ = id; conservarScroll(pintar); }
+    else if (cl.contains('js-pc-invitar')) formInvitar();
+    else if (cl.contains('js-pc-invitar-cap')) { var ci = porId(id); if (ci) enviarFormularioCapitulo(ci, b); }
+    else if (cl.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+    else if (cl.contains('js-pc-abierta')) {
+      b.disabled = true;
+      api('podcastConfigInvitados', { abierta: !(inv_ && inv_.abierta) }).then(function (r) {
+        b.disabled = false;
+        if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return; }
+        inv_.abierta = !!r.data.abierta;
+        aviso(inv_.abierta ? 'Postulación abierta activada.' : 'Postulación abierta desactivada.');
+        conservarScroll(pintar);
+      });
+    } else if (cl.contains('js-pc-postulacion')) {
+      var cp = abierto_ && porId(abierto_);
+      var pp = postulacion(id) || (cp && cp.invitacion && cp.invitacion.postulacion_id === id ? cp.invitacion : null);
+      if (pp) abrirPostulacion(pp);
+    }
     else if (cl.contains('js-pc-paso')) {
       var cap = b.getAttribute('data-cap') || abierto_;
       marcar('podcastMarcarPaso', { capitulo_id: cap, clave: b.getAttribute('data-clave'), hecho: !!b.getAttribute('data-hecho') }, b);
@@ -468,7 +696,7 @@
   });
 
   window.SigsoPodcast = {
-    cargar: function () { abierto_ = ''; return cargar(false); },
+    cargar: function () { abierto_ = ''; inv_ = null; return cargar(false); },
     refrescar: function () { if (!abierto_ && !document.querySelector('.sx2-drawer')) cargar(true); },
     abrir: abrir
   };

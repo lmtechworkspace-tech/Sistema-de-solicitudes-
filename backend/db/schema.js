@@ -910,6 +910,14 @@ const COLUMNAS = {
   ],
   // Ajustes del módulo (p. ej. la lista «Todo listo para grabar» editada).
   PODCAST_CONFIG: ['clave', 'valor', 'actualizado_por', 'actualizado_en'],
+  // Formulario del invitado (podcastInvitados.js): invitación personal con `token`
+  // o postulación abierta; lo que mandó, su foto y logo (ARCHIVOS) y la revisión.
+  PODCAST_POSTULACIONES: [
+    'postulacion_id', 'token', 'origen', 'capitulo_id', 'estado', 'nombre', 'cargo', 'empresa', 'rubro', 'comuna', 'telefono', 'correo', 'anios',
+    'trayectoria', 'temas', 'anecdota', 'no_tocar', 'disponibilidad', 'redes', 'referidos', 'como_supo', 'autoriza_en',
+    'foto_id', 'foto_url', 'foto_dims', 'logo_id', 'logo_url', 'nota_revision', 'revisado_por', 'revisado_en',
+    'enviado_en', 'envios', 'ip', 'creado_por', 'fecha_creacion', 'actualizado_en', 'activa'
+  ],
   MINUTA_DERIVACIONES: [
     'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
   ],

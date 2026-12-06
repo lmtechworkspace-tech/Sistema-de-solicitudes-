@@ -1,0 +1,307 @@
+'use strict';
+
+/**
+ * podcastInvitados.js — FORMULARIO DEL INVITADO del podcast «Vida de
+ * Contratistas» y su REVISIÓN (2026-12-05, etapa 2).
+ *
+ * Pedido del dueño (05-12): que el formulario lo pueda completar alguien del
+ * podcast o el propio entrevistado, «mandar ese link… para que ellos mismos
+ * llenen el formulario y que nos llegue a nosotros, para hacer una revisión y
+ * filtro»; con una foto bastante buena, su logo y sus redes (para la portada);
+ * con la estética del podcast, a qué rubro va, cómo se hace, los capítulos ya
+ * publicados y las redes. Hoy se invita persona a persona; cuando crezca,
+ * se abren las postulaciones.
+ *
+ *  - Invitación PERSONAL: el equipo crea un enlace con token (podcast.html?i=…),
+ *    opcionalmente ligado a un capítulo (su paso «Pedirle sus datos…» se marca
+ *    solo al recibirlo). Se puede reenviar mientras no se haya revisado.
+ *  - Postulación ABIERTA: podcast.html sin token; solo si el módulo la activó.
+ *  - Todo llega a Podcast › Invitados: Por revisar → Aprobar (crea o completa el
+ *    capítulo), Dejar en espera o Descartar. Nada se publica sin esa revisión.
+ *
+ * Seguridad (formulario sin cuenta, como el de quejas): tope por IP y por
+ * enlace, campo trampa, solo imágenes JPG/PNG reconocidas por sus bytes (no por
+ * la extensión), con tope de tamaño; las imágenes se guardan en el almacén (R2)
+ * y se sirven por /v1/archivo/<id>?k=<llave> (mismo mecanismo que los adjuntos
+ * de solicitudes: la fila va a ARCHIVOS con solicitud_id «podcast-<id>»). La
+ * página pública nunca recibe esas direcciones ni datos de otros invitados.
+ */
+
+const crypto = require('node:crypto');
+const { leerFilas_, agregarFila_, actualizarFilaPorId_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+const Almacenamiento = require('./almacenamiento');
+
+const TZ = 'America/Santiago';
+const URL_PUBLICA = (process.env.SIGSO_URL_PUBLICA || 'https://api.ctrly.cl').replace(/\/+$/, '');
+const REDES = [
+  { red: 'YouTube', usuario: '@VidadeContratistas', url: 'https://www.youtube.com/@VidadeContratistas' },
+  { red: 'Instagram', usuario: '@vidadecontratistas', url: 'https://www.instagram.com/vidadecontratistas/' },
+  { red: 'TikTok', usuario: '@vidadecontratistas', url: 'https://www.tiktok.com/@vidadecontratistas' }
+];
+const RUBROS = ['Obra gruesa', 'Terminaciones', 'Instalaciones (eléctricas, sanitarias, gas)', 'Bodega y logística', 'Prevención de riesgos', 'Inspección técnica (ITO)',
+  'Topografía y trazado', 'Maquinaria', 'Contratista / subcontratista', 'Proveedor o arriendo', 'Formación y educación', 'Otro'];
+const ESTADOS = { ENVIADA: 'Invitación enviada', RECIBIDA: 'Por revisar', APROBADA: 'Aprobada', EN_ESPERA: 'En espera', DESCARTADA: 'Descartada' };
+const TOPE_FOTO = 10 * 1024 * 1024;
+const TOPE_LOGO = 5 * 1024 * 1024;
+const FOTO_MINIMA = 1000; // lado mayor en px para que sirva en la portada (1280×720)
+
+function leer_(db, t) { try { return leerFilas_(db, t, COLUMNAS[t]); } catch (e) { return []; } }
+function norm_(e) { return String(e || '').trim().toLowerCase(); }
+function verdadero_(v) { return v === true || v === 'TRUE' || v === 1 || v === 'true'; }
+function activa_(f) { return f.activa === undefined || f.activa === '' || verdadero_(f.activa); }
+function t_(v, tope) { return String(v == null ? '' : v).replace(/\s+$/g, '').trim().slice(0, tope || 300); }
+function ahora_() { return new Date().toISOString(); }
+function json_(v, def) { if (v && typeof v === 'object') return v; try { const x = JSON.parse(v); return x == null ? def : x; } catch (e) { return def; } }
+function errorValidacion_(campo, message) { return { _validationError: true, campo, fields: [campo], message }; }
+function P_() { return require('./podcast'); }
+function sinAcceso_() { return { _forbidden: true, message: 'El podcast lo ven ADM, gerencia, el equipo del podcast y quienes tienen el módulo Podcast.' }; }
+
+function postulaciones_(db) { return leer_(db, 'PODCAST_POSTULACIONES').filter(activa_); }
+function porToken_(db, token) {
+  const t = String(token || '');
+  if (!/^[\w-]{20,40}$/.test(t)) return null;
+  return postulaciones_(db).find((p) => p.token === t) || null;
+}
+function abierta_(db) {
+  const f = leer_(db, 'PODCAST_CONFIG').find((x) => x.clave === 'postulacion_abierta');
+  return !!(f && json_(f.valor, false) === true);
+}
+
+// --- topes del formulario público (un solo proceso Node) ----------------------------------
+const envios_ = new Map();
+function topeSuperado_(llave, max, ventanaMs) {
+  const ahora = Date.now();
+  const lista = (envios_.get(llave) || []).filter((t) => ahora - t < ventanaMs);
+  if (lista.length >= max) { envios_.set(llave, lista); return true; }
+  lista.push(ahora);
+  envios_.set(llave, lista);
+  return false;
+}
+
+// --- imágenes ------------------------------------------------------------------------------
+// Ancho y alto desde los bytes (PNG: IHDR; JPEG: el primer SOF). null si no se puede leer.
+function dimensiones_(b) {
+  if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50) return { ancho: b.readUInt32BE(16), alto: b.readUInt32BE(20) };
+  if (b[0] === 0xFF && b[1] === 0xD8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xFF) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { alto: b.readUInt16BE(i + 5), ancho: b.readUInt16BE(i + 7) };
+      if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+      i += 2 + b.readUInt16BE(i + 2);
+    }
+  }
+  return null;
+}
+function tipoImagen_(b) {
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
+  return '';
+}
+function leerImagen_(x, tope, que) {
+  if (!x || !x.contenido_base64) return { vacia: true };
+  let bytes;
+  try { bytes = Buffer.from(String(x.contenido_base64), 'base64'); } catch (e) { bytes = null; }
+  if (!bytes || !bytes.length) return { error: errorValidacion_(que, 'No se pudo leer la imagen. Prueba con otra.') };
+  const mime = tipoImagen_(bytes);
+  if (!mime) return { error: errorValidacion_(que, 'La imagen debe ser JPG o PNG.') };
+  if (bytes.length > tope) return { error: errorValidacion_(que, 'La imagen pesa más de ' + Math.round(tope / 1048576) + ' MB.') };
+  return { bytes, mime, dims: dimensiones_(bytes), nombre: t_(x.nombre, 120).replace(/[^\w.\- ]/g, '_') || (que + (mime === 'image/png' ? '.png' : '.jpg')) };
+}
+async function guardarImagen_(db, postulacionId, img) {
+  const archivoId = crypto.randomUUID();
+  const solicitudId = 'podcast-' + postulacionId;
+  const r = await Almacenamiento.subirArchivo_('solicitudes/' + solicitudId + '/' + archivoId, img.bytes.toString('base64'), img.mime);
+  if (!r || !r.ok) return { error: errorValidacion_('archivo', (r && r.message) || 'No se pudo guardar la imagen.') };
+  const llave = crypto.randomBytes(24).toString('base64url');
+  const url = URL_PUBLICA + '/v1/archivo/' + archivoId + '?k=' + llave;
+  agregarFila_(db, 'ARCHIVOS', {
+    archivo_id: archivoId, solicitud_id: solicitudId, subsolicitud_id: '', nombre_original: img.nombre, url, tipo_mime: img.mime,
+    tamano_bytes: img.bytes.length, fecha_subida: ahora_(), subido_por: 'podcast:invitado'
+  });
+  return { archivo_id: archivoId, url };
+}
+
+// --- PÚBLICO: lo que muestra la página del formulario ----------------------------------------
+function formularioPublico(db, data) {
+  const d = data || {};
+  const caps = leer_(db, 'PODCAST_CAPITULOS').filter((c) => activa_(c) && c.youtube_id && c.fecha_publicacion)
+    .sort((a, b) => (Number(b.numero) || 0) - (Number(a.numero) || 0))
+    .map((c) => ({ numero: Number(c.numero) || 0, titulo: c.titulo || '', invitado: c.invitado || '', cargo: c.cargo || '', youtube_id: c.youtube_id }));
+  const base = { redes: REDES, rubros: RUBROS, capitulos: caps, abierta: abierta_(db), foto_minima: FOTO_MINIMA };
+  if (!d.token) return Object.assign(base, { invitacion: null });
+  const p = porToken_(db, d.token);
+  if (!p || p.estado === 'DESCARTADA') return Object.assign(base, { invalida: true, invitacion: null });
+  const cerrada = p.estado === 'APROBADA' || p.estado === 'EN_ESPERA';
+  return Object.assign(base, {
+    invitacion: {
+      nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada,
+      // Si ya lo envió y aún no se revisa, puede corregirlo: se le devuelve lo suyo (nunca las imágenes).
+      datos: p.enviado_en && !cerrada ? {
+        rubro: p.rubro, comuna: p.comuna, telefono: p.telefono, correo: p.correo, anios: p.anios, trayectoria: p.trayectoria, temas: p.temas,
+        anecdota: p.anecdota, no_tocar: p.no_tocar, disponibilidad: p.disponibilidad, redes: json_(p.redes, {}), referidos: p.referidos, como_supo: p.como_supo,
+        tiene_foto: !!p.foto_id, tiene_logo: !!p.logo_id
+      } : null
+    }
+  });
+}
+
+// --- PÚBLICO: enviar el formulario -------------------------------------------------------------
+async function enviarFormulario(db, data, meta) {
+  const d = data || {};
+  // Campo trampa: una persona no lo ve ni lo llena.
+  if (t_(d.sitio_web_empresa_2)) return { recibido: true };
+  const ip = String((meta && meta.ip) || 'sin-ip');
+  let p = null;
+  if (d.token) {
+    p = porToken_(db, d.token);
+    if (!p || p.estado === 'DESCARTADA') return errorValidacion_('token', 'Este enlace ya no es válido. Pide uno nuevo al equipo del podcast.');
+    if (p.estado === 'APROBADA' || p.estado === 'EN_ESPERA') return errorValidacion_('token', 'Ya revisamos tu formulario. Si quieres cambiar algo, escríbele al equipo del podcast.');
+    if (topeSuperado_('t:' + p.postulacion_id, 10, 3600000)) return errorValidacion_('token', 'Demasiados envíos seguidos. Espera unos minutos.');
+  } else {
+    if (!abierta_(db)) return errorValidacion_('token', 'Por ahora las invitaciones al podcast son personales.');
+    if (topeSuperado_('ip:' + ip, 4, 3600000)) return errorValidacion_('token', 'Demasiados envíos desde esta conexión. Intenta más tarde.');
+  }
+  const nombre = t_(d.nombre, 120), cargo = t_(d.cargo, 120), telefono = t_(d.telefono, 40), correo = norm_(d.correo).slice(0, 160);
+  if (!nombre) return errorValidacion_('nombre', 'Escribe tu nombre.');
+  if (!cargo) return errorValidacion_('cargo', 'Cuéntanos tu cargo u oficio.');
+  if (!telefono && !correo) return errorValidacion_('telefono', 'Déjanos un teléfono o un correo para coordinar.');
+  if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return errorValidacion_('correo', 'Revisa el correo.');
+  const rubro = RUBROS.indexOf(d.rubro) !== -1 ? d.rubro : '';
+  if (!rubro) return errorValidacion_('rubro', 'Elige tu rubro.');
+  const temas = t_(d.temas, 2000);
+  if (temas.length < 15) return errorValidacion_('temas', 'Cuéntanos un poco más de qué te gustaría conversar.');
+  if (d.autoriza !== true) return errorValidacion_('autoriza', 'Para participar necesitamos tu autorización de imagen y voz.');
+  const foto = leerImagen_(d.foto, TOPE_FOTO, 'foto');
+  if (foto.error) return foto.error;
+  if (foto.vacia && !(p && p.foto_id)) return errorValidacion_('foto', 'Sube una foto tuya: la usamos para la portada del capítulo.');
+  const logo = leerImagen_(d.logo, TOPE_LOGO, 'logo');
+  if (logo.error) return logo.error;
+
+  const r = d.redes || {};
+  const redes = {};
+  ['instagram', 'tiktok', 'facebook', 'linkedin', 'web'].forEach((k) => { const v = t_(r[k], 200); if (v) redes[k] = v; });
+  const campos = {
+    nombre, cargo, empresa: t_(d.empresa, 160), rubro, comuna: t_(d.comuna, 80), telefono, correo, anios: t_(d.anios, 20),
+    trayectoria: t_(d.trayectoria, 2000), temas, anecdota: t_(d.anecdota, 2000), no_tocar: t_(d.no_tocar, 1000), disponibilidad: t_(d.disponibilidad, 600),
+    redes: JSON.stringify(redes), referidos: t_(d.referidos, 1500), como_supo: t_(d.como_supo, 200),
+    autoriza_en: ahora_(), estado: 'RECIBIDA', enviado_en: ahora_(), ip: ip.slice(0, 60), actualizado_en: ahora_()
+  };
+  // Postulación abierta: la fila se crea al final, cuando las imágenes ya se guardaron.
+  const nueva = !p;
+  if (nueva) p = { postulacion_id: crypto.randomUUID(), token: '', origen: 'ABIERTA', capitulo_id: '', envios: 0, creado_por: 'formulario', fecha_creacion: ahora_(), activa: true };
+  if (!foto.vacia) {
+    const g = await guardarImagen_(db, p.postulacion_id, foto);
+    if (g.error) return g.error;
+    Object.assign(campos, { foto_id: g.archivo_id, foto_url: g.url, foto_dims: foto.dims ? foto.dims.ancho + 'x' + foto.dims.alto : '' });
+  }
+  if (!logo.vacia) {
+    const g = await guardarImagen_(db, p.postulacion_id, logo);
+    if (g.error) return g.error;
+    Object.assign(campos, { logo_id: g.archivo_id, logo_url: g.url });
+  }
+  campos.envios = (Number(p.envios) || 0) + 1;
+  if (nueva) agregarFila_(db, 'PODCAST_POSTULACIONES', Object.assign({}, p, campos));
+  else actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, campos);
+  return { recibido: true, nombre };
+}
+
+// --- MÓDULO: invitaciones y revisión ----------------------------------------------------------
+function vista_(p, capitulos) {
+  const dims = String(p.foto_dims || '').split('x').map(Number);
+  const cap = p.capitulo_id ? capitulos.find((c) => c.capitulo_id === p.capitulo_id) : null;
+  return {
+    postulacion_id: p.postulacion_id, token: p.token || '', origen: p.origen, estado: p.estado, estado_txt: ESTADOS[p.estado] || p.estado,
+    capitulo_id: cap ? cap.capitulo_id : '', capitulo_numero: cap ? Number(cap.numero) || 0 : 0,
+    nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', rubro: p.rubro || '', comuna: p.comuna || '', telefono: p.telefono || '', correo: p.correo || '',
+    anios: p.anios || '', trayectoria: p.trayectoria || '', temas: p.temas || '', anecdota: p.anecdota || '', no_tocar: p.no_tocar || '', disponibilidad: p.disponibilidad || '',
+    redes: json_(p.redes, {}), referidos: p.referidos || '', como_supo: p.como_supo || '', autoriza_en: p.autoriza_en || '',
+    foto_url: p.foto_url || '', foto_dims: p.foto_dims || '', foto_baja: !!(p.foto_dims && Math.max(dims[0] || 0, dims[1] || 0) < FOTO_MINIMA), logo_url: p.logo_url || '',
+    enviado_en: p.enviado_en || '', envios: Number(p.envios) || 0, nota_revision: p.nota_revision || '', revisado_por: p.revisado_por || '', revisado_en: p.revisado_en || '',
+    fecha_creacion: p.fecha_creacion || '', creado_por: p.creado_por || ''
+  };
+}
+function lista(db, data, contexto) {
+  if (!P_().puede_(contexto, db)) return sinAcceso_();
+  const caps = leer_(db, 'PODCAST_CAPITULOS').filter(activa_);
+  const L = postulaciones_(db).map((p) => vista_(p, caps)).sort((a, b) => (b.enviado_en || b.fecha_creacion).localeCompare(a.enviado_en || a.fecha_creacion));
+  return { postulaciones: L, abierta: abierta_(db), por_revisar: L.filter((p) => p.estado === 'RECIBIDA').length, rubros: RUBROS };
+}
+// Para el capítulo: su invitación (la más reciente) y si el formulario ya llegó.
+function deCapitulo_(db, capituloId) {
+  const caps = leer_(db, 'PODCAST_CAPITULOS').filter(activa_);
+  const ps = postulaciones_(db).filter((p) => p.capitulo_id === capituloId && p.estado !== 'DESCARTADA')
+    .sort((a, b) => (b.fecha_creacion || '').localeCompare(a.fecha_creacion || ''));
+  return ps.length ? vista_(ps[0], caps) : null;
+}
+function porRevisar_(db) { return postulaciones_(db).filter((p) => p.estado === 'RECIBIDA').length; }
+
+function crearInvitacion(db, data, contexto) {
+  if (!P_().puede_(contexto, db)) return sinAcceso_();
+  const d = data || {};
+  let cap = null;
+  if (d.capitulo_id) {
+    cap = leer_(db, 'PODCAST_CAPITULOS').find((c) => c.capitulo_id === d.capitulo_id && activa_(c));
+    if (!cap) return errorValidacion_('capitulo_id', 'El capítulo no existe.');
+    // Una invitación viva por capítulo: si ya hay, se devuelve la misma.
+    const ya = postulaciones_(db).find((p) => p.capitulo_id === cap.capitulo_id && p.estado !== 'DESCARTADA');
+    if (ya) return { postulacion_id: ya.postulacion_id, token: ya.token, ya_existia: true };
+  }
+  const nombre = t_(d.nombre, 120) || (cap ? cap.invitado : '');
+  if (!nombre) return errorValidacion_('nombre', 'Escribe el nombre del invitado.');
+  const p = {
+    postulacion_id: crypto.randomUUID(), token: crypto.randomBytes(18).toString('base64url'), origen: 'INVITACION', capitulo_id: cap ? cap.capitulo_id : '', estado: 'ENVIADA',
+    nombre, cargo: t_(d.cargo, 120) || (cap ? cap.cargo : ''), empresa: t_(d.empresa, 160) || (cap ? cap.empresa : ''), telefono: t_(d.telefono, 40), envios: 0,
+    creado_por: norm_(contexto.email), fecha_creacion: ahora_(), actualizado_en: ahora_(), activa: true
+  };
+  agregarFila_(db, 'PODCAST_POSTULACIONES', p);
+  return { postulacion_id: p.postulacion_id, token: p.token };
+}
+
+// Aprobar (y crear o completar el capítulo), dejar en espera, descartar o volver a «por revisar».
+function revisar(db, data, contexto) {
+  if (!P_().puede_(contexto, db)) return sinAcceso_();
+  const d = data || {};
+  const p = postulaciones_(db).find((x) => x.postulacion_id === d.postulacion_id);
+  if (!p) return errorValidacion_('postulacion_id', 'No existe.');
+  if (['APROBADA', 'EN_ESPERA', 'DESCARTADA', 'RECIBIDA'].indexOf(d.estado) === -1) return errorValidacion_('estado', 'Estado no válido.');
+  if (d.estado !== 'DESCARTADA' && !p.enviado_en) return errorValidacion_('estado', 'Todavía no llega el formulario de esta invitación.');
+  const cambios = { estado: d.estado, nota_revision: t_(d.nota, 1000), revisado_por: norm_(contexto.email), revisado_en: ahora_(), actualizado_en: ahora_() };
+  let capituloId = p.capitulo_id || '';
+  if (d.estado === 'APROBADA') {
+    const P = P_();
+    const caps = leer_(db, 'PODCAST_CAPITULOS').filter(activa_);
+    const cap = capituloId ? caps.find((c) => c.capitulo_id === capituloId) : null;
+    if (cap) {
+      // Completa lo que el capítulo no tenía con lo que mandó el invitado.
+      const comp = {};
+      if (!cap.cargo && p.cargo) comp.cargo = p.cargo;
+      if (!cap.empresa && p.empresa) comp.empresa = p.empresa;
+      if (Object.keys(comp).length) P.guardar(db, Object.assign({ capitulo_id: cap.capitulo_id }, comp), contexto);
+    } else if (d.crear_capitulo) {
+      const r = P.nuevo(db, { invitado: p.nombre, cargo: p.cargo, empresa: p.empresa, numero: d.numero, fecha_grabacion: d.fecha_grabacion }, contexto);
+      if (!r.capitulo_id) return r;
+      capituloId = r.capitulo_id;
+      cambios.capitulo_id = capituloId;
+    }
+  }
+  actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, cambios);
+  return { postulacion_id: p.postulacion_id, estado: d.estado, capitulo_id: capituloId };
+}
+
+function configurar(db, data, contexto) {
+  if (!P_().puede_(contexto, db)) return sinAcceso_();
+  const valor = !!(data && data.abierta === true);
+  const f = leer_(db, 'PODCAST_CONFIG').find((x) => x.clave === 'postulacion_abierta');
+  const fila = { valor: JSON.stringify(valor), actualizado_por: norm_(contexto.email), actualizado_en: ahora_() };
+  if (f) actualizarFilaPorId_(db, 'PODCAST_CONFIG', 'clave', 'postulacion_abierta', fila);
+  else agregarFila_(db, 'PODCAST_CONFIG', Object.assign({ clave: 'postulacion_abierta' }, fila));
+  return { abierta: valor };
+}
+
+module.exports = {
+  formularioPublico, enviarFormulario, lista, crearInvitacion, revisar, configurar,
+  deCapitulo_, porRevisar_, dimensiones_, RUBROS, REDES, ESTADOS, _reiniciarTopes: () => envios_.clear()
+};

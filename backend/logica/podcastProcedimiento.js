@@ -49,7 +49,7 @@ const ETAPAS = [
 // `auto`: el paso se da por hecho solo cuando pasa lo que dice (ver podcast.js).
 const PASOS = [
   ['contactar', 'invitacion', -21, 'contacto', 'Contactar a {invitado}, contarle qué es el podcast y confirmar su interés', 'Llamada o WhatsApp. Enviarle el canal para que vea un capítulo.'],
-  ['pedir_datos', 'invitacion', -20, 'contacto', 'Pedirle a {invitado} sus datos, los temas que quiere contar, una foto buena y su logo', 'Lo que mande va a la ficha del invitado: sirve para la pauta, la portada y la derivación.'],
+  ['pedir_datos', 'invitacion', -20, 'contacto', 'Enviarle a {invitado} el formulario del podcast: sus datos, temas, una foto buena, su logo y sus redes', 'Con «Enviar formulario» en la ficha del capítulo. Se marca solo cuando el invitado lo envía.', 'formulario'],
   ['coordinar', 'invitacion', -18, 'contacto', 'Coordinar con {invitado} y Felipe la fecha, hora, lugar y temas', 'Dejar la fecha de grabación anotada en el capítulo.'],
   ['autorizacion', 'invitacion', -14, 'contacto', 'Enviar a {invitado} la autorización de imagen para que la lea antes', 'Se firma el día de grabación.'],
   ['antecedentes', 'preparacion', -14, 'contacto', 'Pedir a comercial los antecedentes de {invitado}{empresa_de}: si ya es cliente y qué oportunidades hay', 'Para que Felipe llegue sabiendo con quién conversa.'],
