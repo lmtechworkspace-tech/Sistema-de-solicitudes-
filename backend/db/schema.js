@@ -920,6 +920,14 @@ const COLUMNAS = {
     // 2026-12-05: valoración del equipo (1-5), etiquetas de la revisión y de qué postulación viene un referido.
     'valoracion', 'etiquetas', 'referido_de'
   ],
+  // Ficha de PROSPECTO de cada invitado (2026-12-06, podcastComercial.js): la
+  // lleva comercial (Valentina) hasta la venta con monto. `lineas` = JSON de
+  // líneas de interés; `gestiones` = [{ id, fecha, tipo, con, nota, por, en }];
+  // `ventas` = [{ id, fecha, linea, monto, cliente, detalle, por, en }].
+  PODCAST_PROSPECTOS: [
+    'prospecto_id', 'capitulo_id', 'estado', 'rubro', 'telefono', 'correo', 'es_cliente', 'lineas', 'proxima_accion', 'proxima_fecha',
+    'nota', 'responsable', 'gestiones', 'ventas', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
   MINUTA_DERIVACIONES: [
     'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
   ],

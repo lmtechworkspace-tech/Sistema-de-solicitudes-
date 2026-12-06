@@ -26,7 +26,11 @@ const FUNCIONES = [
   { clave: 'contacto', nombre: 'Contacto y agenda', ayuda: 'Contacta al invitado, coordina fecha y temas, le envía lo que necesita y mantiene la relación con él.' },
   { clave: 'recepcion', nombre: 'Día de grabación', ayuda: 'Deja el set listo, recibe y atiende al invitado, lo despide con foto y registra su ficha.' },
   { clave: 'entrevista', nombre: 'Entrevista', ayuda: 'Prepara la pauta, conduce la conversación y llena la derivación a comercial.' },
-  { clave: 'edicion', nombre: 'Grabación, edición y publicación', ayuda: 'Cámaras y sonido, respaldo, edición, portada, reels y publicación.' }
+  { clave: 'edicion', nombre: 'Grabación, edición y publicación', ayuda: 'Cámaras y sonido, respaldo, edición, portada, reels y publicación.' },
+  // Pedido del Director (WhatsApp 06-12): «alguien de comercial para que conozca
+  // al invitado… cada invitado una ficha como prospecto y estadística de qué
+  // provecho sacamos». Decisión del dueño: lo llama después (no va al set).
+  { clave: 'comercial', nombre: 'Comercial', ayuda: 'Conoce al invitado después del capítulo, lleva su ficha de prospecto y anota lo que se vende.' }
 ];
 
 // El equipo con el que parte el módulo (después se edita en Podcast › Equipo).
@@ -34,7 +38,8 @@ const EQUIPO_INICIAL = [
   { nombre: 'Felipe Álvarez', cargo: 'Entrevistador de Vida de Contratistas', funciones: ['entrevista'] },
   { nombre: 'Luis Mendoza', cargo: 'Editor', funciones: ['edicion'] },
   { nombre: 'Bárbara Álvarez', cargo: 'Coordinadora del podcast', funciones: ['contacto'] },
-  { nombre: 'Lisseth Vilchez', cargo: 'Coordinadora del podcast', funciones: ['recepcion'] }
+  { nombre: 'Lisseth Vilchez', cargo: 'Coordinadora del podcast', funciones: ['recepcion'] },
+  { nombre: 'Valentina Caballero', cargo: 'Ejecutiva de ventas', funciones: ['comercial'] }
 ];
 
 const ETAPAS = [
@@ -52,7 +57,7 @@ const PASOS = [
   ['pedir_datos', 'invitacion', -20, 'contacto', 'Enviarle a {invitado} el formulario del podcast: sus datos, temas, una foto buena, su logo y sus redes', 'Con «Enviar formulario» en la ficha del capítulo. Se marca solo cuando el invitado lo envía.', 'formulario'],
   ['coordinar', 'invitacion', -18, 'contacto', 'Coordinar con {invitado} y Felipe la fecha, hora, lugar y temas', 'Dejar la fecha de grabación anotada en el capítulo.'],
   ['autorizacion', 'invitacion', -14, 'contacto', 'Enviar a {invitado} la autorización de imagen para que la lea antes', 'Se firma el día de grabación.'],
-  ['antecedentes', 'preparacion', -14, 'contacto', 'Pedir a comercial los antecedentes de {invitado}{empresa_de}: si ya es cliente y qué oportunidades hay', 'Para que Felipe llegue sabiendo con quién conversa.'],
+  ['antecedentes', 'preparacion', -14, 'comercial', 'Revisar los antecedentes de {invitado}{empresa_de}: si ya es cliente y qué oportunidades hay, y contárselos a Felipe', 'Queda anotado en su ficha de prospecto (Podcast › Comercial).'],
   ['pauta', 'preparacion', -7, 'entrevista', 'Tener lista la pauta personalizada del capítulo con {invitado}', 'Desde los temas que mandó el invitado y los antecedentes de comercial.'],
   ['compras', 'preparacion', -7, 'recepcion', 'Reservar el set y el estacionamiento; comprar agua, café, bebidas y galletas', ''],
   ['recordar', 'preparacion', -1, 'contacto', 'Recordar a {invitado} la hora, la dirección, el estacionamiento y qué traer', ''],
@@ -67,15 +72,16 @@ const PASOS = [
   ['derivacion_revisar', 'despues', 1, 'entrevista', 'Completar y revisar la derivación a comercial de {invitado}', ''],
   ['derivacion_enviar', 'despues', 1, 'contacto', 'Descargar la derivación en Word y enviarla al equipo comercial', 'Se marca sola al descargar la derivación.', 'derivacion'],
   ['agradecer', 'despues', 2, 'contacto', 'Enviar el agradecimiento a {invitado}', ''],
+  ['conocer', 'despues', 3, 'comercial', 'Llamar a {invitado}, presentarse como su contacto comercial y anotar la conversación en su ficha de prospecto', 'Con la derivación en la mano. Se marca sola al anotar la primera gestión en la ficha.', 'gestion'],
   ['editar', 'despues', 7, 'edicion', 'Tener el capítulo editado con intro, portada y reels', ''],
   ['aprobar', 'despues', 9, 'entrevista', 'Revisar y aprobar el capítulo antes de publicar', ''],
   ['publicar', 'despues', 10, 'edicion', 'Publicar en YouTube, programar los reels y pegar el enlace en el capítulo', 'Se marca sola al pegar el enlace y la fecha de publicación.', 'publicado'],
   ['compartir', 'despues', 10, 'contacto', 'Enviarle a {invitado} el enlace del capítulo y los reels para que los comparta', ''],
-  ['resultado_14', 'relacion', 14, 'contacto', 'Preguntar a comercial si contactó a {invitado} y a quienes nombró; anotar el resultado en la derivación', ''],
+  ['resultado_14', 'relacion', 14, 'comercial', 'Contactar a las personas que nombró {invitado} y anotar el avance en su ficha de prospecto', ''],
   ['medir', 'relacion', 14, 'edicion', 'Medir el capítulo y los reels (vistas y comentarios)', ''],
   ['visitar', 'relacion', 30, 'entrevista', 'Llamar o visitar a {invitado} para seguir conectados y pedirle que nos presente a más personas', ''],
   ['referidos', 'relacion', 30, 'contacto', 'Proponer próximos invitados a partir de los referidos de {invitado}', ''],
-  ['cerrar', 'relacion', 60, 'contacto', 'Cerrar con comercial el resultado de la derivación de {invitado} (se concretó, sigue abierta o no)', '']
+  ['cerrar', 'relacion', 60, 'comercial', 'Cerrar la ficha de prospecto de {invitado}: cliente con el monto vendido, o no se dio', 'Se marca sola cuando la ficha queda en «Cliente» o «No se dio».', 'cierre']
 ].map(([clave, etapa, dia, funcion, texto, detalle, auto]) => ({ clave, etapa, dia, funcion, texto, detalle: detalle || '', auto: auto || '' }));
 
 // «Todo listo para grabar»: lo que se ve en el set de los capítulos. Editable

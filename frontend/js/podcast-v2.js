@@ -28,6 +28,7 @@
   var VISTAS = [
     { id: 'capitulos', texto: 'Capítulos', icono: 'megafono' },
     { id: 'invitados', texto: 'Invitados', icono: 'persona' },
+    { id: 'comercial', texto: 'Comercial', icono: 'maletin' },
     { id: 'mio', texto: 'Lo mío', icono: 'check' },
     { id: 'equipo', texto: 'Equipo', icono: 'equipo' },
     { id: 'procedimiento', texto: 'Procedimiento', icono: 'documento' }
@@ -86,10 +87,11 @@
       U.boton({ texto: 'Nuevo capítulo', icono: 'nueva', variante: 'primario', clase: 'js-pc-nuevo' });
   }
   function pestanas() {
-    var nMio = (datos_ && datos_.mio || []).length;
+    var nMio = (datos_ && datos_.mio || []).length + (datos_ && datos_.mio_prospectos || []).length;
+    var nCom = (datos_ && datos_.comercial && datos_.comercial.totales && datos_.comercial.totales.vencidas) || 0;
     var nRev = (datos_ && datos_.resumen && datos_.resumen.por_revisar) || 0;
     var ops = VISTAS.map(function (v) {
-      var n = v.id === 'mio' ? nMio : v.id === 'invitados' ? nRev : 0;
+      var n = v.id === 'mio' ? nMio : v.id === 'invitados' ? nRev : v.id === 'comercial' ? nCom : 0;
       return n ? { id: v.id, icono: v.icono, texto: v.texto + ' (' + n + ')' } : v;
     });
     return '<nav class="pc2-tabs sx2-entra">' + U.segmento(ops, vista_, 'js-pc-vista') + '</nav>';
@@ -99,7 +101,7 @@
     if (!c || !datos_) return;
     if (abierto_ && porId(abierto_)) { pintarCapitulo(); return; }
     abierto_ = '';
-    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
+    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'comercial' ? vistaComercial() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
     c.innerHTML = '<div class="sx2-pagina pc2">' + cabecera(accionesPortada()) + pestanas() + cuerpo + '</div>';
     U.animar(c);
   }
@@ -172,18 +174,28 @@
         '<span class="sx2-tenue"><button type="button" class="pc2-enlace js-pc-abrir" data-id="' + esc(p.capitulo_id) + '">' + cap2(p.numero) + ' · ' + esc(p.invitado) + '</button> · ' + esc(etapaNombre(p.etapa)) + (solo ? ' · se marca solo' : '') + '</span></div>' +
       '<span class="pc2-mio__fecha">' + esc(fechaCorta(p.fecha)) + (p.vencido ? '<b>Atrasado</b>' : '') + '</span></li>';
   }
+  // Las próximas acciones de las fichas de prospecto que lleva quien entra (Comercial).
+  function cardMisProspectos() {
+    var P = datos_.mio_prospectos || [];
+    if (!P.length) return '';
+    return U.card({ titulo: 'Mis prospectos', icono: 'maletin', sub: plural(P.length, 'próxima acción', 'próximas acciones'), cuerpo: '<ul class="pc2-mio">' + P.map(function (p) {
+      return '<li class="pc2-mio__fila' + (p.vencido ? ' pc2-mio__fila--vencida' : '') + '"><span class="pc2-check pc2-check--auto">' + U.ico('maletin', 14) + '</span>' +
+        '<div class="pc2-mio__txt"><span>' + esc(p.texto) + '</span><span class="sx2-tenue"><button type="button" class="pc2-enlace js-pc-prospecto" data-id="' + esc(p.capitulo_id) + '">' + cap2(p.numero) + ' · ' + esc(p.invitado) + '</button> · ficha de prospecto</span></div>' +
+        '<span class="pc2-mio__fecha">' + esc(fechaCorta(p.fecha)) + (p.vencido ? '<b>Atrasada</b>' : '') + '</span></li>';
+    }).join('') + '</ul>' });
+  }
   function vistaMio() {
     var L = datos_.mio || [];
     var yo = ((datos_.equipo || []).filter(function (m) { return m.email && m.email === datos_.yo; })[0]);
     var intro = yo ? '<p class="pc2-ayuda">Eres <b>' + esc(yo.cargo) + '</b> del podcast: ' + esc(yo.funciones.map(funcionNombre).join(', ') || 'sin funciones asignadas') + '. Estos son tus pasos pendientes de todos los capítulos.</p>'
       : '<p class="pc2-ayuda">No estás en el equipo del podcast con tu cuenta, así que no tienes pasos asignados. El equipo se ordena en la pestaña «Equipo».</p>';
-    if (!L.length) return U.card({ cuerpo: intro + U.vacio({ icono: 'check', titulo: 'Nada pendiente', texto: 'Cuando haya un capítulo en preparación, aquí aparecen tus pasos con su fecha.' }) });
+    if (!L.length) return U.card({ cuerpo: intro + U.vacio({ icono: 'check', titulo: 'Nada pendiente', texto: 'Cuando haya un capítulo en preparación, aquí aparecen tus pasos con su fecha.' }) }) + cardMisProspectos();
     var hoy = datos_.hoy, en7 = new Date(hoy + 'T12:00:00'); en7.setDate(en7.getDate() + 7);
     var lim = en7.toISOString().slice(0, 10);
     var grupos = [['Atrasados', L.filter(function (p) { return p.vencido; })], ['Esta semana', L.filter(function (p) { return !p.vencido && p.fecha && p.fecha <= lim; })],
       ['Más adelante', L.filter(function (p) { return !p.vencido && (!p.fecha || p.fecha > lim); })]];
     return U.card({ titulo: 'Mis pasos del podcast', icono: 'check', sub: plural(L.length, 'pendiente', 'pendientes'), cuerpo: intro +
-      grupos.filter(function (g) { return g[1].length; }).map(function (g) { return '<h3 class="pc2-sub">' + g[0] + ' <span class="sx2-tenue">' + g[1].length + '</span></h3><ul class="pc2-mio">' + g[1].map(filaMio).join('') + '</ul>'; }).join('') });
+      grupos.filter(function (g) { return g[1].length; }).map(function (g) { return '<h3 class="pc2-sub">' + g[0] + ' <span class="sx2-tenue">' + g[1].length + '</span></h3><ul class="pc2-mio">' + g[1].map(filaMio).join('') + '</ul>'; }).join('') }) + cardMisProspectos();
   }
 
   // --- Equipo ------------------------------------------------------------------------------
@@ -261,6 +273,7 @@
         (c.descripcion ? '<p class="pc2-epi__desc">' + esc(c.descripcion) + '</p>' : '') +
         '<dl class="pc2-epi__datos">' + datos.map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>'; }).join('') + '</dl>' +
         '<div class="pc2-epi__acciones">' + U.boton({ texto: 'Editar datos del capítulo', icono: 'editar', variante: 'fantasma', sm: true, clase: 'js-pc-editar', datos: { id: c.capitulo_id } }) +
+          (fichaPros(c.capitulo_id) ? U.boton({ texto: 'Ficha de prospecto · ' + nombreDe(com().estados, fichaPros(c.capitulo_id).estado), icono: 'maletin', variante: 'fantasma', sm: true, clase: 'js-pc-prospecto', datos: { id: c.capitulo_id } }) : '') +
           (c.youtube_id ? '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + U.ico('enlace') + '<span>Abrir en YouTube</span></a>' : '') + '</div>' +
       '</div></section>';
   }
@@ -723,6 +736,190 @@
       cuerpo: (revisar ? '<div class="pc2-epi__acciones" style="margin-bottom:12px">' + revisar + '</div>' : '') + accionesFicha(p) + fichaInvitado(p) });
   }
 
+  // --- Comercial: ficha de prospecto de cada invitado y el provecho (06-12) -----------------
+  var TONO_PROS = { nuevo: 'neutro', contactado: 'primario', reunion: 'primario', propuesta: 'alerta', cliente: 'ok', no_se_dio: 'neutro' };
+  function com() { return (datos_ && datos_.comercial) || { fichas: [], totales: {}, estados: [], tipos: [], lineas: [], por_linea: {} }; }
+  function fichaPros(id) { return com().fichas.filter(function (x) { return x.capitulo_id === id; })[0]; }
+  function nombreDe(lista, clave) { var x = (lista || []).filter(function (e) { return e.clave === clave; })[0]; return x ? x.nombre : clave; }
+  function pesos(n) { return '$' + miles(Math.round(Number(n) || 0)); }
+  function pesosCorto(n) {
+    n = Number(n) || 0;
+    if (n >= 1e6) return '$' + String(Math.round(n / 1e5) / 10).replace('.', ',') + ' M';
+    return pesos(n);
+  }
+  function badgePros(x) { return U.badge(nombreDe(com().estados, x.estado), TONO_PROS[x.estado] || 'neutro'); }
+  function vistaComercial() {
+    var C = com(), T = C.totales || {};
+    var resp = quienesHacen('comercial');
+    var kp = '<div class="sx2-fila-kpis">' +
+      U.kpi({ i: 0, icono: 'dinero', tono: T.monto ? 'ok' : 'neutro', etiqueta: 'Vendido', valor: pesosCorto(T.monto), unidad: plural(T.ventas || 0, 'venta', 'ventas') }) +
+      U.kpi({ i: 1, icono: 'maletin', tono: T.clientes ? 'ok' : 'neutro', etiqueta: 'Invitados clientes', valor: T.clientes || 0, unidad: (T.conversion || 0) + '% de ' + (T.invitados || 0) }) +
+      U.kpi({ i: 2, icono: 'persona', tono: 'primario', etiqueta: 'Contactos y oportunidades', valor: (T.contactos || 0) + ' · ' + (T.oportunidades || 0), unidad: 'nombrados · líneas con interés' }) +
+      U.kpi({ i: 3, icono: 'equipo', tono: T.referidos ? 'ok' : 'neutro', etiqueta: 'Referidos al podcast', valor: T.referidos || 0 }) +
+      U.kpi({ i: 4, icono: 'ojo', tono: 'neutro', etiqueta: 'Alcance de los capítulos', valor: miles(T.vistas || 0), unidad: 'vistas' }) +
+      '</div>';
+    // El embudo: cuántos invitados llegaron a cada estado.
+    var maxN = Math.max(1, T.invitados || 0);
+    var embudo = [['Invitados', T.invitados], ['Contactados', T.contactados], ['Con reunión', T.reuniones], ['Con propuesta', T.propuestas], ['Clientes', T.clientes]].map(function (e, i) {
+      return '<li><span>' + esc(e[0]) + '</span>' + U.barra(100 * (e[1] || 0) / maxN, i === 4 ? 'ok' : 'primario') + '<b>' + (e[1] || 0) + '</b></li>';
+    }).join('') + (T.no_se_dio ? '<li class="sx2-tenue"><span>No se dio</span><span></span><b>' + T.no_se_dio + '</b></li>' : '');
+    var lineas = (C.lineas || []).map(function (l) {
+      var x = C.por_linea[l] || {};
+      return '<tr><td>' + esc(l) + '</td><td>' + (x.oportunidades || 0) + '</td><td>' + (x.ventas || 0) + '</td><td>' + (x.monto ? pesos(x.monto) : '—') + '</td></tr>';
+    }).join('');
+    var orden = ['propuesta', 'reunion', 'contactado', 'nuevo', 'cliente', 'no_se_dio'];
+    var fichas = (C.fichas || []).slice().sort(function (a, b) {
+      return (b.proxima_vencida ? 1 : 0) - (a.proxima_vencida ? 1 : 0) || orden.indexOf(a.estado) - orden.indexOf(b.estado) || b.numero - a.numero;
+    });
+    var filas = fichas.map(function (x, i) {
+      var quien = [x.cargo, x.empresa].filter(Boolean).join(' · ');
+      var prox = x.cerrado ? '' : (x.proxima_accion || x.proxima_fecha)
+        ? '<span class="pc2-pros__prox' + (x.proxima_vencida ? ' pc2-rojo' : '') + '">' + U.ico('calendario', 12) + ' ' + esc(x.proxima_accion || 'Próxima acción') + (x.proxima_fecha ? ' · ' + esc(fechaCorta(x.proxima_fecha)) : '') + (x.proxima_vencida ? ' · atrasada' : '') + '</span>'
+        : '<span class="sx2-tenue pc2-pros__prox">Sin próxima acción</span>';
+      return '<button type="button" class="pc2-pros sx2-entra js-pc-prospecto" style="--i:' + i + '" data-id="' + esc(x.capitulo_id) + '">' +
+        '<span class="pc2-pros__quien"><span class="pc2-prep__cap">' + cap2(x.numero) + '</span><strong>' + esc(x.invitado) + '</strong>' + (quien ? '<span class="sx2-tenue">' + esc(quien) + '</span>' : '') + prox + '</span>' +
+        '<span class="pc2-pros__estado">' + badgePros(x) + (x.lineas.length ? '<span class="pc2-inv__marcas">' + x.lineas.map(function (l) { return U.badge(l, 'primario', true); }).join('') + '</span>' : '') + '</span>' +
+        '<span class="pc2-pros__num" title="Contactos que nombró · oportunidades · referidos que trajo · vistas del capítulo">' +
+          U.ico('persona', 12) + ' ' + x.contactos.length + ' · ' + U.ico('diana', 12) + ' ' + x.oportunidades.length + ' · ' + U.ico('equipo', 12) + ' ' + x.referidos.length + ' · ' + U.ico('ojo', 12) + ' ' + miles(x.vistas || 0) + '</span>' +
+        '<span class="pc2-pros__monto">' + (x.monto ? '<b>' + pesos(x.monto) + '</b>' : '<span class="sx2-tenue">—</span>') + '</span></button>';
+    }).join('');
+    return kp +
+      '<div class="pc2-com-grilla">' +
+      U.card({ i: 5, titulo: 'Embudo de los invitados', icono: 'tendencia', cuerpo: '<ul class="pc2-embudo">' + embudo + '</ul>' }) +
+      U.card({ i: 6, titulo: 'Por línea de negocio', icono: 'maletin', cuerpo: '<table class="pc2-tabla"><thead><tr><th>Línea</th><th>Oportunidades</th><th>Ventas</th><th>Monto</th></tr></thead><tbody>' + lineas + '</tbody></table>' }) +
+      '</div>' +
+      U.card({ i: 7, titulo: 'Fichas de prospecto', icono: 'maletin', sub: plural(fichas.length, 'invitado', 'invitados') + (T.vencidas ? ' · ' + plural(T.vencidas, 'acción atrasada', 'acciones atrasadas') : ''),
+        cuerpo: '<p class="pc2-ayuda">Cada invitado es un prospecto. ' + (resp.length ? '<b>' + esc(resp.join(' y ')) + '</b> (Comercial)' : 'Quien cumple la función Comercial') +
+          ' lo llama en los días siguientes a la grabación, con la derivación en la mano, y anota aquí cada gestión, lo que se le propone y lo que se vende.</p>' +
+          (filas ? '<div class="pc2-prosl">' + filas + '</div>' : U.vacio({ icono: 'maletin', titulo: 'Aún no hay invitados' })) });
+  }
+  function abrirProspecto(id) {
+    var x = fichaPros(id);
+    if (!x) return;
+    var C = com();
+    var tel = String(x.telefono || '').replace(/\D/g, '');
+    if (tel.length === 9 && tel[0] === '9') tel = '56' + tel;
+    var datos = [['Empresa', esc(x.empresa)], ['Rubro', esc(x.rubro)],
+      ['Teléfono', x.telefono ? '<a href="tel:' + esc(x.telefono.replace(/\s+/g, '')) + '">' + esc(x.telefono) + '</a>' + (tel.length >= 8 ? ' · <a href="https://wa.me/' + tel + '" target="_blank" rel="noopener">WhatsApp</a>' : '') : ''],
+      ['Correo', x.correo ? '<a href="mailto:' + esc(x.correo) + '">' + esc(x.correo) + '</a>' : ''],
+      ['¿Ya era cliente?', x.es_cliente === 'si' ? 'Sí' : x.es_cliente === 'no' ? 'No' : ''],
+      ['Responsable', esc(x.responsable_nombre || x.responsable)],
+      ['Próxima acción', x.cerrado ? '' : esc([x.proxima_accion, x.proxima_fecha ? fechaCorta(x.proxima_fecha) : ''].filter(Boolean).join(' · ')) + (x.proxima_vencida ? ' <b class="pc2-rojo">atrasada</b>' : '')]]
+      .filter(function (d) { return d[1]; }).map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>'; }).join('');
+    var provecho = '<div class="pc2-provecho">' + [[pesos(x.monto), 'vendido'], [x.contactos.length, 'contactos nombrados'], [x.oportunidades.length, 'oportunidades'], [x.referidos.length, 'referidos al podcast'], [miles(x.vistas || 0), 'vistas del capítulo']]
+      .map(function (k) { return '<span><b>' + esc(k[0]) + '</b>' + esc(k[1]) + '</span>'; }).join('') + '</div>';
+    var der = (x.contactos.length || x.oportunidades.length)
+      ? '<h4>Lo que dejó la derivación</h4>' +
+        (x.oportunidades.length ? '<ul class="pc2-refs">' + x.oportunidades.map(function (o) { return '<li><span><b>' + esc(o.linea) + '</b> <span class="sx2-tenue">· interés ' + esc(o.interes) + (o.nota ? ' · ' + esc(o.nota) : '') + '</span></span></li>'; }).join('') + '</ul>' : '') +
+        (x.contactos.length ? '<p class="pc2-ayuda" style="margin-top:8px">Personas que nombró:</p><ul class="pc2-refs">' + x.contactos.map(function (c) {
+          return '<li><span><b>' + esc(c.nombre) + '</b> <span class="sx2-tenue">' + esc([c.cargo, c.empresa, c.telefono, c.correo].filter(Boolean).join(' · ')) + (c.autoriza === 'no' ? ' · no autoriza usar su nombre' : c.autoriza === 'consultar' ? ' · consultar antes de nombrarlo' : '') + '</span></span></li>';
+        }).join('') + '</ul>' : '')
+      : '<h4>Lo que dejó la derivación</h4><p class="pc2-ayuda">' + (x.derivacion ? 'La derivación de este capítulo todavía no tiene contactos ni oportunidades.' : 'Este capítulo aún no tiene derivación a comercial.') + '</p>';
+    var refs = x.referidos.length ? '<h4>Referidos que trajo al podcast</h4><ul class="pc2-refs">' + x.referidos.map(function (r) { return '<li><span><b>' + esc(r.nombre) + '</b></span>' + U.badge(r.capitulo ? 'Con capítulo' : 'Invitado', r.capitulo ? 'ok' : 'neutro', true) + '</li>'; }).join('') + '</ul>' : '';
+    var gest = '<h4>Gestiones <span class="sx2-tenue">' + x.gestiones.length + '</span></h4>' + (x.gestiones.length ? '<ul class="pc2-gest">' + x.gestiones.map(function (g) {
+      return '<li><span class="pc2-gest__cab"><b>' + esc(nombreDe(C.tipos, g.tipo)) + '</b> · ' + esc(fechaCorta(g.fecha)) + (g.con ? ' · con ' + esc(g.con) : '') + '</span><span>' + esc(g.nota) + '</span>' +
+        U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar esta gestión', variante: 'fantasma', sm: true, clase: 'js-pros-quitar-g', datos: { id: g.id } }) + '</li>';
+    }).join('') + '</ul>' : '<p class="pc2-ayuda">Todavía no hay gestiones. La primera deja al prospecto «Contactado» y marca sola el paso «Llamar al invitado».</p>');
+    var ventas = '<h4>Ventas <span class="sx2-tenue">' + (x.monto ? pesos(x.monto) : '') + '</span></h4>' + (x.ventas.length ? '<ul class="pc2-gest">' + x.ventas.map(function (v) {
+      return '<li><span class="pc2-gest__cab"><b>' + pesos(v.monto) + '</b> · ' + esc(v.linea) + ' · ' + esc(fechaCorta(v.fecha)) + (v.cliente ? ' · ' + esc(v.cliente) : '') + '</span>' + (v.detalle ? '<span>' + esc(v.detalle) + '</span>' : '') +
+        U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar esta venta', variante: 'fantasma', sm: true, clase: 'js-pros-quitar-v', datos: { id: v.id } }) + '</li>';
+    }).join('') + '</ul>' : '<p class="pc2-ayuda">Sin ventas anotadas. Una venta deja al prospecto «Cliente».</p>');
+    var d = U.drawer({
+      titulo: x.invitado,
+      subtitulo: '<span class="pc2-inv__marcas">' + badgePros(x) + U.badge(cap2(x.numero), 'primario', true) + x.lineas.map(function (l) { return U.badge(l, 'neutro', true); }).join('') + '</span>',
+      cuerpo: '<div class="pc2-pros-ficha">' + provecho + '<dl class="pc2-epi__datos">' + datos + '</dl>' + (x.nota ? '<p class="pc2-paso__nota">' + U.ico('comentario', 12) + ' ' + esc(x.nota) + '</p>' : '') + gest + ventas + der + refs + '</div>',
+      pie: U.boton({ texto: 'Ir al ' + cap2(x.numero), icono: 'derecha', variante: 'fantasma', clase: 'js-pros-cap' }) + '<span style="flex:1"></span>' +
+        U.boton({ texto: 'Editar ficha', icono: 'editar', variante: 'fantasma', clase: 'js-pros-editar' }) +
+        U.boton({ texto: 'Anotar venta', icono: 'dinero', variante: 'secundario', clase: 'js-pros-venta' }) +
+        U.boton({ texto: 'Anotar gestión', icono: 'comentario', variante: 'primario', clase: 'js-pros-gestion' })
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    d.el.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      if (!b) return;
+      var cl = b.classList;
+      if (cl.contains('js-pros-gestion')) { d.cerrar(true); formGestion(x); }
+      else if (cl.contains('js-pros-venta')) { d.cerrar(true); formVenta(x); }
+      else if (cl.contains('js-pros-editar')) { d.cerrar(true); formProspecto(x); }
+      else if (cl.contains('js-pros-cap')) { d.cerrar(true); abrir(x.capitulo_id); }
+      else if (cl.contains('js-pros-quitar-g') || cl.contains('js-pros-quitar-v')) {
+        var gasto = cl.contains('js-pros-quitar-v');
+        U.confirmar({ titulo: gasto ? 'Quitar esta venta' : 'Quitar esta gestión', texto: 'Se quita de la ficha de ' + x.invitado + '.', boton: 'Quitar', peligro: true }).then(function (si) {
+          if (!si) return;
+          var dd = { capitulo_id: x.capitulo_id };
+          dd[gasto ? 'quitar_venta' : 'quitar_gestion'] = b.getAttribute('data-id');
+          guardarProspecto(dd, x.capitulo_id);
+        });
+      }
+    });
+  }
+  function guardarProspecto(d, reabrir) {
+    return api('podcastGuardarProspecto', d).then(function (r) {
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return r; }
+      return cargar(true).then(function () { if (reabrir) abrirProspecto(reabrir); return r; });
+    });
+  }
+  function opciones(lista, actual) { return lista.map(function (e) { return '<option value="' + esc(e.clave) + '"' + (e.clave === actual ? ' selected' : '') + '>' + esc(e.nombre) + '</option>'; }).join(''); }
+  function nombresContactos(x) { return x.contactos.map(function (c) { return c.nombre; }); }
+  function formGestion(x) {
+    var C = com();
+    var conOps = [x.invitado].concat(nombresContactos(x));
+    U.formulario({
+      titulo: 'Anotar gestión', subtitulo: '<span class="sx2-tenue">' + esc(cap2(x.numero) + ' · ' + x.invitado) + '</span>', boton: 'Anotar',
+      campos: '<div class="pc2-form-fila">' + U.campo('¿Cómo fue?', '<select class="sx2-select" name="tipo">' + opciones(C.tipos, 'llamada') + '</select>') +
+          U.campo('Fecha', '<input class="sx2-input" type="date" name="fecha" value="' + esc(datos_.hoy) + '">') + '</div>' +
+        U.campo('Con quién', '<input class="sx2-input" name="con" list="pc2-con" maxlength="120" value="' + esc(x.invitado) + '"><datalist id="pc2-con">' + conOps.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>', 'El invitado o una de las personas que nombró.') +
+        U.campo('Qué se conversó', '<textarea class="sx2-input" name="nota" rows="4" maxlength="1500" required placeholder="Qué necesita, qué se le ofreció, cómo quedó…"></textarea>') +
+        '<div class="pc2-form-fila">' + U.campo('Estado del prospecto', '<select class="sx2-select" name="estado">' + opciones(C.estados, x.estado === 'nuevo' ? 'contactado' : x.estado) + '</select>') +
+          U.campo('Próxima acción', '<input class="sx2-input" name="proxima_accion" maxlength="300" value="' + esc(x.proxima_accion) + '" placeholder="Ej.: enviar propuesta GDE">') + '</div>' +
+        U.campo('Fecha de la próxima acción', '<input class="sx2-input" type="date" name="proxima_fecha" value="' + esc(x.proxima_fecha) + '">', 'Aparece en «Lo mío» de quien lleva la ficha.'),
+      enviar: function (v) {
+        if (!v.nota) return Promise.resolve({ ok: false, message: 'Escribe qué se conversó.' });
+        return api('podcastGuardarProspecto', { capitulo_id: x.capitulo_id, gestion: { tipo: v.tipo, fecha: v.fecha, con: v.con, nota: v.nota }, estado: v.estado, proxima_accion: v.proxima_accion, proxima_fecha: v.proxima_fecha });
+      },
+      aviso: 'Gestión anotada.', listo: function () { cargar(true).then(function () { abrirProspecto(x.capitulo_id); }); }
+    });
+  }
+  function formVenta(x) {
+    var C = com();
+    U.formulario({
+      titulo: 'Anotar venta', subtitulo: '<span class="sx2-tenue">' + esc(cap2(x.numero) + ' · ' + x.invitado) + '</span>', boton: 'Anotar',
+      campos: '<p class="pc2-ayuda">Lo que se vendió gracias a este invitado: a él o a alguien que nombró o recomendó. Así se mide el provecho del capítulo.</p>' +
+        '<div class="pc2-form-fila">' + U.campo('Línea', '<select class="sx2-select" name="linea">' + (C.lineas || []).map(function (l) { return '<option' + (x.lineas[0] === l ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select>') +
+          U.campo('Monto (pesos)', '<input class="sx2-input" name="monto" inputmode="numeric" required placeholder="1.200.000">') + '</div>' +
+        '<div class="pc2-form-fila">' + U.campo('Fecha', '<input class="sx2-input" type="date" name="fecha" value="' + esc(datos_.hoy) + '">') +
+          U.campo('A quién', '<input class="sx2-input" name="cliente" list="pc2-cli" maxlength="160" value="' + esc(x.empresa || x.invitado) + '"><datalist id="pc2-cli">' + [x.empresa || x.invitado].concat(nombresContactos(x)).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>') + '</div>' +
+        U.campo('Detalle', '<textarea class="sx2-input" name="detalle" rows="2" maxlength="600" placeholder="Opcional: plan, cantidad, contrato…"></textarea>'),
+      enviar: function (v) { return api('podcastGuardarProspecto', { capitulo_id: x.capitulo_id, venta: v }); },
+      aviso: 'Venta anotada.', listo: function () { cargar(true).then(function () { abrirProspecto(x.capitulo_id); }); }
+    });
+  }
+  function formProspecto(x) {
+    var C = com();
+    U.formulario({
+      titulo: 'Ficha de prospecto', subtitulo: '<span class="sx2-tenue">' + esc(cap2(x.numero) + ' · ' + x.invitado) + '</span>', boton: 'Guardar', ancho: true,
+      campos: '<div class="pc2-form-fila">' + U.campo('Estado', '<select class="sx2-select" name="estado">' + opciones(C.estados, x.estado) + '</select>') +
+          U.campo('¿Ya era cliente?', '<select class="sx2-select" name="es_cliente"><option value="">Sin revisar</option><option value="si"' + (x.es_cliente === 'si' ? ' selected' : '') + '>Sí</option><option value="no"' + (x.es_cliente === 'no' ? ' selected' : '') + '>No</option></select>', 'Lo que se revisa antes de la grabación para Felipe.') + '</div>' +
+        '<fieldset class="pc2-fieldset"><legend>Líneas de interés</legend>' + (C.lineas || []).map(function (l) {
+          return '<label class="pc2-opcion"><input type="checkbox" name="linea" value="' + esc(l) + '"' + (x.lineas.indexOf(l) !== -1 ? ' checked' : '') + '> ' + esc(l) + '</label>'; }).join('') + '</fieldset>' +
+        '<div class="pc2-form-fila">' + U.campo('Próxima acción', '<input class="sx2-input" name="proxima_accion" maxlength="300" value="' + esc(x.proxima_accion) + '">') +
+          U.campo('Fecha', '<input class="sx2-input" type="date" name="proxima_fecha" value="' + esc(x.proxima_fecha) + '">') + '</div>' +
+        '<div class="pc2-form-fila">' + U.campo('Rubro', '<input class="sx2-input" name="rubro" maxlength="160" value="' + esc(x.rubro) + '">') +
+          U.campo('Teléfono', '<input class="sx2-input" name="telefono" maxlength="60" value="' + esc(x.telefono) + '">') + '</div>' +
+        U.campo('Correo', '<input class="sx2-input" type="email" name="correo" maxlength="160" value="' + esc(x.correo) + '">') +
+        U.campo('Responsable', '<select class="sx2-select" name="responsable"><option value="">— Sin responsable —</option>' + (datos_.personas || []).map(function (p) {
+          return '<option value="' + esc(p.email) + '"' + (p.email === x.responsable ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('') + '</select>', 'Ve las próximas acciones en «Lo mío».') +
+        U.campo('Nota', '<textarea class="sx2-input" name="nota" rows="3" maxlength="2000" placeholder="Lo que conviene saber de este prospecto">' + esc(x.nota) + '</textarea>'),
+      enviar: function (v, form) {
+        v.capitulo_id = x.capitulo_id;
+        v.lineas = [].slice.call(form.querySelectorAll('input[name=linea]:checked')).map(function (i) { return i.value; });
+        delete v.linea;
+        return api('podcastGuardarProspecto', v);
+      },
+      aviso: 'Ficha guardada.', listo: function () { cargar(true).then(function () { abrirProspecto(x.capitulo_id); }); }
+    });
+  }
+
   // --- Formularios -------------------------------------------------------------------------
   function formNuevo() {
     U.formulario({
@@ -863,6 +1060,7 @@
     if (cl.contains('js-pc-vista')) { vista_ = id; abierto_ = ''; pintar(); }
     else if (cl.contains('js-pc-pestana')) { pestana_ = id; conservarScroll(pintarCapitulo); }
     else if (cl.contains('js-pc-abrir')) abrir(id);
+    else if (cl.contains('js-pc-prospecto')) abrirProspecto(id);
     else if (cl.contains('js-pc-volver')) { abierto_ = ''; window.scrollTo(0, 0); pintar(); cargar(true); }
     else if (cl.contains('js-pc-nuevo')) formNuevo();
     else if (cl.contains('js-pc-editar')) { var c = porId(id); if (c) formEditar(c); }

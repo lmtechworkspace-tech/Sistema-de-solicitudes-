@@ -41,12 +41,12 @@ test('podcast: los 6 capítulos y el equipo se cargan solos una vez; sin módulo
   assert.equal(d.siguiente_numero, 7);
   // Equipo inicial con los cargos del dueño y su cuenta cuando el nombre calza con UNA sola.
   assert.deepEqual(d.equipo.map((m) => m.nombre + ' · ' + m.cargo), [
-    'Felipe Álvarez · Entrevistador de Vida de Contratistas', 'Luis Mendoza · Editor', 'Bárbara Álvarez · Coordinadora del podcast', 'Lisseth Vilchez · Coordinadora del podcast']);
+    'Felipe Álvarez · Entrevistador de Vida de Contratistas', 'Luis Mendoza · Editor', 'Bárbara Álvarez · Coordinadora del podcast', 'Lisseth Vilchez · Coordinadora del podcast', 'Valentina Caballero · Ejecutiva de ventas']);
   assert.equal(d.equipo[0].email, FELIPE.email);
   assert.equal(d.equipo[2].email, BARBARA.email);
   assert.equal(d.equipo[3].email, '', 'Lisseth sin cuenta: queda como nombre');
   assert.equal(P.datos(db, {}, ADM).capitulos.length, 6, 'no se duplican');
-  assert.equal(P.datos(db, {}, ADM).equipo.length, 4);
+  assert.equal(P.datos(db, {}, ADM).equipo.length, 5);
   // Estar en el equipo (con cuenta) da acceso.
   assert.ok(P.datos(db, {}, FELIPE).capitulos);
 });
@@ -145,4 +145,108 @@ test('podcast: el enlace de YouTube y la cuenta por nombre', () => {
   const u = { 'a@x': 'Felipe Álvarez Soto', 'b@x': 'Felipe Rojas', 'c@x': 'Bárbara Álvarez', 'd@x': 'Bárbara Álvarez Díaz' };
   assert.equal(P.cuentaPorNombre_('Felipe Alvarez', u), 'a@x');
   assert.equal(P.cuentaPorNombre_('Bárbara Álvarez', u), '', 'dos cuentas posibles: no se adivina');
+});
+
+// --- Comercial (06-12): Valentina, ficha de prospecto y provecho de cada invitado ---------------
+const C = require('../logica/podcastComercial');
+const VALE = { email: 'ventas@homepymes.cl', rol: 'DEV', modulos: [] };
+function crearDbConVale() {
+  const db = crearDb();
+  agregarFila_(db, 'USUARIOS', { usuario_id: 'UV', nombre: 'Valentina Caballero', email: VALE.email, rol: 'DEV', activo: true });
+  return db;
+}
+
+test('podcast comercial: a un equipo ya armado se suma Valentina una sola vez; si la quitan no vuelve', () => {
+  const db = crearDbConVale();
+  // Equipo de antes (sin la función comercial).
+  PR.EQUIPO_INICIAL.filter((p) => p.funciones[0] !== 'comercial').forEach((p, i) => agregarFila_(db, 'PODCAST_EQUIPO', {
+    miembro_id: 'm' + i, nombre: p.nombre, email: '', cargo: p.cargo, funciones: JSON.stringify(p.funciones), orden: i + 1, activa: true
+  }));
+  const d = P.datos(db, {}, CAMILA);
+  const vale = d.equipo.find((m) => m.funciones.indexOf('comercial') !== -1);
+  assert.equal(vale.nombre, 'Valentina Caballero');
+  assert.equal(vale.email, VALE.email, 'su cuenta por el nombre');
+  assert.ok(P.datos(db, {}, VALE).comercial, 'por estar en el equipo, entra');
+  P.guardarMiembro(db, { miembro_id: vale.miembro_id, quitar: true }, CAMILA);
+  assert.ok(!P.datos(db, {}, CAMILA).equipo.some((m) => m.funciones.indexOf('comercial') !== -1), 'no vuelve sola');
+});
+
+test('podcast comercial: los pasos de comercial y la ficha hasta la venta con monto', () => {
+  const db = crearDbConVale();
+  P.datos(db, {}, CAMILA);
+  const r = P.nuevo(db, { invitado: 'Juan Soto', empresa: 'Andes', fecha_grabacion: '2026-12-01' }, CAMILA);
+  let d = P.datos(db, {}, VALE);
+  let cap = d.capitulos.find((c) => c.capitulo_id === r.capitulo_id);
+  ['antecedentes', 'conocer', 'resultado_14', 'cerrar'].forEach((k) => assert.deepEqual(paso(cap, k).responsables.map((x) => x.nombre), ['Valentina Caballero'], k));
+  assert.equal(paso(cap, 'conocer').fecha, '2026-12-04', 'G+3');
+  assert.ok(d.mio.some((x) => x.clave === 'conocer'), 'en «Lo mío» de Valentina');
+  // La ficha parte en «Nuevo», con Valentina de responsable, sin fila guardada.
+  let f = d.comercial.fichas.find((x) => x.capitulo_id === r.capitulo_id);
+  assert.equal(f.estado, 'nuevo');
+  assert.equal(f.responsable, VALE.email);
+  assert.equal(f.empresa, 'Andes');
+  // Validaciones.
+  assert.ok(C.guardar(db, { capitulo_id: r.capitulo_id, estado: 'inventado' }, VALE)._validationError);
+  assert.ok(C.guardar(db, { capitulo_id: r.capitulo_id, gestion: { tipo: 'llamada', nota: '' } }, VALE)._validationError);
+  assert.ok(C.guardar(db, { capitulo_id: r.capitulo_id, venta: { linea: 'GDE', monto: 0 } }, VALE)._validationError);
+  assert.ok(C.guardar(db, { capitulo_id: r.capitulo_id, venta: { linea: 'Otra', monto: 10 } }, VALE)._validationError);
+  assert.ok(C.guardar(db, { capitulo_id: r.capitulo_id }, OTRA)._forbidden);
+  // La primera gestión: «Contactado» y el paso «conocer» se marca solo.
+  C.guardar(db, { capitulo_id: r.capitulo_id, gestion: { tipo: 'llamada', fecha: '2026-12-04', nota: 'Le interesa GDE para 40 trabajadores' }, proxima_accion: 'Reunión de demo', proxima_fecha: '2026-12-10', lineas: ['GDE'] }, VALE);
+  d = P.datos(db, {}, VALE);
+  cap = d.capitulos.find((c) => c.capitulo_id === r.capitulo_id);
+  assert.ok(paso(cap, 'conocer').hecho_solo);
+  f = d.comercial.fichas.find((x) => x.capitulo_id === r.capitulo_id);
+  assert.equal(f.estado, 'contactado');
+  assert.deepEqual(f.lineas, ['GDE']);
+  assert.ok(d.mio_prospectos.some((x) => x.texto === 'Reunión de demo'), 'la próxima acción en «Lo mío»');
+  // Una venta: «Cliente», con monto; y el paso «cerrar» se marca solo.
+  C.guardar(db, { capitulo_id: r.capitulo_id, venta: { linea: 'GDE', monto: '$1.200.000', fecha: '2026-12-20', detalle: 'Plan anual' } }, VALE);
+  C.guardar(db, { capitulo_id: r.capitulo_id, venta: { linea: 'Prevención', monto: 300000, cliente: 'Constructora Sur (referido)' } }, VALE);
+  d = P.datos(db, {}, VALE);
+  cap = d.capitulos.find((c) => c.capitulo_id === r.capitulo_id);
+  f = d.comercial.fichas.find((x) => x.capitulo_id === r.capitulo_id);
+  assert.equal(f.estado, 'cliente');
+  assert.equal(f.monto, 1500000);
+  assert.ok(paso(cap, 'cerrar').hecho_solo);
+  assert.equal(d.mio_prospectos.length, 0, 'cerrada: sale de «Lo mío»');
+  // Quitar una venta.
+  C.guardar(db, { capitulo_id: r.capitulo_id, quitar_venta: f.ventas.find((v) => v.linea === 'Prevención').id }, VALE);
+  assert.equal(P.datos(db, {}, VALE).comercial.fichas.find((x) => x.capitulo_id === r.capitulo_id).monto, 1200000);
+});
+
+test('podcast comercial: el provecho junta ventas, contactos, oportunidades, referidos y vistas', async () => {
+  const db = crearDbConVale();
+  P.datos(db, {}, CAMILA);
+  const r = P.nuevo(db, { invitado: 'Ana Rojas', fecha_grabacion: '2026-11-20' }, CAMILA);
+  // La derivación de Felipe: 2 contactos y 2 líneas con interés.
+  D.guardar(db, { minuta_id: r.minuta_id, datos: {
+    invitado: { nombre: 'Ana Rojas' },
+    contactos: [{ nombre: 'Pedro Paz', empresa: 'Sur' }, { nombre: 'Rosa Díaz' }],
+    oportunidades: { GDE: { interes: 'alto' }, 'Prevención': { interes: 'medio' } }
+  } }, CAMILA);
+  // Un referido que trajo al podcast (invitación ligada a su formulario).
+  const I = require('../logica/podcastInvitados');
+  const inv = I.crearInvitacion(db, { capitulo_id: r.capitulo_id }, CAMILA);
+  I.crearInvitacion(db, { nombre: 'Referido Uno', referido_de: inv.postulacion_id }, CAMILA);
+  P.guardar(db, { capitulo_id: r.capitulo_id, vistas: 120 }, CAMILA);
+  C.guardar(db, { capitulo_id: r.capitulo_id, gestion: { tipo: 'reunion', nota: 'Demo en su oficina' }, estado: 'propuesta' }, VALE);
+  C.guardar(db, { capitulo_id: r.capitulo_id, venta: { linea: 'GDE', monto: 800000 } }, VALE);
+  const com = P.datos(db, {}, VALE).comercial;
+  const f = com.fichas.find((x) => x.capitulo_id === r.capitulo_id);
+  assert.equal(f.contactos.length, 2);
+  assert.deepEqual(f.oportunidades.map((o) => o.linea), ['GDE', 'Prevención']);
+  assert.deepEqual(f.lineas, ['GDE', 'Prevención'], 'sin anotar, las líneas salen de la derivación');
+  assert.equal(f.referidos.length, 1);
+  assert.equal(f.reuniones, 1);
+  assert.equal(com.totales.invitados, 7);
+  assert.equal(com.totales.clientes, 1);
+  assert.equal(com.totales.monto, 800000);
+  assert.equal(com.totales.referidos, 1);
+  assert.equal(com.totales.contactos, 2);
+  assert.equal(com.totales.oportunidades, 2);
+  assert.equal(com.totales.reuniones, 1);
+  assert.equal(com.por_linea.GDE.monto, 800000);
+  assert.equal(com.por_linea.GDE.oportunidades, 1);
+  assert.equal(com.totales.vistas, 201 + 177 + 335 + 143 + 97 + 32 + 120);
 });

@@ -137,6 +137,21 @@ function sembrarEquipo_(db, contexto) {
     });
   });
 }
+// Comercial (06-12): a un equipo ya creado se le suma, UNA vez, quien cumple la
+// función nueva (Valentina). Si después la quitan, no vuelve a aparecer.
+function sembrarComercial_(db, contexto) {
+  if (config_(db, 'comercial_v1')) return;
+  const filas = leer_(db, 'PODCAST_EQUIPO');
+  const hay = filas.some((m) => activa_(m) && json_(m.funciones, []).indexOf('comercial') !== -1);
+  if (!hay) {
+    const p = PR.EQUIPO_INICIAL.find((x) => x.funciones.indexOf('comercial') !== -1);
+    agregarFila_(db, 'PODCAST_EQUIPO', {
+      miembro_id: crypto.randomUUID(), nombre: p.nombre, email: cuentaPorNombre_(p.nombre, usuarios_(db)), cargo: p.cargo, funciones: JSON.stringify(p.funciones),
+      descripcion: '', orden: filas.length + 1, creado_por: norm_(contexto && contexto.email) || 'sigso', fecha_creacion: ahora_(), actualizado_por: '', actualizado_en: '', activa: true
+    });
+  }
+  guardarConfig_(db, 'comercial_v1', { en: ahora_() }, contexto || {});
+}
 function equipo_(db) {
   const usuarios = usuarios_(db);
   return leer_(db, 'PODCAST_EQUIPO').filter(activa_).sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0)).map((m) => ({
@@ -217,7 +232,8 @@ function vista_(db, c, hoy, equipo, items) {
   const lista = estadoLista_(c, items);
   // La ficha del invitado: su invitación / formulario (podcastInvitados.js).
   const invitacion = require('./podcastInvitados').deCapitulo_(db, c.capitulo_id);
-  const pasos = pasos_(db, c, equipo, hoy, { lista: lista.completa, derivacion: !!(dv && dv.envios.length), publicado: estado === 'PUBLICADO', formulario: !!(invitacion && invitacion.enviado_en) });
+  const com = require('./podcastComercial').autoDe_(db, c.capitulo_id);
+  const pasos = pasos_(db, c, equipo, hoy, { lista: lista.completa, derivacion: !!(dv && dv.envios.length), publicado: estado === 'PUBLICADO', formulario: !!(invitacion && invitacion.enviado_en), gestion: com.gestion, cierre: com.cierre });
   return {
     capitulo_id: c.capitulo_id, numero: Number(c.numero) || 0, titulo: c.titulo || '', invitado: c.invitado || '', cargo: c.cargo || '', empresa: c.empresa || '',
     youtube_id: c.youtube_id || '', url: c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : '',
@@ -233,6 +249,7 @@ function datos(db, data, contexto) {
   if (!puede_(contexto, db)) return sinAcceso_();
   sembrar_(db, contexto);
   sembrarEquipo_(db, contexto);
+  sembrarComercial_(db, contexto);
   const hoy = hoy_();
   const equipo = equipo_(db);
   const items = listaSet_(db);
@@ -248,8 +265,14 @@ function datos(db, data, contexto) {
   }));
   mio.sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999'));
   const usuarios = usuarios_(db);
+  // Comercial (06-12): fichas de prospecto y el provecho de cada invitado.
+  const comercial = require('./podcastComercial').vista_(db, lista, equipo, hoy);
+  // «Lo mío» de comercial: las próximas acciones de sus fichas abiertas.
+  const mio_prospectos = comercial.fichas.filter((x) => !x.cerrado && x.responsable === yo && (x.proxima_accion || x.proxima_fecha))
+    .map((x) => ({ capitulo_id: x.capitulo_id, numero: x.numero, invitado: x.invitado, texto: x.proxima_accion || 'Seguir con ' + x.invitado, fecha: x.proxima_fecha, vencido: x.proxima_vencida }))
+    .sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999'));
   return {
-    canal: CANAL, hoy, yo, capitulos: lista, mio,
+    canal: CANAL, hoy, yo, capitulos: lista, mio, mio_prospectos, comercial,
     resumen: {
       publicados: publicados.length, vistas, promedio: publicados.length ? Math.round(vistas / publicados.length) : 0,
       en_curso: lista.filter((c) => c.estado !== 'PUBLICADO').length,
@@ -460,5 +483,5 @@ async function actualizarVistas(db, data, contexto) {
 
 module.exports = {
   datos, nuevo, guardar, activarSeguimiento, marcarPaso, marcarLista, guardarLista, guardarMiembro, actualizarVistas,
-  puede_, esMinutaDeCapitulo_, idsMinutasDeCapitulos_, youtubeId_, cuentaPorNombre_, SEMILLA, MODULO
+  puede_, esMinutaDeCapitulo_, idsMinutasDeCapitulos_, youtubeId_, cuentaPorNombre_, hoy_, SEMILLA, MODULO
 };

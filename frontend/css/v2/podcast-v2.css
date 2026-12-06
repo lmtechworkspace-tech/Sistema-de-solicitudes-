@@ -212,3 +212,42 @@ button.pc2-check:focus-visible { outline: 2px solid var(--pc2-acento); outline-o
 .pc2-estrellas-in input:checked ~ label { color: #f2a516; }
 .pc2-estrellas-in input:focus-visible + label { outline: 2px solid var(--pc2-acento); outline-offset: 2px; border-radius: 4px; }
 .pc2-etiq-in { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+/* Comercial (06-12): fichas de prospecto y el provecho de cada invitado */
+.pc2-com-grilla { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pc2-com-grilla > .sx2-card { margin: 0; }
+.pc2-embudo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pc2-embudo li { display: grid; grid-template-columns: 120px 1fr 36px; align-items: center; gap: 10px; font-size: .9rem; }
+.pc2-embudo li b { text-align: right; font-variant-numeric: tabular-nums; }
+.pc2-tabla { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.pc2-tabla th { text-align: left; font-weight: 600; font-size: .8rem; color: var(--sx-texto-2, inherit); opacity: .8; padding: 6px 8px; border-bottom: 1px solid var(--sx-borde); }
+.pc2-tabla td { padding: 8px; border-bottom: 1px solid var(--sx-borde); font-variant-numeric: tabular-nums; }
+.pc2-tabla tr:last-child td { border-bottom: 0; }
+.pc2-tabla td:not(:first-child), .pc2-tabla th:not(:first-child) { text-align: right; }
+.pc2-prosl { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.pc2-pros { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) auto 120px; align-items: center; gap: 14px; width: 100%; text-align: left; font: inherit; color: inherit;
+  background: var(--sx-superficie); border: 1px solid var(--sx-borde); border-radius: 12px; padding: 10px 14px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.pc2-pros:hover { border-color: var(--pc2-acento); box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+.pc2-pros__quien { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pc2-pros__quien .pc2-prep__cap { align-self: flex-start; }
+.pc2-pros__quien > span { font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc2-pros__prox { display: inline-flex; align-items: center; gap: 4px; }
+.pc2-pros__estado { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.pc2-pros__num { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; white-space: nowrap; opacity: .8; }
+.pc2-pros__num svg { width: 12px; height: 12px; }
+.pc2-pros__monto { text-align: right; font-variant-numeric: tabular-nums; }
+.pc2-provecho { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+.pc2-provecho span { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--sx-superficie-2, rgba(0,0,0,.03)); font-size: .75rem; line-height: 1.25; }
+.pc2-provecho b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.pc2-gest { list-style: none; padding: 0; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.pc2-gest li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 40px 8px 12px; border: 1px solid var(--sx-borde); border-radius: 10px; font-size: .9rem; }
+.pc2-gest li .sx2-boton { position: absolute; top: 4px; right: 4px; }
+.pc2-gest__cab { font-size: .8125rem; }
+@media (max-width: 860px) {
+  .pc2-com-grilla { grid-template-columns: 1fr; }
+  .pc2-pros { grid-template-columns: 1fr auto; }
+  .pc2-pros__num { grid-column: 1 / -1; }
+  .pc2-provecho { grid-template-columns: repeat(2, 1fr); }
+}
+.pc2-pros-ficha h4 { margin: 18px 0 6px; font-size: .8125rem; text-transform: uppercase; letter-spacing: .04em; color: var(--sx-texto-3); }
+.pc2-pros-ficha .pc2-ayuda { margin: 0; }
