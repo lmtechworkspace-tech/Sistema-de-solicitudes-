@@ -531,24 +531,38 @@
       // Foto a la derecha, cubriendo 60 % del ancho, con el rostro arriba.
       var fx = W * 0.4, fw = W - fx, esc_ = Math.max(fw / foto.width, H / foto.height);
       var dw = foto.width * esc_, dh = foto.height * esc_;
+      // La foto queda recortada a su mitad: no invade el lado del texto.
+      x.save(); x.beginPath(); x.rect(fx, 0, fw, H); x.clip();
       x.drawImage(foto, fx + (fw - dw) / 2, Math.min(0, (H - dh) * 0.25), dw, dh);
-      var g = x.createLinearGradient(fx - 40, 0, fx + 260, 0);
+      x.restore();
+      var g = x.createLinearGradient(fx, 0, fx + 280, 0);
       g.addColorStop(0, '#111'); g.addColorStop(1, 'rgba(17,17,17,0)');
-      x.fillStyle = g; x.fillRect(fx - 40, 0, 300, H);
-      // Franjas naranjas de obra.
-      x.save(); x.beginPath(); x.rect(0, 0, fx + 40, H); x.clip();
-      x.fillStyle = '#f26a1b';
-      for (var s = -H; s < fx + 80; s += 46) { x.beginPath(); x.moveTo(s, H); x.lineTo(s + 22, H); x.lineTo(s + 22 + 150, H - 150); x.lineTo(s + 150, H - 150); x.closePath(); x.globalAlpha = 0.9; x.fill(); }
+      x.fillStyle = g; x.fillRect(fx, 0, 280, H);
+      // Franjas naranjas de obra, abajo y solo del lado del texto.
+      var FR = 96;
+      x.save(); x.beginPath(); x.rect(0, H - FR, fx, FR); x.clip();
+      x.fillStyle = '#f26a1b'; x.globalAlpha = 0.9;
+      for (var s = -FR; s < fx + FR; s += 44) { x.beginPath(); x.moveTo(s, H); x.lineTo(s + 22, H); x.lineTo(s + 22 + FR, H - FR); x.lineTo(s + FR, H - FR); x.closePath(); x.fill(); }
       x.restore(); x.globalAlpha = 1;
-      if (logo) x.drawImage(logo, 56, 40, 150, 150);
-      if (cap) { x.font = '700 30px "Archivo Black", Arial Black, sans-serif'; x.fillStyle = '#f26a1b'; x.fillText(cap, 230, 128); }
-      x.fillStyle = '#fff';
-      x.font = '900 76px "Archivo Black", Arial Black, sans-serif';
-      var nom = lineas(x, String(p.nombre || '').toUpperCase(), fx - 70, 3);
-      var y0 = 300;
-      nom.forEach(function (l, k) { x.fillText(l, 56, y0 + k * 80); });
-      x.font = '600 30px Arial, sans-serif'; x.fillStyle = '#f5d0b5';
-      lineas(x, [p.cargo, p.empresa].filter(Boolean).join(' · ').toUpperCase(), fx - 70, 2).forEach(function (l, k) { x.fillText(l, 56, y0 + nom.length * 80 + 10 + k * 38); });
+      if (logo) x.drawImage(logo, 56, 36, 150, 150);
+      if (cap) { x.font = '700 30px "Archivo Black", Arial Black, sans-serif'; x.fillStyle = '#f26a1b'; x.fillText(cap, 230, 124); }
+      // Nombre y cargo: el tamaño se ajusta para que entren entre el logo y las franjas.
+      var ancho = fx - 90, tam = 76, nom, sub;
+      do {
+        x.font = '900 ' + tam + 'px "Archivo Black", Arial Black, sans-serif';
+        nom = lineas(x, String(p.nombre || '').toUpperCase(), ancho, 3);
+        x.font = '600 28px Arial, sans-serif';
+        sub = lineas(x, [p.cargo, p.empresa].filter(Boolean).join(' · ').toUpperCase(), ancho, 2);
+        var alto = nom.length * tam * 1.05 + 18 + sub.length * 36;
+        tam -= 4;
+      } while (alto > H - FR - 40 - 230 && tam > 40);
+      tam += 4;
+      var y = 230 + tam;
+      x.fillStyle = '#fff'; x.font = '900 ' + tam + 'px "Archivo Black", Arial Black, sans-serif';
+      nom.forEach(function (l) { x.fillText(l, 56, y); y += tam * 1.05; });
+      y += 18 - tam * 1.05 + 36;
+      x.font = '600 28px Arial, sans-serif'; x.fillStyle = '#f5d0b5';
+      sub.forEach(function (l) { x.fillText(l, 56, y); y += 36; });
       if (logoEmp) {
         var lh = 70, lw = Math.min(200, logoEmp.width * lh / logoEmp.height);
         x.fillStyle = 'rgba(255,255,255,.92)'; x.fillRect(W - lw - 60, H - lh - 60, lw + 24, lh + 24);
