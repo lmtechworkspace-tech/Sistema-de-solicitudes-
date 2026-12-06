@@ -22,7 +22,11 @@
       <p class="vp-hero__lema">Historias de los que construyen Chile</p>
       <h1 class="vp-hero__titulo" id="vp-saludo">Queremos contar tu historia</h1>
       <p class="vp-hero__bajada" id="vp-bajada">Vida de Contratistas es el podcast donde la gente de la construcción cuenta, con sus palabras, cómo es el trabajo en obra.</p>
-      <a class="vp-boton" href="#vp-formulario" id="vp-ir">Completar mi formulario</a>
+      <div class="vp-hero__acciones">
+        <a class="vp-boton" href="#vp-formulario" id="vp-ir">Completar mi formulario</a>
+        <a class="vp-boton vp-boton--borde" href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">Ver capítulos</a>
+      </div>
+      <p class="vp-hero__anfitrion"><span class="vp-punto" aria-hidden="true"></span>Una conversación con <strong>Felipe Álvarez</strong>, entrevistador del podcast</p>
     </div>
   </header>
 
@@ -32,15 +36,9 @@
       <ol class="vp-pasos">
         <li><span class="vp-pasos__n">1</span><strong>Nos cuentas de ti</strong><p>Con este formulario: tu historia, de qué te gustaría conversar, una foto y tus redes.</p></li>
         <li><span class="vp-pasos__n">2</span><strong>Coordinamos la fecha</strong><p>El equipo del podcast te llama para acordar el día, la hora y los temas.</p></li>
-        <li><span class="vp-pasos__n">3</span><strong>Grabamos</strong><p>Una conversación de unos 45 minutos con Felipe Álvarez, en nuestro set con 3 cámaras y 2 micrófonos. Te recibimos con café.</p></li>
+        <li><span class="vp-pasos__n">3</span><strong>Grabamos</strong><p>Unos 45 minutos de conversación con Felipe, en nuestro set con 3 cámaras y 2 micrófonos. Te recibimos con café.</p></li>
         <li><span class="vp-pasos__n">4</span><strong>Se publica</strong><p>El capítulo sale en YouTube y en reels para Instagram y TikTok. Te lo enviamos para que lo compartas.</p></li>
       </ol>
-    </section>
-
-    <section class="vp-seccion" aria-labelledby="vp-rubros-t">
-      <h2 id="vp-rubros-t">Para quienes construyen</h2>
-      <p class="vp-texto">Capataces, jefes de obra, prevencionistas, maestros, bodegueros, topógrafos, contratistas y todos los oficios de la obra. Si trabajas en la construcción, tu historia nos interesa.</p>
-      <ul class="vp-rubros" id="vp-rubros"></ul>
     </section>
 
     <section class="vp-seccion" aria-labelledby="vp-caps-t" id="vp-caps-sec" hidden>
@@ -50,84 +48,149 @@
 
     <section class="vp-seccion vp-seccion--form" id="vp-formulario" aria-labelledby="vp-form-t">
       <div id="vp-estado" class="vp-estado" role="status">Cargando…</div>
-      <form id="vp-form" novalidate hidden>
+      <div id="vp-asistente" hidden>
         <h2 id="vp-form-t">Tu formulario</h2>
-        <p class="vp-texto" id="vp-form-intro">Toma unos 10 minutos. Con esto preparamos la conversación y la portada del capítulo.</p>
+        <p class="vp-texto" id="vp-form-intro">Toma unos 10 minutos. Lo que escribas se guarda en este equipo mientras avanzas.</p>
+        <ol class="vp-progreso" id="vp-progreso" aria-label="Pasos del formulario"></ol>
 
-        <fieldset>
-          <legend>Sobre ti</legend>
-          <div class="vp-fila">
-            <label class="vp-campo">Nombre y apellido *<input name="nombre" autocomplete="name" maxlength="120" required /></label>
-            <label class="vp-campo">Cargo u oficio *<input name="cargo" maxlength="120" placeholder="Ej.: Jefe de obra" required /></label>
-          </div>
-          <div class="vp-fila">
-            <label class="vp-campo">Empresa<input name="empresa" autocomplete="organization" maxlength="160" /></label>
-            <label class="vp-campo">Rubro *<select name="rubro" required><option value="">Elige…</option></select></label>
-          </div>
-          <div class="vp-fila">
-            <label class="vp-campo">Teléfono<input name="telefono" type="tel" autocomplete="tel" maxlength="40" placeholder="+56 9 …" /></label>
-            <label class="vp-campo">Correo<input name="correo" type="email" autocomplete="email" maxlength="160" /></label>
-          </div>
-          <p class="vp-ayuda">Déjanos al menos un teléfono o un correo para coordinar.</p>
-          <div class="vp-fila">
-            <label class="vp-campo">Comuna o ciudad<input name="comuna" maxlength="80" /></label>
-            <label class="vp-campo">Años en la construcción<input name="anios" maxlength="20" inputmode="numeric" /></label>
-          </div>
-        </fieldset>
+        <form id="vp-form" novalidate>
+          <!-- Paso 1 -->
+          <fieldset class="vp-paso" data-paso="0">
+            <legend>Sobre ti</legend>
+            <div class="vp-fila">
+              <label class="vp-campo">Nombre y apellido *<input name="nombre" autocomplete="name" maxlength="120" /></label>
+              <label class="vp-campo">Cargo u oficio *<input name="cargo" maxlength="120" placeholder="Ej.: Jefe de obra" /></label>
+            </div>
+            <div class="vp-fila">
+              <label class="vp-campo">Empresa<input name="empresa" autocomplete="organization" maxlength="160" /></label>
+              <label class="vp-campo">Comuna o ciudad<input name="comuna" maxlength="80" /></label>
+            </div>
+            <div class="vp-campo" data-campo="rubro">
+              <span>¿En qué rubro trabajas? *</span>
+              <div class="vp-chips" id="vp-rubros" role="radiogroup" aria-label="Rubro"></div>
+            </div>
+            <div class="vp-fila">
+              <label class="vp-campo">Teléfono o WhatsApp<input name="telefono" type="tel" autocomplete="tel" maxlength="40" placeholder="+56 9 …" /></label>
+              <label class="vp-campo">Correo<input name="correo" type="email" autocomplete="email" maxlength="160" /></label>
+            </div>
+            <p class="vp-ayuda">Déjanos al menos un teléfono o un correo: solo para coordinar, no se publica.</p>
+            <label class="vp-campo vp-campo--corto">Años en la construcción<input name="anios" maxlength="20" inputmode="numeric" /></label>
+          </fieldset>
 
-        <fieldset>
-          <legend>Tu historia</legend>
-          <label class="vp-campo">¿Cómo llegaste a la construcción y qué has hecho?<textarea name="trayectoria" rows="4" maxlength="2000"></textarea></label>
-          <label class="vp-campo">¿De qué te gustaría conversar? *<textarea name="temas" rows="4" maxlength="2000" required placeholder="Ej.: cómo se organiza una cuadrilla, lo que aprendí como capataz, la seguridad en obra…"></textarea></label>
-          <label class="vp-campo">Una anécdota de obra que te guste contar<textarea name="anecdota" rows="3" maxlength="2000"></textarea></label>
-          <label class="vp-campo">¿Hay algún tema que prefieras no tocar?<textarea name="no_tocar" rows="2" maxlength="1000"></textarea></label>
-        </fieldset>
+          <!-- Paso 2 -->
+          <fieldset class="vp-paso" data-paso="1" hidden>
+            <legend>Tu historia</legend>
+            <label class="vp-campo">¿Cómo llegaste a la construcción y qué has hecho?<textarea name="trayectoria" rows="4" maxlength="2000" placeholder="Dónde partiste, cómo fuiste avanzando, en qué obras has estado…"></textarea></label>
+            <label class="vp-campo" data-campo="temas">¿De qué te gustaría conversar? *<textarea name="temas" rows="5" maxlength="2000" placeholder="Escribe los temas o toca las ideas de abajo para agregarlas."></textarea></label>
+            <div class="vp-ideas" id="vp-ideas" aria-label="Ideas de temas"></div>
+            <label class="vp-campo">Una anécdota de obra que te guste contar<textarea name="anecdota" rows="3" maxlength="2000"></textarea></label>
+            <label class="vp-campo">¿Hay algún tema que prefieras no tocar?<textarea name="no_tocar" rows="2" maxlength="1000"></textarea></label>
+          </fieldset>
 
-        <fieldset>
-          <legend>Foto, logo y redes</legend>
-          <p class="vp-texto vp-texto--chico">Con tu foto armamos la portada del capítulo. Que sea nítida, de frente o de tres cuartos, con buena luz; si es en obra, mejor.</p>
-          <div class="vp-fila">
+          <!-- Paso 3 -->
+          <fieldset class="vp-paso" data-paso="2" hidden>
+            <legend>Foto, logo y redes</legend>
+            <div class="vp-guia">
+              <p><strong>Con tu foto armamos la portada del capítulo.</strong></p>
+              <ul>
+                <li class="si">Nítida, con buena luz y de frente o de tres cuartos</li>
+                <li class="si">Si puedes, en obra o con tu ropa de trabajo</li>
+                <li class="si">Sacada con la cámara trasera del celular</li>
+                <li class="no">Sin filtros, lentes oscuros ni recortes de otra foto</li>
+              </ul>
+            </div>
+            <div class="vp-fila vp-fila--fotos">
+              <div class="vp-campo" data-campo="foto">
+                <span>Tu foto *</span>
+                <label class="vp-archivo" id="vp-foto-caja">
+                  <input type="file" name="foto" accept="image/jpeg,image/png" />
+                  <img alt="" hidden />
+                  <span class="vp-archivo__texto">Elegir foto (JPG o PNG)</span>
+                </label>
+                <p class="vp-ayuda" id="vp-foto-aviso"></p>
+              </div>
+              <div class="vp-campo" data-campo="logo">
+                <span>Logo de tu empresa</span>
+                <label class="vp-archivo vp-archivo--logo" id="vp-logo-caja">
+                  <input type="file" name="logo" accept="image/jpeg,image/png" />
+                  <img alt="" hidden />
+                  <span class="vp-archivo__texto">Elegir logo (PNG ideal)</span>
+                </label>
+                <p class="vp-ayuda" id="vp-logo-aviso"></p>
+              </div>
+            </div>
+            <div class="vp-portada" id="vp-portada" aria-label="Así se vería tu portada">
+              <p class="vp-portada__titulo">Así se vería tu portada</p>
+              <div class="vp-portada__lienzo">
+                <div class="vp-portada__foto" id="vp-portada-foto"><span>Tu foto aquí</span></div>
+                <img class="vp-portada__vdc" src="assets/podcast/logo-vdc.webp" alt="" />
+                <div class="vp-portada__txt"><small>Vida de Contratistas</small><strong id="vp-portada-nombre">Tu nombre</strong><span id="vp-portada-cargo">Tu cargo</span></div>
+                <img class="vp-portada__logo" id="vp-portada-logo" alt="" hidden />
+              </div>
+              <p class="vp-ayuda">Es una referencia: el equipo de edición arma la portada final.</p>
+            </div>
+            <div class="vp-fila">
+              <label class="vp-campo">Instagram<input name="red_instagram" maxlength="200" placeholder="@usuario" /></label>
+              <label class="vp-campo">TikTok<input name="red_tiktok" maxlength="200" placeholder="@usuario" /></label>
+            </div>
+            <div class="vp-fila">
+              <label class="vp-campo">LinkedIn<input name="red_linkedin" maxlength="200" /></label>
+              <label class="vp-campo">Facebook o sitio web<input name="red_web" maxlength="200" /></label>
+            </div>
+          </fieldset>
+
+          <!-- Paso 4 -->
+          <fieldset class="vp-paso" data-paso="3" hidden>
+            <legend>Para coordinar</legend>
             <div class="vp-campo">
-              <span>Tu foto *</span>
-              <label class="vp-archivo" id="vp-foto-caja">
-                <input type="file" name="foto" accept="image/jpeg,image/png" />
-                <img alt="" hidden />
-                <span class="vp-archivo__texto">Elegir foto (JPG o PNG)</span>
-              </label>
-              <p class="vp-ayuda" id="vp-foto-aviso"></p>
+              <span>¿Qué días te acomodan para grabar?</span>
+              <div class="vp-chips vp-chips--multi" id="vp-dias"></div>
             </div>
             <div class="vp-campo">
-              <span>Logo de tu empresa</span>
-              <label class="vp-archivo vp-archivo--logo" id="vp-logo-caja">
-                <input type="file" name="logo" accept="image/jpeg,image/png" />
-                <img alt="" hidden />
-                <span class="vp-archivo__texto">Elegir logo (PNG ideal)</span>
-              </label>
-              <p class="vp-ayuda" id="vp-logo-aviso"></p>
+              <span>¿En qué horario?</span>
+              <div class="vp-chips vp-chips--multi" id="vp-jornadas"></div>
             </div>
-          </div>
-          <div class="vp-fila">
-            <label class="vp-campo">Instagram<input name="red_instagram" maxlength="200" placeholder="@usuario" /></label>
-            <label class="vp-campo">TikTok<input name="red_tiktok" maxlength="200" placeholder="@usuario" /></label>
-          </div>
-          <div class="vp-fila">
-            <label class="vp-campo">LinkedIn<input name="red_linkedin" maxlength="200" /></label>
-            <label class="vp-campo">Facebook o sitio web<input name="red_web" maxlength="200" /></label>
-          </div>
-        </fieldset>
+            <label class="vp-campo">Algo más sobre tu disponibilidad<input name="disp_nota" maxlength="300" placeholder="Ej.: desde el 15 de enero, después de las 17:00…" /></label>
+            <div class="vp-campo">
+              <span>¿A quién más nos recomiendas invitar?</span>
+              <p class="vp-ayuda vp-ayuda--arriba">Alguien con una buena historia de obra. Nos ayuda a seguir creciendo.</p>
+              <div class="vp-referidos" id="vp-referidos"></div>
+              <button type="button" class="vp-enlace" id="vp-mas-referido">+ Agregar otra persona</button>
+            </div>
+            <label class="vp-campo">¿Cómo conociste el podcast?
+              <select name="como_supo"><option value="">Elige…</option><option>Instagram</option><option>TikTok</option><option>YouTube</option><option>Me invitó el equipo del podcast</option><option>Un colega o amigo</option><option>Mi empresa</option><option>Otro</option></select>
+            </label>
+            <label class="vp-trampa" aria-hidden="true">Sitio web de la empresa 2<input name="sitio_web_empresa_2" tabindex="-1" autocomplete="off" /></label>
+          </fieldset>
 
-        <fieldset>
-          <legend>Para coordinar</legend>
-          <label class="vp-campo">¿Qué días y horarios te acomodan para grabar?<textarea name="disponibilidad" rows="2" maxlength="600"></textarea></label>
-          <label class="vp-campo">¿A quién más nos recomiendas invitar? (nombre y cómo contactarlo)<textarea name="referidos" rows="2" maxlength="1500"></textarea></label>
-          <label class="vp-campo">¿Cómo conociste el podcast?<input name="como_supo" maxlength="200" /></label>
-          <label class="vp-trampa" aria-hidden="true">Sitio web de la empresa 2<input name="sitio_web_empresa_2" tabindex="-1" autocomplete="off" /></label>
-          <label class="vp-check"><input type="checkbox" name="autoriza" /><span>Autorizo a Vida de Contratistas a grabar y publicar mi imagen y mi voz en el capítulo, sus reels y su difusión. Mis datos de contacto se usan solo para coordinar y no se publican. *</span></label>
-        </fieldset>
+          <!-- Paso 5 -->
+          <fieldset class="vp-paso" data-paso="4" hidden>
+            <legend>Revisa y envía</legend>
+            <div class="vp-resumen" id="vp-resumen"></div>
+            <label class="vp-check" data-campo="autoriza"><input type="checkbox" name="autoriza" /><span>Autorizo a Vida de Contratistas a grabar y publicar mi imagen y mi voz en el capítulo, sus reels y su difusión. Mis datos de contacto se usan solo para coordinar y no se publican. *</span></label>
+          </fieldset>
 
-        <p class="vp-error" id="vp-error" role="alert" hidden></p>
-        <button type="submit" class="vp-boton vp-boton--grande" id="vp-enviar">Enviar mi formulario</button>
-      </form>
+          <p class="vp-error" id="vp-error" role="alert" hidden></p>
+          <div class="vp-nav">
+            <button type="button" class="vp-boton vp-boton--borde" id="vp-atras" hidden>Atrás</button>
+            <span class="vp-nav__guardado" id="vp-guardado" aria-live="polite"></span>
+            <button type="button" class="vp-boton" id="vp-siguiente">Siguiente</button>
+            <button type="submit" class="vp-boton" id="vp-enviar" hidden>Enviar mi formulario</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="vp-seccion" aria-labelledby="vp-faq-t">
+      <h2 id="vp-faq-t">Preguntas frecuentes</h2>
+      <div class="vp-faq">
+        <details><summary>¿Cuánto dura la grabación?</summary><p>La conversación dura unos 45 minutos. Considera alrededor de una hora y media en total, con la llegada, el café y la despedida.</p></details>
+        <details><summary>¿Dónde se graba?</summary><p>En nuestro set. La dirección, la hora y el estacionamiento te los confirmamos al coordinar la fecha.</p></details>
+        <details><summary>¿Me mandan las preguntas antes?</summary><p>Te contamos los temas que vamos a conversar, a partir de lo que pongas en este formulario. No es un examen: es una conversación sobre tu experiencia.</p></details>
+        <details><summary>¿Qué me pongo?</summary><p>Lo que te haga sentir cómodo. Si quieres, tu ropa de trabajo o la de tu empresa: se ve muy bien en cámara.</p></details>
+        <details><summary>¿Y si hay algo de lo que no quiero hablar?</summary><p>Anótalo en «¿Hay algún tema que prefieras no tocar?». Lo respetamos.</p></details>
+        <details><summary>¿Qué hacen con mis datos?</summary><p>Tu teléfono y tu correo son solo para coordinar contigo y no se publican. Tu foto, tu nombre y tu cargo se usan en la portada y la difusión del capítulo.</p></details>
+      </div>
     </section>
   </main>
 

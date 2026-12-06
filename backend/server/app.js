@@ -183,6 +183,10 @@ async function manejar(req, res, db) {
       'Cache-Control': 'private, max-age=3600',
       'Referrer-Policy': 'no-referrer'
     };
+    // Imágenes: la plataforma las dibuja en un canvas (portada sugerida del
+    // podcast), lo que exige CORS. No abre nada nuevo: la llave va en la URL y
+    // quien la tiene ya podía abrir la imagen.
+    if (/^image\//.test(archivo.mime)) cabeceras['Access-Control-Allow-Origin'] = '*';
     // img-src 'self' y style-src 'unsafe-inline': el visor de imágenes del propio
     // navegador (centrar, ajustar a la pantalla) es una página con estilos en línea
     // que carga la imagen misma; sin esto Safari/Firefox la muestran mal o en blanco.

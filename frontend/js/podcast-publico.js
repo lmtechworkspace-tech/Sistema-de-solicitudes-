@@ -1,32 +1,138 @@
 /**
  * podcast-publico.js — formulario del invitado del podcast Vida de Contratistas.
  *
- * Dos entradas: con `?i=<token>` es la invitación personal de un capítulo (la
- * manda el equipo del podcast); sin token es la postulación abierta, que solo
- * funciona si el equipo la activó en el módulo. Lo enviado llega a Podcast ›
- * Invitados para revisarlo. La foto grande se achica aquí (lado mayor 2400 px)
- * para que suba rápido sin perder calidad de portada.
+ * Dos entradas: con `?i=<token>` es la invitación personal (la manda el equipo
+ * del podcast); sin token es la postulación abierta, que solo funciona si el
+ * equipo la activó. Va por pasos (Sobre ti · Tu historia · Foto y redes ·
+ * Coordinar · Revisar), guarda el borrador en este equipo mientras avanza (las
+ * imágenes no: se vuelven a elegir) y muestra una referencia de la portada.
+ * La foto grande se achica aquí (lado mayor 2400 px) para que suba rápido.
  */
 (function () {
   'use strict';
 
   var URL_API = (window.SIGSO_CONFIG || {}).INTAKE_URL;
   var TOKEN = (new URLSearchParams(location.search).get('i') || '').trim();
+  var LLAVE_BORRADOR = 'vdc-formulario-' + (TOKEN || 'abierta');
   var LADO_MAX = 2400;
-  var estado = { fotoMinima: 1000, tieneFoto: false, foto: null, logo: null };
+  var PASOS = ['Sobre ti', 'Tu historia', 'Foto y redes', 'Coordinar', 'Revisar'];
+  var DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  var JORNADAS = ['Mañana', 'Tarde'];
+  var IDEAS = ['Cómo partí en la construcción', 'Lo que aprendí liderando equipos', 'La seguridad en obra', 'Errores que no repetiría',
+    'Consejos para los que recién parten', 'Cómo ha cambiado la construcción', 'Tecnología en obra', 'La familia y la vida en obra',
+    'Emprender como contratista', 'La obra más difícil que me tocó'];
+  var e = { paso: 0, fotoMinima: 1000, tieneFoto: false, foto: null, logo: null, rubro: '', dias: [], jornadas: [], enviando: false };
 
   var $ = function (id) { return document.getElementById(id); };
   var form = $('vp-form');
+  var el = form.elements;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
-
+  function v(k) { return String((el[k] && el[k].value) || '').trim(); }
   function mostrarEstado(html) { $('vp-estado').innerHTML = html; }
 
+  // --- Piezas que se arman una vez ---
+  function chips(contenedor, lista, multi, alElegir) {
+    contenedor.innerHTML = lista.map(function (x) {
+      return '<button type="button" class="vp-chip" role="' + (multi ? 'button' : 'radio') + '" ' + (multi ? 'aria-pressed' : 'aria-checked') + '="false" data-v="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('');
+    contenedor.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.vp-chip');
+      if (b) alElegir(b.getAttribute('data-v'));
+    });
+  }
+  function marcarChips(contenedor, elegidos, multi) {
+    [].forEach.call(contenedor.querySelectorAll('.vp-chip'), function (b) {
+      b.setAttribute(multi ? 'aria-pressed' : 'aria-checked', String(elegidos.indexOf(b.getAttribute('data-v')) !== -1));
+    });
+  }
+  function alternar(lista, x) { var i = lista.indexOf(x); if (i === -1) lista.push(x); else lista.splice(i, 1); }
+
+  function pintarProgreso() {
+    $('vp-progreso').innerHTML = PASOS.map(function (p, i) {
+      var cl = i < e.paso ? 'hecho' : i === e.paso ? 'actual' : '';
+      return '<li class="' + cl + '"><button type="button" data-ir="' + i + '"' + (i < e.paso ? '' : ' disabled') + '>' + (i + 1) + '. <span>' + p + '</span></button></li>';
+    }).join('');
+  }
+  function irA(i, sinScroll) {
+    e.paso = i;
+    [].forEach.call(form.querySelectorAll('.vp-paso'), function (f) { f.hidden = Number(f.getAttribute('data-paso')) !== i; });
+    $('vp-atras').hidden = i === 0;
+    $('vp-siguiente').hidden = i === PASOS.length - 1;
+    $('vp-enviar').hidden = i !== PASOS.length - 1;
+    $('vp-error').hidden = true;
+    if (i === PASOS.length - 1) pintarResumen();
+    pintarProgreso();
+    if (!sinScroll) $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function referidosFilas(lista) {
+    var filas = (lista && lista.length ? lista : [{ nombre: '', contacto: '' }]);
+    $('vp-referidos').innerHTML = filas.map(function (r) {
+      return '<div class="vp-referido"><input data-ref="nombre" maxlength="120" placeholder="Nombre y cargo" value="' + esc(r.nombre) + '" /><input data-ref="contacto" maxlength="120" placeholder="Teléfono o empresa" value="' + esc(r.contacto) + '" /></div>';
+    }).join('');
+  }
+  function leerReferidos() {
+    return [].map.call($('vp-referidos').querySelectorAll('.vp-referido'), function (f) {
+      return { nombre: f.querySelector('[data-ref=nombre]').value.trim(), contacto: f.querySelector('[data-ref=contacto]').value.trim() };
+    }).filter(function (r) { return r.nombre || r.contacto; });
+  }
+  function textoReferidos() { return leerReferidos().map(function (r) { return r.nombre + (r.contacto ? ' — ' + r.contacto : ''); }).join('\n'); }
+  function textoDisponibilidad() {
+    var partes = [];
+    if (e.dias.length) partes.push('Días: ' + e.dias.join(', '));
+    if (e.jornadas.length) partes.push('Horario: ' + e.jornadas.join(' y '));
+    if (v('disp_nota')) partes.push(v('disp_nota'));
+    return partes.join(' · ');
+  }
+  // Lo guardado vuelve a sus piezas (días, horario y la nota).
+  function leerDisponibilidad(txt) {
+    var nota = [];
+    String(txt || '').split(' · ').forEach(function (p) {
+      if (/^Días: /.test(p)) e.dias = p.slice(6).split(', ').filter(function (d) { return DIAS.indexOf(d) !== -1; });
+      else if (/^Horario: /.test(p)) e.jornadas = p.slice(9).split(' y ').filter(function (j) { return JORNADAS.indexOf(j) !== -1; });
+      else if (p) nota.push(p);
+    });
+    el.disp_nota.value = nota.join(' · ');
+  }
+  function leerTextoReferidos(txt) {
+    return String(txt || '').split('\n').filter(Boolean).map(function (l) {
+      var i = l.indexOf(' — ');
+      return i === -1 ? { nombre: l, contacto: '' } : { nombre: l.slice(0, i), contacto: l.slice(i + 3) };
+    });
+  }
+
+  // --- Portada de referencia ---
+  function pintarPortada() {
+    $('vp-portada-nombre').textContent = v('nombre') || 'Tu nombre';
+    $('vp-portada-cargo').textContent = [v('cargo'), v('empresa')].filter(Boolean).join(' · ') || 'Tu cargo';
+  }
+
+  // --- Borrador en este equipo ---
+  var CAMPOS = ['nombre', 'cargo', 'empresa', 'comuna', 'telefono', 'correo', 'anios', 'trayectoria', 'temas', 'anecdota', 'no_tocar',
+    'red_instagram', 'red_tiktok', 'red_linkedin', 'red_web', 'disp_nota', 'como_supo'];
+  var tGuardar = null;
+  function guardarBorrador() {
+    clearTimeout(tGuardar);
+    tGuardar = setTimeout(function () {
+      var b = { rubro: e.rubro, dias: e.dias, jornadas: e.jornadas, referidos: leerReferidos(), paso: e.paso };
+      CAMPOS.forEach(function (k) { b[k] = v(k); });
+      try { localStorage.setItem(LLAVE_BORRADOR, JSON.stringify(b)); $('vp-guardado').textContent = 'Borrador guardado en este equipo'; } catch (err) { /* sin storage */ }
+    }, 400);
+  }
+  function aplicar(b) {
+    CAMPOS.forEach(function (k) { if (b[k] != null && el[k]) el[k].value = b[k]; });
+    if (b.rubro) e.rubro = b.rubro;
+    if (b.dias) e.dias = b.dias;
+    if (b.jornadas) e.jornadas = b.jornadas;
+    referidosFilas(b.referidos);
+  }
+  function borradorLocal() { try { return JSON.parse(localStorage.getItem(LLAVE_BORRADOR) || 'null'); } catch (err) { return null; } }
+  function borrarBorrador() { try { localStorage.removeItem(LLAVE_BORRADOR); } catch (err) { /* */ } }
+
   function pintarComun(r) {
-    $('vp-rubros').innerHTML = (r.rubros || []).filter(function (x) { return x !== 'Otro'; }).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
-    var sel = form.elements.rubro;
-    (r.rubros || []).forEach(function (x) { var o = document.createElement('option'); o.value = x; o.textContent = x; sel.appendChild(o); });
+    chips($('vp-rubros'), r.rubros || [], false, function (x) { e.rubro = x; marcarChips($('vp-rubros'), [x], false); limpiarError('rubro'); guardarBorrador(); });
     var caps = r.capitulos || [];
     if (caps.length) {
       $('vp-caps-sec').hidden = false;
@@ -39,23 +145,7 @@
     $('vp-redes').innerHTML = (r.redes || []).map(function (x) {
       return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener"><b>' + esc(x.red) + '</b>' + esc(x.usuario) + '</a>';
     }).join('');
-    estado.fotoMinima = r.foto_minima || 1000;
-  }
-
-  function rellenar(inv) {
-    var el = form.elements;
-    el.nombre.value = inv.nombre || '';
-    el.cargo.value = inv.cargo || '';
-    el.empresa.value = inv.empresa || '';
-    var d = inv.datos;
-    if (!d) return;
-    ['rubro', 'comuna', 'telefono', 'correo', 'anios', 'trayectoria', 'temas', 'anecdota', 'no_tocar', 'disponibilidad', 'referidos', 'como_supo'].forEach(function (k) { if (el[k] && d[k]) el[k].value = d[k]; });
-    var redes = d.redes || {};
-    ['instagram', 'tiktok', 'linkedin', 'web'].forEach(function (k) { if (redes[k]) el['red_' + k].value = redes[k]; });
-    if (!redes.web && redes.facebook) el.red_web.value = redes.facebook;
-    estado.tieneFoto = !!d.tiene_foto;
-    if (d.tiene_foto) { $('vp-foto-caja').querySelector('.vp-archivo__texto').textContent = 'Ya nos llegó tu foto · toca para cambiarla'; }
-    if (d.tiene_logo) { $('vp-logo-caja').querySelector('.vp-archivo__texto').textContent = 'Ya nos llegó tu logo · toca para cambiarlo'; }
+    e.fotoMinima = r.foto_minima || 1000;
   }
 
   function cargar() {
@@ -68,6 +158,10 @@
         $('vp-ir').hidden = true;
         return mostrarEstado('<div class="vp-estado__icono">🔗</div><h2>Este enlace ya no está activo</h2><p>Pídele uno nuevo al equipo del podcast. Mientras, mira los capítulos en nuestras redes.</p>');
       }
+      if (!inv && !r.abierta) {
+        $('vp-ir').hidden = true;
+        return mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>Por ahora las invitaciones son personales</h2><p>Si quieres participar o recomendar a alguien, escríbenos por Instagram o TikTok a @vidadecontratistas.</p>');
+      }
       if (inv) {
         var nom = primerNombre(inv.nombre);
         $('vp-saludo').textContent = nom ? nom + ', queremos contar tu historia' : 'Queremos contar tu historia';
@@ -76,23 +170,58 @@
           $('vp-ir').hidden = true;
           return mostrarEstado('<div class="vp-estado__icono">✅</div><h2>Ya tenemos tu formulario</h2><p>Lo revisamos y el equipo del podcast te va a contactar. Si quieres cambiar algo, escríbeles directamente.</p>');
         }
-        rellenar(inv);
-        if (inv.enviada) {
-          $('vp-form-intro').textContent = 'Ya nos llegó tu formulario. Si quieres corregir algo, cámbialo y vuelve a enviarlo: guardamos la última versión.';
-          $('vp-ir').textContent = 'Revisar mi formulario';
-        }
-      } else if (!r.abierta) {
-        $('vp-ir').hidden = true;
-        return mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>Por ahora las invitaciones son personales</h2><p>Si quieres participar o recomendar a alguien, escríbenos por Instagram o TikTok a @vidadecontratistas.</p>');
       } else {
-        $('vp-form-intro').textContent = 'Postula para ser invitado: el equipo del podcast revisa cada formulario y te contacta si calza con los próximos capítulos.';
+        $('vp-form-intro').textContent = 'Postula para ser invitado: el equipo del podcast revisa cada formulario y te contacta si calza con los próximos capítulos. Toma unos 10 minutos.';
       }
+      // Qué se carga: lo enviado (si lo está corrigiendo), si no el borrador de este equipo, si no lo que puso el equipo al invitar.
+      var b = borradorLocal();
+      if (inv && inv.datos) {
+        var d = inv.datos;
+        aplicar({ nombre: inv.nombre, cargo: inv.cargo, empresa: inv.empresa, comuna: d.comuna, telefono: d.telefono, correo: d.correo, anios: d.anios, trayectoria: d.trayectoria,
+          temas: d.temas, anecdota: d.anecdota, no_tocar: d.no_tocar, como_supo: d.como_supo, rubro: d.rubro, referidos: leerTextoReferidos(d.referidos),
+          red_instagram: (d.redes || {}).instagram, red_tiktok: (d.redes || {}).tiktok, red_linkedin: (d.redes || {}).linkedin, red_web: (d.redes || {}).web || (d.redes || {}).facebook });
+        leerDisponibilidad(d.disponibilidad);
+        e.tieneFoto = !!d.tiene_foto;
+        if (d.tiene_foto) $('vp-foto-caja').querySelector('.vp-archivo__texto').textContent = 'Ya nos llegó tu foto · toca para cambiarla';
+        if (d.tiene_logo) $('vp-logo-caja').querySelector('.vp-archivo__texto').textContent = 'Ya nos llegó tu logo · toca para cambiarlo';
+        $('vp-form-intro').textContent = 'Ya nos llegó tu formulario. Si quieres corregir algo, cámbialo y vuelve a enviarlo: guardamos la última versión.';
+        $('vp-ir').textContent = 'Revisar mi formulario';
+      } else if (b) {
+        aplicar(b);
+        $('vp-guardado').textContent = 'Recuperamos lo que habías escrito';
+      } else {
+        aplicar({ nombre: inv ? inv.nombre : '', cargo: inv ? inv.cargo : '', empresa: inv ? inv.empresa : '', telefono: inv ? inv.telefono : '' });
+      }
+      marcarChips($('vp-rubros'), [e.rubro], false);
+      marcarChips($('vp-dias'), e.dias, true);
+      marcarChips($('vp-jornadas'), e.jornadas, true);
+      pintarIdeas();
+      pintarPortada();
       mostrarEstado('');
-      form.hidden = false;
+      $('vp-asistente').hidden = false;
+      irA(0, true);
     }).catch(function () {
       mostrarEstado('<h2>No pudimos cargar el formulario</h2><p>Revisa tu conexión y vuelve a abrir el enlace.</p>');
     });
   }
+
+  // --- Ideas de temas ---
+  function pintarIdeas() {
+    var t = v('temas').toLowerCase();
+    $('vp-ideas').innerHTML = IDEAS.map(function (x) {
+      var usada = t.indexOf(x.toLowerCase()) !== -1;
+      return '<button type="button" class="vp-idea" data-idea="' + esc(x) + '"' + (usada ? ' disabled' : '') + '>+ ' + esc(x) + '</button>';
+    }).join('');
+  }
+  $('vp-ideas').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.vp-idea');
+    if (!b || b.disabled) return;
+    var actual = el.temas.value.replace(/\s+$/, '');
+    el.temas.value = (actual ? actual + '\n' : '') + b.getAttribute('data-idea');
+    limpiarError('temas');
+    pintarIdeas();
+    guardarBorrador();
+  });
 
   // --- Imágenes: vista previa, aviso de resolución y achicado ---
   function leerComoImagen(archivo) {
@@ -120,31 +249,31 @@
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return new Promise(function (ok) { c.toBlob(ok, tipo, 0.9); });
   }
-
   function prepararArchivo(clave, tope) {
     var caja = $('vp-' + clave + '-caja'), input = caja.querySelector('input'), vista = caja.querySelector('img'), aviso = $('vp-' + clave + '-aviso');
     input.addEventListener('change', function () {
       var a = input.files && input.files[0];
-      estado[clave] = null;
+      e[clave] = null;
       aviso.textContent = ''; aviso.className = 'vp-ayuda';
-      caja.classList.remove('vp-campo--error');
+      limpiarError(clave);
       if (!a) return;
       if (!/^image\/(jpeg|png)$/.test(a.type)) { aviso.textContent = 'Sube una imagen JPG o PNG.'; aviso.className = 'vp-ayuda vp-ayuda--alerta'; input.value = ''; return; }
       leerComoImagen(a).then(function (r) {
         vista.src = r.url; vista.hidden = false; caja.classList.add('tiene');
         caja.querySelector('.vp-archivo__texto').textContent = 'Toca para cambiarla';
+        if (clave === 'foto') { var pf = $('vp-portada-foto'); pf.style.backgroundImage = 'url("' + r.url + '")'; pf.classList.add('tiene'); }
+        else { var pl = $('vp-portada-logo'); pl.src = r.url; pl.hidden = false; }
         var lado = Math.max(r.img.naturalWidth, r.img.naturalHeight);
         var grande = lado > LADO_MAX || a.size > tope;
         var listo = grande ? achicar(r.img, a.type === 'image/png' && clave === 'logo' ? 'image/png' : 'image/jpeg') : Promise.resolve(a);
         return listo.then(function (blob) {
           if (!blob || blob.size > 9.5 * 1024 * 1024) throw new Error('grande');
           return aBase64(blob).then(function (b64) {
-            var nombre = a.name.replace(/\.[^.]+$/, '') + (blob.type === 'image/png' ? '.png' : '.jpg');
-            estado[clave] = { nombre: nombre, contenido_base64: b64 };
+            e[clave] = { nombre: a.name.replace(/\.[^.]+$/, '') + (blob.type === 'image/png' ? '.png' : '.jpg'), contenido_base64: b64 };
             if (clave === 'foto') {
-              if (lado < estado.fotoMinima) { aviso.textContent = 'La foto es pequeña (' + r.img.naturalWidth + '×' + r.img.naturalHeight + '). Si tienes una de mejor calidad, súbela: se verá mejor en la portada.'; aviso.className = 'vp-ayuda vp-ayuda--alerta'; }
+              if (lado < e.fotoMinima) { aviso.textContent = 'La foto es pequeña (' + r.img.naturalWidth + '×' + r.img.naturalHeight + '): en la portada se verá borrosa. Si tienes una de mejor calidad, súbela.'; aviso.className = 'vp-ayuda vp-ayuda--alerta'; }
               else { aviso.textContent = '¡Buena foto! Sirve para la portada.'; aviso.className = 'vp-ayuda vp-ayuda--ok'; }
-            }
+            } else aviso.textContent = 'Logo listo.';
           });
         });
       }).catch(function () {
@@ -153,65 +282,129 @@
     });
   }
 
-  // --- Envío ---
-  function marcarError(campo) {
-    document.querySelectorAll('.vp-campo--error').forEach(function (e) { e.classList.remove('vp-campo--error'); });
-    if (!campo) return;
-    var el = campo === 'foto' || campo === 'logo' ? $('vp-' + campo + '-caja') : (form.elements[campo] && form.elements[campo].closest('.vp-campo, .vp-check'));
-    if (el) { el.classList.add('vp-campo--error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  // --- Validación por paso ---
+  function campoDe(nombre) {
+    var x = form.querySelector('[data-campo="' + nombre + '"]');
+    if (x) return x;
+    return el[nombre] && el[nombre].closest('.vp-campo, .vp-check');
   }
+  function limpiarError(nombre) { var c = campoDe(nombre); if (c) c.classList.remove('vp-campo--error'); }
   function error(msg, campo) {
-    var e = $('vp-error');
-    e.textContent = msg; e.hidden = false;
-    marcarError(campo);
-    if (!campo) e.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var x = $('vp-error');
+    x.textContent = msg; x.hidden = false;
+    [].forEach.call(form.querySelectorAll('.vp-campo--error'), function (c) { c.classList.remove('vp-campo--error'); });
+    var c = campo && campoDe(campo);
+    if (c) { c.classList.add('vp-campo--error'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); var f = c.querySelector('input, textarea, select, button'); if (f && f.focus) f.focus({ preventScroll: true }); }
+    else x.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
-
-  function validar(d) {
-    if (!d.nombre) return ['Escribe tu nombre.', 'nombre'];
-    if (!d.cargo) return ['Cuéntanos tu cargo u oficio.', 'cargo'];
-    if (!d.rubro) return ['Elige tu rubro.', 'rubro'];
-    if (!d.telefono && !d.correo) return ['Déjanos un teléfono o un correo para coordinar.', 'telefono'];
-    if (d.temas.length < 15) return ['Cuéntanos un poco más de qué te gustaría conversar.', 'temas'];
-    if (!d.foto && !estado.tieneFoto) return ['Sube una foto tuya: la usamos para la portada del capítulo.', 'foto'];
-    if (!d.autoriza) return ['Para participar necesitamos tu autorización de imagen y voz.', 'autoriza'];
+  function faltaEn(i) {
+    if (i === 0) {
+      if (!v('nombre')) return ['Escribe tu nombre.', 'nombre'];
+      if (!v('cargo')) return ['Cuéntanos tu cargo u oficio.', 'cargo'];
+      if (!e.rubro) return ['Elige tu rubro.', 'rubro'];
+      if (!v('telefono') && !v('correo')) return ['Déjanos un teléfono o un correo para coordinar.', 'telefono'];
+      if (v('correo') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('correo'))) return ['Revisa el correo.', 'correo'];
+    }
+    if (i === 1 && v('temas').length < 15) return ['Cuéntanos un poco más de qué te gustaría conversar.', 'temas'];
+    if (i === 2 && !e.foto && !e.tieneFoto) return ['Sube una foto tuya: la usamos para la portada del capítulo.', 'foto'];
+    if (i === 4 && !el.autoriza.checked) return ['Para participar necesitamos tu autorización de imagen y voz.', 'autoriza'];
     return null;
   }
+  // El servidor nombra el campo con problema: se vuelve a su paso.
+  var PASO_DE = { nombre: 0, cargo: 0, rubro: 0, telefono: 0, correo: 0, temas: 1, foto: 2, logo: 2, autoriza: 4 };
+
+  // --- Resumen antes de enviar ---
+  function pintarResumen() {
+    var redes = [['Instagram', v('red_instagram')], ['TikTok', v('red_tiktok')], ['LinkedIn', v('red_linkedin')], ['Web', v('red_web')]].filter(function (r) { return r[1]; });
+    var bloques = [
+      [0, 'Sobre ti', [['Nombre', v('nombre')], ['Cargo', v('cargo')], ['Empresa', v('empresa')], ['Rubro', e.rubro], ['Teléfono', v('telefono')], ['Correo', v('correo')], ['Comuna', v('comuna')], ['Años en la construcción', v('anios')]]],
+      [1, 'Tu historia', [['Trayectoria', v('trayectoria')], ['Temas', v('temas')], ['Anécdota', v('anecdota')], ['Prefieres no tocar', v('no_tocar')]]],
+      [2, 'Foto, logo y redes', [['Foto', e.foto ? 'Lista' : e.tieneFoto ? 'La que ya nos enviaste' : ''], ['Logo', e.logo ? 'Listo' : '']].concat(redes)],
+      [3, 'Para coordinar', [['Disponibilidad', textoDisponibilidad()], ['Recomiendas invitar a', textoReferidos()], ['Cómo nos conociste', v('como_supo')]]]
+    ];
+    $('vp-resumen').innerHTML = bloques.map(function (b) {
+      var filas = b[2].filter(function (f) { return f[1]; });
+      return '<section><header><h3>' + b[1] + '</h3><button type="button" class="vp-enlace" data-ir="' + b[0] + '">Editar</button></header>' +
+        (filas.length ? '<dl>' + filas.map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>' : '<p class="vacio">Sin datos.</p>') + '</section>';
+    }).join('');
+  }
+
+  // --- Navegación ---
+  $('vp-siguiente').addEventListener('click', function () {
+    var falta = faltaEn(e.paso);
+    if (falta) return error(falta[0], falta[1]);
+    irA(e.paso + 1);
+    guardarBorrador();
+  });
+  $('vp-atras').addEventListener('click', function () { irA(Math.max(0, e.paso - 1)); });
+  form.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-ir]');
+    if (b && !b.disabled) irA(Number(b.getAttribute('data-ir')));
+  });
+  $('vp-progreso').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-ir]');
+    if (b && !b.disabled) irA(Number(b.getAttribute('data-ir')));
+  });
+  $('vp-mas-referido').addEventListener('click', function () {
+    var actuales = leerReferidos();
+    actuales.push({ nombre: '', contacto: '' });
+    referidosFilas(actuales.length > 1 ? actuales : [{}, {}]);
+    var ult = $('vp-referidos').lastElementChild; if (ult) ult.querySelector('input').focus();
+  });
+  form.addEventListener('input', function (ev) {
+    var n = ev.target.name;
+    if (n) limpiarError(n);
+    if (n === 'nombre' || n === 'cargo' || n === 'empresa') pintarPortada();
+    if (n === 'temas') pintarIdeas();
+    guardarBorrador();
+  });
+  form.addEventListener('keydown', function (ev) {
+    // Enter en un campo de una línea avanza de paso en vez de enviar.
+    if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target.type !== 'checkbox' && e.paso < PASOS.length - 1) { ev.preventDefault(); $('vp-siguiente').click(); }
+  });
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
-    $('vp-error').hidden = true;
-    var el = form.elements;
-    var v = function (k) { return String(el[k].value || '').trim(); };
+    if (e.enviando) return;
+    for (var i = 0; i < PASOS.length; i++) {
+      var falta = faltaEn(i);
+      if (falta) { if (i !== e.paso) irA(i, true); return error(falta[0], falta[1]); }
+    }
     var d = {
-      nombre: v('nombre'), cargo: v('cargo'), empresa: v('empresa'), rubro: v('rubro'), telefono: v('telefono'), correo: v('correo'),
+      nombre: v('nombre'), cargo: v('cargo'), empresa: v('empresa'), rubro: e.rubro, telefono: v('telefono'), correo: v('correo'),
       comuna: v('comuna'), anios: v('anios'), trayectoria: v('trayectoria'), temas: v('temas'), anecdota: v('anecdota'), no_tocar: v('no_tocar'),
-      disponibilidad: v('disponibilidad'), referidos: v('referidos'), como_supo: v('como_supo'), sitio_web_empresa_2: v('sitio_web_empresa_2'),
+      disponibilidad: textoDisponibilidad(), referidos: textoReferidos(), como_supo: v('como_supo'), sitio_web_empresa_2: v('sitio_web_empresa_2'),
       redes: { instagram: v('red_instagram'), tiktok: v('red_tiktok'), linkedin: v('red_linkedin'), web: v('red_web') },
       autoriza: el.autoriza.checked === true
     };
-    if (estado.foto) d.foto = estado.foto;
-    if (estado.logo) d.logo = estado.logo;
+    if (e.foto) d.foto = e.foto;
+    if (e.logo) d.logo = e.logo;
     if (TOKEN) d.token = TOKEN;
-    var falta = validar(d);
-    if (falta) return error(falta[0], falta[1]);
-    marcarError(null);
     var btn = $('vp-enviar');
-    btn.disabled = true; btn.textContent = 'Enviando…';
+    e.enviando = true; btn.disabled = true; btn.textContent = 'Enviando…';
     llamarApi(URL_API, 'podcastEnviarFormulario', d).then(function (resp) {
-      if (!resp || !resp.ok) return error((resp && resp.message) || 'No se pudo enviar. Intenta de nuevo.', resp && resp.fields && resp.fields[0]);
-      form.hidden = true;
+      if (!resp || !resp.ok) {
+        var campo = resp && resp.fields && resp.fields[0];
+        if (campo && PASO_DE[campo] !== undefined && PASO_DE[campo] !== e.paso) irA(PASO_DE[campo], true);
+        return error((resp && resp.message) || 'No se pudo enviar. Intenta de nuevo.', campo);
+      }
+      borrarBorrador();
+      $('vp-asistente').hidden = true;
       $('vp-ir').hidden = true;
       var nom = primerNombre(d.nombre);
       mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>¡Gracias' + (nom ? ', ' + esc(nom) : '') + '!</h2>' +
-        '<p>Nos llegó tu formulario. El equipo del podcast lo revisa y te contacta para coordinar la grabación.</p>' +
+        '<p>Nos llegó tu formulario. Esto es lo que sigue:</p>' +
+        '<ol class="vp-siguen"><li><b>1</b><span>El equipo del podcast revisa tu formulario.</span></li><li><b>2</b><span>Te llamamos para coordinar el día, la hora y los temas.</span></li><li><b>3</b><span>Grabamos tu capítulo con Felipe y te lo enviamos al publicarlo.</span></li></ol>' +
         '<p>Mientras, mira los capítulos y síguenos: <a href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">YouTube</a> · <a href="https://www.instagram.com/vidadecontratistas/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@vidadecontratistas" target="_blank" rel="noopener">TikTok</a></p>');
       $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(function () {
       error('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');
-    }).then(function () { btn.disabled = false; btn.textContent = 'Enviar mi formulario'; });
+    }).then(function () { e.enviando = false; btn.disabled = false; btn.textContent = 'Enviar mi formulario'; });
   });
 
+  chips($('vp-dias'), DIAS, true, function (x) { alternar(e.dias, x); marcarChips($('vp-dias'), e.dias, true); guardarBorrador(); });
+  chips($('vp-jornadas'), JORNADAS, true, function (x) { alternar(e.jornadas, x); marcarChips($('vp-jornadas'), e.jornadas, true); guardarBorrador(); });
+  referidosFilas([]);
   prepararArchivo('foto', 9 * 1024 * 1024);
   prepararArchivo('logo', 4.5 * 1024 * 1024);
   cargar();

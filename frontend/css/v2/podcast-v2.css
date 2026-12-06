@@ -191,3 +191,24 @@ button.pc2-check:focus-visible { outline: 2px solid var(--pc2-acento); outline-o
 .pc2-ficha__sin { display: grid; place-items: center; height: 220px; border: 1px dashed var(--sx-borde); border-radius: 10px; color: var(--sx-texto-3); font-size: .875rem; }
 .pc2-ficha__redes { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .875rem; }
 @media (max-width: 640px) { .pc2-ficha__imgs { grid-template-columns: 1fr; } .pc2-inv__cuando { display: none; } }
+
+/* invitados 2.0: indicadores, búsqueda, valoración, referidos, recordatorios */
+.pc2-inv-busca { margin: 12px 0 4px; }
+.pc2-inv-busca .sx2-input { width: 100%; }
+.pc2-tabs--apagado { opacity: .45; }
+.pc2-estrellas { color: #f2a516; letter-spacing: 1px; font-size: .85rem; font-weight: 400; white-space: nowrap; }
+.pc2-recordar { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 12px; border-radius: 10px; font-size: .875rem;
+  background: color-mix(in srgb, #f2a516 12%, transparent); border: 1px solid color-mix(in srgb, #f2a516 35%, transparent); }
+.pc2-recordar svg { flex: none; width: 16px; height: 16px; }
+.pc2-ficha__acc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pc2-ficha__rev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.pc2-ficha__rev .pc2-estrellas { font-size: 1.1rem; margin-right: 4px; }
+.pc2-refs { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.pc2-refs li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border: 1px solid var(--sx-borde); border-radius: 10px; font-size: .9rem; }
+.pc2-estrellas-in { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 2px; width: max-content; }
+.pc2-estrellas-in input { position: absolute; opacity: 0; pointer-events: none; }
+.pc2-estrellas-in label { font-size: 1.9rem; line-height: 1; color: var(--sx-borde); cursor: pointer; transition: color .12s, transform .12s; }
+.pc2-estrellas-in label:hover, .pc2-estrellas-in label:hover ~ label,
+.pc2-estrellas-in input:checked ~ label { color: #f2a516; }
+.pc2-estrellas-in input:focus-visible + label { outline: 2px solid var(--pc2-acento); outline-offset: 2px; border-radius: 4px; }
+.pc2-etiq-in { display: flex; flex-wrap: wrap; gap: 4px 16px; }

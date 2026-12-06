@@ -138,6 +138,8 @@ function formularioPublico(db, data) {
   return Object.assign(base, {
     invitacion: {
       nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada,
+      // El teléfono que anotó el equipo al invitar es el suyo: se le muestra para que lo confirme.
+      telefono: p.enviado_en ? '' : p.telefono || '',
       // Si ya lo envió y aún no se revisa, puede corregirlo: se le devuelve lo suyo (nunca las imágenes).
       datos: p.enviado_en && !cerrada ? {
         rubro: p.rubro, comuna: p.comuna, telefono: p.telefono, correo: p.correo, anios: p.anios, trayectoria: p.trayectoria, temas: p.temas,
@@ -164,7 +166,8 @@ async function enviarFormulario(db, data, meta) {
     if (!abierta_(db)) return errorValidacion_('token', 'Por ahora las invitaciones al podcast son personales.');
     if (topeSuperado_('ip:' + ip, 4, 3600000)) return errorValidacion_('token', 'Demasiados envíos desde esta conexión. Intenta más tarde.');
   }
-  const nombre = t_(d.nombre, 120), cargo = t_(d.cargo, 120), telefono = t_(d.telefono, 40), correo = norm_(d.correo).slice(0, 160);
+  // Si deja el teléfono en blanco, se conserva el que anotó el equipo al invitar.
+  const nombre = t_(d.nombre, 120), cargo = t_(d.cargo, 120), telefono = t_(d.telefono, 40) || (p && p.telefono) || '', correo = norm_(d.correo).slice(0, 160);
   if (!nombre) return errorValidacion_('nombre', 'Escribe tu nombre.');
   if (!cargo) return errorValidacion_('cargo', 'Cuéntanos tu cargo u oficio.');
   if (!telefono && !correo) return errorValidacion_('telefono', 'Déjanos un teléfono o un correo para coordinar.');
@@ -209,10 +212,22 @@ async function enviarFormulario(db, data, meta) {
 }
 
 // --- MÓDULO: invitaciones y revisión ----------------------------------------------------------
-function vista_(p, capitulos) {
+// Etiquetas de la revisión: lo que el equipo marca al filtrar (cerradas, para poder contarlas).
+const ETIQUETAS = ['Buena historia', 'Foto apta para portada', 'Potencial comercial', 'Rubro nuevo para el podcast', 'Puede traer referidos', 'Falta información'];
+const DIAS_SIN_RESPUESTA = 3;
+function diasDesde_(iso) {
+  const t = Date.parse(iso || '');
+  return isNaN(t) ? 0 : Math.max(0, Math.floor((Date.now() - t) / 86400000));
+}
+function vista_(p, capitulos, todas) {
   const dims = String(p.foto_dims || '').split('x').map(Number);
   const cap = p.capitulo_id ? capitulos.find((c) => c.capitulo_id === p.capitulo_id) : null;
+  const origen = p.referido_de && todas ? todas.find((x) => x.postulacion_id === p.referido_de) : null;
+  const esperando = p.estado === 'ENVIADA' ? diasDesde_(p.fecha_creacion) : 0;
   return {
+    valoracion: Math.max(0, Math.min(5, Number(p.valoracion) || 0)), etiquetas: json_(p.etiquetas, []).filter((e) => ETIQUETAS.indexOf(e) !== -1),
+    referido_de: p.referido_de || '', referido_por: origen ? origen.nombre || '' : '',
+    dias_esperando: esperando, sin_respuesta: p.estado === 'ENVIADA' && esperando >= DIAS_SIN_RESPUESTA,
     postulacion_id: p.postulacion_id, token: p.token || '', origen: p.origen, estado: p.estado, estado_txt: ESTADOS[p.estado] || p.estado,
     capitulo_id: cap ? cap.capitulo_id : '', capitulo_numero: cap ? Number(cap.numero) || 0 : 0,
     nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', rubro: p.rubro || '', comuna: p.comuna || '', telefono: p.telefono || '', correo: p.correo || '',
@@ -226,15 +241,28 @@ function vista_(p, capitulos) {
 function lista(db, data, contexto) {
   if (!P_().puede_(contexto, db)) return sinAcceso_();
   const caps = leer_(db, 'PODCAST_CAPITULOS').filter(activa_);
-  const L = postulaciones_(db).map((p) => vista_(p, caps)).sort((a, b) => (b.enviado_en || b.fecha_creacion).localeCompare(a.enviado_en || a.fecha_creacion));
-  return { postulaciones: L, abierta: abierta_(db), por_revisar: L.filter((p) => p.estado === 'RECIBIDA').length, rubros: RUBROS };
+  const todas = postulaciones_(db);
+  const L = todas.map((p) => vista_(p, caps, todas)).sort((a, b) => (b.enviado_en || b.fecha_creacion).localeCompare(a.enviado_en || a.fecha_creacion));
+  const cuenta = (f) => L.filter(f).length;
+  const indicadores = {
+    por_revisar: cuenta((p) => p.estado === 'RECIBIDA'),
+    esperando: cuenta((p) => p.estado === 'ENVIADA'),
+    sin_respuesta: cuenta((p) => p.sin_respuesta),
+    aprobadas: cuenta((p) => p.estado === 'APROBADA'),
+    respondidas: cuenta((p) => !!p.enviado_en),
+    invitaciones: cuenta((p) => p.origen === 'INVITACION'),
+    respondidas_inv: cuenta((p) => p.origen === 'INVITACION' && !!p.enviado_en),
+    referidos: cuenta((p) => !!p.referido_de)
+  };
+  return { postulaciones: L, abierta: abierta_(db), por_revisar: indicadores.por_revisar, indicadores, rubros: RUBROS, etiquetas: ETIQUETAS, dias_sin_respuesta: DIAS_SIN_RESPUESTA };
 }
 // Para el capítulo: su invitación (la más reciente) y si el formulario ya llegó.
 function deCapitulo_(db, capituloId) {
   const caps = leer_(db, 'PODCAST_CAPITULOS').filter(activa_);
-  const ps = postulaciones_(db).filter((p) => p.capitulo_id === capituloId && p.estado !== 'DESCARTADA')
+  const todas = postulaciones_(db);
+  const ps = todas.filter((p) => p.capitulo_id === capituloId && p.estado !== 'DESCARTADA')
     .sort((a, b) => (b.fecha_creacion || '').localeCompare(a.fecha_creacion || ''));
-  return ps.length ? vista_(ps[0], caps) : null;
+  return ps.length ? vista_(ps[0], caps, todas) : null;
 }
 function porRevisar_(db) { return postulaciones_(db).filter((p) => p.estado === 'RECIBIDA').length; }
 
@@ -254,7 +282,9 @@ function crearInvitacion(db, data, contexto) {
   const p = {
     postulacion_id: crypto.randomUUID(), token: crypto.randomBytes(18).toString('base64url'), origen: 'INVITACION', capitulo_id: cap ? cap.capitulo_id : '', estado: 'ENVIADA',
     nombre, cargo: t_(d.cargo, 120) || (cap ? cap.cargo : ''), empresa: t_(d.empresa, 160) || (cap ? cap.empresa : ''), telefono: t_(d.telefono, 40), envios: 0,
-    creado_por: norm_(contexto.email), fecha_creacion: ahora_(), actualizado_en: ahora_(), activa: true
+    creado_por: norm_(contexto.email), fecha_creacion: ahora_(), actualizado_en: ahora_(), activa: true,
+    // Un referido: queda ligado a quien lo recomendó (la cadena de invitados).
+    referido_de: d.referido_de && postulaciones_(db).some((x) => x.postulacion_id === d.referido_de) ? d.referido_de : ''
   };
   agregarFila_(db, 'PODCAST_POSTULACIONES', p);
   return { postulacion_id: p.postulacion_id, token: p.token };
@@ -269,6 +299,8 @@ function revisar(db, data, contexto) {
   if (['APROBADA', 'EN_ESPERA', 'DESCARTADA', 'RECIBIDA'].indexOf(d.estado) === -1) return errorValidacion_('estado', 'Estado no válido.');
   if (d.estado !== 'DESCARTADA' && !p.enviado_en) return errorValidacion_('estado', 'Todavía no llega el formulario de esta invitación.');
   const cambios = { estado: d.estado, nota_revision: t_(d.nota, 1000), revisado_por: norm_(contexto.email), revisado_en: ahora_(), actualizado_en: ahora_() };
+  if (d.valoracion !== undefined && d.valoracion !== '') cambios.valoracion = Math.max(0, Math.min(5, Math.round(Number(d.valoracion) || 0)));
+  if (Array.isArray(d.etiquetas)) cambios.etiquetas = JSON.stringify(d.etiquetas.filter((e) => ETIQUETAS.indexOf(e) !== -1));
   let capituloId = p.capitulo_id || '';
   if (d.estado === 'APROBADA') {
     const P = P_();
@@ -303,5 +335,5 @@ function configurar(db, data, contexto) {
 
 module.exports = {
   formularioPublico, enviarFormulario, lista, crearInvitacion, revisar, configurar,
-  deCapitulo_, porRevisar_, dimensiones_, RUBROS, REDES, ESTADOS, _reiniciarTopes: () => envios_.clear()
+  deCapitulo_, porRevisar_, dimensiones_, RUBROS, REDES, ESTADOS, ETIQUETAS, _reiniciarTopes: () => envios_.clear()
 };

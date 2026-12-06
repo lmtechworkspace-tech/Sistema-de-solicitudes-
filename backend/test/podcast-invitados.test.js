@@ -119,3 +119,42 @@ test('dimensiones de JPG y PNG desde sus bytes', () => {
   assert.deepEqual(I.dimensiones_(Buffer.from(jpeg(1920, 1080).contenido_base64, 'base64')), { ancho: 1920, alto: 1080 });
   assert.deepEqual(I.dimensiones_(Buffer.from(png(640, 480).contenido_base64, 'base64')), { ancho: 640, alto: 480 });
 });
+
+test('revisión con valoración y etiquetas, referidos ligados e indicadores', async () => {
+  const db = crearDb();
+  P.datos(db, {}, CAMILA);
+  const a = I.crearInvitacion(db, { nombre: 'Ana Torres', telefono: '+56 9 1' }, CAMILA);
+  assert.ok((await I.enviarFormulario(db, Object.assign({}, BASE, { token: a.token, nombre: 'Ana Torres', foto: jpeg(1600, 1200) }), {})).recibido);
+  const r = I.revisar(db, { postulacion_id: a.postulacion_id, estado: 'RECIBIDA', valoracion: 4, etiquetas: ['Buena historia', 'inventada', 'Potencial comercial'] }, CAMILA);
+  assert.equal(r.estado, 'RECIBIDA');
+  let L = I.lista(db, {}, CAMILA);
+  const ana = L.postulaciones.find((p) => p.postulacion_id === a.postulacion_id);
+  assert.equal(ana.valoracion, 4);
+  assert.deepEqual(ana.etiquetas, ['Buena historia', 'Potencial comercial']);
+  assert.ok(L.etiquetas.length >= 5);
+  // Un referido de Ana queda ligado a ella; uno con origen inventado no.
+  const ref = I.crearInvitacion(db, { nombre: 'Pedro Rojas', referido_de: a.postulacion_id }, CAMILA);
+  I.crearInvitacion(db, { nombre: 'Otro', referido_de: 'no-existe' }, CAMILA);
+  L = I.lista(db, {}, CAMILA);
+  const pedro = L.postulaciones.find((p) => p.postulacion_id === ref.postulacion_id);
+  assert.equal(pedro.referido_por, 'Ana Torres');
+  assert.equal(L.postulaciones.find((p) => p.nombre === 'Otro').referido_de, '');
+  assert.equal(L.indicadores.esperando, 2);
+  assert.equal(L.indicadores.por_revisar, 1);
+  assert.equal(L.indicadores.referidos, 1);
+  assert.equal(L.indicadores.sin_respuesta, 0, 'recién enviadas');
+});
+
+test('el teléfono que anotó el equipo al invitar se le muestra y no se pierde si lo deja en blanco', async () => {
+  const db = crearDb();
+  const a = I.crearInvitacion(db, { nombre: 'Luis Soto', telefono: '+56 9 7777 1234' }, CAMILA);
+  const pub = I.formularioPublico(db, { token: a.token });
+  assert.equal(pub.invitacion.telefono, '+56 9 7777 1234');
+  assert.ok((await I.enviarFormulario(db, Object.assign({}, BASE, { token: a.token, nombre: 'Luis Soto', telefono: '', correo: 'luis@x.cl', foto: jpeg(1600, 1200) }), {})).recibido);
+  const L = I.lista(db, {}, CAMILA);
+  const luis = L.postulaciones.find((p) => p.postulacion_id === a.postulacion_id);
+  assert.equal(luis.telefono, '+56 9 7777 1234');
+  assert.equal(L.indicadores.respondidas_inv, 1);
+  // Ya enviado: el enlace no vuelve a exponer el teléfono fuera de sus datos.
+  assert.equal(I.formularioPublico(db, { token: a.token }).invitacion.telefono, '');
+});
