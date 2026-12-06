@@ -30,8 +30,8 @@ a { color: var(--vp-naranjo-2); }
 .vp-hero__titulo { font-size: clamp(32px, 5.4vw, 56px); line-height: 1.05; font-weight: 900; letter-spacing: -.02em; margin: 0 0 14px; text-transform: uppercase; }
 .vp-hero__bajada { font-size: 18px; color: #DDDBD6; margin: 0 0 26px; }
 .vp-hero__acciones { display: flex; flex-wrap: wrap; gap: 12px; }
-.vp-hero__anfitrion { display: flex; align-items: center; gap: 10px; margin: 22px 0 0; font-size: 14px; color: #DDDBD6; }
-.vp-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--vp-naranjo); box-shadow: 0 0 0 4px rgba(252,105,2,.25); }
+.vp-hero__anfitrion { margin: 22px 0 0; font-size: 14px; line-height: 1.5; color: #DDDBD6; }
+.vp-punto { display: inline-block; vertical-align: middle; margin: -2px 10px 0 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--vp-naranjo); box-shadow: 0 0 0 4px rgba(252,105,2,.25); }
 
 .vp-boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--vp-naranjo); color: #fff; text-decoration: none; border: 2px solid var(--vp-naranjo); border-radius: 999px; padding: 12px 24px; font: inherit; font-weight: 800; letter-spacing: .02em; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
 .vp-boton:hover { background: var(--vp-naranjo-2); border-color: var(--vp-naranjo-2); }
