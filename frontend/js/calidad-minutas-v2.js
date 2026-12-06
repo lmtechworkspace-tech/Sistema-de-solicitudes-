@@ -73,6 +73,7 @@
   }
 
   function cabecera(acciones, sub) {
+    if (host_.incrustada) return '';
     return '<header class="sx2-cabecera sx2-entra js-no-pdf"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + esc(host_.migas) + '</span>' +
       '<h1>' + esc(host_.titulo) + '</h1><span class="sx2-tenue" style="font-size:.875rem">' + esc(sub || 'Lo que se conversó y lo que cada uno se comprometió a hacer. Cada compromiso con fecha es una tarea en Mi trabajo y se marca solo al terminarla.') + '</span></div>' +
       '<div class="sx2-cabecera__acciones">' + (acciones || '') + U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-mn2-recargar' }) + '</div></header>';
@@ -108,7 +109,7 @@
   function pintarLista(silencioso) {
     var L = st_.lista;
     var nueva = L.puede_gestionar ? U.boton({ texto: 'Cargar desde archivo', icono: 'subir', clase: 'js-mn2-archivo' }) +
-      U.boton({ texto: 'Desde plantilla', icono: 'documento', clase: 'js-mn2-plantilla' }) +
+      // «Desde plantilla» se quitó (05-12): su única plantilla era el podcast, que ahora va aparte en su módulo.
       '<input type="file" accept=".json,application/json" class="js-mn2-archivo-input" hidden>' +
       U.boton({ texto: 'Nueva minuta', icono: 'nueva', variante: 'primario', clase: 'js-mn2-nueva' }) : '';
     if (!L.minutas.length) {
@@ -255,15 +256,17 @@
     var d = st_.datos;
     var acc = U.boton({ texto: host_.textoVolver, icono: 'izquierda', variante: 'fantasma', clase: 'js-mn2-volver' }) +
       U.boton({ texto: 'Descargar PDF', icono: 'descargar', variante: 'primario', clase: 'js-mn2-pdf' });
+    var inc = host_.incrustada;
     var barra = puede() ? '<div class="mn2-barra sx2-entra js-no-pdf" style="--i:1">' +
-      U.boton({ texto: 'Agregar compromiso', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-mn2-comp-nuevo' }) +
+      (inc ? U.boton({ texto: 'Descargar PDF', icono: 'descargar', sm: true, clase: 'js-mn2-pdf' })
+        : U.boton({ texto: 'Agregar compromiso', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-mn2-comp-nuevo' })) +
       U.boton({ texto: 'Agregar tema', icono: 'comentario', sm: true, clase: 'js-mn2-tema-nuevo' }) +
       U.boton({ texto: 'Nueva sesión o seguimiento', icono: 'calendario', sm: true, clase: 'js-mn2-sesion' }) +
-      U.boton({ texto: 'Datos de la minuta', icono: 'editar', sm: true, clase: 'js-mn2-datos' }) +
+      U.boton({ texto: inc ? 'Datos de las notas' : 'Datos de la minuta', icono: 'editar', sm: true, clase: 'js-mn2-datos' }) +
       (d.derivacion ? '' : U.boton({ texto: 'Derivación a comercial', icono: 'derivar', sm: true, clase: 'js-mn2-dv-crear' })) +
       '<span class="mn2-espacio"></span>' + U.boton({ texto: 'Eliminar', icono: 'basura', variante: 'fantasma', sm: true, clase: 'js-mn2-eliminar' }) + '</div>' : '';
     var conPend = (d.sin_cuenta || []).filter(function (s) { return s.sugerido; });
-    var aviso = puede() && d.sin_cuenta && d.sin_cuenta.length ? '<div class="mn2-aviso sx2-entra js-no-pdf" style="--i:1">' + U.ico('persona', 18) +
+    var aviso = !inc && puede() && d.sin_cuenta && d.sin_cuenta.length ?'<div class="mn2-aviso sx2-entra js-no-pdf" style="--i:1">' + U.ico('persona', 18) +
       '<p><strong>' + plural(d.sin_cuenta.length, 'persona sin cuenta', 'personas sin cuenta') + '</strong> (' + esc(d.sin_cuenta.map(function (s) { return s.nombre; }).join(', ')) + '): sus compromisos se marcan a mano.' +
         (conPend.length ? ' SIGSO reconoce a ' + plural(conPend.length, 'una', 'varias').replace(/^\d+ /, '') + ': conéctalas y sus compromisos pasan a ser tareas en su Mi trabajo.' : '') + '</p>' +
       U.boton({ texto: 'Conectar personas', icono: 'equipo', sm: true, clase: 'js-mn2-conectar' }) + '</div>' : '';
@@ -776,7 +779,9 @@
       host_ = {
         contenedor: function () { return document.body.contains(caja) ? caja : null; },
         ocupa: function () { return document.body.contains(caja) && caja.getAttribute('data-vista') === VISTA; },
-        migas: o.migas || '', titulo: o.titulo || 'Minuta', textoVolver: o.textoVolver || 'Volver', volver: o.volver || null, extra: o.extra || null
+        migas: o.migas || '', titulo: o.titulo || 'Minuta', textoVolver: o.textoVolver || 'Volver', volver: o.volver || null, extra: o.extra || null,
+        // Incrustada (Podcast, 05-12): sin cabecera ni compromisos sueltos (los pasos son del módulo) ni aviso de Mi trabajo.
+        incrustada: !!o.incrustada
       };
       st_.minuta = minutaId; st_.datos = null; st_.lista = null;
       window.scrollTo(0, 0);

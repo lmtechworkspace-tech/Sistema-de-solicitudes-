@@ -70,3 +70,93 @@
   .pc2-epi { grid-template-columns: 1fr; }
   .pc2-form-fila { grid-template-columns: 1fr; }
 }
+
+/* --- Procedimiento estándar (05-12): pestañas, recorrido, lista, equipo --- */
+.pc2-tabs { margin: 4px 0 16px; overflow-x: auto; }
+.pc2-rojo { color: var(--sx-critico, #C92A2A); }
+.pc2-tachado { color: var(--sx2-texto-2, #777); text-decoration: line-through; }
+.pc2-sub { margin: 18px 0 6px; font-size: .8125rem; text-transform: uppercase; letter-spacing: .05em; }
+.pc2-enlace { background: none; border: 0; padding: 0; font: inherit; color: var(--pc2-acento); cursor: pointer; text-decoration: underline; }
+
+/* casilla redonda para marcar */
+.pc2-check {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--sx2-borde-fuerte, #b8bcc6); background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #fff; padding: 0; margin-top: 1px;
+  transition: background .15s ease, border-color .15s ease;
+}
+button.pc2-check:hover { border-color: var(--pc2-acento); }
+button.pc2-check:focus-visible { outline: 2px solid var(--pc2-acento); outline-offset: 2px; }
+.pc2-check--ok { background: #2F9E44; border-color: #2F9E44; }
+.pc2-check--auto { cursor: default; background: #2F9E44; border-color: #2F9E44; }
+.pc2-mio .pc2-check--auto { background: transparent; border-style: dashed; color: var(--sx2-texto-2, #777); }
+.pc2-check--omitido { cursor: default; color: var(--sx2-texto-2, #888); font-weight: 700; }
+
+/* avance del capítulo y etapas */
+.pc2-avance { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 14px; font-size: .875rem; }
+.pc2-etapa { padding: 14px 0; border-top: 1px solid var(--sx2-borde, rgba(0,0,0,.08)); }
+.pc2-etapa:first-of-type { border-top: 0; }
+.pc2-etapa__cab { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+.pc2-etapa__cab h3 { margin: 0; font-size: 1rem; }
+.pc2-etapa__cab .sx2-tenue { font-size: .8125rem; }
+.pc2-etapa__n {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--pc2-acento) 14%, transparent); color: var(--pc2-acento); font-weight: 700; font-size: .875rem;
+}
+.pc2-etapa__n--ok { background: #2F9E44; color: #fff; }
+.pc2-etapa--actual .pc2-etapa__n { background: var(--pc2-acento); color: #fff; }
+.pc2-pasos, .pc2-mio, .pc2-proc { list-style: none; margin: 0; padding: 0; }
+.pc2-paso, .pc2-mio__fila { display: flex; gap: 12px; align-items: flex-start; padding: 10px 8px 10px 40px; border-radius: 8px; }
+.pc2-mio__fila { padding-left: 8px; }
+.pc2-paso:hover, .pc2-mio__fila:hover { background: var(--sx2-fondo-2, rgba(0,0,0,.03)); }
+.pc2-paso--vencido, .pc2-mio__fila--vencida { background: color-mix(in srgb, #D9480F 8%, transparent); }
+.pc2-paso--hecho .pc2-paso__texto, .pc2-paso--omitido .pc2-paso__texto { color: var(--sx2-texto-2, #777); text-decoration: line-through; }
+.pc2-paso__txt, .pc2-mio__txt { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pc2-paso__texto { font-size: .9rem; line-height: 1.4; }
+.pc2-paso__meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .78rem; color: var(--sx2-texto-2, #666); }
+.pc2-paso__det { font-size: .78rem; }
+.pc2-paso__nota { font-size: .8rem; padding: 4px 8px; border-radius: 6px; background: var(--sx2-fondo-2, rgba(0,0,0,.04)); align-self: flex-start; }
+.pc2-mio__txt .sx2-tenue { font-size: .78rem; }
+.pc2-mio__fecha { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: .8rem; white-space: nowrap; }
+.pc2-mio__fecha b { color: var(--sx-critico, #C92A2A); font-size: .72rem; }
+
+/* procedimiento (estándar) */
+.pc2-proc li { display: grid; grid-template-columns: 130px 1fr 220px; gap: 12px; padding: 8px 0 8px 40px; font-size: .875rem; border-top: 1px dashed var(--sx2-borde, rgba(0,0,0,.08)); }
+.pc2-proc__cuando { color: var(--pc2-acento); font-weight: 600; font-size: .8rem; }
+.pc2-proc__det { display: block; font-size: .78rem; margin-top: 2px; }
+.pc2-proc__quien { display: flex; flex-direction: column; font-size: .75rem; color: var(--sx2-texto-2, #666); }
+.pc2-proc__quien b { color: var(--sx2-texto, #222); font-size: .8125rem; }
+
+/* lista «Todo listo para grabar» */
+.pc2-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 24px; }
+.pc2-lista__grupo h4 { margin: 8px 0 6px; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--pc2-acento); }
+.pc2-lista ul { list-style: none; margin: 0; padding: 0; }
+.pc2-lista li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; font-size: .875rem; }
+.pc2-punto { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--pc2-acento); }
+.pc2-listo { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: color-mix(in srgb, #2F9E44 12%, transparent); color: #1E7B34; font-weight: 600; }
+
+/* equipo */
+.pc2-personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.pc2-persona { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--sx2-borde, rgba(0,0,0,.1)); border-radius: 12px; }
+.pc2-persona__av {
+  flex: none; width: 42px; height: 42px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pc2-acento); color: #fff; font-weight: 700;
+}
+.pc2-persona__txt { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pc2-persona__cargo { font-size: .875rem; color: var(--sx2-texto-2, #555); }
+.pc2-persona__fn { display: flex; flex-wrap: wrap; gap: 4px; }
+.pc2-persona__desc { font-size: .8rem; }
+.pc2-fns { list-style: none; margin: 0; padding: 0; }
+.pc2-fns li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 8px 0; border-top: 1px dashed var(--sx2-borde, rgba(0,0,0,.08)); font-size: .875rem; }
+.pc2-fns li:first-child { border-top: 0; }
+.pc2-fn__quien { margin-left: auto; font-weight: 600; }
+
+/* formularios */
+.pc2-fieldset { border: 1px solid var(--sx2-borde, rgba(0,0,0,.1)); border-radius: 10px; padding: 10px 14px; margin: 8px 0 12px; }
+.pc2-fieldset legend { font-size: .8125rem; font-weight: 600; padding: 0 4px; }
+.pc2-opcion { display: flex; gap: 8px; align-items: baseline; padding: 5px 0; font-size: .875rem; cursor: pointer; }
+.pc2-deriv > .sx2 > .sx2-pagina { padding: 0; }
+
+@media (max-width: 720px) {
+  .pc2-proc li { grid-template-columns: 1fr; gap: 2px; padding-left: 0; }
+  .pc2-paso { padding-left: 4px; }
+}

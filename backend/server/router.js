@@ -645,6 +645,11 @@ const ACCIONES = {
   podcastGuardarCapitulo: (db, data, contexto) => require('../logica/podcast').guardar(db, data, contexto),
   podcastActivarSeguimiento: (db, data, contexto) => require('../logica/podcast').activarSeguimiento(db, data, contexto),
   podcastActualizarVistas: (db, data, contexto) => require('../logica/podcast').actualizarVistas(db, data, contexto),
+  // Procedimiento estándar (05-12): pasos, lista «Todo listo para grabar» y equipo.
+  podcastMarcarPaso: (db, data, contexto) => require('../logica/podcast').marcarPaso(db, data, contexto),
+  podcastMarcarLista: (db, data, contexto) => require('../logica/podcast').marcarLista(db, data, contexto),
+  podcastGuardarLista: (db, data, contexto) => require('../logica/podcast').guardarLista(db, data, contexto),
+  podcastGuardarMiembro: (db, data, contexto) => require('../logica/podcast').guardarMiembro(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),
   proponerResponsabilidades: (db, data, contexto) => Responsabilidades.proponer(db, data, contexto),

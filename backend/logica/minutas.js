@@ -75,7 +75,7 @@ function permisosMinuta_(db, contexto, m) {
   const base = permisos_(db, contexto);
   if (base.gestiona || !m) return base;
   const P = require('./podcast');
-  if (P.puede_(contexto) && P.esMinutaDeCapitulo_(db, m.minuta_id)) return { gestiona: true, ve: true };
+  if (P.puede_(contexto, db) && P.esMinutaDeCapitulo_(db, m.minuta_id)) return { gestiona: true, ve: true };
   return base;
 }
 function involucrado_(m, compromisos, email) {
@@ -295,6 +295,8 @@ function tocar_(db, minutaId, contexto) {
 // con un responsable con cuenta. Devuelve { actividad_id } o { aviso }.
 async function asegurarTarea_(db, m, c, contexto) {
   if (c.actividad_id || fecha_(c.hecho_en)) return {};
+  // El podcast va aparte (decisión del dueño 05-12): sus minutas no crean tareas en Mi trabajo.
+  if (require('./podcast').esMinutaDeCapitulo_(db, m.minuta_id)) return {};
   const fecha = fecha_(c.fecha_limite);
   if (!fecha) return { aviso: 'Sin fecha: la tarea se crea cuando se le ponga plazo.' };
   const nombres = usuarios_(db);
@@ -302,9 +304,6 @@ async function asegurarTarea_(db, m, c, contexto) {
   const principal = resp.find((r) => norm_(r.email) && nombres[norm_(r.email)]);
   if (!principal) return { aviso: 'El responsable no tiene cuenta en SIGSO: se marca a mano en la minuta.' };
   const otros = resp.filter((r) => r !== principal).map((r) => (norm_(r.email) && nombres[norm_(r.email)]) || r.nombre).filter(Boolean);
-  // Los pasos de un capítulo del podcast los asigna quien tiene el módulo Podcast.
-  const P = require('./podcast');
-  if (contexto._podcast !== true && P.puede_(contexto) && P.esMinutaDeCapitulo_(db, m.minuta_id)) contexto = Object.assign({}, contexto, { _podcast: true });
   const act = await require('./actividades').crear(db, {
     titulo: c.texto, responsable_email: norm_(principal.email), fecha_compromiso: fecha, prioridad: 'P2', origen: 'ASIGNADA', requiere_validacion: false,
     descripcion: 'Compromiso ' + c.numero + ' de la minuta «' + m.titulo + '» (' + m.correlativo + ').' + (otros.length ? ' Junto con: ' + otros.join(', ') + '.' : '') + (c.nota ? ' ' + c.nota : ''),

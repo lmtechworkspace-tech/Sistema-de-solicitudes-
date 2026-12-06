@@ -894,8 +894,22 @@ const COLUMNAS = {
   // sus datos públicos (YouTube) y, opcional, su minuta (pasos y derivación).
   PODCAST_CAPITULOS: [
     'capitulo_id', 'numero', 'titulo', 'invitado', 'cargo', 'empresa', 'youtube_id', 'fecha_publicacion', 'fecha_grabacion', 'duracion',
-    'vistas', 'vistas_al', 'descripcion', 'minuta_id', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+    'vistas', 'vistas_al', 'descripcion', 'minuta_id', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa',
+    // `procedimiento`: versión del procedimiento estándar que sigue (vacío = grabado antes);
+    // `lista`: { id: { en, por } } de «Todo listo para grabar».
+    'procedimiento', 'lista'
   ],
+  // El equipo del podcast (cargos editables) y las FUNCIONES del procedimiento que cumple cada uno.
+  PODCAST_EQUIPO: [
+    'miembro_id', 'nombre', 'email', 'cargo', 'funciones', 'descripcion', 'orden', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
+  // Estado de cada paso del procedimiento en un capítulo (la definición vive en
+  // podcastProcedimiento.js): hecho, nota, o asignado a otras personas del equipo.
+  PODCAST_PASOS: [
+    'paso_id', 'capitulo_id', 'clave', 'hecho_en', 'hecho_por', 'nota', 'asignado', 'omitido', 'actualizado_por', 'actualizado_en'
+  ],
+  // Ajustes del módulo (p. ej. la lista «Todo listo para grabar» editada).
+  PODCAST_CONFIG: ['clave', 'valor', 'actualizado_por', 'actualizado_en'],
   MINUTA_DERIVACIONES: [
     'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
   ],
