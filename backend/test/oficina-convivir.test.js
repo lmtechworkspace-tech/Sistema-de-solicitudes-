@@ -40,7 +40,7 @@ test('practicantes: una cuenta sin ficha con cargo «practicante» se sienta sol
   const db = db_();
   const r = Oficina.getOficina(db, {}, CTX.caro);
   const por = Object.fromEntries(r.personas.map((p) => [p.persona_id, p]));
-  assert.equal(por['cuenta:c-caro'].sala_id, 'plataformas');
+  assert.equal(por['cuenta:c-caro'].sala_id, 'rld_operaciones', 'Carolina es la practicante de Operaciones de RLD (07-12, lo indicó el dueño)');
   assert.equal(por['cuenta:c-caro'].practicante, true);
   assert.equal(por['cuenta:c-caro'].sin_ficha, true);
   assert.equal(por['cuenta:c-cami'].sala_id, 'prevencion', 'la practicante de Prevención va a Prevención');

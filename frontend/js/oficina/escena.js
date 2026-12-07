@@ -50,6 +50,32 @@ const PLANO = {
   recepcion:   { x0: -2.2, x1: 5.7, z0: -0.6,  z1: 5.5,   ruta: [[0.3, 1.3], [0, 0.2]] },
   almacen:     { x0: -1.5, x1: 1.5, z0: -18,   z1: -15.5, ruta: [[0, -16.7], [0, -15.0]] }
 };
+// ---- RLD, la empresa de al lado (2026-12-07): plano de evacuación + videos del dueño ----
+// Edificio x 12..23, z −13..4.5. Pasillo central (x 16.6..18.4) con piso de baldosa beige;
+// a la izquierda las oficinas 1, 2 y 3; a la derecha el comedor y la Gerencia (oficina 4)
+// al final del pasillo. Al frente, la escalera (salida de emergencia) entre la bodega y los baños.
+// Todas las rutas terminan en el pasillo de HomePymes; PUENTE es el camino compartido
+// (pasillo de RLD → escalera → vereda → entrada de HomePymes → recepción).
+const PUENTE = [[17.5, 1.0], [17.5, 3.0], [17.5, 5.4], [17.5, 6.1], [8.4, 6.1], [6.6, 3.2], [4.6, 3.2], [3.0, 4.3], [0.3, 4.3], [0.3, 1.3], [0, 0.2]];
+Object.assign(PLANO, {
+  rld_control:     { edif: 'rld', x0: 12,   x1: 16.6, z0: -4.5, z1: 1.8,  ruta: [[16.0, 1.0], ...PUENTE] },
+  rld_tecnologia:  { edif: 'rld', x0: 12,   x1: 16.6, z0: -8.5, z1: -4.5, ruta: [[16.0, -5.2], [17.5, -5.2], ...PUENTE] },
+  rld_operaciones: { edif: 'rld', x0: 12,   x1: 16.6, z0: -13,  z1: -8.5, ruta: [[16.0, -11.0], [17.5, -11.0], ...PUENTE] },
+  rld_gerencia:    { edif: 'rld', x0: 18.4, x1: 23,   z0: -13,  z1: -4.5, ruta: [[19.0, -12.2], [17.5, -12.2], ...PUENTE] },
+  rld_comedor:     { edif: 'rld', x0: 18.4, x1: 23,   z0: -4.5, z1: 1.8,  ruta: [[19.0, -0.2], [17.5, -0.2], ...PUENTE] },
+  rld_bodega:      { edif: 'rld', x0: 12,   x1: 15.4, z0: 1.8,  z1: 4.5,  ruta: [[14.8, 3.0], ...PUENTE.slice(1)] },
+  rld_escalera:    { edif: 'rld', x0: 15.4, x1: 19.6, z0: 1.8,  z1: 4.5,  ruta: PUENTE.slice(1) },
+  rld_banos:       { edif: 'rld', x0: 19.6, x1: 23,   z0: 1.8,  z1: 4.5,  ruta: [[20.2, 3.0], ...PUENTE.slice(1)] }
+});
+// Une dos rutas que terminan en el pasillo de HomePymes: si comparten el tramo final
+// (dos salas de RLD), se corta en el punto donde se juntan y no se da la vuelta por HomePymes.
+function unirRutas(a, b) {
+  const igual = (p, q) => p[0] === q[0] && p[1] === q[1];
+  let i = a.length - 1, j = b.length - 1;
+  if (i < 0 || j < 0 || !igual(a[i], b[j])) return [...a, ...[...b].reverse()];
+  while (i > 0 && j > 0 && igual(a[i - 1], b[j - 1])) { i--; j--; }
+  return [...a.slice(0, i + 1), ...b.slice(0, j).reverse()];
+}
 const H = 2.3, T = 0.12, TE = 0.22;
 const centro = id => { const p = PLANO[id]; return new THREE.Vector3((p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2); };
 
@@ -77,7 +103,7 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 400);
 const DIR = new THREE.Vector3(0.62, 1.2, 1).normalize();   // la cámara mira desde el sureste, como en los TikTok
-const GENERAL = { target: new THREE.Vector3(0, 0, -6), dist: 44 };
+const GENERAL = { target: new THREE.Vector3(8.6, 0, -5.5), dist: 58 }; // HomePymes y RLD, lado a lado
 camera.position.copy(GENERAL.target).addScaledVector(DIR, GENERAL.dist);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(GENERAL.target);
@@ -201,7 +227,7 @@ function muro(ax, az, bx, bz, huecos = [], { grosor = T, normal = [0, 1], persia
     if (h.t === 'puerta') {
       pieza(horiz, fijo, h.a, h.b, 2.12, H, grosor, matMuro, { zocalo: false });
       marcoPuerta(horiz, fijo, h.a, h.b, grosor);
-      const hoja = K.puertaHoja(h.b - h.a - 0.04); // abierta hacia adentro, ~70°
+      const hoja = K.puertaHoja(h.b - h.a - 0.04, 2.05, h.mat || MAT.blanco); // abierta hacia adentro, ~70°
       const n = h.n || normal;
       hoja.position.set(horiz ? h.a + 0.02 : fijo + n[0] * 0.05, 0, horiz ? fijo + n[1] * 0.05 : h.a + 0.02);
       hoja.rotation.y = horiz ? (n[1] > 0 ? -1.2 : 1.2) : (n[0] > 0 ? -0.37 : -Math.PI + 0.37);
@@ -231,7 +257,7 @@ function muro(ax, az, bx, bz, huecos = [], { grosor = T, normal = [0, 1], persia
   pieza(horiz, fijo, u, fin, 0, H, grosor, matMuro);
 }
 // Muro de vidrio con marcos bronce; franja esmerilada o franja oscura (como las correderas del video).
-function muroVidrio(ax, az, bx, bz, huecos = [], { franja = 'esmerilado' } = {}) {
+function muroVidrio(ax, az, bx, bz, huecos = [], { franja = 'esmerilado', marco = MAT.bronce } = {}) {
   const horiz = az === bz, fijo = horiz ? az : ax;
   const ini = Math.min(horiz ? ax : az, horiz ? bx : bz), fin = Math.max(horiz ? ax : az, horiz ? bx : bz);
   const tramos = []; let u = ini;
@@ -243,9 +269,9 @@ function muroVidrio(ax, az, bx, bz, huecos = [], { franja = 'esmerilado' } = {})
     const g = new THREE.Group(); scene.add(g);
     const vid = malla(caja(l, H, 0.02), MAT.vidrio.clone(), ...pos(c, H / 2), false); g.add(vid);
     const extras = [];
-    for (const y of [0.03, H - 0.03]) extras.push(malla(caja(l, 0.06, 0.07), MAT.bronce, ...pos(c, y)));
+    for (const y of [0.03, H - 0.03]) extras.push(malla(caja(l, 0.06, 0.07), marco, ...pos(c, y)));
     const n = Math.max(1, Math.round(l / 1.2));
-    for (let i = 0; i <= n; i++) extras.push(malla(caja(0.05, H, 0.07), MAT.bronce, ...pos(a + (l * i) / n, H / 2)));
+    for (let i = 0; i <= n; i++) extras.push(malla(caja(0.05, H, 0.07), marco, ...pos(a + (l * i) / n, H / 2)));
     if (franja === 'esmerilado') for (let k = 0; k < 5; k++) extras.push(malla(caja(l, 0.045, 0.025), MAT.esmerilado, ...pos(c, 1.0 + k * 0.09), false));
     else extras.push(malla(caja(l, 0.42, 0.025), MAT.franjaOscura, ...pos(c, 1.1), false));
     extras.forEach(e => g.add(e));
@@ -254,8 +280,8 @@ function muroVidrio(ax, az, bx, bz, huecos = [], { franja = 'esmerilado' } = {})
   for (const h of huecos) { // puerta de vidrio abierta (corredera desplazada o batiente)
     const l = h.b - h.a, hoja = new THREE.Group();
     hoja.add(malla(new THREE.BoxGeometry(l, H - 0.08, 0.02), MAT.vidrio, l / 2, H / 2, 0, false));
-    for (const y of [0.04, H - 0.04]) hoja.add(malla(new THREE.BoxGeometry(l, 0.06, 0.05), MAT.bronce, l / 2, y, 0));
-    for (const x of [0, l]) hoja.add(malla(new THREE.BoxGeometry(0.05, H - 0.08, 0.05), MAT.bronce, x, H / 2, 0));
+    for (const y of [0.04, H - 0.04]) hoja.add(malla(new THREE.BoxGeometry(l, 0.06, 0.05), marco, l / 2, y, 0));
+    for (const x of [0, l]) hoja.add(malla(new THREE.BoxGeometry(0.05, H - 0.08, 0.05), marco, x, H / 2, 0));
     if (franja === 'esmerilado') for (let k = 0; k < 5; k++) hoja.add(malla(new THREE.BoxGeometry(l, 0.045, 0.025), MAT.esmerilado, l / 2, 1.0 + k * 0.09, 0, false));
     else hoja.add(malla(new THREE.BoxGeometry(l, 0.42, 0.025), MAT.franjaOscura, l / 2, 1.1, 0, false));
     if (h.t === 'corredera') { hoja.position.set(...(horiz ? [h.b - 0.05, 0, fijo + 0.06] : [fijo + 0.06, 0, h.b - 0.05])); if (!horiz) hoja.rotation.y = -Math.PI / 2; }
@@ -300,11 +326,11 @@ muro(0.9, -11.6, 5.7, -11.6); muro(0.9, -9.2, 5.7, -9.2); muro(0.9, -4.5, 5.7, -
 // ---------- mobiliario ----------
 const personas3D = {}, ventiladores = [], etiquetas = {}, globos = {};
 let pantallaTipo = 0;
-function puesto(x, z, ang, { persona = null, salaId, mesa = 'normal', notebook = false, extra = true } = {}) {
+function puesto(x, z, ang, { persona = null, salaId, mesa = 'normal', notebook = false, extra = true, matMesa = null, silla = null, ancho = 1.4 } = {}) {
   const g = add(new THREE.Group(), x, 0, z, ang);
   const color = salaPorId[salaId]?.color || '#64748b';
-  g.add(K.sillaOficina());
-  const esc = mesa === 'L' ? K.escritorioL() : K.escritorio({ mat: mesa === 'caoba' ? MAT.caoba : MAT.nogal });
+  g.add(K.sillaOficina(silla ? { color: silla } : {}));
+  const esc = mesa === 'L' ? K.escritorioL() : K.escritorio({ ancho, fondo: ancho > 1.5 ? 0.85 : 0.7, mat: matMesa || (mesa === 'caoba' ? MAT.caoba : MAT.nogal) });
   esc.position.z = 0.62; g.add(esc);
   const mp = K.matPantalla(pantallaTipo++ % 3, color);
   const mon = notebook ? K.notebook(mp) : K.monitor(mp);
@@ -552,6 +578,173 @@ function std2(c) { return new THREE.MeshStandardMaterial({ color: c, roughness: 
   enPared(K.extintor(), 0.78, 0, -6.6, -1, 0);
 }
 
+// =====================================================================
+// RLD, la empresa de al lado (2026-12-07). Plano de evacuación y 9 videos
+// del dueño: puertas de madera, pasillo de baldosa beige con flechas verdes
+// hacia la escalera, oficinas con piso de madera clara y persianas de madera.
+// =====================================================================
+{
+  const matRoble = std2('#c9a47a'), matCaobaBrillo = new THREE.MeshStandardMaterial({ color: '#4a2414', roughness: 0.15, metalness: 0.1 });
+  const matPuerta = std2('#a0521f'), matGamer = std2('#b91c1c'), matMadera2 = std2('#6b3f22'), matNegroAlu = std2('#1f2023');
+  const texto = (w, h, pw, ph, dibujar) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: K.lienzo(pw, ph, dibujar), roughness: 0.6 }));
+
+  // ---- exterior: losa, vereda que une las dos entradas, zona de seguridad, árboles ----
+  add(malla(rbox(11.5, 0.3, 18.0, 0.06), new THREE.MeshStandardMaterial({ color: '#d9d4cb', roughness: 0.95 }), 17.5, -0.17, -4.25, false));
+  add(malla(new THREE.BoxGeometry(10.2, 0.06, 1.4), new THREE.MeshStandardMaterial({ color: '#c7c9cc', roughness: 0.9 }), 13.2, -0.22, 6.1, false));
+  add(malla(new THREE.BoxGeometry(1.6, 0.06, 1.6), new THREE.MeshStandardMaterial({ color: '#c7c9cc', roughness: 0.9 }), 17.5, -0.22, 5.3, false));
+  const zona = texto(2.6, 2.6, 256, 256, (g, w, h) => {
+    g.fillStyle = '#16a34a'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(14, 14, w - 28, h - 28);
+    g.fillStyle = '#16a34a'; g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.fillText('ZONA DE', w / 2, 110); g.fillText('SEGURIDAD', w / 2, 150);
+    g.font = '64px system-ui'; g.fillText('⛉', w / 2, 225);
+  });
+  zona.rotation.x = -Math.PI / 2; add(zona, 21.2, -0.185, 6.9);
+  for (const [x, z, s] of [[25.6, 2.5, 1.2], [25.8, -8.5, 1.35], [16.5, -15.6, 1.1], [24.8, -15, 1]]) add(K.arbol(s), x, -0.25, z, x * z);
+  // cartel en la fachada
+  const cartel = texto(2.2, 0.62, 512, 144, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#7f1d1d'; g.font = 'bold 92px system-ui'; g.fillText('RLD', 28, 104);
+    g.fillStyle = '#334155'; g.font = '600 34px system-ui'; g.fillText('Gestión Integral', 236, 92);
+  });
+  enPared(cartel, 14.1, 1.8, 4.63, 0, 1);
+
+  // ---- pisos: madera clara en las oficinas; baldosa beige en pasillo, escalera, comedor y baños ----
+  const texClara = K.texPiso(['#c49a6a', '#b98d5f', '#ad8256', '#c7a176', '#b48a5c'], 0.18); texClara.wrapS = texClara.wrapT = THREE.RepeatWrapping;
+  const pisoEn = (x0, x1, z0, z1, mapa, rep) => {
+    const t = mapa.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / rep, (z1 - z0) / rep);
+    const m = add(malla(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshStandardMaterial({ map: t, roughness: 0.3, envMapIntensity: 1.1 }), (x0 + x1) / 2, 0.002, (z0 + z1) / 2, false));
+    m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
+  };
+  const texBeige = K.texBaldosa('#e4d8c2'); texBeige.wrapS = texBeige.wrapT = THREE.RepeatWrapping;
+  pisoEn(12, 16.6, -13, 1.8, texClara, 1.6); pisoEn(18.4, 23, -13, -4.5, texClara, 1.6);
+  pisoEn(16.6, 18.4, -13, 1.8, texBeige, 1.2); pisoEn(12, 23, 1.8, 4.5, texBeige, 1.2); pisoEn(18.4, 23, -4.5, 1.8, texBeige, 1.2);
+
+  // ---- muros exteriores ----
+  muro(12, 4.5, 23, 4.5, [{ a: 16.9, b: 18.1, t: 'puerta', n: [0, -1], mat: matPuerta }, { a: 21.6, b: 22.5, t: 'ventana' }], { grosor: TE, normal: [0, -1], persiana: '#ececea' });
+  muro(12, 4.5, 12, -13, [
+    { a: -2.6, b: -0.6, t: 'ventana', persiana: '#f2f2f0' }, { a: -7.4, b: -5.6, t: 'ventana', persiana: '#8a5a2b' }, { a: -11.6, b: -9.6, t: 'ventana', persiana: '#8a5a2b' }
+  ], { grosor: TE, normal: [1, 0] });
+  muro(23, 4.5, 23, -13, [{ a: -1.6, b: -0.2, t: 'ventana', persiana: '#ececea' }, { a: -10.2, b: -7.6, t: 'ventana', persiana: '#f2f2f0' }], { grosor: TE, normal: [-1, 0] });
+  muro(12, -13, 23, -13, [], { grosor: TE, normal: [0, 1] });
+  // ---- pasillo: puertas de madera (las del video) ----
+  muro(16.6, 1.8, 16.6, -13, [
+    { a: 0.6, b: 1.45, t: 'puerta', n: [-1, 0], mat: matPuerta }, { a: -5.6, b: -4.75, t: 'puerta', n: [-1, 0], mat: matPuerta }, { a: -11.4, b: -10.55, t: 'puerta', n: [-1, 0], mat: matPuerta }
+  ]);
+  muro(18.4, 1.8, 18.4, -13, [{ a: -12.6, b: -11.75, t: 'puerta', n: [1, 0], mat: matPuerta }, { a: -0.6, b: 0.25, t: 'puerta', n: [1, 0], mat: matPuerta }]);
+  // divisiones
+  muro(12, -8.5, 16.6, -8.5); muro(12, -4.5, 16.6, -4.5); muro(12, 1.8, 16.6, 1.8);
+  muro(18.4, -4.5, 23, -4.5); muro(18.4, 1.8, 23, 1.8);
+  muro(15.4, 1.8, 15.4, 4.5, [{ a: 2.6, b: 3.4, t: 'puerta', n: [-1, 0], mat: matPuerta }]);
+  muro(19.6, 1.8, 19.6, 4.5, [{ a: 1.95, b: 2.75, t: 'puerta', n: [1, 0], mat: matPuerta }]);
+  // oficina 1: tabique de vidrio esmerilado con perfiles negros (video 8) entre los puestos y la mesa de reuniones
+  muroVidrio(12, -1.2, 16.6, -1.2, [{ a: 15.55, b: 16.45, t: 'batiente' }], { franja: 'esmerilado', marco: matNegroAlu });
+
+  // ---- R1 Control y Gestión y Comercial ----
+  {
+    const ids = gente('rld_control');
+    puesto(13.7, -3.5, -Math.PI / 2, { persona: ids[0], salaId: 'rld_control', matMesa: matRoble });
+    puesto(15.5, -2.4, Math.PI / 2, { persona: ids[1], salaId: 'rld_control', matMesa: matRoble });
+    pizarraViva('rld_control', 14.4, 1.45, -4.42, 0, 1, 1.4, 0.85, ['Control de gestión', '• Indicadores del mes', '• Cotizaciones abiertas']);
+    enPared(K.aireAcondicionado(), 12.15, 2.0, -3.4, 1, 0);
+    add(K.planta(1.0), 12.45, 0, -4.1);
+    // mesa de reuniones con forma de bote, lacada, sillas negras y TV en el muro (video 8)
+    const cub = add(malla(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 48), matCaobaBrillo), 14.05, 0.75, 0.3); cub.scale.set(2.6, 1, 1.1);
+    for (const dx of [-0.7, 0.7]) add(malla(new THREE.CylinderGeometry(0.07, 0.14, 0.72, 12), MAT.plastNegro), 14.05 + dx, 0.36, 0.3);
+    for (const x of [13.25, 14.05, 14.85]) { add(K.sillaVisita(), x, 0, -0.45, 0); add(K.sillaVisita(), x, 0, 1.05, Math.PI); }
+    add(K.sillaVisita(), 12.55, 0, 0.3, Math.PI / 2); add(K.sillaVisita(), 15.55, 0, 0.3, -Math.PI / 2);
+    enPared(K.tele(), 12.14, 1.55, 0.3, 1, 0);
+  }
+  // ---- R2 Tecnología e Innovación: dos escritorios rojizos, audífonos, silla gamer, consola con estatua (video 6) ----
+  {
+    const ids = gente('rld_tecnologia');
+    puesto(13.4, -6.5, -Math.PI / 2, { persona: ids[0], salaId: 'rld_tecnologia', notebook: true, mesa: 'caoba', silla: matGamer });
+    add(K.escritorio({ mat: MAT.caoba }), 16.15, 0, -7.2, Math.PI / 2);
+    add(K.monitor(K.matPantalla(1, '#2563eb')), 16.3, 0.768, -7.2, -Math.PI / 2);
+    add(K.sillaOficina(), 15.3, 0, -7.2, Math.PI / 2);
+    add(malla(rbox(0.9, 0.78, 0.35, 0.02), matMadera2), 12.4, 0.39, -8.05);
+    add(malla(new THREE.CylinderGeometry(0.07, 0.09, 0.08, 16), MAT.bronce), 12.4, 0.82, -8.05);
+    add(malla(new THREE.CapsuleGeometry(0.06, 0.2, 4, 10), MAT.bronce), 12.4, 1.0, -8.05);
+    pizarraViva('rld_tecnologia', 14.6, 1.45, -8.42, 0, 1, 1.3, 0.8, ['Tecnología', '• Mejoras a la plataforma', '• Soporte']);
+    enPared(K.aireAcondicionado(), 12.15, 2.0, -5.0, 1, 0);
+  }
+  // ---- R3 Operaciones: escritorio en L, ropero alto de madera, impresora, aviso eléctrico (videos 2 y 3) ----
+  {
+    const ids = gente('rld_operaciones');
+    const jefe = ids.find(id => !personaPorId[id]?.practicante) ?? ids[0], otra = ids.find(id => id !== jefe);
+    puesto(13.5, -10.6, -Math.PI / 2, { persona: jefe, salaId: 'rld_operaciones', mesa: 'L' });
+    add(malla(rbox(0.17, 0.012, 0.24, 0.01), MAT.plastNegro), 12.95, 0.775, -10.95); // la tablet con el logo
+    puesto(15.2, -11.9, Math.PI, { persona: otra, salaId: 'rld_operaciones' });
+    add(K.notebook(K.matPantalla(2, '#b45309')), 15.75, 0.768, -12.45, 0);
+    add(malla(rbox(0.6, 2.0, 0.95, 0.02), matMadera2), 12.36, 1.0, -12.45);
+    add(K.planta(0.6), 12.36, 2.0, -12.45);
+    add(K.cajonera(0.7), 16.25, 0, -9.0); add(K.impresora(), 16.25, 0.7, -9.0, -Math.PI / 2);
+    const aviso = texto(0.3, 0.26, 128, 112, (g, w, h) => { g.fillStyle = '#facc15'; g.beginPath(); g.moveTo(w / 2, 6); g.lineTo(w - 6, h - 6); g.lineTo(6, h - 6); g.closePath(); g.fill(); g.lineWidth = 6; g.strokeStyle = '#111'; g.stroke(); g.fillStyle = '#111'; g.font = 'bold 60px system-ui'; g.textAlign = 'center'; g.fillText('⚡', w / 2, h - 18); });
+    enPared(aviso, 13.1, 1.6, -12.88, 0, 1);
+    pizarraViva('rld_operaciones', 15.2, 1.6, -12.92, 0, 1, 1.3, 0.75, ['Operaciones', '• Servicios de la semana', '• Personal en terreno']);
+    enPared(K.aireAcondicionado(), 12.15, 2.0, -9.0, 1, 0);
+  }
+  // ---- R4 Gerencia General: escritorio ejecutivo lacado, sillones de cuero café, pizarra de vidrio, diplomas (video 1) ----
+  {
+    puesto(21.6, -9.0, -Math.PI / 2, { persona: gente('rld_gerencia')[0], salaId: 'rld_gerencia', matMesa: matCaobaBrillo, ancho: 1.9 });
+    for (const z of [-9.45, -8.55]) add(K.sillaVisita(), 19.95, 0, z, Math.PI / 2);
+    add(K.sillon('#5a2e17'), 19.05, 0, -6.0, Math.PI / 2 + 0.35); add(K.sillon('#5a2e17'), 20.25, 0, -5.15, Math.PI - 0.2);
+    add(malla(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 20), matMadera2), 19.1, 0.25, -5.1);
+    add(K.planta(1.1), 18.85, 0, -4.95);
+    pizarraViva('rld_gerencia', 20.7, 1.5, -12.92, 0, 1, 1.9, 1.0, ['Resultados del mes', '• Ventas', '• Operaciones', '• Proyectos']);
+    for (const [z, y] of [[-7.6, 1.75], [-7.0, 1.75], [-7.6, 1.35], [-7.0, 1.35]]) {
+      const d = new THREE.Group(); d.add(malla(new THREE.BoxGeometry(0.42, 0.32, 0.02), matMadera2)); d.add(malla(new THREE.PlaneGeometry(0.34, 0.24), MAT.papel, 0, 0, 0.012, false));
+      enPared(d, 18.48, y, z, 1, 0);
+    }
+    enPared(K.aireAcondicionado(), 22.0, 2.05, -12.85, 0, 1);
+  }
+  // ---- comedor: mueble de madera con cubierta de mármol, dispensador, mesita blanca junto a la ventana, estufa (video 9) ----
+  {
+    add(malla(rbox(2.4, 0.88, 0.6, 0.02), std2('#7a4a28')), 21.4, 0.44, -4.15);
+    add(malla(rbox(2.44, 0.04, 0.64, 0.01), new THREE.MeshStandardMaterial({ color: '#e8e6e1', roughness: 0.15 })), 21.4, 0.9, -4.15);
+    add(malla(rbox(0.45, 0.05, 0.38, 0.02), MAT.cromo), 21.9, 0.91, -4.15);
+    enPared(malla(rbox(0.28, 0.34, 0.12, 0.03), MAT.blanco), 22.5, 1.45, -4.41, 0, 1);
+    add(K.dispensadorAgua(), 19.0, 0, -4.1);
+    add(malla(rbox(0.8, 0.04, 0.6, 0.01), MAT.blanco), 22.2, 0.74, -0.9);
+    for (const dx of [-0.34, 0.34]) for (const dz of [-0.24, 0.24]) add(malla(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 8), MAT.blanco), 22.2 + dx, 0.36, -0.9 + dz);
+    for (const [z, ry] of [[-1.55, 0], [-0.25, Math.PI]]) {
+      const s = new THREE.Group(); s.add(malla(rbox(0.42, 0.04, 0.42, 0.01), MAT.blanco, 0, 0.45, 0)); s.add(malla(rbox(0.42, 0.42, 0.04, 0.01), MAT.blanco, 0, 0.68, -0.19));
+      for (const dx of [-0.18, 0.18]) for (const dz of [-0.18, 0.18]) s.add(malla(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 6), MAT.blanco, dx, 0.225, dz));
+      add(s, 22.2, 0, z, ry);
+    }
+    add(malla(rbox(0.42, 0.48, 0.26, 0.03), MAT.blancoMate), 19.0, 0.24, 1.4); add(malla(new THREE.BoxGeometry(0.3, 0.18, 0.01), MAT.plastNegro), 19.0, 0.28, 1.265);
+    add(K.basurero('#2f3b4c', 0.6), 22.6, 0, 1.4, Math.PI);
+    add(K.taza('#ffffff'), 22.05, 0.76, -1.0);
+  }
+  // ---- baños: dos cubículos, vanitorio de madera ----
+  {
+    add(malla(new THREE.BoxGeometry(0.05, 1.9, 1.9), MAT.gris), 21.3, 0.95, 3.55);
+    for (const x of [20.5, 22.2]) { add(malla(rbox(0.42, 0.42, 0.6, 0.12), MAT.blanco), x, 0.21, 4.05); add(malla(rbox(0.5, 0.45, 0.2, 0.04), MAT.blanco), x, 0.65, 4.37); }
+    add(malla(rbox(0.7, 0.8, 0.45, 0.02), std2('#8a5a30')), 22.4, 0.4, 2.1); add(malla(rbox(0.5, 0.08, 0.36, 0.04), MAT.blanco), 22.4, 0.84, 2.1);
+    enPared(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshStandardMaterial({ color: '#dfe9ef', metalness: 0.9, roughness: 0.05 })), 22.4, 1.5, 1.88, 0, 1);
+  }
+  // ---- bodega ----
+  {
+    enPared(K.estante({ ancho: 1.4, alto: 2.0, fondo: 0.4 }), 13.0, 0, 4.25, 0, -1);
+    enPared(K.estante({ ancho: 1.0, alto: 2.0, fondo: 0.4 }), 12.25, 0, 2.7, 1, 0);
+    for (const [x, z] of [[14.2, 2.3], [14.6, 2.4], [14.4, 2.1]]) add(malla(rbox(0.5, 0.32, 0.38, 0.02), std2('#c8a46e')), x, 0.16, z);
+  }
+  // ---- escalera (salida de emergencia), letreros, extintores, botiquín, punto de gas y flechas verdes ----
+  {
+    const peldano = std2('#cfc6b6');
+    for (let i = 0; i < 8; i++) { const h = (i + 1) * 0.18; add(malla(new THREE.BoxGeometry(0.9, h, 0.19), peldano), 19.05, h / 2, 4.3 - i * 0.18 - 0.095); }
+    add(malla(new THREE.CylinderGeometry(0.02, 0.02, 2.0, 8), MAT.cromo), 18.58, 1.25, 3.55).rotation.x = Math.atan2(1.44, 1.44) - Math.PI / 2;
+    enPared(K.letreroSalida(), 17.5, 2.2, 4.37, 0, -1);
+    const salida = texto(0.9, 0.24, 360, 96, (g, w, h) => { g.fillStyle = '#11a359'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 34px system-ui'; g.fillText('SALIDA DE EMERGENCIA', 14, 60); });
+    enPared(salida, 16.3, 1.9, 4.37, 0, -1);
+    enPared(K.letreroSalida(), 18.32, 1.9, -3.0, -1, 0); enPared(K.letreroSalida(), 18.32, 1.9, -9.0, -1, 0);
+    enPared(K.extintor(), 16.72, 0, -9.9, 1, 0); enPared(K.extintor(), 16.0, 0, 4.3, 0, -1);
+    const botiquin = new THREE.Group(); botiquin.add(malla(rbox(0.36, 0.42, 0.14, 0.02), MAT.blanco));
+    botiquin.add(malla(new THREE.BoxGeometry(0.2, 0.06, 0.01), MAT.rojo, 0, 0, 0.075, false)); botiquin.add(malla(new THREE.BoxGeometry(0.06, 0.2, 0.01), MAT.rojo, 0, 0, 0.075, false));
+    enPared(botiquin, 16.72, 1.45, -4.2, 1, 0);
+    add(malla(rbox(0.35, 0.5, 0.25, 0.02), std2('#2563eb')), 23.3, 0.0, 4.25); // punto de gas, afuera en la esquina
+    const flecha = new THREE.MeshBasicMaterial({ map: K.lienzo(64, 128, (g, w, h) => { g.fillStyle = '#16a34a'; g.beginPath(); g.moveTo(w / 2, h - 4); g.lineTo(w - 6, h - 46); g.lineTo(w * 0.66, h - 46); g.lineTo(w * 0.66, 6); g.lineTo(w * 0.34, 6); g.lineTo(w * 0.34, h - 46); g.lineTo(6, h - 46); g.closePath(); g.fill(); }), transparent: true, depthWrite: false });
+    for (const z of [-10.5, -6.5, -2.5]) { const f = add(new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.64), flecha), 17.5, 0.006, z); f.rotation.x = -Math.PI / 2; }
+  }
+}
+
 // ---------- personas que no tenían puesto en el plano ----------
 // Si en SIGSO hay más gente en una oficina que escritorios dibujados, se le
 // arma un puesto extra; si ya no caben, se sienta en una silla dentro de la sala.
@@ -561,7 +754,8 @@ function std2(c) { return new THREE.MeshStandardMaterial({ color: c, roughness: 
     operativo: [[-2.0, -4.3, -Math.PI / 2], [-2.0, -6.5, -Math.PI / 2]],
     jefaturas: [[-1.75, -10.9, 0]],
     plataformas: [[-4.0, -12.6, -Math.PI / 2]],
-    prevencion: [[2.0, -6.8, -Math.PI / 2]]
+    prevencion: [[2.0, -6.8, -Math.PI / 2]],
+    rld_control: [[13.7, -2.0, -Math.PI / 2]], rld_tecnologia: [[13.4, -7.7, -Math.PI / 2]], rld_operaciones: [[15.6, -9.5, Math.PI / 2]]
   };
   const usados = {};
   for (const p of D.personas) {
@@ -576,7 +770,7 @@ function std2(c) { return new THREE.MeshStandardMaterial({ color: c, roughness: 
 
 // ---------- fantasmas: sin puesto fijo, flotan de una sala a otra ----------
 const fantasmas = [];
-const SALAS_PASEO = Object.keys(PLANO).filter(id => !['bano', 'banom', 'basura'].includes(id));
+const SALAS_PASEO = Object.keys(PLANO).filter(id => !['bano', 'banom', 'basura', 'rld_banos'].includes(id));
 function rumboFantasma(f) { // elige otra sala y arma el camino por el pasillo
   const desde = f.sala || 'recepcion';
   let hacia = desde; while (hacia === desde) hacia = SALAS_PASEO[Math.floor(Math.random() * SALAS_PASEO.length)];
@@ -628,9 +822,7 @@ for (const s of D.salas) {
 // ---------- mensajeros: personas que llevan documentos de un área a otra ----------
 const mensajeros = [];
 function rutaEntre(de, a) {
-  const r1 = PLANO[de].ruta.map(([x, z]) => new THREE.Vector3(x, 0, z));
-  const r2 = PLANO[a].ruta.map(([x, z]) => new THREE.Vector3(x, 0, z)).reverse();
-  return [...r1, ...r2];
+  return unirRutas(PLANO[de].ruta, PLANO[a].ruta).map(([x, z]) => new THREE.Vector3(x, 0, z));
 }
 function crearMensajero(de, a, color) {
   const pj = K.personaje({ semilla: K.hash(de + a), camisa: salaPorId[de].color, sentado: false });
@@ -787,7 +979,7 @@ function abrirSala(id, { volar = true } = {}) {
     <div class="cuerpo">
       <h3>Qué hace</h3><p>${esc(s.que_hace)}</p>
       ${bloquePedir(id)}
-      ${PIZARRAS[id] && D.pizarras ? `<button class="enlace-pizarra" data-pendientes="${id}">📋 Ver lo pendiente del área</button>` : ''}
+      ${PIZARRAS[id] && D.pizarras && deptosDe(id).length ? `<button class="enlace-pizarra" data-pendientes="${id}">📋 Ver lo pendiente del área</button>` : ''}
       ${bloqueReservas(id)}
       ${s.procesos.length ? `<h3>Procesos</h3><div class="etiquetas">${s.procesos.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
       ${D.puede_auditar && SALAS_AUDITOR.includes(id) ? `<button class="enlace-pizarra" data-evidencia="${id}">🔍 Evidencia ISO de esta oficina</button>` : ''}
@@ -807,7 +999,7 @@ function abrirSala(id, { volar = true } = {}) {
 }
 const OPCIONES_SALA = D.salas.filter(s => PLANO[s.id]).map(s => `<option value="${s.id}">${s.nombre}</option>`).join('');
 function bloqueOrdenar(p) { // solo quien administra Calidad: cambiar a la persona de oficina
-  if (!D.puede_ordenar || !p.real) return '';
+  if (!D.puede_ordenar || !p.real || String(p.id).startsWith('rld:')) return ''; // RLD sin cuenta en SIGSO: no hay puesto que guardar
   const fant = `<label class="chk"><input type="checkbox" data-fantasma="${p.id}" ${p.fantasma ? 'checked' : ''}> 👻 Fantasma: sin puesto fijo, recorre la oficina</label>`;
   if (p.fantasma) return `<div class="ordenar">${fant}</div>`;
   const fuera = p.sin_ficha ? '<option value="FUERA">Sacar de la oficina</option>' : ''; // cuentas sin ficha (practicantes)
@@ -1458,9 +1650,20 @@ function entrasteA(id) {
 function rutaHacia(id, final = null) { // camino por las puertas y el pasillo
   const pos = control.pj.position, actual = salaEn(pos.x, pos.z), pts = [];
   if (actual !== id) {
-    if (actual) pts.push(...PLANO[actual].ruta.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-    else pts.push(new THREE.Vector3(0, 0, pos.z));
-    pts.push(...PLANO[id].ruta.map(([x, z]) => new THREE.Vector3(x, 0, z)).reverse());
+    if (actual) pts.push(...rutaEntre(actual, id));
+    else { // en un pasillo o afuera: al pasillo más cercano (el de RLD queda en x 17.5)
+      const enRld = pos.x > 9, r = PLANO[id].ruta;
+      pts.push(new THREE.Vector3(enRld ? 17.5 : 0, 0, pos.z));
+      let camino;
+      if (!enRld) camino = [...r].reverse();
+      else if (PLANO[id].edif !== 'rld') camino = [...PUENTE, ...[...r].reverse()];
+      else { // de un pasillo de RLD a una sala de RLD: solo hasta donde su ruta toca el pasillo
+        const k = r.findIndex(([x, z]) => PUENTE.some(([px, pz]) => px === x && pz === z));
+        camino = r.slice(0, k).reverse();
+        if (camino.length) camino.unshift([17.5, camino[0][1]]); // por el pasillo hasta la altura de su puerta
+      }
+      pts.push(...camino.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    }
   }
   pts.push(final || centro(id));
   control.ruta = pts; control.destino = null; marcaDestino.position.set(pts[pts.length - 1].x, 0.02, pts[pts.length - 1].z); marcaDestino.material.opacity = 0.9;
@@ -1755,7 +1958,10 @@ const SINONIMOS = {
   jefaturas: ['jefatura', 'gerencia', 'administracion y finanzas'], plataformas: ['plataforma'],
   recepcion: ['recepcion', 'facturacion', 'cobranza', 'entrada'], podcast: ['podcast', 'vida de contratistas', 'estudio'],
   prevencion: ['prevencion', 'seguridad', 'riesgos'], comedor: ['comedor', 'cocina', 'almuerzo'],
-  bano: ['bano de hombres'], banom: ['bano de mujeres'], basura: ['basurero', 'basura'], almacen: ['almacen', 'bodega'], reuniones: ['reunion']
+  bano: ['bano de hombres'], banom: ['bano de mujeres'], basura: ['basurero', 'basura'], almacen: ['almacen', 'bodega'], reuniones: ['reunion'],
+  rld_control: ['control y gestion', 'comercial', 'ventas', 'oficina 1 de rld'], rld_tecnologia: ['tecnologia', 'innovacion'],
+  rld_operaciones: ['operaciones'], rld_gerencia: ['gerencia general', 'gerente general', 'gerencia de rld'], rld_comedor: ['comedor de rld', 'cocina de rld'],
+  rld_banos: ['banos de rld'], rld_bodega: ['bodega de rld'], rld_escalera: ['escalera', 'salida de emergencia', 'rld']
 };
 function buscar(t) {
   let persona = null, pp = 0;
@@ -1811,20 +2017,21 @@ inputBuscar.addEventListener('change', () => { if (D.personas.some(p => p.nombre
 
 // ---------- minimapa (el plano del croquis, con todos moviéndose) ----------
 const mini = document.getElementById('minimapa'), mctx = mini.getContext('2d');
-const MX0 = -6.1, MX1 = 6.1, MZ0 = -18.4, MZ1 = 5.9, MESC = 9;
+const MX0 = -6.1, MX1 = 23.4, MZ0 = -18.4, MZ1 = 7.0, MESC = 6.5; // HomePymes (izq.) y RLD (der.)
 mini.width = (MX1 - MX0) * MESC * 2; mini.height = (MZ1 - MZ0) * MESC * 2;
 mini.style.width = (MX1 - MX0) * MESC + 'px'; mini.style.height = (MZ1 - MZ0) * MESC + 'px';
 const aMini = (x, z) => [(x - MX0) * MESC * 2, (z - MZ0) * MESC * 2];
 let ultimoMini = 0;
 function dibujarMini(t) {
   const g = mctx; g.clearRect(0, 0, mini.width, mini.height);
-  g.fillStyle = '#efe8da'; { const [a, b] = aMini(-5.7, -15.5), [c, d] = aMini(5.7, 5.5); g.fillRect(a, b, c - a, d - b); const [e, f] = aMini(-1.5, -18); g.fillRect(e, f, 6 * MESC, 2.5 * MESC * 2); }
+  g.fillStyle = '#efe8da'; { const [a, b] = aMini(-5.7, -15.5), [c, d] = aMini(5.7, 5.5); g.fillRect(a, b, c - a, d - b); const [e, f] = aMini(-1.5, -18); g.fillRect(e, f, 6 * MESC, 2.5 * MESC * 2);
+    const [h, i] = aMini(12, -13), [j, k] = aMini(23, 4.5); g.fillRect(h, i, j - h, k - i); }
   for (const [id, p] of Object.entries(PLANO)) {
     const s = salaPorId[id]; const [a, b] = aMini(p.x0, p.z0), [c, d] = aMini(p.x1, p.z1);
     const activa = id === salaActual || (control && id === control.salaPisada);
     g.globalAlpha = activa ? 0.75 : 0.32; g.fillStyle = s ? s.color : '#999'; g.fillRect(a + 1, b + 1, c - a - 2, d - b - 2);
     g.globalAlpha = 1; g.strokeStyle = '#8a7f6e'; g.lineWidth = 2; g.strokeRect(a, b, c - a, d - b);
-    if (s && s.n !== undefined) { g.fillStyle = '#1b1f24'; g.font = 'bold 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(s.n), (a + c) / 2, (b + d) / 2); }
+    if (s && s.n !== undefined) { g.fillStyle = '#1b1f24'; g.font = 'bold 17px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(s.n), (a + c) / 2, (b + d) / 2); }
   }
   const punto = (x, z, r, color, borde) => { const [a, b] = aMini(x, z); g.beginPath(); g.arc(a, b, r, 0, Math.PI * 2); g.fillStyle = color; g.fill(); if (borde) { g.lineWidth = 2; g.strokeStyle = borde; g.stroke(); } };
   for (const [id, o] of Object.entries(personas3D)) {

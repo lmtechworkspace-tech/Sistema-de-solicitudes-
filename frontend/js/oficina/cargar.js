@@ -54,7 +54,7 @@ async function cargar() {
       sala: p.fantasma ? '' : p.sala_id, fantasma: !!p.fantasma,
       practicante: !!p.practicante, sin_ficha: !!p.sin_ficha, // practicantes: entran con su cuenta, sin ficha en Calidad
       jefatura: p.jefatura_persona_id || null, corto: corto(p.nombre),
-      genero: t.genero || null, audifonos: !!t.audifonos,
+      genero: t.genero || p.genero || null, audifonos: !!(t.audifonos || p.audifonos),
       tarea: t.tarea || (d && d.funciones && d.funciones[0]) || p.cargo,
       descriptor: d, descriptores: p.descriptores || [],
       recorrido: p.recorrido || null, puede_registrar_induccion: !!p.puede_registrar_induccion, inducciones: p.inducciones || null
@@ -63,6 +63,8 @@ async function cargar() {
   // El podcast recibe invitados que no son personal: si nadie del equipo está
   // sentado ahí, se mantienen el entrevistador y el invitado de la plantilla.
   if (!personas.some(p => p.sala === 'podcast')) personas.push(...plantilla.filter(t => t.sala === 'podcast'));
+  // RLD (la empresa de al lado): si el servidor aún no la trae, se ven sus cargos de ejemplo.
+  if (!personas.some(p => String(p.sala).startsWith('rld_'))) personas.push(...plantilla.filter(t => t.sala.startsWith('rld_')));
   D.personas = personas;
   D.modo = 'real';
   D.puede_ordenar = !!r.data.puede_ordenar;

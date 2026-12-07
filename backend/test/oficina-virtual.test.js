@@ -214,7 +214,7 @@ test('presencia en vivo: se ven entre todos, los saludos llegan y quien se va de
 
   // las posiciones absurdas se recortan; «fin» la saca; y sin reportar 8 s, desaparece
   Oficina.presencia(db, { estado: { x: 9999, z: -9999 } }, carla, t0 + 600);
-  assert.deepEqual(Oficina.presencia(db, {}, mira, t0 + 650).otros.find((o) => o.persona_id === 'con').x, 12);
+  assert.deepEqual(Oficina.presencia(db, {}, mira, t0 + 650).otros.find((o) => o.persona_id === 'con').x, 28); // hasta el edificio de RLD
   Oficina.presencia(db, { fin: true }, carla, t0 + 700);
   assert.deepEqual(Oficina.presencia(db, {}, mira, t0 + 800).otros.map((o) => o.persona_id), ['pre']);
   assert.deepEqual(Oficina.presencia(db, {}, mira, t0 + 500 + 8001).otros, []);
@@ -441,4 +441,45 @@ test('las acciones están en el router y piden sesión', async () => {
   ['SESIONES_PORTAL', 'CUENTAS_PORTAL'].forEach((h) => sembrarTabla_(db, h, COLUMNAS[h], []));
   const r = await ejecutarAccion(db, 'getOficinaVirtual', { portal_token: 'no-existe' }, {});
   assert.equal(r.status, 403);
+});
+
+test('RLD, la empresa de al lado: cada uno en su oficina, con o sin ficha, y la asignación a mano manda', () => {
+  const db = db_();
+  sembrarTabla_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL, []);
+  sembrarTabla_(db, 'OFICINA_FANTASMAS', COLUMNAS.OFICINA_FANTASMAS, []);
+  const cuenta = (id, nombre, cargo, correo) => agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: id, nombre, cargo, emails: JSON.stringify([correo]), activo: true });
+  persona(db, 'lm', 'Luis Alberto Mendoza', 'Analista');                    // ficha, marcado fantasma antes
+  cuenta('c-val', 'Valentina Caballero', 'Comercial', 'vale@rld.cl');       // cuenta sin ficha, fantasma
+  cuenta('c-car', 'Carolina Pérez', 'Practicante', 'caro@rld.cl');          // practicante sin ficha
+  cuenta('c-hg', 'Hernán González', 'Operaciones', 'hg@rld.cl');            // apellido con z
+  cuenta('c-car2', 'Carolina Otra', 'Practicante de RR.HH.', 'c2@homepymes.cl'); // practicante de HomePymes: se queda
+  Oficina.marcarFantasma(db, { persona_id: 'lm', fantasma: true }, CTX_ADM);
+  Oficina.marcarFantasma(db, { persona_id: 'cuenta:c-val', fantasma: true }, CTX_ADM);
+
+  const r = Oficina.getOficina(db, {}, CTX_OPERATIVA);
+  const por = Object.fromEntries(r.personas.map((p) => [p.nombre, p]));
+  assert.equal(por['Luis Alberto Mendoza'].sala_id, 'rld_control');
+  assert.ok(!por['Luis Alberto Mendoza'].fantasma);
+  assert.equal(por['Valentina Caballero'].sala_id, 'rld_control');
+  assert.ok(!por['Valentina Caballero'].fantasma);
+  assert.equal(por['Carolina Pérez'].sala_id, 'rld_operaciones');
+  assert.equal(por['Hernán González'].sala_id, 'rld_operaciones');
+  assert.equal(por['Carolina Otra'].sala_id, 'operativo');
+  // quien no está en SIGSO aparece igual, con su nombre y cargo
+  assert.equal(por['Leandro Estay'].sala_id, 'rld_tecnologia');
+  assert.equal(por['Leandro Estay'].persona_id, 'rld:leandro');
+  assert.equal(por['Felipe Álvarez'].cargo, 'Gerente General');
+  // jefaturas: la practicante con Operaciones, el resto con el Gerente General
+  assert.equal(por['Carolina Pérez'].jefatura_persona_id, 'cuenta:c-hg');
+  assert.equal(por['Luis Alberto Mendoza'].jefatura_persona_id, 'rld:felipe');
+  assert.equal(por['Felipe Álvarez'].jefatura_persona_id, '');
+  // una sola vez cada uno, y sin correos
+  assert.equal(r.personas.filter((p) => p.rld === 'luis').length, 1);
+  assert.ok(!JSON.stringify(r.personas).includes('@'));
+
+  // la asignación a mano manda sobre RLD
+  Oficina.asignarPuesto(db, { persona_id: 'lm', sala_id: 'reuniones' }, CTX_ADM);
+  assert.equal(Oficina.getOficina(db, {}, CTX_OPERATIVA).personas.find((p) => p.persona_id === 'lm').sala_id, 'reuniones');
+  // y las oficinas de RLD se pueden asignar
+  assert.ok(!Oficina.asignarPuesto(db, { persona_id: 'gg', sala_id: 'rld_gerencia' }, CTX_ADM)._validationError);
 });

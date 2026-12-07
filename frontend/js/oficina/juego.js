@@ -79,10 +79,13 @@ function pintarArma() { matColor.color.set(color); document.documentElement.styl
 // Techo con luces (solo en primera persona: desde arriba la oficina se ve sin techo, como siempre)
 const techo = new THREE.Group();
 {
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const p of Object.values(PLANO)) { x0 = Math.min(x0, p.x0); x1 = Math.max(x1, p.x1); z0 = Math.min(z0, p.z0); z1 = Math.max(z1, p.z1); }
-  const losa = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 1, z1 - z0 + 1), new THREE.MeshBasicMaterial({ color: '#e9e7e2' }));
-  losa.rotation.x = Math.PI / 2; losa.position.set((x0 + x1) / 2, A.H - 0.005, (z0 + z1) / 2); techo.add(losa);
+  for (const edif of ['', 'rld']) { // una losa por edificio (HomePymes y RLD, el de al lado)
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of Object.values(PLANO)) if ((p.edif || '') === edif) { x0 = Math.min(x0, p.x0); x1 = Math.max(x1, p.x1); z0 = Math.min(z0, p.z0); z1 = Math.max(z1, p.z1); }
+    if (x0 === Infinity) continue;
+    const losa = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 1, z1 - z0 + 1), new THREE.MeshBasicMaterial({ color: '#e9e7e2' }));
+    losa.rotation.x = Math.PI / 2; losa.position.set((x0 + x1) / 2, A.H - 0.005, (z0 + z1) / 2); techo.add(losa);
+  }
   const matLuz = new THREE.MeshBasicMaterial({ color: '#fffdf5' });
   for (const p of Object.values(PLANO)) {
     const l = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(1.1, (p.x1 - p.x0) * 0.4), Math.min(0.5, (p.z1 - p.z0) * 0.3)), matLuz);
@@ -387,7 +390,7 @@ function sonido(tipo) {
 }
 
 // ---------- me pintaron: caigo y revivo en otra oficina ----------
-const SALAS_REVIVIR = Object.keys(PLANO).filter(id => !['bano', 'banom', 'basura', 'almacen'].includes(id));
+const SALAS_REVIVIR = Object.keys(PLANO).filter(id => !['bano', 'banom', 'basura', 'almacen', 'rld_banos', 'rld_bodega'].includes(id));
 function revivir() {
   const c = A.control(); if (!c) return;
   for (let intento = 0; intento < 40; intento++) {

@@ -6,7 +6,7 @@
 // NOMBRES aún no: cada persona muestra su cargo hasta conectar con SIGSO
 // (SGC_PERSONAS + SGC_DESCRIPTORES). Descriptores y comunicaciones: de ejemplo.
 window.OFICINA = {
-  empresa: 'HomePymes',
+  empresa: 'HomePymes y RLD',
   salas: [
     { id: 'recepcion', n: 9, nombre: 'Recepción', color: '#e9a23b',
       que_hace: 'Es lo primero que se ve al entrar por la salida. Aquí está la Gerencia de Facturación y Cobranzas: recibe a clientes y visitas, emite las facturas y sigue los pagos hasta que entran.',
@@ -69,7 +69,48 @@ window.OFICINA = {
     { id: 'comedor', n: 8, nombre: 'Comedor', color: '#a16207',
       que_hace: 'Espacio común para colaciones y café, junto a la recepción. Desde aquí se entra al baño de mujeres y al espacio de los basureros.', procesos: ['Colación', 'Pausas'], comunica: [] },
     { id: 'banom', n: 8.1, nombre: 'Baño de mujeres', color: '#c084a8', que_hace: 'Servicios higiénicos de mujeres. Se entra desde el comedor.', procesos: [], comunica: [] },
-    { id: 'basura', n: 8.2, nombre: 'Basureros', color: '#4d7c0f', que_hace: 'Espacio donde están los basureros y los útiles de aseo, al fondo del comedor.', procesos: [], comunica: [] }
+    { id: 'basura', n: 8.2, nombre: 'Basureros', color: '#4d7c0f', que_hace: 'Espacio donde están los basureros y los útiles de aseo, al fondo del comedor.', procesos: [], comunica: [] },
+
+    // ---- RLD, la empresa de al lado (2026-12-07, plano de evacuación + videos del dueño) ----
+    // Oficina 1 Control y Gestión y Comercial · 2 Tecnología e Innovación · 3 Operaciones · 4 Gerencia.
+    { id: 'rld_control', n: 'R1', empresa: 'RLD', nombre: 'RLD · Control y Gestión y Comercial', color: '#0f766e',
+      que_hace: 'Oficina 1 de RLD, la más grande y junto a la escalera. Aquí se controla la gestión (indicadores, avance y cumplimiento de los servicios) y trabaja el área comercial, que cotiza y cierra con los clientes. Tiene la mesa de reuniones con la TV.',
+      procesos: ['Control de gestión', 'Indicadores', 'Cotizaciones', 'Ventas y seguimiento de clientes'],
+      comunica: [
+        { con: 'rld_gerencia', dir: 'sale', que: 'Indicadores de gestión y estado de las ventas', canal: 'Reunión + informe' },
+        { con: 'rld_operaciones', dir: 'sale', que: 'Servicios vendidos para coordinar su ejecución', canal: 'WhatsApp + correo' },
+        { con: 'rld_tecnologia', dir: 'entra', que: 'Plataformas y reportes para el control', canal: 'En persona' }
+      ] },
+    { id: 'rld_tecnologia', n: 'R2', empresa: 'RLD', nombre: 'RLD · Tecnología e Innovación', color: '#2563eb',
+      que_hace: 'Oficina 2 de RLD. Desarrolla y mantiene las plataformas y herramientas digitales de la empresa (como Gestión Integral) y busca mejoras para los clientes.',
+      procesos: ['Desarrollo de plataformas', 'Soporte tecnológico', 'Innovación'],
+      comunica: [
+        { con: 'rld_control', dir: 'sale', que: 'Plataformas y reportes para el control', canal: 'En persona' },
+        { con: 'rld_gerencia', dir: 'entra', que: 'Prioridades y proyectos nuevos', canal: 'Reunión' },
+        { con: 'rld_operaciones', dir: 'sale', que: 'Herramientas para el trabajo en terreno', canal: 'Plataforma' }
+      ] },
+    { id: 'rld_operaciones', n: 'R3', empresa: 'RLD', nombre: 'RLD · Operaciones', color: '#b45309',
+      que_hace: 'Oficina 3 de RLD, al fondo del pasillo. Administra las operaciones: coordina los servicios vendidos, al personal y lo que se hace en terreno. Aquí también está la practicante del área.',
+      procesos: ['Coordinación de servicios', 'Programación del personal', 'Seguimiento en terreno'],
+      comunica: [
+        { con: 'rld_control', dir: 'entra', que: 'Servicios vendidos para coordinar su ejecución', canal: 'WhatsApp + correo' },
+        { con: 'rld_gerencia', dir: 'sale', que: 'Estado de las operaciones', canal: 'Reunión + WhatsApp' },
+        { con: 'rld_tecnologia', dir: 'entra', que: 'Herramientas para el trabajo en terreno', canal: 'Plataforma' }
+      ] },
+    { id: 'rld_gerencia', n: 'R4', empresa: 'RLD', nombre: 'RLD · Gerencia General', color: '#7f1d1d',
+      que_hace: 'Oficina 4 de RLD, al final del pasillo. Aquí trabaja el Gerente General: fija el rumbo de la empresa, revisa los resultados y recibe a clientes en los sillones.',
+      procesos: ['Dirección de la empresa', 'Revisión de resultados', 'Relación con clientes'],
+      comunica: [
+        { con: 'rld_control', dir: 'entra', que: 'Indicadores de gestión y estado de las ventas', canal: 'Reunión + informe' },
+        { con: 'rld_operaciones', dir: 'entra', que: 'Estado de las operaciones', canal: 'Reunión + WhatsApp' },
+        { con: 'rld_tecnologia', dir: 'sale', que: 'Prioridades y proyectos nuevos', canal: 'Reunión' }
+      ] },
+    { id: 'rld_comedor', empresa: 'RLD', nombre: 'RLD · Comedor', color: '#a16207',
+      que_hace: 'Comedor y cocina de RLD: mueble con cubierta de mármol, dispensador de agua y una mesa junto a la ventana.', procesos: ['Colación', 'Pausas'], comunica: [] },
+    { id: 'rld_banos', empresa: 'RLD', nombre: 'RLD · Baños', color: '#94a3b8', que_hace: 'Baños de RLD, junto a la escalera. Afuera, en la esquina, está el punto de gas.', procesos: [], comunica: [] },
+    { id: 'rld_bodega', empresa: 'RLD', nombre: 'RLD · Bodega', color: '#78716c', que_hace: 'Bodega de RLD, al lado de la escalera: insumos, equipos y archivo.', procesos: ['Insumos', 'Archivo'], comunica: [] },
+    { id: 'rld_escalera', empresa: 'RLD', nombre: 'RLD · Escalera (salida de emergencia)', color: '#16a34a',
+      que_hace: 'Entrada y salida de emergencia de RLD. Las flechas verdes del pasillo llevan a esta escalera; afuera está la zona de seguridad.', procesos: ['Evacuación'], comunica: [] }
   ],
 
   // genero: 'f' mujer, 'm' hombre (lo indicó el dueño). tarea = lo que dice su globo.
@@ -135,11 +176,26 @@ window.OFICINA = {
         funciones: ['Hacer inducciones', 'Dictar charlas', 'Revisar documentación de contratistas'],
         responsabilidades: ['Inducciones al día'],
         habilidades: ['Prevención de riesgos', 'Comunicación'],
-        nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } }
+        nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } },
+
+    // ---- RLD (en la vista de ejemplo, solo el cargo; los nombres llegan desde SIGSO) ----
+    { id: 'r1a', genero: 'm', nombre: 'Analista de Control', cargo: 'Analista de Control', sala: 'rld_control', jefatura: 'r4', tarea: 'Revisando los indicadores de gestión',
+      descriptor: { objetivo: 'Que la gestión de RLD se mida y se controle a tiempo.', funciones: ['Seguir los indicadores de gestión', 'Controlar el avance de los servicios', 'Informar a la Gerencia'], responsabilidades: ['Control de gestión al día'], habilidades: ['Análisis', 'Planillas', 'Orden'], nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } },
+    { id: 'r1b', genero: 'f', nombre: 'Ejecutiva de Ventas', cargo: 'Ejecutiva de Ventas', sala: 'rld_control', jefatura: 'r4', tarea: 'Preparando una cotización',
+      descriptor: { objetivo: 'Conseguir y cuidar a los clientes de RLD.', funciones: ['Cotizar servicios', 'Hacer seguimiento a los prospectos', 'Cerrar ventas'], responsabilidades: ['Metas de venta'], habilidades: ['Comunicación', 'Negociación'], nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } },
+    { id: 'r2', genero: 'm', nombre: 'Gerente de Tecnología e Innovación', cargo: 'Gerente de Tecnología e Innovación', sala: 'rld_tecnologia', jefatura: 'r4', tarea: 'Programando una mejora', audifonos: true,
+      descriptor: { objetivo: 'Que la tecnología de RLD funcione y mejore siempre.', funciones: ['Desarrollar las plataformas', 'Dar soporte tecnológico', 'Proponer innovaciones'], responsabilidades: ['Plataformas operativas'], habilidades: ['Desarrollo de software', 'Innovación'], nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } },
+    { id: 'r3a', genero: 'm', nombre: 'Administrador de Operaciones', cargo: 'Administrador de Operaciones', sala: 'rld_operaciones', jefatura: 'r4', tarea: 'Coordinando los servicios de la semana',
+      descriptor: { objetivo: 'Que cada servicio vendido se ejecute bien y a tiempo.', funciones: ['Coordinar los servicios', 'Programar al personal', 'Seguir el trabajo en terreno'], responsabilidades: ['Operaciones al día'], habilidades: ['Coordinación', 'Liderazgo'], nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } },
+    { id: 'r3b', genero: 'f', nombre: 'Practicante de Operaciones', cargo: 'Practicante · Operaciones', sala: 'rld_operaciones', jefatura: 'r3a', tarea: 'Apoyando la programación', practicante: true,
+      descriptor: { objetivo: 'Apoyar al área de Operaciones.', funciones: ['Apoyar la programación', 'Ordenar la documentación'], responsabilidades: [], habilidades: ['Orden', 'Herramientas digitales'], nivel_educacional: 'Estudiante en práctica', experiencia: 'Práctica profesional' } },
+    { id: 'r4', genero: 'm', nombre: 'Gerente General', cargo: 'Gerente General', sala: 'rld_gerencia', jefatura: null, tarea: 'Revisando los resultados del mes',
+      descriptor: { objetivo: 'Dirigir RLD y hacerla crecer.', funciones: ['Fijar el rumbo de la empresa', 'Revisar los resultados', 'Atender a los clientes clave'], responsabilidades: ['Resultados de la empresa'], habilidades: ['Liderazgo', 'Visión de negocio'], nivel_educacional: 'Por confirmar', experiencia: 'Por confirmar' } }
   ],
 
   // El recorrido sigue el video: se entra por la salida (11) y se termina en la oficina 1.
-  recorrido: ['recepcion', 'reuniones', 'comedor', 'operativo', 'prevencion', 'jefaturas', 'bano', 'podcast', 'almacen', 'plataformas']
+  recorrido: ['recepcion', 'reuniones', 'comedor', 'operativo', 'prevencion', 'jefaturas', 'bano', 'podcast', 'almacen', 'plataformas',
+    'rld_escalera', 'rld_control', 'rld_tecnologia', 'rld_operaciones', 'rld_gerencia', 'rld_comedor']
 };
 // Qué departamento de Solicitudes atiende cada oficina (mismo mapa que el servidor;
 // TECNICO = Soporte de plataformas). Sirve para «Pedirle algo» y las pizarras.
@@ -151,6 +207,7 @@ window.OFICINA.deptos_de_sala = {
 // Rótulo corto sobre la cabeza (mientras no haya nombres reales).
 {
   const corto = { p9: 'Facturación y Cobranzas', p2a: 'Gerenta Adm. y Finanzas', p2b: 'Encargada de Adm.', p3a: 'Asist. Contabilidad', p3b: 'Asist. RR.HH.', p3c: 'Asist. RR.HH.',
-    p1: 'Practicante', p5a: 'Entrevistador', p5b: 'Invitado', p7a: 'Encargada Prevención', p7b: 'Prevencionista' };
+    p1: 'Practicante', p5a: 'Entrevistador', p5b: 'Invitado', p7a: 'Encargada Prevención', p7b: 'Prevencionista',
+    r1a: 'Analista de Control', r1b: 'Ejecutiva de Ventas', r2: 'Gte. Tecnología', r3a: 'Adm. Operaciones', r3b: 'Practicante', r4: 'Gerente General' };
   for (const p of window.OFICINA.personas) p.corto = corto[p.id];
 }

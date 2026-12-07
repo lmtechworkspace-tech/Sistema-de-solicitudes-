@@ -33,7 +33,27 @@ const { COLUMNAS } = require('../db/schema');
 const Calidad = require('./calidadSgc');
 
 // Las salas del plano donde se puede sentar alguien (ids de oficina/datos.js).
-const SALAS_OFICINA = ['recepcion', 'reuniones', 'operativo', 'jefaturas', 'plataformas', 'almacen', 'podcast', 'bano', 'prevencion', 'comedor'];
+const SALAS_OFICINA = ['recepcion', 'reuniones', 'operativo', 'jefaturas', 'plataformas', 'almacen', 'podcast', 'bano', 'prevencion', 'comedor',
+  'rld_control', 'rld_tecnologia', 'rld_operaciones', 'rld_gerencia', 'rld_comedor'];
+
+// RLD, la empresa de al lado (2026-12-07, lo indicó el dueño con el plano de su
+// oficina): quién se sienta en cada oficina. Si la persona existe en SIGSO (ficha
+// o cuenta) se usa esa, y se sienta aquí salvo que alguien la haya asignado a mano
+// a otra sala; si no existe, aparece igual con su nombre y cargo (sin ficha).
+const EQUIPO_RLD = [
+  { id: 'luis', claves: ['luis', 'mendoza'], nombre: 'Luis Mendoza', cargo: 'Analista de Control', sala: 'rld_control', genero: 'm' },
+  { id: 'valentina', claves: ['valentina', 'caballero'], nombre: 'Valentina Caballero', cargo: 'Ejecutiva de Ventas', sala: 'rld_control', genero: 'f' },
+  { id: 'leandro', claves: ['leandro', 'estay'], nombre: 'Leandro Estay', cargo: 'Gerente de Tecnología e Innovación', sala: 'rld_tecnologia', genero: 'm', audifonos: true },
+  { id: 'hernan', claves: ['hernan', 'gonza'], nombre: 'Hernán Gonzáles', cargo: 'Administrador de Operaciones', sala: 'rld_operaciones', genero: 'm' },
+  { id: 'carolina', claves: ['carolina'], nombre: 'Carolina', cargo: 'Practicante de Operaciones', sala: 'rld_operaciones', genero: 'f', practicante: true, jefe: 'hernan' },
+  { id: 'felipe', claves: ['felipe', 'alvarez'], nombre: 'Felipe Álvarez', cargo: 'Gerente General', sala: 'rld_gerencia', genero: 'm', jefe: '' }
+];
+// La practicante se reconoce solo por el nombre: si su cargo dice un área de HomePymes, es de HomePymes.
+const RE_AREA_HOMEPYMES = /rr.?s*hh|recursoss+humanos|contab|plataforma|prevenci|riesgo/i;
+function miembroRld_(nombre, esPracticante, cargo) {
+  const palabras = String(nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).filter(Boolean);
+  return EQUIPO_RLD.find((m) => m.claves.every((c) => palabras.some((w) => w.startsWith(c))) && (!m.practicante || (esPracticante && !RE_AREA_HOMEPYMES.test(String(cargo || ''))))) || null;
+}
 
 // Sugerencia por cargo, en orden: la primera que calza gana.
 const REGLAS_CARGO = [
@@ -126,7 +146,9 @@ function getOficina(db, data, contexto) {
     const conSugerida = grupo.find((p) => p.tipo !== 'EXT' && salaSugerida_(p.cargo));
     const principal = conPuesto || conSugerida || grupo[0];
     const asignada = conPuesto ? puestoDe.get(conPuesto.persona_id) : '';
-    const sala = asignada || (conSugerida ? salaSugerida_(conSugerida.cargo) : '');
+    const esPracticante = grupo.some((p) => RE_PRACTICANTE.test(String(p.cargo || '')));
+    const rld = miembroRld_(principal.nombre, esPracticante, grupo.map((p) => p.cargo).join(' '));
+    const sala = asignada || (rld ? rld.sala : '') || (conSugerida ? salaSugerida_(conSugerida.cargo) : '');
     // primero el cargo de la ficha principal, después los demás
     const orden = [principal].concat(grupo.filter((p) => p !== principal));
     const cargos = orden.map((p) => String(p.cargo || '').trim()).filter((c, i, a) => c && a.indexOf(c) === i);
@@ -137,8 +159,9 @@ function getOficina(db, data, contexto) {
       jefatura_persona_id: fichaPorEmail.get(normalizarEmail_(principal.jefatura_email)) || '',
       descriptor: descs.length ? descs[0].d : null,
       descriptores: descs.map((x) => Object.assign({ cargo: x.cargo }, x.d)),
-      practicante: grupo.some((p) => RE_PRACTICANTE.test(String(p.cargo || '')))
+      practicante: esPracticante
     };
+    if (rld) { fila.rld = rld.id; fila.genero = rld.genero; if (rld.audifonos) fila.audifonos = true; }
     // Recorrido de inducción: la fecha la ve cualquiera; los ítems por registrar,
     // solo su jefatura directa o quien gobierna Calidad (la misma regla de siempre).
     const rec = recorridos.filter((r) => grupo.some((p) => p.persona_id === r.persona_id))
@@ -151,12 +174,19 @@ function getOficina(db, data, contexto) {
     }
     grupo.forEach((p) => idPrincipal.set(p.persona_id, principal.persona_id));
     if (grupo.some((p) => misCorreos.indexOf(normalizarEmail_(p.usuario_email)) !== -1)) yoId = principal.persona_id;
-    if (grupo.some((p) => fichaFantasma.has(p.persona_id))) { fila.fantasma = true; personas.push(fila); continue; }
+    if (!rld && grupo.some((p) => fichaFantasma.has(p.persona_id))) { fila.fantasma = true; personas.push(fila); continue; } // el equipo de RLD tiene puesto
     if (sala) personas.push(fila); else sinOficina.push({ persona_id: principal.persona_id, nombre: fila.nombre, cargo: fila.cargo });
   }
   for (const c of cuentasFantasma) {
     const id = 'cuenta:' + c.cuenta_id;
     if (String(contexto.cuenta_id || '') === String(c.cuenta_id)) yoId = id;
+    const rld = miembroRld_(c.nombre, RE_PRACTICANTE.test(String(c.cargo || '')), c.cargo);
+    if (rld) { // del equipo de RLD: se sienta en su oficina en vez de recorrer
+      const puesto = puestoDe.get(id) || '', asignada = SALAS_OFICINA.indexOf(puesto) !== -1 ? puesto : '';
+      personas.push({ persona_id: id, nombre: c.nombre || rld.nombre, cargo: c.cargo || rld.cargo, sala_id: asignada || rld.sala, sala_asignada: !!asignada,
+        jefatura_persona_id: '', descriptor: null, descriptores: [], practicante: !!rld.practicante, sin_ficha: true, rld: rld.id, genero: rld.genero, audifonos: !!rld.audifonos });
+      continue;
+    }
     personas.push({ persona_id: id, nombre: c.nombre || 'Sin nombre', cargo: c.cargo || '', sala_id: '', sala_asignada: false,
       jefatura_persona_id: '', descriptor: null, descriptores: [], fantasma: true });
   }
@@ -171,17 +201,35 @@ function getOficina(db, data, contexto) {
     if (puesto === 'FUERA') continue;
     const asignada = SALAS_OFICINA.indexOf(puesto) !== -1 ? puesto : '';
     const cargo = String(c.cargo || '').trim();
-    if (!asignada && !RE_PRACTICANTE.test(cargo)) continue;
+    const rld = puesto === 'FUERA' ? null : miembroRld_(c.nombre, RE_PRACTICANTE.test(cargo), cargo);
+    if (!asignada && !rld && !RE_PRACTICANTE.test(cargo)) continue;
     cuentasEnOficina.add(c);
     if (String(contexto.cuenta_id || '') === String(c.cuenta_id)) yoId = id;
-    personas.push({ persona_id: id, nombre: c.nombre || 'Sin nombre', cargo: cargo || 'Practicante',
-      sala_id: asignada || salaSugerida_(cargo) || 'plataformas', sala_asignada: !!asignada,
-      jefatura_persona_id: '', descriptor: null, descriptores: [], practicante: !cargo || RE_PRACTICANTE.test(cargo), sin_ficha: true });
+    const fila = { persona_id: id, nombre: c.nombre || 'Sin nombre', cargo: cargo || (rld ? rld.cargo : 'Practicante'),
+      sala_id: asignada || (rld ? rld.sala : '') || salaSugerida_(cargo) || 'plataformas', sala_asignada: !!asignada,
+      jefatura_persona_id: '', descriptor: null, descriptores: [], practicante: rld ? !!rld.practicante : (!cargo || RE_PRACTICANTE.test(cargo)), sin_ficha: true };
+    if (rld) Object.assign(fila, { rld: rld.id, genero: rld.genero, audifonos: !!rld.audifonos });
+    personas.push(fila);
   }
   // la jefatura apunta a la persona (su ficha principal), y nadie se reporta a sí mismo
   personas.forEach((f) => {
     const jefe = idPrincipal.get(f.jefatura_persona_id) || '';
     f.jefatura_persona_id = jefe === f.persona_id ? '' : jefe;
+  });
+  // RLD: quien del equipo no está en SIGSO aparece igual (con su nombre y cargo), y
+  // la jefatura se completa: la practicante con Operaciones, el resto con el Gerente General.
+  const rldId = {};
+  personas.forEach((p) => { if (p.rld && !rldId[p.rld]) rldId[p.rld] = p.persona_id; });
+  for (const m of EQUIPO_RLD) {
+    if (rldId[m.id]) continue;
+    rldId[m.id] = 'rld:' + m.id;
+    personas.push({ persona_id: rldId[m.id], nombre: m.nombre, cargo: m.cargo, sala_id: m.sala, sala_asignada: false, jefatura_persona_id: '',
+      descriptor: null, descriptores: [], practicante: !!m.practicante, rld: m.id, genero: m.genero, audifonos: !!m.audifonos });
+  }
+  personas.forEach((p) => {
+    if (!p.rld || p.jefatura_persona_id) return;
+    const m = EQUIPO_RLD.find((x) => x.id === p.rld), jefe = m.jefe === undefined ? 'felipe' : m.jefe;
+    if (jefe && rldId[jefe] && rldId[jefe] !== p.persona_id) p.jefatura_persona_id = rldId[jefe];
   });
   personas.sort((a, b) => a.nombre.localeCompare(b.nombre));
   const ordenar = puedeOrdenar_(db, contexto);
@@ -520,7 +568,7 @@ function presencia(db, data, contexto, ahora = Date.now()) {
     const caido = !!e.caido && !!e.juego;
     const v = {
       clave, persona_id: yo.persona_id, nombre: primerNombre_(yo.nombre, 'Visita'),
-      x: recortar(e.x, -12, 12), y: recortar(e.y, 0, 3), z: recortar(e.z, -25, 12), ry: recortar(e.ry, -100, 100), mov: !!e.mov,
+      x: recortar(e.x, -12, 28), y: recortar(e.y, 0, 3), z: recortar(e.z, -25, 12), ry: recortar(e.ry, -100, 100), mov: !!e.mov,
       juego: !!e.juego, voz: !!e.voz, caido, color: COLOR_OK.test(String(e.color || '')) ? String(e.color) : '', ts: ahora,
       // entra al juego o se levanta tras caer: unos segundos sin que lo puedan pintar
       vivoDesde: (antes && antes.juego && !(antes.caido && !caido)) ? antes.vivoDesde : ahora
