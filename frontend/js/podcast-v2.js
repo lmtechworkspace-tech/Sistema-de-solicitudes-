@@ -748,6 +748,13 @@
     return pesos(n);
   }
   function badgePros(x) { return U.badge(nombreDe(com().estados, x.estado), TONO_PROS[x.estado] || 'neutro'); }
+  var TONO_POT = { alto: 'ok', medio: 'alerta', bajo: 'neutro' };
+  var filtroClase_ = '';
+  // La clasificación de la ficha: tipo de prospecto y potencial (sin clasificar se avisa).
+  function badgesClase(x) {
+    if (!x.tipo && !x.potencial) return U.badge('Sin clasificar', 'alerta', true);
+    return (x.tipo ? U.badge(nombreDe(com().clases, x.tipo), 'primario', true) : '') + (x.potencial ? U.badge('Potencial ' + nombreDe(com().potenciales, x.potencial).toLowerCase(), TONO_POT[x.potencial], true) : '');
+  }
   function vistaComercial() {
     var C = com(), T = C.totales || {};
     var resp = quienesHacen('comercial');
@@ -767,10 +774,15 @@
       var x = C.por_linea[l] || {};
       return '<tr><td>' + esc(l) + '</td><td>' + (x.oportunidades || 0) + '</td><td>' + (x.ventas || 0) + '</td><td>' + (x.monto ? pesos(x.monto) : '—') + '</td></tr>';
     }).join('');
-    var orden = ['propuesta', 'reunion', 'contactado', 'nuevo', 'cliente', 'no_se_dio'];
-    var fichas = (C.fichas || []).slice().sort(function (a, b) {
-      return (b.proxima_vencida ? 1 : 0) - (a.proxima_vencida ? 1 : 0) || orden.indexOf(a.estado) - orden.indexOf(b.estado) || b.numero - a.numero;
+    var orden = ['propuesta', 'reunion', 'contactado', 'nuevo', 'cliente', 'no_se_dio'], ordPot = ['alto', 'medio', 'bajo', ''];
+    var todas = C.fichas || [];
+    var fichas = todas.filter(function (x) { return !filtroClase_ || x.tipo === filtroClase_; }).sort(function (a, b) {
+      return (b.proxima_vencida ? 1 : 0) - (a.proxima_vencida ? 1 : 0) || orden.indexOf(a.estado) - orden.indexOf(b.estado) || ordPot.indexOf(a.potencial) - ordPot.indexOf(b.potencial) || b.numero - a.numero;
     });
+    var opsClase = [{ id: '', texto: 'Todos (' + todas.length + ')' }].concat((C.clases || []).map(function (k) { var n = (T.por_clase || {})[k.clave] || 0; return { id: k.clave, texto: k.nombre + (n ? ' (' + n + ')' : '') }; }));
+    var completar = C.por_completar ? '<div class="pc2-completar"><div><b>' + plural(C.por_completar, 'ficha puede completarse', 'fichas pueden completarse') + ' con lo que el invitado contó en su capítulo.</b>' +
+      '<p class="pc2-ayuda">Perfil, necesidades, cómo abordarlo, redes y una clasificación sugerida (tipo, potencial y líneas). Solo se llena lo que está vacío: nada de lo anotado se cambia. Después se revisa y se corrige en cada ficha.</p></div>' +
+      U.boton({ texto: 'Completar con lo que contaron en el podcast', icono: 'destello', variante: 'primario', clase: 'js-pc-completar' }) + '</div>' : '';
     var filas = fichas.map(function (x, i) {
       var quien = [x.cargo, x.empresa].filter(Boolean).join(' · ');
       var prox = x.cerrado ? '' : (x.proxima_accion || x.proxima_fecha)
@@ -778,7 +790,7 @@
         : '<span class="sx2-tenue pc2-pros__prox">Sin próxima acción</span>';
       return '<button type="button" class="pc2-pros sx2-entra js-pc-prospecto" style="--i:' + i + '" data-id="' + esc(x.capitulo_id) + '">' +
         '<span class="pc2-pros__quien"><span class="pc2-prep__cap">' + cap2(x.numero) + '</span><strong>' + esc(x.invitado) + '</strong>' + (quien ? '<span class="sx2-tenue">' + esc(quien) + '</span>' : '') + prox + '</span>' +
-        '<span class="pc2-pros__estado">' + badgePros(x) + (x.lineas.length ? '<span class="pc2-inv__marcas">' + x.lineas.map(function (l) { return U.badge(l, 'primario', true); }).join('') + '</span>' : '') + '</span>' +
+        '<span class="pc2-pros__estado">' + badgePros(x) + '<span class="pc2-inv__marcas">' + badgesClase(x) + '</span>' + (x.lineas.length ? '<span class="pc2-inv__marcas">' + x.lineas.map(function (l) { return U.badge(l, 'primario', true); }).join('') + '</span>' : '') + '</span>' +
         '<span class="pc2-pros__num" title="Contactos que nombró · oportunidades · referidos que trajo · vistas del capítulo">' +
           U.ico('persona', 12) + ' ' + x.contactos.length + ' · ' + U.ico('diana', 12) + ' ' + x.oportunidades.length + ' · ' + U.ico('equipo', 12) + ' ' + x.referidos.length + ' · ' + U.ico('ojo', 12) + ' ' + miles(x.vistas || 0) + '</span>' +
         '<span class="pc2-pros__monto">' + (x.monto ? '<b>' + pesos(x.monto) + '</b>' : '<span class="sx2-tenue">—</span>') + '</span></button>';
@@ -790,8 +802,9 @@
       '</div>' +
       U.card({ i: 7, titulo: 'Fichas de prospecto', icono: 'maletin', sub: plural(fichas.length, 'invitado', 'invitados') + (T.vencidas ? ' · ' + plural(T.vencidas, 'acción atrasada', 'acciones atrasadas') : ''),
         cuerpo: '<p class="pc2-ayuda">Cada invitado es un prospecto. ' + (resp.length ? '<b>' + esc(resp.join(' y ')) + '</b> (Comercial)' : 'Quien cumple la función Comercial') +
-          ' lo llama en los días siguientes a la grabación, con la derivación en la mano, y anota aquí cada gestión, lo que se le propone y lo que se vende.</p>' +
-          (filas ? '<div class="pc2-prosl">' + filas + '</div>' : U.vacio({ icono: 'maletin', titulo: 'Aún no hay invitados' })) });
+          ' lo llama en los días siguientes a la grabación, con la derivación en la mano, y anota aquí cada gestión, lo que se le propone y lo que se vende. Con «Editar ficha» lo clasifica: qué tipo de prospecto es y cuánto potencial tiene.</p>' +
+          completar + '<nav class="pc2-tabs">' + U.segmento(opsClase, filtroClase_, 'js-pc-clase') + '</nav>' +
+          (filas ? '<div class="pc2-prosl">' + filas + '</div>' : U.vacio({ icono: 'maletin', titulo: filtroClase_ ? 'Nadie con esta clasificación' : 'Aún no hay invitados' })) });
   }
   function abrirProspecto(id) {
     var x = fichaPros(id);
@@ -826,8 +839,9 @@
     }).join('') + '</ul>' : '<p class="pc2-ayuda">Sin ventas anotadas. Una venta deja al prospecto «Cliente».</p>');
     var d = U.drawer({
       titulo: x.invitado,
-      subtitulo: '<span class="pc2-inv__marcas">' + badgePros(x) + U.badge(cap2(x.numero), 'primario', true) + x.lineas.map(function (l) { return U.badge(l, 'neutro', true); }).join('') + '</span>',
-      cuerpo: '<div class="pc2-pros-ficha">' + provecho + '<dl class="pc2-epi__datos">' + datos + '</dl>' + (x.nota ? '<p class="pc2-paso__nota">' + U.ico('comentario', 12) + ' ' + esc(x.nota) + '</p>' : '') + gest + ventas + der + refs + '</div>',
+      subtitulo: '<span class="pc2-inv__marcas">' + badgePros(x) + U.badge(cap2(x.numero), 'primario', true) + badgesClase(x) + x.lineas.map(function (l) { return U.badge(l, 'neutro', true); }).join('') + '</span>',
+      cuerpo: '<div class="pc2-pros-ficha">' + provecho + '<dl class="pc2-epi__datos">' + datos + '</dl>' + (x.nota ? '<p class="pc2-paso__nota">' + U.ico('comentario', 12) + ' ' + esc(x.nota) + '</p>' : '') +
+        sabido(x) + gest + ventas + der + refs + '</div>',
       pie: U.boton({ texto: 'Ir al ' + cap2(x.numero), icono: 'derecha', variante: 'fantasma', clase: 'js-pros-cap' }) + '<span style="flex:1"></span>' +
         U.boton({ texto: 'Editar ficha', icono: 'editar', variante: 'fantasma', clase: 'js-pros-editar' }) +
         U.boton({ texto: 'Anotar venta', icono: 'dinero', variante: 'secundario', clase: 'js-pros-venta' }) +
@@ -852,6 +866,13 @@
         });
       }
     });
+  }
+  // Lo que se sabe del invitado por su capítulo: perfil, necesidades, cómo abordarlo y redes.
+  function sabido(x) {
+    var tx = [['Quién es', x.perfil], ['Qué necesita o le preocupa', x.necesidades], ['Cómo abordarlo', x.abordaje], ['Redes', x.redes]].filter(function (k) { return k[1]; });
+    if (!tx.length) return '';
+    return tx.map(function (k) { return '<h4>' + k[0] + '</h4><p class="pc2-texto">' + esc(k[1]).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>') + '</p>'; }).join('') +
+      (x.fuente ? '<p class="sx2-tenue pc2-fuente">Fuente: ' + esc(x.fuente) + (x.url ? ' · <a href="' + esc(x.url) + '" target="_blank" rel="noopener">ver el capítulo</a>' : '') + '</p>' : '');
   }
   function guardarProspecto(d, reabrir) {
     return api('podcastGuardarProspecto', d).then(function (r) {
@@ -898,7 +919,9 @@
     var C = com();
     U.formulario({
       titulo: 'Ficha de prospecto', subtitulo: '<span class="sx2-tenue">' + esc(cap2(x.numero) + ' · ' + x.invitado) + '</span>', boton: 'Guardar', ancho: true,
-      campos: '<div class="pc2-form-fila">' + U.campo('Estado', '<select class="sx2-select" name="estado">' + opciones(C.estados, x.estado) + '</select>') +
+      campos: '<div class="pc2-form-fila">' + U.campo('Tipo de prospecto', '<select class="sx2-select" name="tipo"><option value="">Sin clasificar</option>' + opciones(C.clases || [], x.tipo) + '</select>', (C.clases || []).map(function (k) { return k.nombre + ': ' + k.ayuda; }).join(' ')) +
+          U.campo('Potencial', '<select class="sx2-select" name="potencial"><option value="">Sin clasificar</option>' + opciones(C.potenciales || [], x.potencial) + '</select>') + '</div>' +
+        '<div class="pc2-form-fila">' + U.campo('Estado', '<select class="sx2-select" name="estado">' + opciones(C.estados, x.estado) + '</select>') +
           U.campo('¿Ya era cliente?', '<select class="sx2-select" name="es_cliente"><option value="">Sin revisar</option><option value="si"' + (x.es_cliente === 'si' ? ' selected' : '') + '>Sí</option><option value="no"' + (x.es_cliente === 'no' ? ' selected' : '') + '>No</option></select>', 'Lo que se revisa antes de la grabación para Felipe.') + '</div>' +
         '<fieldset class="pc2-fieldset"><legend>Líneas de interés</legend>' + (C.lineas || []).map(function (l) {
           return '<label class="pc2-opcion"><input type="checkbox" name="linea" value="' + esc(l) + '"' + (x.lineas.indexOf(l) !== -1 ? ' checked' : '') + '> ' + esc(l) + '</label>'; }).join('') + '</fieldset>' +
@@ -906,7 +929,12 @@
           U.campo('Fecha', '<input class="sx2-input" type="date" name="proxima_fecha" value="' + esc(x.proxima_fecha) + '">') + '</div>' +
         '<div class="pc2-form-fila">' + U.campo('Rubro', '<input class="sx2-input" name="rubro" maxlength="160" value="' + esc(x.rubro) + '">') +
           U.campo('Teléfono', '<input class="sx2-input" name="telefono" maxlength="60" value="' + esc(x.telefono) + '">') + '</div>' +
-        U.campo('Correo', '<input class="sx2-input" type="email" name="correo" maxlength="160" value="' + esc(x.correo) + '">') +
+        '<div class="pc2-form-fila">' + U.campo('Empresa', '<input class="sx2-input" name="empresa" maxlength="160" value="' + esc(x.empresa) + '">') +
+          U.campo('Correo', '<input class="sx2-input" type="email" name="correo" maxlength="160" value="' + esc(x.correo) + '">') + '</div>' +
+        U.campo('Quién es', '<textarea class="sx2-input" name="perfil" rows="4" maxlength="3000">' + esc(x.perfil) + '</textarea>') +
+        U.campo('Qué necesita o le preocupa', '<textarea class="sx2-input" name="necesidades" rows="4" maxlength="3000">' + esc(x.necesidades) + '</textarea>') +
+        U.campo('Cómo abordarlo', '<textarea class="sx2-input" name="abordaje" rows="4" maxlength="3000">' + esc(x.abordaje) + '</textarea>') +
+        U.campo('Redes', '<input class="sx2-input" name="redes" maxlength="600" value="' + esc(x.redes) + '">') +
         U.campo('Responsable', '<select class="sx2-select" name="responsable"><option value="">— Sin responsable —</option>' + (datos_.personas || []).map(function (p) {
           return '<option value="' + esc(p.email) + '"' + (p.email === x.responsable ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('') + '</select>', 'Ve las próximas acciones en «Lo mío».') +
         U.campo('Nota', '<textarea class="sx2-input" name="nota" rows="3" maxlength="2000" placeholder="Lo que conviene saber de este prospecto">' + esc(x.nota) + '</textarea>'),
@@ -1061,6 +1089,15 @@
     else if (cl.contains('js-pc-pestana')) { pestana_ = id; conservarScroll(pintarCapitulo); }
     else if (cl.contains('js-pc-abrir')) abrir(id);
     else if (cl.contains('js-pc-prospecto')) abrirProspecto(id);
+    else if (cl.contains('js-pc-clase')) { filtroClase_ = id || ''; conservarScroll(pintar); }
+    else if (cl.contains('js-pc-completar')) {
+      b.disabled = true;
+      api('podcastCompletarFichas', {}).then(function (r) {
+        if (!r || !r.ok) { b.disabled = false; aviso((r && r.message) || 'No se pudieron completar.', 'error'); return; }
+        aviso(r.data.fichas ? plural(r.data.fichas, 'ficha completada', 'fichas completadas') + ' con lo que contaron en el podcast.' : 'No había nada que completar.');
+        cargar(true);
+      });
+    }
     else if (cl.contains('js-pc-volver')) { abierto_ = ''; window.scrollTo(0, 0); pintar(); cargar(true); }
     else if (cl.contains('js-pc-nuevo')) formNuevo();
     else if (cl.contains('js-pc-editar')) { var c = porId(id); if (c) formEditar(c); }

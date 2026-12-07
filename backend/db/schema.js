@@ -926,7 +926,10 @@ const COLUMNAS = {
   // `ventas` = [{ id, fecha, linea, monto, cliente, detalle, por, en }].
   PODCAST_PROSPECTOS: [
     'prospecto_id', 'capitulo_id', 'estado', 'rubro', 'telefono', 'correo', 'es_cliente', 'lineas', 'proxima_accion', 'proxima_fecha',
-    'nota', 'responsable', 'gestiones', 'ventas', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+    'nota', 'responsable', 'gestiones', 'ventas', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa',
+    // 2026-12-07: clasificación (tipo de prospecto y potencial) y lo que se sabe de él
+    // por su capítulo (perfil, necesidades, cómo abordarlo, redes); `fuente` = de dónde salió.
+    'empresa', 'tipo', 'potencial', 'perfil', 'necesidades', 'abordaje', 'redes', 'fuente'
   ],
   MINUTA_DERIVACIONES: [
     'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'

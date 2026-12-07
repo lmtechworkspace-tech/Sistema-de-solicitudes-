@@ -44,6 +44,16 @@ const TIPOS = [
   { clave: 'visita', nombre: 'Visita' }
 ];
 const SI_NO = ['si', 'no'];
+// Clasificación (07-12): qué tipo de prospecto es y cuánto potencial tiene.
+const CLASES = [
+  { clave: 'cliente', nombre: 'Cliente directo', ayuda: 'Puede comprar él mismo (su empresa o su emprendimiento).' },
+  { clave: 'puerta', nombre: 'Puerta a su empresa', ayuda: 'No decide la compra, pero puede presentarnos a quien decide.' },
+  { clave: 'aliado', nombre: 'Aliado', ayuda: 'Institución o profesional con quien conviene una alianza (contenidos, alumnos, referidos).' },
+  { clave: 'difusor', nombre: 'Difusor', ayuda: 'Tiene audiencia en redes que es nuestro público.' }
+];
+const POTENCIAL = [{ clave: 'alto', nombre: 'Alto' }, { clave: 'medio', nombre: 'Medio' }, { clave: 'bajo', nombre: 'Bajo' }];
+const TEXTOS = { perfil: 3000, necesidades: 3000, abordaje: 3000, redes: 600 };
+function esDe_(lista, v) { return lista.some((x) => x.clave === v); }
 
 function leer_(db, t) { try { return leerFilas_(db, t, COLUMNAS[t]); } catch (e) { return []; } }
 function norm_(e) { return String(e || '').trim().toLowerCase(); }
@@ -91,7 +101,11 @@ function ficha_(db, c, fila, postulaciones, equipo) {
   const monto = ventas.reduce((s, v) => s + (Number(v.monto) || 0), 0);
   return {
     prospecto_id: f.prospecto_id || '', capitulo_id: c.capitulo_id, numero: c.numero, estado_capitulo: c.estado, titulo: c.titulo,
-    invitado: c.invitado, cargo: c.cargo, empresa: c.empresa || inv.empresa || dInv.empresa || '',
+    invitado: c.invitado, cargo: c.cargo, empresa: f.empresa || c.empresa || inv.empresa || dInv.empresa || '',
+    tipo: esDe_(CLASES, f.tipo) ? f.tipo : '', potencial: esDe_(POTENCIAL, f.potencial) ? f.potencial : '',
+    perfil: f.perfil || '', necesidades: f.necesidades || '', abordaje: f.abordaje || '', redes: f.redes || '', fuente: f.fuente || '',
+    youtube_id: c.youtube_id || '',
+    empresa_capitulo: c.empresa || '',
     rubro: f.rubro || inv.rubro || dInv.rubro || '', telefono: f.telefono || inv.telefono || dInv.telefono || '', correo: f.correo || inv.correo || dInv.correo || '',
     es_cliente: SI_NO.indexOf(f.es_cliente) !== -1 ? f.es_cliente : '',
     estado, cerrado: CERRADOS.indexOf(estado) !== -1, lineas,
@@ -127,7 +141,9 @@ function vista_(db, capitulos, equipo, hoy) {
   const suma = (fn) => fichas.reduce((s, x) => s + fn(x), 0);
   const clientes = fichas.filter((x) => x.estado === 'cliente').length;
   return {
-    fichas, estados: ESTADOS, tipos: TIPOS, lineas: lineas_(),
+    fichas, estados: ESTADOS, tipos: TIPOS, lineas: lineas_(), clases: CLASES, potenciales: POTENCIAL,
+    // Fichas a las que aún les falta lo que el invitado contó en su capítulo (botón «Completar»).
+    por_completar: fichas.filter((x) => FICHAS_[x.youtube_id] && faltaAlgo_(x, FICHAS_[x.youtube_id])).length,
     totales: {
       invitados: fichas.length,
       contactados: fichas.filter((x) => x.estado !== 'nuevo').length,
@@ -139,7 +155,10 @@ function vista_(db, capitulos, equipo, hoy) {
       referidos: suma((x) => x.referidos.length), vistas: suma((x) => x.vistas || 0),
       gestiones: suma((x) => x.gestiones.length),
       conversion: fichas.length ? Math.round(clientes * 100 / fichas.length) : 0,
-      vencidas: fichas.filter((x) => x.proxima_vencida).length
+      vencidas: fichas.filter((x) => x.proxima_vencida).length,
+      por_clase: CLASES.reduce((o, k) => { o[k.clave] = fichas.filter((x) => x.tipo === k.clave).length; return o; }, {}),
+      por_potencial: POTENCIAL.reduce((o, k) => { o[k.clave] = fichas.filter((x) => x.potencial === k.clave).length; return o; }, {}),
+      sin_clasificar: fichas.filter((x) => !x.tipo || !x.potencial).length
     },
     por_linea
   };
@@ -159,7 +178,10 @@ function guardar(db, data, contexto) {
     if (!esEstado_(d.estado)) return errorValidacion_('estado', 'Ese estado no existe.');
     cambios.estado = d.estado;
   }
-  ['rubro', 'telefono', 'correo'].forEach((k) => { if (d[k] !== undefined) cambios[k] = t_(d[k], 160); });
+  ['rubro', 'telefono', 'correo', 'empresa'].forEach((k) => { if (d[k] !== undefined) cambios[k] = t_(d[k], 160); });
+  Object.keys(TEXTOS).forEach((k) => { if (d[k] !== undefined) cambios[k] = t_(d[k], TEXTOS[k]); });
+  if (d.tipo !== undefined) cambios.tipo = esDe_(CLASES, d.tipo) ? d.tipo : '';
+  if (d.potencial !== undefined) cambios.potencial = esDe_(POTENCIAL, d.potencial) ? d.potencial : '';
   if (d.es_cliente !== undefined) cambios.es_cliente = SI_NO.indexOf(d.es_cliente) !== -1 ? d.es_cliente : '';
   if (d.lineas !== undefined) cambios.lineas = JSON.stringify((Array.isArray(d.lineas) ? d.lineas : []).filter((l) => lineas_().indexOf(l) !== -1));
   if (d.proxima_accion !== undefined) cambios.proxima_accion = t_(d.proxima_accion, 300);
@@ -199,10 +221,45 @@ function guardar(db, data, contexto) {
   if (previa) { actualizarFilaPorId_(db, 'PODCAST_PROSPECTOS', 'prospecto_id', previa.prospecto_id, cambios); return { prospecto_id: previa.prospecto_id, estado: cambios.estado || previa.estado }; }
   const fila = Object.assign({
     prospecto_id: crypto.randomUUID(), capitulo_id: c.capitulo_id, estado: 'nuevo', rubro: '', telefono: '', correo: '', es_cliente: '', lineas: '',
-    proxima_accion: '', proxima_fecha: '', nota: '', responsable: '', gestiones: '[]', ventas: '[]', creado_por: yo, fecha_creacion: ahora_(), activa: true
+    proxima_accion: '', proxima_fecha: '', nota: '', responsable: '', gestiones: '[]', ventas: '[]', creado_por: yo, fecha_creacion: ahora_(), activa: true,
+    empresa: '', tipo: '', potencial: '', perfil: '', necesidades: '', abordaje: '', redes: '', fuente: ''
   }, cambios);
   agregarFila_(db, 'PODCAST_PROSPECTOS', fila);
   return { prospecto_id: fila.prospecto_id, estado: fila.estado };
 }
 
-module.exports = { vista_, guardar, autoDe_, ESTADOS, TIPOS, CERRADOS };
+// --- Completar con lo que contaron en el podcast (07-12) -----------------------------------------
+const FICHAS_ = require('./podcastComercialFichas').FICHAS;
+const CAMPOS_FICHA = ['empresa', 'rubro', 'telefono', 'tipo', 'potencial', 'perfil', 'necesidades', 'abordaje', 'redes', 'proxima_accion', 'proxima_fecha'];
+// ¿Le falta a la ficha algo que la ficha armada sí trae? (vacío en la ficha, lleno en la armada)
+function faltaAlgo_(x, s) {
+  return CAMPOS_FICHA.some((k) => s[k] && !x[k] && !(k === 'empresa' && x.empresa_capitulo)) || (s.lineas && s.lineas.length && !x.lineas.length);
+}
+// Llena SOLO lo vacío de cada ficha con lo que el invitado contó en su capítulo; nunca pisa lo anotado.
+function completar(db, data, contexto) {
+  const P = require('./podcast');
+  if (!P.puede_(contexto, db)) return { _forbidden: true, message: 'El podcast lo ven ADM, gerencia, el equipo del podcast y quienes tienen el módulo Podcast.' };
+  const caps = leer_(db, 'PODCAST_CAPITULOS').filter((c) => activa_(c) && FICHAS_[c.youtube_id]);
+  let fichas = 0, campos = 0;
+  caps.forEach((c) => {
+    const s = FICHAS_[c.youtube_id];
+    const f = filaDe_(db, c.capitulo_id) || {};
+    const d = { capitulo_id: c.capitulo_id };
+    CAMPOS_FICHA.forEach((k) => {
+      if (!s[k] || String(f[k] || '').trim()) return;
+      if (k === 'empresa' && String(c.empresa || '').trim()) return; // la del capítulo ya está
+      d[k] = s[k];
+    });
+    // Líneas: solo si la ficha nunca las anotó (vacío = toma las de la derivación).
+    if (s.lineas && s.lineas.length && !json_(f.lineas, null)) d.lineas = s.lineas;
+    const n = Object.keys(d).length - 1;
+    if (!n) return;
+    const r = guardar(db, d, contexto);
+    if (r && (r._validationError || r._forbidden)) return;
+    if (!String(f.fuente || '').trim()) actualizarFilaPorId_(db, 'PODCAST_PROSPECTOS', 'prospecto_id', r.prospecto_id, { fuente: require('./podcastComercialFichas').FUENTE });
+    fichas++; campos += n;
+  });
+  return { fichas, campos };
+}
+
+module.exports = { vista_, guardar, completar, autoDe_, ESTADOS, TIPOS, CERRADOS, CLASES, POTENCIAL };

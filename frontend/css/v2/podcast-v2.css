@@ -251,3 +251,9 @@ button.pc2-check:focus-visible { outline: 2px solid var(--pc2-acento); outline-o
 }
 .pc2-pros-ficha h4 { margin: 18px 0 6px; font-size: .8125rem; text-transform: uppercase; letter-spacing: .04em; color: var(--sx-texto-3); }
 .pc2-pros-ficha .pc2-ayuda { margin: 0; }
+.pc2-completar { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 12px 0; padding: 12px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--pc2-acento) 8%, transparent); border: 1px solid color-mix(in srgb, var(--pc2-acento) 30%, transparent); }
+.pc2-completar > div { flex: 1; min-width: 260px; }
+.pc2-completar .pc2-ayuda { margin: 4px 0 0; }
+.pc2-pros-ficha .pc2-texto { margin: 0; white-space: pre-wrap; font-size: .9rem; line-height: 1.5; }
+.pc2-pros-ficha .pc2-fuente { margin: 10px 0 0; font-size: .8rem; }

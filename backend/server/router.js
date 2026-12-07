@@ -662,6 +662,8 @@ const ACCIONES = {
   podcastGuardarMiembro: (db, data, contexto) => require('../logica/podcast').guardarMiembro(db, data, contexto),
   // Comercial (06-12): ficha de prospecto de cada invitado, gestiones y ventas.
   podcastGuardarProspecto: (db, data, contexto) => require('../logica/podcastComercial').guardar(db, data, contexto),
+  // 07-12: completar las fichas con lo que cada invitado contó en su capítulo (solo lo vacío).
+  podcastCompletarFichas: (db, data, contexto) => require('../logica/podcastComercial').completar(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),
   proponerResponsabilidades: (db, data, contexto) => Responsabilidades.proponer(db, data, contexto),

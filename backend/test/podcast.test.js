@@ -250,3 +250,32 @@ test('podcast comercial: el provecho junta ventas, contactos, oportunidades, ref
   assert.equal(com.por_linea.GDE.oportunidades, 1);
   assert.equal(com.totales.vistas, 201 + 177 + 335 + 143 + 97 + 32 + 120);
 });
+
+test('podcast comercial: «Completar» llena las 6 fichas con lo del capítulo, solo lo vacío y una vez', () => {
+  const db = crearDbConVale();
+  P.datos(db, {}, CAMILA);
+  let d = P.datos(db, {}, VALE);
+  assert.equal(d.comercial.por_completar, 6);
+  const ramon = d.capitulos.find((c) => c.numero === 2);
+  // Valentina ya anotó algo en la ficha de Ramón: no se pisa.
+  C.guardar(db, { capitulo_id: ramon.capitulo_id, potencial: 'bajo', proxima_accion: 'Lo anotado por Vale' }, VALE);
+  assert.ok(C.completar(db, {}, OTRA)._forbidden);
+  const r = C.completar(db, {}, VALE);
+  assert.equal(r.fichas, 6);
+  d = P.datos(db, {}, VALE);
+  const f = (n) => d.comercial.fichas.find((x) => x.numero === n);
+  assert.equal(f(2).potencial, 'bajo', 'lo anotado se respeta');
+  assert.equal(f(2).proxima_accion, 'Lo anotado por Vale');
+  assert.equal(f(2).tipo, 'cliente');
+  assert.match(f(2).necesidades, /estado de pago/);
+  assert.deepEqual(f(2).lineas, ['GDE', 'HomePymes', 'Prevención']);
+  assert.equal(f(6).empresa, 'Liven Inspección');
+  assert.equal(f(6).telefono, '+56 9 6497 4907');
+  assert.equal(f(5).empresa, 'INACAP Santiago Centro', 'la del capítulo');
+  assert.ok(d.comercial.fichas.every((x) => x.tipo && x.potencial && x.perfil && x.abordaje && x.fuente));
+  assert.ok(d.comercial.fichas.every((x) => x.estado === 'nuevo'), 'no cambia el estado: lo clasifica Valentina');
+  assert.equal(d.comercial.por_completar, 0);
+  assert.equal(d.comercial.totales.sin_clasificar, 0);
+  assert.equal(d.comercial.totales.por_clase.cliente, 2);
+  assert.equal(C.completar(db, {}, VALE).fichas, 0, 'una segunda vez no hace nada');
+});
