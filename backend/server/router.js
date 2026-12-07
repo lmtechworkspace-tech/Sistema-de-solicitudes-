@@ -59,6 +59,7 @@ const Personas = require('../logica/personasSgc');
 const OficinaVirtual = require('../logica/oficinaVirtual');
 const OficinaConvivencia = require('../logica/oficinaConvivencia');
 const Biblioteca = require('../logica/biblioteca');
+const BibliotecaApi = require('../logica/bibliotecaApi');
 const NoConformidades = require('../logica/noConformidadesSgc');
 const Auditorias = require('../logica/auditoriasSgc');
 const Quejas = require('../logica/quejasSgc');
@@ -535,6 +536,10 @@ const ACCIONES = {
   getPermisosBiblioteca: (db, data, contexto) => Biblioteca.getPermisos(db, data, contexto),
   guardarAccesoBiblioteca: (db, data, contexto) => Biblioteca.guardarAcceso(db, data, contexto),
   retirarMaterialBiblioteca: (db, data, contexto) => Biblioteca.retirarMaterial(db, data, contexto),
+  // API de videos para otros sistemas (2026-12-07): claves que crea un administrador.
+  getClavesApiBiblioteca: (db, data, contexto) => BibliotecaApi.getClaves(db, data, contexto),
+  crearClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.crearClave(db, data, contexto),
+  revocarClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.revocarClave(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),

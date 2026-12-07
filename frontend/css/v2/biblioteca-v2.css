@@ -179,3 +179,8 @@ button.bb-mini__titulo { cursor: pointer; } button.bb-mini__titulo:hover { color
 .bb-perm-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; }
 .bb-perm-checks label { display: flex; gap: 6px; align-items: baseline; font-size: .875rem; cursor: pointer; }
 .bb-perm-checks--personas { max-height: 280px; overflow-y: auto; margin-top: 8px; padding: 8px; border: 1px solid var(--sx-borde-suave); border-radius: var(--sx-radio-sm); grid-template-columns: 1fr; }
+
+/* Acceso por API (2026-12-07): la clave recién creada se muestra una sola vez. */
+.bb-api-nueva { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--sx-radio-sm); background: var(--sx-alerta-suave, #fff7e6); border: 1px solid var(--sx-alerta, #f0b429); font-size: .875rem; }
+.bb-api-clave { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.bb-api-clave code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; border-radius: 6px; background: var(--sx-fondo, #fff); font-size: .8125rem; user-select: all; }

@@ -221,7 +221,9 @@ function getBiblioteca(db, data, contexto) {
   const usos = {};
   envios.forEach((e) => { if (Date.parse(e.fecha) >= desde) usos[e.codigo] = (usos[e.codigo] || 0) + 1; });
   lista.forEach((m) => { m.envios_equipo = usos[m.codigo] || 0; });
-  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra };
+  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
+    // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
+    puede_api: contexto.super_admin === true || contexto.rol === 'ADM' };
 }
 
 /** Lo que yo envié: para hacer seguimiento y reenviar. */

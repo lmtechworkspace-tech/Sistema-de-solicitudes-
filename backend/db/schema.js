@@ -517,6 +517,11 @@ const COLUMNAS = {
   BIBLIOTECA_VERSIONES: [
     'version_id', 'material_id', 'codigo', 'numero', 'fecha', 'duracion', 'cambios', 'registrado_por', 'registrado_en'
   ],
+  // Claves de API (2026-12-07, logica/bibliotecaApi.js): otro sistema lee los videos
+  // compartibles. Solo se guarda la huella SHA-256; la clave se muestra una vez.
+  API_CLAVES: [
+    'clave_id', 'nombre', 'prefijo', 'hash', 'alcance', 'creada_por', 'creada_en', 'ultimo_uso', 'usos', 'activa', 'revocada_por', 'revocada_en'
+  ],
   BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha'],
   BIBLIOTECA_ENVIOS: [
     'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha'

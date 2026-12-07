@@ -545,7 +545,60 @@
     return '<section class="sx2-card sx2-entra" style="--i:1"><p style="margin:0">Para cargar o actualizar todo de una vez, usa <strong>Importar planilla</strong> con «Catalogo de videos oficiales.xlsx» (Drive de soporte@rld.cl › Videos oficiales). ' +
       'Se actualiza por código: lo que ya existe se corrige y lo nuevo se agrega. Lo que marques como obligatorio a mano se respeta.</p></section>' +
       '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:2"><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Código</th><th>Empresa</th><th>Material</th><th>Tipo</th><th>Dur.</th><th>Versión</th><th>Estado</th><th>Link</th><th>Inducción</th><th></th></tr></thead><tbody>' +
-      (mats.length ? mats.map(fila).join('') : '<tr><td colspan="10" class="sx2-tenue">Sin material todavía.</td></tr>') + '</tbody></table></div></section>';
+      (mats.length ? mats.map(fila).join('') : '<tr><td colspan="10" class="sx2-tenue">Sin material todavía.</td></tr>') + '</tbody></table></div></section>' +
+      tarjetaApi();
+  }
+
+  // --- Acceso por API (2026-12-07) -------------------------------------------------------
+  // Otro sistema interno lee los videos compartibles con una clave (backend/logica/bibliotecaApi.js).
+  // La clave completa se ve una sola vez, al crearla; en SIGSO queda solo su huella.
+  var clavesApi_ = null, claveNueva_ = null;
+  function tarjetaApi() {
+    if (!datos_.puede_api) return '';
+    if (!clavesApi_) {
+      api('getClavesApiBiblioteca', {}).then(function (r) { clavesApi_ = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' }; if (vista_ === 'catalogo') pintar(true); });
+      clavesApi_ = { cargando: true };
+    }
+    var fecha = function (iso) { return iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
+    var lista = (clavesApi_.claves || []);
+    var nueva = claveNueva_ ? '<div class="bb-api-nueva"><strong>Clave «' + U.esc(claveNueva_.nombre) + '» creada.</strong> Cópiala ahora y entrégasela al desarrollador: <u>no se vuelve a mostrar</u>.' +
+      '<div class="bb-api-clave"><code>' + U.esc(claveNueva_.clave) + '</code>' + U.boton({ texto: 'Copiar', icono: 'enlace', sm: true, clase: 'js-bb-api-copiar' }) + '</div></div>' : '';
+    return '<section class="sx2-card sx2-entra" style="--i:3"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Acceso por API (otros sistemas)</h2>' +
+      U.boton({ texto: 'Crear clave', icono: 'mas', variante: 'fantasma', sm: true, clase: 'js-bb-api-crear' }) + '</div>' +
+      '<p class="sx2-tenue" style="margin:0 0 10px">Otro sistema puede leer los videos que se comparten con clientes (vigentes, con link, no internos ni restringidos) en ' +
+      '<code>' + U.esc((clavesApi_.base) || 'https://api.ctrly.cl/v1/biblioteca/videos') + '</code>, con la cabecera <code>Authorization: Bearer &lt;clave&gt;</code>. Revoca una clave si ya no se usa o si se filtró.</p>' +
+      nueva +
+      (clavesApi_.cargando ? U.esqueleto('tabla', 2) : clavesApi_.error ? '<p class="sx2-tenue">' + U.esc(clavesApi_.error) + '</p>' :
+        lista.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Nombre</th><th>Clave</th><th>Creada</th><th>Último uso</th><th>Estado</th><th></th></tr></thead><tbody>' +
+          lista.map(function (c) {
+            return '<tr data-clave="' + U.esc(c.clave_id) + '"><td><strong>' + U.esc(c.nombre) + '</strong><div class="sx2-tenue" style="font-size:.75rem">' + U.esc(c.creada_por || '') + '</div></td>' +
+              '<td class="bb-mono">' + U.esc(c.prefijo) + '…</td><td class="bb-mono">' + fecha(c.creada_en) + '</td><td class="bb-mono">' + fecha(c.ultimo_uso) + '</td>' +
+              '<td>' + (c.activa ? U.badge('Activa', 'ok') : U.badge('Revocada', 'neutro')) + '</td>' +
+              '<td>' + (c.activa ? U.boton({ texto: 'Revocar', sm: true, variante: 'fantasma', clase: 'js-bb-api-revocar' }) : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="sx2-tenue" style="margin:0">Todavía no hay claves.</p>') +
+      '</section>';
+  }
+  function crearClaveApi() {
+    U.formulario({
+      titulo: 'Nueva clave de API',
+      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Para que otro sistema lea los videos de la Biblioteca.</span>',
+      campos: U.campo('¿Quién la usará?', '<input class="sx2-input" id="bb-api-nombre" name="nombre" required maxlength="80" placeholder="Ej.: Plataforma de capacitación (desarrollador)" />'),
+      boton: 'Crear clave',
+      aviso: function () { return 'Clave creada: cópiala ahora.'; },
+      enviar: function (d) { return api('crearClaveApiBiblioteca', d); },
+      listo: function (r) { claveNueva_ = r && r.data; clavesApi_ = null; pintar(true); }
+    });
+  }
+  function revocarClaveApi(id) {
+    var c = ((clavesApi_ && clavesApi_.claves) || []).filter(function (x) { return x.clave_id === id; })[0];
+    if (!c) return;
+    U.confirmar({ titulo: 'Revocar «' + c.nombre + '»', texto: 'El sistema que la usa dejará de recibir los videos de inmediato. No se puede deshacer: habría que crear otra clave.', boton: 'Revocar', peligro: true }).then(function (si) {
+      if (!si) return;
+      api('revocarClaveApiBiblioteca', { clave_id: id }).then(function (r) {
+        if (r && r.ok) { aviso('Clave revocada.'); if (claveNueva_ && claveNueva_.clave_id === id) claveNueva_ = null; clavesApi_ = null; pintar(true); }
+        else aviso((r && r.message) || 'No se pudo revocar.', 'error');
+      });
+    });
   }
 
   function vistaAvance() {
@@ -792,6 +845,13 @@
     if (ch) { filtroTipo_ = ch.getAttribute('data-v') || ''; pintar(true); return; }
     if (ev.target.closest('.js-bb-nuevo')) { editar(null); return; }
     if (ev.target.closest('.js-bb-importar')) { importar(); return; }
+    if (ev.target.closest('.js-bb-api-crear')) { crearClaveApi(); return; }
+    if (ev.target.closest('.js-bb-api-copiar')) {
+      if (claveNueva_ && navigator.clipboard) navigator.clipboard.writeText(claveNueva_.clave).then(function () { aviso('Clave copiada.'); });
+      return;
+    }
+    var rv = ev.target.closest('.js-bb-api-revocar');
+    if (rv) { revocarClaveApi(rv.closest('tr').getAttribute('data-clave')); return; }
     var rp = ev.target.closest('.js-bb-resp');
     if (rp) {
       var p = rp.getAttribute('data-p'), v = rp.getAttribute('data-v');

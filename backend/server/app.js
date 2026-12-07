@@ -60,11 +60,12 @@ function responderJson(res, codigo, payload, msServidor) {
     // para las llamadas de la plataforma. Se restringira por origen cuando el
     // dominio final este fijo.
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    // Authorization / X-Api-Key: la API de videos de la Biblioteca (bibliotecaApi.js).
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Api-Key, If-None-Match',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     // Medición (SigsoPerf en api.js): cuánto del tiempo de una llamada fue
     // trabajo del servidor y cuánto red. Solo un número, sin datos.
-    'Access-Control-Expose-Headers': 'X-Server-Ms',
+    'Access-Control-Expose-Headers': 'X-Server-Ms, ETag',
     'Timing-Allow-Origin': '*'
   };
   if (msServidor != null) cabeceras['X-Server-Ms'] = String(msServidor);
@@ -174,6 +175,27 @@ async function manejar(req, res, db) {
       'Content-Security-Policy': "default-src 'none'; img-src https:; style-src 'unsafe-inline'"
     });
     return res.end(html);
+  }
+
+  // API de videos de la Biblioteca (2026-12-07, logica/bibliotecaApi.js): solo
+  // lectura, con clave de API en la cabecera. ETag: si nada cambió, 304 sin cuerpo.
+  const mVideos = req.method === 'GET' && ruta.match(/^\/v1\/biblioteca\/videos(?:\/([\w-]{1,20}))?$/);
+  if (mVideos) {
+    if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
+    const BibliotecaApi = require('../logica/bibliotecaApi');
+    const acceso = BibliotecaApi.autenticar(db, req.headers);
+    if (acceso.error) return responderJson(res, acceso.status, { ok: false, error: acceso.error });
+    const r = mVideos[1] ? BibliotecaApi.uno(db, mVideos[1])
+      : BibliotecaApi.listar(db, { empresa: url.searchParams.get('empresa'), tipo: url.searchParams.get('tipo'), desde: url.searchParams.get('desde') });
+    if (r.error) return responderJson(res, r.status, { ok: false, error: r.error });
+    // El ETag no considera «generado_en» (cambia en cada pedido y anularía el 304).
+    const sinHora = Object.assign({}, r.data); delete sinHora.generado_en;
+    const etag = 'W/"' + require('node:crypto').createHash('sha1').update(JSON.stringify(sinHora)).digest('base64url') + '"';
+    const comunes = { 'ETag': etag, 'Cache-Control': 'private, max-age=60', 'Vary': 'Authorization, X-Api-Key', 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag' };
+    if (String(req.headers['if-none-match'] || '') === etag) { res.writeHead(304, comunes); return res.end(); }
+    const cuerpo = JSON.stringify({ ok: true, data: r.data });
+    res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(cuerpo) }, comunes));
+    return res.end(cuerpo);
   }
 
   // Adjuntos de solicitudes (reemplazo de los enlaces de Drive): la URL que
