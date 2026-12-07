@@ -160,6 +160,22 @@ async function manejar(req, res, db) {
     return res.end();
   }
 
+  // Enlace del testimonio del podcast (07-12): vista previa con el nombre y la
+  // portada de YouTube del invitado para WhatsApp/correo; lleva a testimonio.html.
+  const mTes = req.method === 'GET' && ruta.match(/^\/t\/([\w-]{1,60})$/);
+  if (mTes) {
+    if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
+    const html = await require('../logica/podcastTestimonios').vistaPreviaHtml(db, mTes[1]);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; img-src https:; style-src 'unsafe-inline'"
+    });
+    return res.end(html);
+  }
+
   // Adjuntos de solicitudes (reemplazo de los enlaces de Drive): la URL que
   // guarda ARCHIVOS trae una llave propia por archivo -- ver
   // logica/archivosSolicitud.js. Sin llave válida, el mismo 404 que si no

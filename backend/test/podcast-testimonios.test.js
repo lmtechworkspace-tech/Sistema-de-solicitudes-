@@ -150,3 +150,21 @@ test('el correo y el teléfono del invitado salen de su formulario, para mandarl
   assert.equal(t.telefono, '+56 9 1111 2222');
   assert.ok(!JSON.stringify(T.paginaPublica(db, { token: r.token })).includes('osvaldo@obra.cl'), 'la página pública no lo muestra');
 });
+
+test('enlace con vista previa personal: su nombre, la portada de su capítulo y lleva a la página', async () => {
+  const db = crearDb();
+  P.datos(db, {}, CAMILA);
+  const cap = leerFilas_(db, 'PODCAST_CAPITULOS', COLUMNAS.PODCAST_CAPITULOS).find((c) => c.youtube_id);
+  const r = T.pedir(db, { capitulo_id: cap.capitulo_id }, CAMILA);
+  const fetchReal = global.fetch;
+  global.fetch = async () => ({ ok: false });
+  try {
+    const html = await T.vistaPreviaHtml(db, r.token);
+    const nombre = String(cap.invitado).split(/\s+/)[0];
+    assert.ok(html.includes('og:title" content="' + nombre + ', deja tu testimonio'), html);
+    assert.ok(html.includes('https://i.ytimg.com/vi/' + cap.youtube_id + '/hqdefault.jpg'));
+    assert.ok(html.includes('url=https://sigso.ctrly.cl/testimonio.html?t=' + r.token));
+    const malo = await T.vistaPreviaHtml(db, '<script>alert(1)</script>');
+    assert.ok(malo.includes('compartir-testimonio.jpg') && !malo.includes('<script>'));
+  } finally { global.fetch = fetchReal; }
+});

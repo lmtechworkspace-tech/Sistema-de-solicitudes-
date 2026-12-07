@@ -295,7 +295,60 @@ function guardar(db, data, contexto) {
   return { testimonio_id: x.testimonio_id, estado: cambios.estado || x.estado };
 }
 
+// --- ENLACE CON VISTA PREVIA PERSONAL (07-12) -----------------------------------------------
+// GitHub Pages es estático: la vista previa de WhatsApp/correo (Open Graph) sería la misma
+// para todos. El enlace que se comparte pasa por la API (/t/<token>): devuelve una página
+// mínima con SU nombre y la portada de YouTube de SU capítulo, y lleva al instante a
+// testimonio.html. Sin token válido, la vista previa genérica y la misma redirección.
+const URL_PAGINA = (process.env.PODCAST_TESTIMONIO_URL || 'https://sigso.ctrly.cl/testimonio.html');
+const IMG_GENERICA = 'https://sigso.ctrly.cl/assets/podcast/compartir-testimonio.jpg';
+const portadas_ = new Map(); // youtube_id -> url (maxres si existe; si no, hq)
+async function portadaYoutube_(id) {
+  if (!/^[\w-]{6,20}$/.test(id || '')) return '';
+  if (portadas_.has(id)) return portadas_.get(id);
+  const max = 'https://i.ytimg.com/vi/' + id + '/maxresdefault.jpg';
+  let url = 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
+  try {
+    const r = await fetch(max, { method: 'HEAD', signal: AbortSignal.timeout(2500) });
+    if (r.ok) url = max;
+    portadas_.set(id, url);
+  } catch (e) { /* sin red: hq, sin guardar */ }
+  return url;
+}
+function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function primerNombre_(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+
+async function vistaPreviaHtml(db, token) {
+  const x = porToken_(db, token);
+  const destino = URL_PAGINA + (x ? '?t=' + encodeURIComponent(x.token) : '');
+  const cap = x ? capitulo_(db, x.capitulo_id) : null;
+  const nombre = primerNombre_((x && x.nombre) || (cap && cap.invitado));
+  let titulo = 'Deja tu testimonio · Vida de Contratistas';
+  let desc = 'Gracias por ser parte del podcast. Cuéntanos cómo lo viviste, en palabras o con un video corto: toma 5 minutos.';
+  let img = IMG_GENERICA; let ancho = 1200; let alto = 630;
+  if (x) {
+    if (nombre) titulo = nombre + ', deja tu testimonio · Vida de Contratistas';
+    if (cap && (cap.numero || cap.titulo)) desc = 'Tu capítulo' + (Number(cap.numero) ? ' ' + String(cap.numero).padStart(2, '0') : '') + (cap.titulo ? ': «' + cap.titulo + '»' : '') + '. Cuéntanos cómo lo viviste, en palabras o con un video corto: toma 5 minutos.';
+    const yt = cap ? await portadaYoutube_(cap.youtube_id) : '';
+    if (yt) { img = yt; ancho = /maxres/.test(yt) ? 1280 : 480; alto = /maxres/.test(yt) ? 720 : 360; }
+  }
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta name="robots" content="noindex">' +
+    '<title>' + esc_(titulo) + '</title>' +
+    '<meta property="og:type" content="website"><meta property="og:site_name" content="Vida de Contratistas">' +
+    '<meta property="og:title" content="' + esc_(titulo) + '">' +
+    '<meta property="og:description" content="' + esc_(desc) + '">' +
+    '<meta property="og:image" content="' + esc_(img) + '">' +
+    '<meta property="og:image:width" content="' + ancho + '"><meta property="og:image:height" content="' + alto + '">' +
+    '<meta property="og:locale" content="es_CL"><meta name="twitter:card" content="summary_large_image">' +
+    '<meta http-equiv="refresh" content="0;url=' + esc_(destino) + '">' +
+    '</head><body style="background:#0E0F12;color:#F2F0EC;font-family:sans-serif;text-align:center;padding:40px">' +
+    '<p><a style="color:#FC6902" href="' + esc_(destino) + '">Abrir mi testimonio</a></p></body></html>';
+}
+
 module.exports = {
+  vistaPreviaHtml,
   paginaPublica, enviar, lista, pedir, guardar, deCapitulo_, porRevisar_, tipoMedia_,
   ESTADOS, PERMISOS, LO_MEJOR, CANALES, _reiniciarTopes: () => envios_.clear()
 };

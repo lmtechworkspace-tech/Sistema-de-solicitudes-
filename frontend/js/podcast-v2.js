@@ -746,7 +746,11 @@
   var TONO_TES = { PEDIDO: 'primario', RECIBIDO: 'alerta', LISTO: 'ok', USADO: 'ok', ARCHIVADO: 'neutro' };
   var TONO_PERMISO = { nombre: 'ok', anonimo: 'primario', interno: 'alerta' };
   var CORTO_PERMISO = { nombre: 'Publicable con nombre', anonimo: 'Publicable sin nombre', interno: 'Solo interno' };
-  function enlaceTestimonio(token) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'testimonio.html?t=' + encodeURIComponent(token); }
+  // Pasa por la API (/t/<token>): así WhatsApp y el correo muestran SU nombre y la portada de SU capítulo (07-12).
+  function enlaceTestimonio(token) {
+    var api = ''; try { api = new URL((window.SIGSO_CONFIG || {}).NODE_API_URL).origin; } catch (e) { /* */ }
+    return api ? api + '/t/' + encodeURIComponent(token) : location.origin + location.pathname.replace(/[^/]*$/, '') + 'testimonio.html?t=' + encodeURIComponent(token);
+  }
   function numeroWsp(tel) {
     var num = String(tel || '').replace(/\D/g, '');
     if (num.length === 9 && num[0] === '9') num = '56' + num;
@@ -837,7 +841,7 @@
       '<code class="pc2-enlace-caja">' + esc(url) + '</code><div class="pc2-enlace-inv__acc">' +
       botonesCompartir({ url: url, wsp: wspTestimonio(t), correo: t.correo, asunto: 'Gracias por ser parte de Vida de Contratistas', mensaje: mensajeTestimonio(t) }) + '</div>' +
       '<p class="pc2-ayuda">' + [numeroWsp(t.telefono) ? '' : 'No tenemos su teléfono: WhatsApp te pedirá elegir el contacto.', t.correo ? '' : 'No tenemos su correo: escríbelo al abrir el correo.'].filter(Boolean).join(' ') +
-      ' El enlace se ve con imagen y título al compartirlo.</p></div>';
+      ' Al compartirlo, el enlace se ve con su nombre y la portada de su capítulo.</p></div>';
   }
   function fichaTestimonio(t) {
     var media = t.media_url ? (t.es_video
