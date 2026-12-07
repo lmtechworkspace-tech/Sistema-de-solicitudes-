@@ -216,6 +216,29 @@
     });
   });
 
+  // --- Su portada de YouTube en la cabecera: se ve a sí mismo y le dan ganas de responder ---
+  // maxresdefault no existe en todos los videos (YouTube responde una imagen gris de 120 px): se prueba y si no, hqdefault.
+  function ponerPortada(c) {
+    var id = encodeURIComponent(c.youtube_id);
+    var probar = function (calidad, siNo) {
+      var im = new Image();
+      im.onload = function () { if (im.naturalWidth > 200) listo(im.src); else siNo(); };
+      im.onerror = siNo;
+      im.src = 'https://i.ytimg.com/vi/' + id + '/' + calidad + '.jpg';
+    };
+    function listo(src) {
+      $('vt-portada-img').src = src;
+      $('vt-portada-img').alt = 'Portada de tu capítulo' + (c.titulo ? ': ' + c.titulo : '');
+      $('vt-portada').href = 'https://www.youtube.com/watch?v=' + id;
+      $('vt-portada-etiqueta').textContent = c.numero ? 'Tu capítulo · CAP ' + (c.numero < 10 ? '0' : '') + c.numero : 'Tu capítulo';
+      $('vt-portada-titulo').textContent = c.titulo || '';
+      $('vt-portada').hidden = false;
+      document.querySelector('.vp-hero__foto').style.backgroundImage = 'url("' + src + '")';
+      document.querySelector('.vt-hero').classList.add('vt-hero--cap');
+    }
+    probar('maxresdefault', function () { probar('hqdefault', function () { /* sin portada: queda la foto del set */ }); });
+  }
+
   // --- Carga ---
   function tarjetaCapitulo(c) {
     if (!c || !c.youtube_id) return '';
@@ -234,7 +257,7 @@
       var nom = primerNombre(r.nombre);
       if (nom) $('vt-saludo').textContent = 'Gracias, ' + nom;
       window.__vtCapitulo = tarjetaCapitulo(r.capitulo);
-      if (r.capitulo && r.capitulo.youtube_id) { $('vt-ver-cap').href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(r.capitulo.youtube_id); $('vt-ver-cap').textContent = 'Ver mi capítulo'; }
+      if (r.capitulo && r.capitulo.youtube_id) { $('vt-ver-cap').href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(r.capitulo.youtube_id); $('vt-ver-cap').textContent = 'Ver mi capítulo'; ponerPortada(r.capitulo); }
       if (r.cerrado) return estado('<div class="vp-estado__icono">✅</div><h2>Ya tenemos tu testimonio</h2><p>¡Gracias! Si quieres cambiar algo, escríbele al equipo del podcast.</p>' + window.__vtCapitulo);
       e.topeMb = r.tope_mb || 50;
       armarEstrellas(); armarChips(r.lo_mejor || []); armarPermisos(r.permisos || []);

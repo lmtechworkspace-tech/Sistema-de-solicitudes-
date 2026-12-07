@@ -29,15 +29,23 @@
 <body>
   <header class="vp-hero vt-hero">
     <div class="vp-hero__foto" aria-hidden="true"></div>
-    <div class="vp-hero__contenido">
-      <img class="vp-hero__logo" src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas Podcast" width="150" height="150" />
-      <p class="vp-hero__lema">Gracias por contar tu historia</p>
-      <h1 class="vp-hero__titulo" id="vt-saludo">Tu testimonio</h1>
-      <p class="vp-hero__bajada" id="vt-bajada">Fue un gusto tenerte en Vida de Contratistas. Cuéntanos cómo lo viviste: tus palabras ayudan a que más gente de la construcción se anime a contar la suya.</p>
-      <div class="vp-hero__acciones">
-        <a class="vp-boton" href="#vt-formulario">Dejar mi testimonio</a>
-        <a class="vp-boton vp-boton--borde" id="vt-ver-cap" href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">Ver el canal</a>
+    <div class="vp-hero__contenido vt-hero__grilla">
+      <div class="vt-hero__txt">
+        <img class="vp-hero__logo" src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas Podcast" width="150" height="150" />
+        <p class="vp-hero__lema">Gracias por contar tu historia</p>
+        <h1 class="vp-hero__titulo" id="vt-saludo">Tu testimonio</h1>
+        <p class="vp-hero__bajada" id="vt-bajada">Fue un gusto tenerte en Vida de Contratistas. Cuéntanos cómo lo viviste: tus palabras ayudan a que más gente de la construcción se anime a contar la suya.</p>
+        <div class="vp-hero__acciones">
+          <a class="vp-boton" href="#vt-formulario">Dejar mi testimonio</a>
+          <a class="vp-boton vp-boton--borde" id="vt-ver-cap" href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">Ver el canal</a>
+        </div>
       </div>
+      <!-- Su propia portada de YouTube (solo si el capítulo ya está publicado). -->
+      <a class="vt-portada" id="vt-portada" target="_blank" rel="noopener" hidden>
+        <span class="vt-portada__etiqueta" id="vt-portada-etiqueta">Tu capítulo</span>
+        <span class="vt-portada__marco"><img id="vt-portada-img" alt="" /><span class="vt-portada__play" aria-hidden="true"></span></span>
+        <span class="vt-portada__titulo" id="vt-portada-titulo"></span>
+      </a>
     </div>
   </header>
 
