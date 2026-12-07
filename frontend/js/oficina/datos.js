@@ -5,6 +5,7 @@
 // Cargos, cuántas personas y si son hombres o mujeres: lo dijo el dueño.
 // NOMBRES aún no: cada persona muestra su cargo hasta conectar con SIGSO
 // (SGC_PERSONAS + SGC_DESCRIPTORES). Descriptores y comunicaciones: de ejemplo.
+// Al lado, RLD (2026-12-07): salas rld_* y su equipo (los nombres llegan desde SIGSO).
 window.OFICINA = {
   empresa: 'HomePymes y RLD',
   salas: [
