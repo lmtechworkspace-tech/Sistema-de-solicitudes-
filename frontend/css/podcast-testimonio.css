@@ -1,0 +1,41 @@
+/* Página del testimonio del invitado (07-12): se apoya en podcast-publico.css. */
+.vt-hero { min-height: 72vh; }
+.vt-opcional { font-weight: 500; color: var(--vp-suave); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin-left: 6px; }
+
+.vt-estrellas { display: flex; gap: 6px; }
+.vt-estrella { font: inherit; font-size: 40px; line-height: 1; background: none; border: 0; padding: 2px; color: var(--vp-borde); cursor: pointer; transition: color .12s, transform .12s; }
+.vt-estrella:hover { transform: scale(1.12); }
+.vt-estrella[aria-checked="true"], .vt-estrella.encendida { color: var(--vp-naranjo); }
+.vt-estrellas__txt { margin: 0; font-size: 14px; color: var(--vp-naranjo-2); min-height: 1.4em; font-weight: 700; }
+.vp-campo--error .vt-estrellas { outline: 1px solid var(--vp-error); border-radius: 10px; }
+
+.vt-archivo { min-height: 120px; }
+.vt-archivo--foto { min-height: 160px; max-width: 360px; }
+.vt-vista { margin-top: 10px; }
+.vt-vista video { width: 100%; max-height: 420px; border-radius: 12px; background: #000; display: block; }
+.vt-vista audio { width: 100%; }
+.vt-vista__acc { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--vp-suave); }
+
+.vt-permisos { border: 0; padding: 0; }
+.vt-legend { font-size: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; color: #DDDBD6; margin-bottom: 8px; }
+.vt-permiso { display: flex; gap: 12px; align-items: flex-start; background: var(--vp-fondo); border: 1px solid var(--vp-borde); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; font-weight: 500; }
+.vt-permiso:has(input:checked) { border-color: var(--vp-naranjo); background: rgba(252,105,2,.08); }
+.vt-permiso input { width: 20px; height: 20px; accent-color: var(--vp-naranjo); flex: none; margin: 1px 0 0; }
+.vt-permiso small { display: block; color: var(--vp-suave); font-weight: 400; }
+.vp-campo--error .vt-permiso { border-color: var(--vp-error); }
+
+.vt-progreso { margin: 8px 0 4px; }
+.vt-progreso__barra { height: 8px; border-radius: 4px; background: var(--vp-borde); overflow: hidden; }
+.vt-progreso__barra span { display: block; height: 100%; width: 0; background: var(--vp-naranjo); transition: width .2s; }
+.vt-progreso p { margin: 6px 0 0; font-size: 13px; color: var(--vp-suave); text-align: center; }
+
+.vt-cap { display: flex; gap: 14px; align-items: center; max-width: 460px; margin: 18px auto 0; text-decoration: none; color: inherit; background: var(--vp-fondo); border: 1px solid var(--vp-borde); border-radius: 12px; padding: 10px; text-align: left; }
+.vt-cap img { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: #000; flex: none; }
+.vt-cap:hover { border-color: var(--vp-naranjo); }
+
+@media (max-width: 680px) {
+  .vt-hero { min-height: 70vh; }
+  .vt-estrella { font-size: 44px; }
+  .vt-cap img { width: 96px; }
+}
+@media (prefers-reduced-motion: reduce) { .vt-estrella, .vt-progreso__barra span { transition: none; } }

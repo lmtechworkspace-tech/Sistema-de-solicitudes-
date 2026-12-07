@@ -162,6 +162,7 @@ function esArchivoPropio(archivo) {
  * Para GET /v1/archivo/<id>?k=<llave>: devuelve { buffer, mime, nombre } o null
  * (si no existe o la llave no coincide: misma respuesta, no se distingue).
  */
+const cacheMedia_ = new Map();
 async function servirArchivo(db, archivoId, llave) {
   if (!/^[0-9a-f-]{36}$/.test(String(archivoId || '')) || !llave) return null;
   const a = leerFilas_(db, 'ARCHIVOS', COLUMNAS.ARCHIVOS).find((x) => x.archivo_id === archivoId);
@@ -169,9 +170,19 @@ async function servirArchivo(db, archivoId, llave) {
   const guardada = (String(a.url).match(/[?&]k=([^&]+)/) || [])[1] || '';
   const x = Buffer.from(String(llave)), y = Buffer.from(guardada);
   if (x.length !== y.length || !crypto.timingSafeEqual(x, y)) return null;
+  // Video y audio se piden por rangos (varias veces seguidas): se guardan unos
+  // minutos en memoria para no bajarlos enteros del almacén en cada pedazo.
+  const media = /^(video|audio)\//.test(a.tipo_mime || '');
+  const enCache = media ? cacheMedia_.get(archivoId) : null;
+  if (enCache && Date.now() - enCache.t < 10 * 60000) return enCache.archivo;
   const d = await Almacenamiento.descargarArchivo_(claveR2_(a.solicitud_id, a.archivo_id));
   if (!d.ok) return null;
-  return { buffer: Buffer.from(d.contenido_base64, 'base64'), mime: a.tipo_mime || d.content_type, nombre: a.nombre_original || 'archivo' };
+  const archivo = { buffer: Buffer.from(d.contenido_base64, 'base64'), mime: a.tipo_mime || d.content_type, nombre: a.nombre_original || 'archivo' };
+  if (media) {
+    cacheMedia_.set(archivoId, { t: Date.now(), archivo });
+    while (cacheMedia_.size > 3) cacheMedia_.delete(cacheMedia_.keys().next().value);
+  }
+  return archivo;
 }
 
 /** Borra el objeto en R2 de un adjunto propio (los de Drive no se tocan). */

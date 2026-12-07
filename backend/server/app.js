@@ -192,6 +192,27 @@ async function manejar(req, res, db) {
     // que carga la imagen misma; sin esto Safari/Firefox la muestran mal o en blanco.
     // Scripts siguen prohibidos (default-src 'none' + sandbox).
     if (/^image\//.test(archivo.mime)) cabeceras['Content-Security-Policy'] = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
+    // Video y audio (testimonios del podcast, 07-12): se reproducen en la página
+    // y aceptan rangos (Safari no reproduce un video sin ellos, y así se puede adelantar).
+    if (/^(video|audio)\//.test(archivo.mime)) {
+      cabeceras['Content-Disposition'] = "inline; filename*=UTF-8''" + encodeURIComponent(archivo.nombre);
+      cabeceras['Content-Security-Policy'] = "sandbox; default-src 'none'; media-src 'self'";
+      cabeceras['Accept-Ranges'] = 'bytes';
+      const total = archivo.buffer.length;
+      const rango = String(req.headers.range || '').match(/^bytes=(\d*)-(\d*)$/);
+      if (rango && (rango[1] || rango[2])) {
+        let ini = rango[1] ? Number(rango[1]) : Math.max(0, total - Number(rango[2]));
+        let fin = rango[1] && rango[2] ? Math.min(Number(rango[2]), total - 1) : total - 1;
+        if (ini >= total || ini > fin) {
+          res.writeHead(416, { 'Content-Range': 'bytes */' + total });
+          return res.end();
+        }
+        cabeceras['Content-Range'] = 'bytes ' + ini + '-' + fin + '/' + total;
+        cabeceras['Content-Length'] = fin - ini + 1;
+        res.writeHead(206, cabeceras);
+        return res.end(archivo.buffer.subarray(ini, fin + 1));
+      }
+    }
     res.writeHead(200, cabeceras);
     return res.end(archivo.buffer);
   }

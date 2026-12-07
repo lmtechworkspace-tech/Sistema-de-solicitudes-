@@ -193,6 +193,8 @@ const ACCIONES_PUBLICAS = new Set([
   // Podcast (2026-12-05): el formulario del invitado, sin cuenta por diseño (enlace
   // personal con token o postulación abierta si el módulo la activó; topes adentro).
   'podcastFormularioPublico', 'podcastEnviarFormulario',
+  // 07-12: la página del testimonio del invitado (enlace personal con token; topes adentro).
+  'podcastTestimonioPublico', 'podcastEnviarTestimonio',
   // Fase "Recuperar contraseña" (Arquitectura de Accesos, 2026-09-19):
   // quien la pide todavía no tiene sesión -- es justamente el problema
   // que resuelven. Anti-enumeración adentro de recuperarPassword.js, no
@@ -664,6 +666,12 @@ const ACCIONES = {
   podcastGuardarProspecto: (db, data, contexto) => require('../logica/podcastComercial').guardar(db, data, contexto),
   // 07-12: completar las fichas con lo que cada invitado contó en su capítulo (solo lo vacío).
   podcastCompletarFichas: (db, data, contexto) => require('../logica/podcastComercial').completar(db, data, contexto),
+  // 07-12: testimonios y agradecimientos de los invitados (para sacar contenido).
+  podcastTestimonioPublico: (db, data) => require('../logica/podcastTestimonios').paginaPublica(db, data),
+  podcastEnviarTestimonio: (db, data) => require('../logica/podcastTestimonios').enviar(db, data),
+  podcastTestimonios: (db, data, contexto) => require('../logica/podcastTestimonios').lista(db, data, contexto),
+  podcastPedirTestimonio: (db, data, contexto) => require('../logica/podcastTestimonios').pedir(db, data, contexto),
+  podcastGuardarTestimonio: (db, data, contexto) => require('../logica/podcastTestimonios').guardar(db, data, contexto),
   // Plan de control (P2): mapa de responsabilidades de cada persona.
   listarResponsabilidades: (db, data, contexto) => Responsabilidades.listar(db, data, contexto),
   proponerResponsabilidades: (db, data, contexto) => Responsabilidades.proponer(db, data, contexto),

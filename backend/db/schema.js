@@ -920,6 +920,17 @@ const COLUMNAS = {
     // 2026-12-05: valoración del equipo (1-5), etiquetas de la revisión y de qué postulación viene un referido.
     'valoracion', 'etiquetas', 'referido_de'
   ],
+  // TESTIMONIOS y agradecimientos de los invitados (2026-12-07, podcastTestimonios.js):
+  // enlace personal con `token` por capítulo; lo que dejó (texto, video/audio y foto
+  // en ARCHIVOS), su `permiso` (nombre | anonimo | interno) y cómo se usó en
+  // contenido: `usos` = [{ id, canal, fecha, enlace, nota, por, en }].
+  PODCAST_TESTIMONIOS: [
+    'testimonio_id', 'token', 'capitulo_id', 'estado', 'nombre', 'cargo', 'empresa', 'telefono',
+    'experiencia', 'lo_mejor', 'texto', 'agradecimiento', 'frase', 'recomienda', 'permiso', 'autoriza_en',
+    'media_id', 'media_url', 'media_tipo', 'media_bytes', 'foto_id', 'foto_url',
+    'frase_destacada', 'usos', 'nota', 'revisado_por', 'revisado_en',
+    'enviado_en', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
   // Ficha de PROSPECTO de cada invitado (2026-12-06, podcastComercial.js): la
   // lleva comercial (Valentina) hasta la venta con monto. `lineas` = JSON de
   // líneas de interés; `gestiones` = [{ id, fecha, tipo, con, nota, por, en }];

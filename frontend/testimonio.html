@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://api.ctrly.cl" crossorigin />
+  <title>Vida de Contratistas — Tu testimonio</title>
+  <meta name="description" content="Podcast Vida de Contratistas: deja tu testimonio o agradecimiento." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0E0F12" />
+  <link rel="icon" type="image/webp" href="assets/podcast/logo-vdc.webp" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Norican&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/podcast-publico.css" />
+  <link rel="stylesheet" href="css/podcast-testimonio.css" />
+</head>
+<body>
+  <header class="vp-hero vt-hero">
+    <div class="vp-hero__foto" aria-hidden="true"></div>
+    <div class="vp-hero__contenido">
+      <img class="vp-hero__logo" src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas Podcast" width="150" height="150" />
+      <p class="vp-hero__lema">Gracias por contar tu historia</p>
+      <h1 class="vp-hero__titulo" id="vt-saludo">Tu testimonio</h1>
+      <p class="vp-hero__bajada" id="vt-bajada">Fue un gusto tenerte en Vida de Contratistas. Cuéntanos cómo lo viviste: tus palabras ayudan a que más gente de la construcción se anime a contar la suya.</p>
+      <div class="vp-hero__acciones">
+        <a class="vp-boton" href="#vt-formulario">Dejar mi testimonio</a>
+        <a class="vp-boton vp-boton--borde" id="vt-ver-cap" href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">Ver el canal</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vp-seccion vp-seccion--form" id="vt-formulario" aria-labelledby="vt-form-t">
+      <div id="vt-estado" class="vp-estado" role="status">Cargando…</div>
+      <form id="vt-form" novalidate hidden>
+        <h2 id="vt-form-t">Tu testimonio</h2>
+        <p class="vp-texto" id="vt-intro">Toma unos 5 minutos. Puedes escribirlo, o grabarte un video o un audio con el celular.</p>
+
+        <div class="vp-campo" data-campo="experiencia">
+          <span>¿Cómo fue tu experiencia en el podcast? *</span>
+          <div class="vt-estrellas" id="vt-estrellas" role="radiogroup" aria-label="Experiencia de 1 a 5"></div>
+          <p class="vt-estrellas__txt" id="vt-estrellas-txt" aria-live="polite"></p>
+        </div>
+
+        <div class="vp-campo">
+          <span>¿Qué fue lo que más te gustó?</span>
+          <div class="vp-chips vp-chips--multi" id="vt-lo-mejor"></div>
+        </div>
+
+        <label class="vp-campo" data-campo="texto">Tu testimonio, con tus palabras
+          <textarea name="texto" rows="5" maxlength="3000" placeholder="¿Qué te pareció la experiencia? ¿Cómo te sentiste contando tu historia? ¿Qué le dirías a alguien que lo está pensando?"></textarea>
+        </label>
+
+        <div class="vt-media">
+          <div class="vp-campo" data-campo="media">
+            <span>O grábate en video o audio <small class="vt-opcional">opcional</small></span>
+            <div class="vp-guia">
+              <p><strong>Un video corto vale oro para nuestras redes.</strong></p>
+              <ul>
+                <li class="si">De 30 segundos a 1 minuto</li>
+                <li class="si">Con el celular en vertical y buena luz</li>
+                <li class="si">Di tu nombre, tu oficio y qué te pareció</li>
+                <li class="si">Si puedes, en obra o en tu lugar de trabajo</li>
+              </ul>
+            </div>
+            <label class="vp-archivo vt-archivo" id="vt-media-caja">
+              <input type="file" name="media" accept="video/*,audio/*" />
+              <span class="vp-archivo__texto">🎥 Grabar o elegir un video o audio</span>
+            </label>
+            <div class="vt-vista" id="vt-media-vista" hidden></div>
+            <p class="vp-ayuda" id="vt-media-aviso"></p>
+          </div>
+        </div>
+
+        <label class="vp-campo"><span>Un agradecimiento o un saludo <small class="vt-opcional">opcional</small></span>
+          <textarea name="agradecimiento" rows="3" maxlength="2000" placeholder="Al equipo, a tu familia, a tus compañeros de obra, a quien te enseñó el oficio…"></textarea>
+        </label>
+
+        <label class="vp-campo"><span>Una frase corta para nuestras redes <small class="vt-opcional">opcional</small></span>
+          <input name="frase" maxlength="160" placeholder="Ej.: «Contar mi historia me recordó por qué elegí este oficio»" />
+        </label>
+        <p class="vp-ayuda" id="vt-frase-cuenta">Hasta 160 caracteres.</p>
+
+        <div class="vp-campo">
+          <span>Una foto del día de grabación <small class="vt-opcional">opcional</small></span>
+          <label class="vp-archivo vt-archivo vt-archivo--foto" id="vt-foto-caja">
+            <input type="file" name="foto" accept="image/jpeg,image/png" />
+            <img alt="" hidden />
+            <span class="vp-archivo__texto">📷 Elegir una foto (JPG o PNG)</span>
+          </label>
+          <p class="vp-ayuda" id="vt-foto-aviso"></p>
+        </div>
+
+        <label class="vp-campo"><span>¿Conoces a alguien que debería venir al podcast? <small class="vt-opcional">opcional</small></span>
+          <input name="recomienda" maxlength="600" placeholder="Nombre, oficio y cómo contactarlo" />
+        </label>
+
+        <fieldset class="vp-campo vt-permisos" data-campo="permiso">
+          <legend class="vt-legend">¿Podemos publicar tu testimonio? *</legend>
+          <div id="vt-permisos"></div>
+        </fieldset>
+
+        <label class="vp-trampa" aria-hidden="true">Sitio web de la empresa 2<input name="sitio_web_empresa_2" tabindex="-1" autocomplete="off" /></label>
+
+        <p class="vp-error" id="vt-error" role="alert" hidden></p>
+        <div class="vt-progreso" id="vt-progreso" hidden><div class="vt-progreso__barra"><span id="vt-progreso-barra"></span></div><p id="vt-progreso-txt">Subiendo…</p></div>
+        <div class="vp-nav">
+          <span class="vp-nav__guardado" id="vt-guardado" aria-live="polite"></span>
+          <button type="submit" class="vp-boton" id="vt-enviar">Enviar mi testimonio</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="vp-pie">
+    <img src="assets/podcast/logo-vdc.webp" alt="" width="64" height="64" />
+    <div class="vp-redes">
+      <a href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">YouTube <b>@VidadeContratistas</b></a>
+      <a href="https://www.instagram.com/vidadecontratistas/" target="_blank" rel="noopener">Instagram <b>@vidadecontratistas</b></a>
+      <a href="https://www.tiktok.com/@vidadecontratistas" target="_blank" rel="noopener">TikTok <b>@vidadecontratistas</b></a>
+    </div>
+    <p>Partner oficial <a href="https://e-contratistas.cl" target="_blank" rel="noopener">e-contratistas.cl</a></p>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/podcast-testimonio.js"></script>
+</body>
+</html>

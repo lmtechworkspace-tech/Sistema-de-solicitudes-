@@ -19,6 +19,7 @@
   var esc = U.esc;
   var datos_ = null, turno_ = 0, vista_ = 'capitulos', abierto_ = '', pestana_ = 'recorrido';
   var inv_ = null, filtroInv_ = 'RECIBIDA', cargandoInv_ = false, buscaInv_ = '';
+  var tes_ = null, filtroTes_ = 'RECIBIDO', cargandoTes_ = false;
   var FILTROS_INV = [['RECIBIDA', 'Por revisar'], ['ENVIADA', 'Invitaciones enviadas'], ['EN_ESPERA', 'En espera'], ['APROBADA', 'Aprobadas'], ['DESCARTADA', 'Descartadas']];
   var TONO_INV = { RECIBIDA: 'alerta', ENVIADA: 'primario', EN_ESPERA: 'neutro', APROBADA: 'ok', DESCARTADA: 'neutro' };
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -28,6 +29,7 @@
   var VISTAS = [
     { id: 'capitulos', texto: 'Capítulos', icono: 'megafono' },
     { id: 'invitados', texto: 'Invitados', icono: 'persona' },
+    { id: 'testimonios', texto: 'Testimonios', icono: 'corazon' },
     { id: 'comercial', texto: 'Comercial', icono: 'maletin' },
     { id: 'mio', texto: 'Lo mío', icono: 'check' },
     { id: 'equipo', texto: 'Equipo', icono: 'equipo' },
@@ -91,7 +93,8 @@
     var nCom = (datos_ && datos_.comercial && datos_.comercial.totales && datos_.comercial.totales.vencidas) || 0;
     var nRev = (datos_ && datos_.resumen && datos_.resumen.por_revisar) || 0;
     var ops = VISTAS.map(function (v) {
-      var n = v.id === 'mio' ? nMio : v.id === 'invitados' ? nRev : v.id === 'comercial' ? nCom : 0;
+      var nTes = (datos_ && datos_.resumen && datos_.resumen.testimonios_por_revisar) || 0;
+      var n = v.id === 'mio' ? nMio : v.id === 'invitados' ? nRev : v.id === 'testimonios' ? nTes : v.id === 'comercial' ? nCom : 0;
       return n ? { id: v.id, icono: v.icono, texto: v.texto + ' (' + n + ')' } : v;
     });
     return '<nav class="pc2-tabs sx2-entra">' + U.segmento(ops, vista_, 'js-pc-vista') + '</nav>';
@@ -101,7 +104,7 @@
     if (!c || !datos_) return;
     if (abierto_ && porId(abierto_)) { pintarCapitulo(); return; }
     abierto_ = '';
-    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'comercial' ? vistaComercial() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
+    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'testimonios' ? vistaTestimonios() : vista_ === 'comercial' ? vistaComercial() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
     c.innerHTML = '<div class="sx2-pagina pc2">' + cabecera(accionesPortada()) + pestanas() + cuerpo + '</div>';
     U.animar(c);
   }
@@ -307,13 +310,15 @@
     var c = porId(abierto_), el = contenedor();
     if (!c || !el) return;
     var conProc = !!c.pasos;
-    if (!conProc && pestana_ !== 'derivacion') pestana_ = 'derivacion';
+    if (!conProc && pestana_ !== 'derivacion' && pestana_ !== 'testimonio') pestana_ = 'derivacion';
+    var opTes = { id: 'testimonio', texto: 'Testimonio' + (c.testimonio && c.testimonio.estado === 'RECIBIDO' ? ' (por revisar)' : ''), icono: 'corazon' };
     var ops = conProc ? [{ id: 'recorrido', texto: 'Recorrido (' + c.avance.hechos + '/' + c.avance.total + ')', icono: 'tareas' },
       { id: 'invitado', texto: 'Ficha del invitado' + (c.invitacion && c.invitacion.estado === 'RECIBIDA' ? ' (por revisar)' : ''), icono: 'persona' },
-      { id: 'lista', texto: 'Todo listo para grabar (' + c.lista.hechos + '/' + c.lista.total + ')', icono: 'check' }, { id: 'derivacion', texto: 'Derivación y notas', icono: 'derivar' }]
-      : [{ id: 'derivacion', texto: 'Derivación y notas', icono: 'derivar' }];
+      { id: 'lista', texto: 'Todo listo para grabar (' + c.lista.hechos + '/' + c.lista.total + ')', icono: 'check' }, { id: 'derivacion', texto: 'Derivación y notas', icono: 'derivar' }, opTes]
+      : [{ id: 'derivacion', texto: 'Derivación y notas', icono: 'derivar' }, opTes];
     var cuerpo;
     if (pestana_ === 'recorrido') cuerpo = U.card({ cuerpo: recorrido(c) });
+    else if (pestana_ === 'testimonio') cuerpo = tabTestimonio(c);
     else if (pestana_ === 'invitado') cuerpo = tabInvitado(c);
     else if (pestana_ === 'lista') cuerpo = U.card({ titulo: 'Todo listo para grabar', icono: 'check', sub: c.lista.hechos + ' de ' + c.lista.total,
       cuerpo: (c.lista.completa ? '<p class="pc2-listo">' + U.ico('check', 18) + ' Todo listo: se puede grabar.</p>' : '<p class="pc2-ayuda">Revisar el día de grabación, antes de encender las cámaras. Al completarla se marca solo el paso del recorrido.</p>') + listaAgrupada(c) });
@@ -736,6 +741,299 @@
       cuerpo: (revisar ? '<div class="pc2-epi__acciones" style="margin-bottom:12px">' + revisar + '</div>' : '') + accionesFicha(p) + fichaInvitado(p) });
   }
 
+  // --- Testimonios y agradecimientos de los invitados (07-12): para sacar contenido --------
+  var FILTROS_TES = [['RECIBIDO', 'Por revisar'], ['LISTO', 'Listos para usar'], ['USADO', 'Usados'], ['PEDIDO', 'Pedidos sin respuesta'], ['ARCHIVADO', 'Archivados']];
+  var TONO_TES = { PEDIDO: 'primario', RECIBIDO: 'alerta', LISTO: 'ok', USADO: 'ok', ARCHIVADO: 'neutro' };
+  var TONO_PERMISO = { nombre: 'ok', anonimo: 'primario', interno: 'alerta' };
+  var CORTO_PERMISO = { nombre: 'Publicable con nombre', anonimo: 'Publicable sin nombre', interno: 'Solo interno' };
+  function enlaceTestimonio(token) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'testimonio.html?t=' + encodeURIComponent(token); }
+  function numeroWsp(tel) {
+    var num = String(tel || '').replace(/\D/g, '');
+    if (num.length === 9 && num[0] === '9') num = '56' + num;
+    return num.length >= 8 ? num : '';
+  }
+  function wspTestimonio(t) {
+    var txt = 'Hola ' + primerNombre(t.nombre) + ', ¡muchas gracias por ser parte de Vida de Contratistas! Fue un gusto tenerte en el podcast. ' +
+      'Si puedes, déjanos tu testimonio: cómo lo viviste, en pocas palabras o con un video corto desde el celular. Nos ayuda mucho a que más gente se anime a contar su historia: ' + enlaceTestimonio(t.token);
+    return 'https://wa.me/' + numeroWsp(t.telefono) + '?text=' + encodeURIComponent(txt);
+  }
+  function cargarTestimonios() {
+    if (cargandoTes_) return;
+    cargandoTes_ = true;
+    api('podcastTestimonios', {}).then(function (r) {
+      cargandoTes_ = false;
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudieron cargar los testimonios.', 'error'); return; }
+      tes_ = r.data;
+      if (datos_ && datos_.resumen) datos_.resumen.testimonios_por_revisar = tes_.indicadores.por_revisar;
+      if (vista_ === 'testimonios' && !abierto_) conservarScroll(pintar);
+    });
+  }
+  function testimonio(id) { return ((tes_ && tes_.testimonios) || []).filter(function (t) { return t.testimonio_id === id; })[0]; }
+  // La frase que se usa en contenido: la que dejó el equipo, la del invitado, o el inicio del testimonio.
+  function fraseDe(t) {
+    if (t.frase_destacada) return t.frase_destacada;
+    if (t.frase) return t.frase;
+    var s = (String(t.texto || '').match(/^[\s\S]*?[.!?](?=\s|$)/) || [String(t.texto || '')])[0].trim();
+    return s.length > 180 ? s.slice(0, 177).replace(/\s+\S*$/, '') + '…' : s;
+  }
+  function badgeMedia(t) { return t.es_video ? U.badge('Video', 'primario', true) : t.es_audio ? U.badge('Audio', 'primario', true) : ''; }
+  function filaTestimonio(t, i) {
+    var foto = t.foto_url || t.foto_invitado;
+    var img = foto ? '<img class="pc2-inv__foto" src="' + esc(foto) + '" alt="" loading="lazy">' : '<span class="pc2-inv__foto pc2-inv__foto--ini">' + esc(iniciales(t.nombre)) + '</span>';
+    var marcas = (t.capitulo_numero ? U.badge(cap2(t.capitulo_numero), 'primario', true) : '') + badgeMedia(t) +
+      (t.permiso ? U.badge(CORTO_PERMISO[t.permiso], TONO_PERMISO[t.permiso], true) : '') +
+      (t.usos.length ? U.badge(plural(t.usos.length, 'uso', 'usos'), 'ok', true) : '');
+    var frase = t.enviado_en ? fraseDe(t) : '';
+    var cuando = t.enviado_en ? 'Llegó ' + fechaCorta(diaLocal(t.enviado_en)) : 'Pedido ' + fechaCorta(diaLocal(t.fecha_creacion));
+    return '<button type="button" class="pc2-inv sx2-entra js-pc-testimonio" style="--i:' + i + '" data-id="' + esc(t.testimonio_id) + '">' + img +
+      '<span class="pc2-inv__txt"><strong>' + esc(t.nombre || 'Invitado') + ' ' + estrellas(t.experiencia) + '</strong>' +
+      (frase ? '<span class="pc2-tes__frase">«' + esc(frase) + '»</span>' : '<span class="sx2-tenue">' + esc([t.cargo, t.empresa].filter(Boolean).join(' · ') || 'Esperando su testimonio') + '</span>') +
+      (marcas ? '<span class="pc2-inv__marcas">' + marcas + '</span>' : '') + '</span>' +
+      '<span class="pc2-inv__cuando sx2-tenue">' + esc(cuando) + '</span></button>';
+  }
+  function vistaTestimonios() {
+    if (!tes_) { cargarTestimonios(); return U.esqueleto('tarjetas', 3); }
+    var k = tes_.indicadores || {}, L = tes_.testimonios || [];
+    var kp = '<div class="sx2-fila-kpis">' +
+      U.kpi({ i: 0, icono: 'alerta', tono: k.por_revisar ? 'alerta' : 'ok', etiqueta: 'Por revisar', valor: k.por_revisar || 0 }) +
+      U.kpi({ i: 1, icono: 'corazon', tono: 'primario', etiqueta: 'Testimonios recibidos', valor: k.recibidos || 0, unidad: 'de ' + plural(k.pedidos || 0, 'pedido', 'pedidos') }) +
+      U.kpi({ i: 2, icono: 'estrella', tono: k.experiencia >= 4 ? 'ok' : k.experiencia ? 'alerta' : 'neutro', etiqueta: 'Experiencia promedio', valor: k.experiencia != null ? String(k.experiencia).replace('.', ',') + ' / 5' : '—' }) +
+      U.kpi({ i: 3, icono: 'megafono', tono: k.con_video ? 'ok' : 'neutro', etiqueta: 'Con video o audio', valor: (k.con_video || 0) + (k.con_audio || 0), unidad: (k.con_video || 0) + ' video · ' + (k.con_audio || 0) + ' audio' }) +
+      U.kpi({ i: 4, icono: 'check', tono: k.usos ? 'ok' : 'neutro', etiqueta: 'Usados en contenido', valor: k.usos || 0, unidad: (k.listos || 0) + ' listos para usar' }) +
+      '</div>';
+    var ops = FILTROS_TES.map(function (f) {
+      var n = L.filter(function (t) { return t.estado === f[0]; }).length;
+      return { id: f[0], texto: f[1] + (n ? ' (' + n + ')' : '') };
+    });
+    var vis = L.filter(function (t) { return t.estado === filtroTes_; });
+    var vacio = { RECIBIDO: 'Cuando un invitado deje su testimonio aparece aquí para revisarlo.', LISTO: 'Los testimonios aprobados para hacer contenido.', USADO: 'Todavía no se registra ningún uso.', PEDIDO: 'No hay pedidos esperando respuesta.', ARCHIVADO: 'Nada archivado.' };
+    var lista = vis.length ? '<div class="pc2-invs">' + vis.map(filaTestimonio).join('') + '</div>' : U.vacio({ icono: 'corazon', titulo: 'Nada aquí', texto: vacio[filtroTes_] });
+    var sinPedir = (tes_.sin_pedir || []);
+    var pedir = sinPedir.length ? U.card({ titulo: 'Pedir testimonio', icono: 'comentario', sub: plural(sinPedir.length, 'invitado sin pedir', 'invitados sin pedir'),
+      cuerpo: '<p class="pc2-ayuda">Se crea un enlace personal y se le manda por WhatsApp junto con el agradecimiento. Lo ideal: 2 días después de grabar. También sirve para los invitados de capítulos anteriores.</p>' +
+        '<ul class="pc2-tes-pedir">' + sinPedir.map(function (c) {
+          return '<li><span><b>' + esc(cap2(c.numero)) + '</b> · ' + esc(c.invitado || 'Sin invitado') + (c.publicado ? '' : ' <span class="sx2-tenue">· por publicar</span>') + '</span>' +
+            U.boton({ texto: 'Pedir', icono: 'enlace', variante: 'fantasma', sm: true, clase: 'js-pc-pedir-tes', datos: { id: c.capitulo_id } }) + '</li>';
+        }).join('') + '</ul>' }) : '';
+    return kp + U.card({ titulo: 'Testimonios y agradecimientos', icono: 'corazon',
+      cuerpo: '<p class="pc2-ayuda">Lo que los invitados cuentan de su experiencia, con su permiso de publicación. Aquí se revisa, se elige la frase y se registra dónde se usó (reels, TikTok, presentaciones…).</p>' +
+        '<nav class="pc2-tabs">' + U.segmento(ops, filtroTes_, 'js-pc-filtro-tes') + '</nav>' + lista }) + pedir;
+  }
+  function cajaPedido(t) {
+    var url = enlaceTestimonio(t.token);
+    return '<div class="pc2-enlace-inv"><p class="pc2-ayuda">Envíale este enlace a <b>' + esc(t.nombre || 'el invitado') + '</b> (va con el agradecimiento). Puede escribir su testimonio o grabarse con el celular; al enviarlo llega a «Por revisar»' + (t.capitulo_id ? ' y el paso del recorrido se marca solo' : '') + '.</p>' +
+      '<code class="pc2-enlace-caja">' + esc(url) + '</code><div class="pc2-enlace-inv__acc">' +
+      U.boton({ texto: 'Copiar enlace', icono: 'copiar', variante: 'secundario', sm: true, clase: 'js-pc-copiar', datos: { url: url } }) +
+      '<a class="sx2-boton sx2-boton--primario sx2-boton--sm" href="' + esc(wspTestimonio(t)) + '" target="_blank" rel="noopener">' + U.ico('comentario') + '<span>Enviar por WhatsApp</span></a>' +
+      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Abrir la página</span></a></div>' +
+      (numeroWsp(t.telefono) ? '' : '<p class="pc2-ayuda">No tenemos su teléfono: WhatsApp te pedirá elegir el contacto.</p>') + '</div>';
+  }
+  function fichaTestimonio(t) {
+    var media = t.media_url ? (t.es_video
+      ? '<video class="pc2-tes__video" src="' + esc(t.media_url) + '" controls playsinline preload="metadata"></video>'
+      : '<audio class="pc2-tes__audio" src="' + esc(t.media_url) + '" controls preload="metadata"></audio>') +
+      '<p class="pc2-ayuda"><a href="' + esc(t.media_url) + '" target="_blank" rel="noopener" download>Descargar ' + (t.es_video ? 'el video' : 'el audio') + '</a>' + (t.media_bytes ? ' · ' + (t.media_bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : '') + '</p>' : '';
+    var foto = t.foto_url ? '<figure class="pc2-tes__foto"><a href="' + esc(t.foto_url) + '" target="_blank" rel="noopener"><img src="' + esc(t.foto_url) + '" alt="Foto que mandó ' + esc(t.nombre) + '"></a><figcaption>Foto que mandó · <a href="' + esc(t.foto_url) + '" target="_blank" rel="noopener" download>Descargar</a></figcaption></figure>' : '';
+    var bloques = [['Su testimonio', t.texto], ['Agradecimiento o saludo', t.agradecimiento], ['Recomienda invitar a', t.recomienda]]
+      .filter(function (d) { return d[1]; }).map(function (d) { return '<h4>' + d[0] + '</h4><p class="pc2-tes__texto">' + esc(d[1]) + '</p>'; }).join('');
+    var usos = t.usos.length ? '<h4>Dónde se usó</h4><ul class="pc2-tes-usos">' + t.usos.map(function (u) {
+      return '<li><span><b>' + esc(u.canal) + '</b> · ' + esc(fechaCorta(u.fecha)) + (u.enlace ? ' · <a href="' + esc(/^https?:/i.test(u.enlace) ? u.enlace : 'https://' + u.enlace) + '" target="_blank" rel="noopener">ver</a>' : '') + (u.nota ? ' <span class="sx2-tenue">· ' + esc(u.nota) + '</span>' : '') + '</span>' +
+        U.boton({ texto: 'Quitar', variante: 'fantasma', sm: true, clase: 'js-tes-quitar-uso', datos: { u: u.id } }) + '</li>';
+    }).join('') + '</ul>' : '';
+    return '<div class="pc2-ficha">' +
+      '<div class="pc2-ficha__rev">' + estrellas(t.experiencia) + (t.permiso ? U.badge(t.permiso_txt, TONO_PERMISO[t.permiso]) : '') + '</div>' +
+      (t.permiso === 'interno' ? '<p class="pc2-recordar">' + U.ico('alerta') + ' Pidió que sea solo para el equipo: no se usa en contenido.</p>' : t.permiso === 'anonimo' ? '<p class="pc2-recordar">' + U.ico('alerta') + ' Se puede publicar, pero sin su nombre ni su imagen.</p>' : '') +
+      (fraseDe(t) ? '<blockquote class="pc2-tes__cita">«' + esc(fraseDe(t)) + '»' + (t.frase_destacada ? '<small>Frase elegida por el equipo</small>' : t.frase ? '<small>Su frase para redes</small>' : '<small>Inicio de su testimonio</small>') + '</blockquote>' : '') +
+      media + bloques +
+      ((t.lo_mejor || []).length ? '<h4>Lo que más le gustó</h4><p>' + t.lo_mejor.map(function (x) { return U.badge(x, 'neutro', true); }).join(' ') + '</p>' : '') +
+      foto + usos +
+      '<p class="pc2-ayuda">' + (t.autoriza_en ? 'Dio su permiso el ' + esc(fechaTxt(diaLocal(t.autoriza_en))) + '. ' : '') + (t.envios > 1 ? 'Lo envió ' + t.envios + ' veces (vale la última). ' : '') +
+      (t.nota ? 'Nota del equipo: «' + esc(t.nota) + '».' : '') + '</p></div>';
+  }
+  function accionesTestimonio(t) {
+    if (!t.enviado_en) return '';
+    var usable = t.publicable;
+    return '<div class="pc2-ficha__acc">' +
+      (usable ? U.boton({ texto: 'Tarjeta para redes (PNG)', icono: 'descargar', variante: 'secundario', sm: true, clase: 'js-tes-tarjeta' }) : '') +
+      U.boton({ texto: 'Copiar texto', icono: 'copiar', variante: 'fantasma', sm: true, clase: 'js-tes-copiar' }) +
+      U.boton({ texto: 'Elegir la frase', icono: 'editar', variante: 'fantasma', sm: true, clase: 'js-tes-frase' }) +
+      (usable ? U.boton({ texto: 'Registrar uso', icono: 'megafono', variante: 'fantasma', sm: true, clase: 'js-tes-uso' }) : '') + '</div>';
+  }
+  function guardarTes(d, msj) {
+    return api('podcastGuardarTestimonio', d).then(function (r) {
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return r; }
+      if (msj) aviso(msj);
+      tes_ = null;
+      cargar(true).then(function () { if (vista_ === 'testimonios' && !abierto_) cargarTestimonios(); });
+      return r;
+    });
+  }
+  function abrirTestimonio(t) {
+    var recibido = !!t.enviado_en, usable = t.publicable;
+    var pie = '<span style="flex:1"></span>' +
+      (t.estado !== 'ARCHIVADO' ? U.boton({ texto: recibido ? 'Archivar' : 'Anular pedido', icono: 'basura', variante: 'fantasma', clase: 'js-tes-estado', datos: { estado: 'ARCHIVADO' } }) : '') +
+      (t.estado === 'ARCHIVADO' ? U.boton({ texto: 'Recuperar', variante: 'fantasma', clase: 'js-tes-estado', datos: { estado: recibido ? 'RECIBIDO' : 'PEDIDO' } }) : '') +
+      (t.estado === 'LISTO' || t.estado === 'USADO' ? U.boton({ texto: 'Volver a revisar', variante: 'fantasma', clase: 'js-tes-estado', datos: { estado: 'RECIBIDO' } }) : '') +
+      (t.estado === 'RECIBIDO' && usable ? U.boton({ texto: 'Listo para usar', icono: 'check', variante: 'primario', clase: 'js-tes-estado', datos: { estado: 'LISTO' } }) : '') +
+      (t.estado === 'RECIBIDO' && !usable ? U.boton({ texto: 'Revisado', icono: 'check', variante: 'primario', clase: 'js-tes-estado', datos: { estado: 'ARCHIVADO' } }) : '') +
+      (t.capitulo_id && !abierto_ ? U.boton({ texto: 'Ir al ' + cap2(t.capitulo_numero), icono: 'derecha', variante: 'secundario', clase: 'js-tes-cap' }) : '');
+    var d = U.drawer({
+      titulo: t.nombre || 'Testimonio',
+      subtitulo: '<span class="pc2-inv__marcas">' + U.badge(t.estado_txt, TONO_TES[t.estado] || 'neutro') + (t.capitulo_numero ? U.badge(cap2(t.capitulo_numero), 'primario', true) : '') + badgeMedia(t) + '</span>',
+      cuerpo: recibido ? accionesTestimonio(t) + fichaTestimonio(t) : cajaPedido(t),
+      pie: pie
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    d.el.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      if (!b) return;
+      if (b.classList.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+      else if (b.classList.contains('js-tes-copiar')) copiarTexto(textoParaCopiar(t), 'Texto copiado.');
+      else if (b.classList.contains('js-tes-tarjeta')) tarjetaTestimonio(t, b);
+      else if (b.classList.contains('js-tes-frase')) { d.cerrar(true); formFrase(t); }
+      else if (b.classList.contains('js-tes-uso')) { d.cerrar(true); formUso(t); }
+      else if (b.classList.contains('js-tes-quitar-uso')) { d.cerrar(true); guardarTes({ testimonio_id: t.testimonio_id, quitar_uso: b.getAttribute('data-u') }, 'Uso quitado.'); }
+      else if (b.classList.contains('js-tes-cap')) { d.cerrar(true); abrir(t.capitulo_id, 'testimonio'); }
+      else if (b.classList.contains('js-tes-estado')) {
+        var est = b.getAttribute('data-estado');
+        d.cerrar(true);
+        guardarTes({ testimonio_id: t.testimonio_id, estado: est }, est === 'LISTO' ? 'Listo para usar en contenido.' : est === 'ARCHIVADO' ? 'Archivado.' : 'Guardado.');
+      }
+    });
+  }
+  function textoParaCopiar(t) {
+    var firma = t.permiso === 'anonimo' ? 'Invitado de Vida de Contratistas' : [t.nombre, [t.cargo, t.empresa].filter(Boolean).join(', ')].filter(Boolean).join(' — ');
+    return [fraseDe(t) ? '«' + fraseDe(t) + '»' : '', t.texto, t.agradecimiento, firma + (t.capitulo_numero ? ' · ' + cap2(t.capitulo_numero) : '')].filter(Boolean).join('\n\n');
+  }
+  function copiarTexto(txt, ok) {
+    var listo = function () { aviso(ok || 'Copiado.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(listo, function () { window.prompt('Copia el texto:', txt); });
+    else window.prompt('Copia el texto:', txt);
+  }
+  function formFrase(t) {
+    U.formulario({
+      titulo: 'La frase para el contenido', boton: 'Guardar',
+      campos: '<p class="pc2-ayuda">La que va en la tarjeta para redes y al copiar. Si la dejas vacía se usa ' + (t.frase ? 'la frase que escribió el invitado' : 'el inicio de su testimonio') + '. Respeta sus palabras: puedes acortar, no inventar.</p>' +
+        U.campo('Frase destacada', '<textarea class="sx2-input" name="frase_destacada" rows="3" maxlength="200">' + esc(t.frase_destacada || t.frase || fraseDe(t)) + '</textarea>') +
+        U.campo('Nota del equipo', '<textarea class="sx2-input" name="nota" rows="2" maxlength="1000" placeholder="Opcional: minuto del video que sirve, idea de reel…">' + esc(t.nota || '') + '</textarea>'),
+      enviar: function (x) { return api('podcastGuardarTestimonio', { testimonio_id: t.testimonio_id, frase_destacada: x.frase_destacada, nota: x.nota }); },
+      aviso: 'Guardado.',
+      listo: function () { tes_ = null; cargar(true).then(function () { cargarTestimonios(); }); }
+    });
+  }
+  function formUso(t) {
+    U.formulario({
+      titulo: 'Registrar dónde se usó', boton: 'Registrar',
+      campos: '<p class="pc2-ayuda">Así se sabe cuánto contenido sale de los testimonios. El testimonio pasa a «Usados».</p>' +
+        U.campo('Dónde', '<select class="sx2-input" name="canal">' + ((tes_ && tes_.canales) || ['Reel de Instagram', 'TikTok', 'Otro']).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select>') +
+        '<div class="pc2-form-fila">' + U.campo('Fecha', '<input class="sx2-input" type="date" name="fecha" value="' + esc((datos_ && datos_.hoy) || '') + '">') +
+        U.campo('Enlace', '<input class="sx2-input" name="enlace" maxlength="300" placeholder="Opcional">') + '</div>' +
+        U.campo('Nota', '<input class="sx2-input" name="nota" maxlength="300" placeholder="Opcional: qué parte se usó">'),
+      enviar: function (x) { return api('podcastGuardarTestimonio', { testimonio_id: t.testimonio_id, uso: x }); },
+      aviso: 'Uso registrado.',
+      listo: function () { tes_ = null; filtroTes_ = 'USADO'; cargar(true).then(function () { cargarTestimonios(); }); }
+    });
+  }
+  function pedirTestimonio(capituloId, boton) {
+    if (boton) boton.disabled = true;
+    api('podcastPedirTestimonio', { capitulo_id: capituloId }).then(function (r) {
+      if (!r || !r.ok) { if (boton) boton.disabled = false; aviso((r && r.message) || 'No se pudo crear el enlace.', 'error'); return; }
+      tes_ = null;
+      cargar(true).then(function () {
+        var c = porId(capituloId);
+        if (abierto_) { pestana_ = 'testimonio'; conservarScroll(pintarCapitulo); }
+        api('podcastTestimonios', {}).then(function (rr) {
+          if (rr && rr.ok) tes_ = rr.data;
+          if (vista_ === 'testimonios' && !abierto_) { filtroTes_ = 'PEDIDO'; conservarScroll(pintar); }
+          var t = testimonio(r.data.testimonio_id) || (c && c.testimonio);
+          if (t && !abierto_) abrirTestimonio(t);
+        });
+      });
+    });
+  }
+  function tabTestimonio(c) {
+    var t = c.testimonio;
+    if (!t) {
+      return U.card({ titulo: 'Testimonio del invitado', icono: 'corazon', cuerpo: '<p class="pc2-ayuda">Pídele a ' + esc(c.invitado || 'el invitado') + ' que deje su testimonio o agradecimiento: cómo vivió el podcast, en texto, audio o video, con su permiso de publicación. ' +
+        'Se manda por WhatsApp junto con el agradecimiento y llega a Podcast › Testimonios para sacar contenido.</p>' +
+        U.boton({ texto: 'Pedir testimonio', icono: 'corazon', variante: 'primario', clase: 'js-pc-pedir-tes', datos: { id: c.capitulo_id } }) });
+    }
+    if (!t.enviado_en) return U.card({ titulo: 'Testimonio del invitado', icono: 'corazon', sub: 'Esperando que lo deje', cuerpo: cajaPedido(t) });
+    return U.card({ titulo: 'Testimonio del invitado', icono: 'corazon', sub: t.estado_txt,
+      accion: { texto: 'Abrir', clase: 'js-pc-testimonio', datos: { id: t.testimonio_id } },
+      cuerpo: accionesTestimonio(t) + fichaTestimonio(t) });
+  }
+  // Tarjeta para redes 1080×1350 (formato de Instagram): la frase, quién la dijo y la marca.
+  function tarjetaTestimonio(t, boton) {
+    if (!t.publicable) return;
+    var anon = t.permiso === 'anonimo';
+    var fotoSrc = anon ? '' : (t.foto_url || t.foto_invitado || (t.youtube_id ? 'https://i.ytimg.com/vi/' + encodeURIComponent(t.youtube_id) + '/hqdefault.jpg' : ''));
+    if (boton) boton.disabled = true;
+    Promise.all([cargarImg(rutaRecurso('assets/podcast/logo-vdc.webp')), cargarImg(fotoSrc)]).then(function (imgs) {
+      if (boton) boton.disabled = false;
+      var logo = imgs[0], foto = imgs[1];
+      var W = 1080, H = 1350, c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      var x = c.getContext('2d');
+      x.fillStyle = '#0E0F12'; x.fillRect(0, 0, W, H);
+      // Franjas de obra en la esquina de abajo.
+      x.save(); x.beginPath(); x.rect(0, H - 120, W, 120); x.clip();
+      x.fillStyle = '#FC6902'; x.globalAlpha = 0.9;
+      for (var s = -120; s < W + 120; s += 56) { x.beginPath(); x.moveTo(s, H); x.lineTo(s + 28, H); x.lineTo(s + 148, H - 120); x.lineTo(s + 120, H - 120); x.closePath(); x.fill(); }
+      x.restore(); x.globalAlpha = 1;
+      if (logo) x.drawImage(logo, 72, 64, 170, 170);
+      x.font = 'italic 44px Norican, "Brush Script MT", cursive'; x.fillStyle = '#FC6902';
+      x.fillText('Lo que dicen nuestros invitados', 270, 168);
+      // Comillas y la frase: el tamaño baja hasta que entra.
+      // La frase va centrada entre la cabecera y quién lo dice, con las comillas encima.
+      var frase = fraseDe(t), tam = 80, L, alto;
+      var arriba = 300, abajo = H - 120 - 250, tope = abajo - arriba - 150;
+      do {
+        x.font = '800 ' + tam + 'px "Archivo", "Arial Black", Arial, sans-serif';
+        L = lineas(x, frase, W - 160, 9);
+        alto = L.length * tam * 1.18;
+        tam -= 4;
+      } while (alto > tope && tam > 36);
+      tam += 4;
+      var y0 = arriba + 150 + Math.max(0, (abajo - arriba - 150 - alto) / 2);
+      x.font = '900 220px "Archivo Black", "Arial Black", sans-serif'; x.fillStyle = '#FC6902';
+      x.fillText('“', 60, y0 + 20);
+      x.font = '800 ' + tam + 'px "Archivo", "Arial Black", Arial, sans-serif';
+      x.fillStyle = '#F2F0EC';
+      var y = y0 + tam;
+      L.forEach(function (l) { x.fillText(l, 80, y); y += tam * 1.18; });
+      // Quién lo dice.
+      var yf = H - 120 - 210, xt = 80;
+      if (foto) {
+        var r = 78, cx = 80 + r, cy = yf + r;
+        x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.closePath(); x.clip();
+        var k = Math.max(2 * r / foto.width, 2 * r / foto.height);
+        x.drawImage(foto, cx - foto.width * k / 2, cy - foto.height * k / 2.6, foto.width * k, foto.height * k);
+        x.restore();
+        x.strokeStyle = '#FC6902'; x.lineWidth = 6; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke();
+        xt = 80 + 2 * r + 36;
+      }
+      x.fillStyle = '#FFFFFF'; x.font = '900 46px "Archivo", "Arial Black", sans-serif';
+      lineas(x, anon ? 'Invitado del podcast' : String(t.nombre || '').toUpperCase(), W - xt - 80, 1).forEach(function (l) { x.fillText(l, xt, yf + 70); });
+      x.fillStyle = '#F5D0B5'; x.font = '600 32px Arial, sans-serif';
+      var sub = anon ? (t.capitulo_numero ? cap2(t.capitulo_numero) : '') : [[t.cargo, t.empresa].filter(Boolean).join(' · '), t.capitulo_numero ? cap2(t.capitulo_numero) : ''].filter(Boolean).join('  ·  ');
+      lineas(x, sub, W - xt - 80, 2).forEach(function (l, i) { x.fillText(l, xt, yf + 118 + i * 40); });
+      x.fillStyle = '#A7A9B0'; x.font = '600 28px Arial, sans-serif';
+      x.fillText('@vidadecontratistas', W - 80 - x.measureText('@vidadecontratistas').width, H - 150);
+      try {
+        c.toBlob(function (b) {
+          if (!b) { aviso('El navegador no permitió armar la tarjeta.', 'error'); return; }
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(b);
+          a.download = 'testimonio-' + (t.capitulo_numero ? cap2(t.capitulo_numero).replace(' ', '') + '-' : '') + normaliza(anon ? 'invitado' : t.nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+          aviso('Tarjeta descargada (1080×1350, para Instagram).' + (foto || anon ? '' : ' Sin foto: no se pudo cargar.'));
+        }, 'image/png');
+      } catch (e) { aviso('El navegador no permitió armar la tarjeta.', 'error'); }
+    });
+  }
+
   // --- Comercial: ficha de prospecto de cada invitado y el provecho (06-12) -----------------
   var TONO_PROS = { nuevo: 'neutro', contactado: 'primario', reunion: 'primario', propuesta: 'alerta', cliente: 'ok', no_se_dio: 'neutro' };
   function com() { return (datos_ && datos_.comercial) || { fichas: [], totales: {}, estados: [], tipos: [], lineas: [], por_linea: {} }; }
@@ -1105,6 +1403,27 @@
     else if (cl.contains('js-pc-miembro')) formMiembro(id ? (datos_.equipo || []).filter(function (m) { return m.miembro_id === id; })[0] : null);
     else if (cl.contains('js-pc-editar-lista')) formLista();
     else if (cl.contains('js-pc-filtro-inv')) { filtroInv_ = id; conservarScroll(pintar); }
+    else if (cl.contains('js-pc-filtro-tes')) { filtroTes_ = id; conservarScroll(pintar); }
+    else if (cl.contains('js-pc-pedir-tes')) pedirTestimonio(id, b);
+    else if (cl.contains('js-pc-testimonio')) {
+      var ct = abierto_ && porId(abierto_);
+      var tt = testimonio(id) || (ct && ct.testimonio && ct.testimonio.testimonio_id === id ? ct.testimonio : null);
+      if (tt) abrirTestimonio(tt);
+    }
+    else if (cl.contains('js-tes-tarjeta') || cl.contains('js-tes-copiar') || cl.contains('js-tes-frase') || cl.contains('js-tes-uso')) {
+      // Botones de la ficha dentro de la pestaña «Testimonio» del capítulo (fuera del panel).
+      var cx = abierto_ && porId(abierto_);
+      var tx = cx && cx.testimonio;
+      if (!tx || b.closest('.sx2-drawer')) return;
+      if (cl.contains('js-tes-tarjeta')) tarjetaTestimonio(tx, b);
+      else if (cl.contains('js-tes-copiar')) copiarTexto(textoParaCopiar(tx), 'Texto copiado.');
+      else if (cl.contains('js-tes-frase')) formFrase(tx);
+      else formUso(tx);
+    }
+    else if (cl.contains('js-tes-quitar-uso') && !b.closest('.sx2-drawer')) {
+      var cq = abierto_ && porId(abierto_);
+      if (cq && cq.testimonio) guardarTes({ testimonio_id: cq.testimonio.testimonio_id, quitar_uso: b.getAttribute('data-u') }, 'Uso quitado.');
+    }
     else if (cl.contains('js-pc-invitar')) formInvitar();
     else if (cl.contains('js-pc-invitar-cap')) { var ci = porId(id); if (ci) enviarFormularioCapitulo(ci, b); }
     else if (cl.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);

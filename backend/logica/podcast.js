@@ -233,13 +233,14 @@ function vista_(db, c, hoy, equipo, items) {
   // La ficha del invitado: su invitación / formulario (podcastInvitados.js).
   const invitacion = require('./podcastInvitados').deCapitulo_(db, c.capitulo_id);
   const com = require('./podcastComercial').autoDe_(db, c.capitulo_id);
-  const pasos = pasos_(db, c, equipo, hoy, { lista: lista.completa, derivacion: !!(dv && dv.envios.length), publicado: estado === 'PUBLICADO', formulario: !!(invitacion && invitacion.enviado_en), gestion: com.gestion, cierre: com.cierre });
+  const testimonio = require('./podcastTestimonios').deCapitulo_(db, c.capitulo_id);
+  const pasos = pasos_(db, c, equipo, hoy, { lista: lista.completa, derivacion: !!(dv && dv.envios.length), publicado: estado === 'PUBLICADO', formulario: !!(invitacion && invitacion.enviado_en), gestion: com.gestion, cierre: com.cierre, testimonio: !!(testimonio && testimonio.enviado_en) });
   return {
     capitulo_id: c.capitulo_id, numero: Number(c.numero) || 0, titulo: c.titulo || '', invitado: c.invitado || '', cargo: c.cargo || '', empresa: c.empresa || '',
     youtube_id: c.youtube_id || '', url: c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : '',
     fecha_publicacion: fecha_(c.fecha_publicacion), fecha_grabacion: fecha_(c.fecha_grabacion), duracion: c.duracion || '',
     vistas: c.vistas === '' || c.vistas == null ? null : Number(c.vistas), vistas_al: fecha_(c.vistas_al), descripcion: c.descripcion || '',
-    minuta_id: c.minuta_id || '', estado, procedimiento: c.procedimiento || '', pasos, avance: avance_(pasos), lista, invitacion,
+    minuta_id: c.minuta_id || '', estado, procedimiento: c.procedimiento || '', pasos, avance: avance_(pasos), lista, invitacion, testimonio,
     derivacion: dv ? { version: dv.version, enviada: dv.envios.length > 0, resultado: dv.datos.resultado.estado || '', estados: dv.estados } : null
   };
 }
@@ -278,6 +279,7 @@ function datos(db, data, contexto) {
       en_curso: lista.filter((c) => c.estado !== 'PUBLICADO').length,
       derivaciones: lista.filter((c) => c.derivacion && c.derivacion.enviada).length,
       por_revisar: require('./podcastInvitados').porRevisar_(db),
+      testimonios_por_revisar: require('./podcastTestimonios').porRevisar_(db),
       atrasados: lista.reduce((s, c) => s + ((c.avance && c.avance.vencidos) || 0), 0),
       vistas_al: publicados.reduce((mx, c) => (c.vistas_al > mx ? c.vistas_al : mx), '')
     },

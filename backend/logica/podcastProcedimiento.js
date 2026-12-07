@@ -72,6 +72,7 @@ const PASOS = [
   ['derivacion_revisar', 'despues', 1, 'entrevista', 'Completar y revisar la derivación a comercial de {invitado}', ''],
   ['derivacion_enviar', 'despues', 1, 'contacto', 'Descargar la derivación en Word y enviarla al equipo comercial', 'Se marca sola al descargar la derivación.', 'derivacion'],
   ['agradecer', 'despues', 2, 'contacto', 'Enviar el agradecimiento a {invitado}', ''],
+  ['testimonio', 'despues', 2, 'contacto', 'Pedirle a {invitado} su testimonio o agradecimiento: cómo vivió el podcast, en texto, audio o video', 'Con «Pedir testimonio» en el capítulo (va junto con el agradecimiento). Se marca solo cuando lo envía; sirve para sacar contenido.', 'testimonio'],
   ['conocer', 'despues', 3, 'comercial', 'Llamar a {invitado}, presentarse como su contacto comercial y anotar la conversación en su ficha de prospecto', 'Con la derivación en la mano. Se marca sola al anotar la primera gestión en la ficha.', 'gestion'],
   ['editar', 'despues', 7, 'edicion', 'Tener el capítulo editado con intro, portada y reels', ''],
   ['aprobar', 'despues', 9, 'entrevista', 'Revisar y aprobar el capítulo antes de publicar', ''],
