@@ -616,11 +616,10 @@
       (esperando ? '<p class="pc2-recordar">' + U.ico('reloj') + ' Enviada ' + haceDias(p.dias_esperando) + ' y aún no responde.' + (p.sin_respuesta ? ' Conviene un recordatorio.' : '') + '</p>' : '') +
       '<p class="pc2-ayuda">Envíale este enlace a <b>' + esc(p.nombre) + '</b>. Lo puede completar solo o con ayuda de alguien del podcast; al enviarlo llega a «Por revisar»' + (p.capitulo_id ? ' y el paso del recorrido se marca solo' : '') + '.</p>' +
       '<code class="pc2-enlace-caja">' + esc(url) + '</code><div class="pc2-enlace-inv__acc">' +
-      U.boton({ texto: 'Copiar enlace', icono: 'copiar', variante: 'secundario', sm: true, clase: 'js-pc-copiar', datos: { url: url } }) +
-      (esperando
-        ? '<a class="sx2-boton sx2-boton--primario sx2-boton--sm" href="' + esc(enlaceRecordatorio(p)) + '" target="_blank" rel="noopener">' + U.ico('comentario') + '<span>Recordar por WhatsApp</span></a>'
-        : '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="https://wa.me/' + (num.length >= 8 ? num : '') + '?text=' + encodeURIComponent(wsp) + '" target="_blank" rel="noopener">' + U.ico('comentario') + '<span>Enviar por WhatsApp</span></a>') +
-      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Abrir el formulario</span></a></div></div>';
+      botonesCompartir({ url: url, correo: p.correo, asunto: esperando ? 'Recordatorio: tu formulario de Vida de Contratistas' : 'Te invitamos a Vida de Contratistas',
+        wsp: esperando ? enlaceRecordatorio(p) : 'https://wa.me/' + (num.length >= 8 ? num : '') + '?text=' + encodeURIComponent(wsp), textoWsp: esperando ? 'Recordar por WhatsApp' : '',
+        mensaje: esperando ? decodeURIComponent(enlaceRecordatorio(p).split('?text=')[1]) : wsp }) + '</div>' +
+      '<p class="pc2-ayuda">El enlace se ve con imagen y título al compartirlo por WhatsApp o correo.</p></div>';
   }
   function copiar(url, boton) {
     var ok = function () { aviso('Enlace copiado.'); };
@@ -649,6 +648,7 @@
       var b = ev.target.closest && ev.target.closest('button');
       if (!b) return;
       if (b.classList.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+      else if (b.classList.contains('js-pc-copiar-msj')) copiarTexto(b.getAttribute('data-msj'), 'Mensaje copiado: pégalo donde quieras.');
       else if (b.classList.contains('js-pc-portada')) portadaSugerida(p, b);
       else if (b.classList.contains('js-pc-invitar-ref')) { d.cerrar(true); invitarReferido(p, Number(b.getAttribute('data-n'))); }
       else if (b.classList.contains('js-pc-invitar-de')) { d.cerrar(true); formInvitar({ referido_de: p.postulacion_id, referido_por: p.nombre }); }
@@ -752,10 +752,22 @@
     if (num.length === 9 && num[0] === '9') num = '56' + num;
     return num.length >= 8 ? num : '';
   }
-  function wspTestimonio(t) {
-    var txt = 'Hola ' + primerNombre(t.nombre) + ', ¡muchas gracias por ser parte de Vida de Contratistas! Fue un gusto tenerte en el podcast. ' +
-      'Si puedes, déjanos tu testimonio: cómo lo viviste, en pocas palabras o con un video corto desde el celular. Nos ayuda mucho a que más gente se anime a contar su historia: ' + enlaceTestimonio(t.token);
-    return 'https://wa.me/' + numeroWsp(t.telefono) + '?text=' + encodeURIComponent(txt);
+  function mensajeTestimonio(t) {
+    return 'Hola ' + primerNombre(t.nombre) + ', ¡muchas gracias por ser parte de Vida de Contratistas! Fue un gusto tenerte en el podcast. ' +
+      'Si puedes, déjanos tu testimonio: cómo lo viviste, en pocas palabras o con un video corto desde el celular (toma 5 minutos). Nos ayuda mucho a que más gente se anime a contar su historia: ' + enlaceTestimonio(t.token);
+  }
+  function wspTestimonio(t) { return 'https://wa.me/' + numeroWsp(t.telefono) + '?text=' + encodeURIComponent(mensajeTestimonio(t)); }
+  // Correo con el mismo mensaje, firmado por el podcast (se abre en el correo de quien lo manda).
+  function correoDe(destino, asunto, cuerpo) {
+    return 'mailto:' + encodeURIComponent(destino || '') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo + '\n\nUn abrazo,\nEquipo de Vida de Contratistas\nyoutube.com/@VidadeContratistas · @vidadecontratistas');
+  }
+  // Botones para compartir el enlace: WhatsApp, correo y copiar el mensaje (para cualquier otra vía).
+  function botonesCompartir(o) {
+    return '<a class="sx2-boton sx2-boton--primario sx2-boton--sm" href="' + esc(o.wsp) + '" target="_blank" rel="noopener">' + U.ico('comentario') + '<span>' + (o.textoWsp || 'Enviar por WhatsApp') + '</span></a>' +
+      '<a class="sx2-boton sx2-boton--secundario sx2-boton--sm" href="' + esc(correoDe(o.correo, o.asunto, o.mensaje)) + '">' + U.ico('correo') + '<span>Enviar por correo</span></a>' +
+      U.boton({ texto: 'Copiar mensaje', icono: 'copiar', variante: 'fantasma', sm: true, clase: 'js-pc-copiar-msj', datos: { msj: o.mensaje } }) +
+      U.boton({ texto: 'Copiar enlace', icono: 'enlace', variante: 'fantasma', sm: true, clase: 'js-pc-copiar', datos: { url: o.url } }) +
+      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(o.url) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Ver como el invitado</span></a>';
   }
   function cargarTestimonios() {
     if (cargandoTes_) return;
@@ -823,10 +835,9 @@
     var url = enlaceTestimonio(t.token);
     return '<div class="pc2-enlace-inv"><p class="pc2-ayuda">Envíale este enlace a <b>' + esc(t.nombre || 'el invitado') + '</b> (va con el agradecimiento). Puede escribir su testimonio o grabarse con el celular; al enviarlo llega a «Por revisar»' + (t.capitulo_id ? ' y el paso del recorrido se marca solo' : '') + '.</p>' +
       '<code class="pc2-enlace-caja">' + esc(url) + '</code><div class="pc2-enlace-inv__acc">' +
-      U.boton({ texto: 'Copiar enlace', icono: 'copiar', variante: 'secundario', sm: true, clase: 'js-pc-copiar', datos: { url: url } }) +
-      '<a class="sx2-boton sx2-boton--primario sx2-boton--sm" href="' + esc(wspTestimonio(t)) + '" target="_blank" rel="noopener">' + U.ico('comentario') + '<span>Enviar por WhatsApp</span></a>' +
-      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Abrir la página</span></a></div>' +
-      (numeroWsp(t.telefono) ? '' : '<p class="pc2-ayuda">No tenemos su teléfono: WhatsApp te pedirá elegir el contacto.</p>') + '</div>';
+      botonesCompartir({ url: url, wsp: wspTestimonio(t), correo: t.correo, asunto: 'Gracias por ser parte de Vida de Contratistas', mensaje: mensajeTestimonio(t) }) + '</div>' +
+      '<p class="pc2-ayuda">' + [numeroWsp(t.telefono) ? '' : 'No tenemos su teléfono: WhatsApp te pedirá elegir el contacto.', t.correo ? '' : 'No tenemos su correo: escríbelo al abrir el correo.'].filter(Boolean).join(' ') +
+      ' El enlace se ve con imagen y título al compartirlo.</p></div>';
   }
   function fichaTestimonio(t) {
     var media = t.media_url ? (t.es_video
@@ -888,6 +899,7 @@
       var b = ev.target.closest && ev.target.closest('button');
       if (!b) return;
       if (b.classList.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+      else if (b.classList.contains('js-pc-copiar-msj')) copiarTexto(b.getAttribute('data-msj'), 'Mensaje copiado: pégalo donde quieras.');
       else if (b.classList.contains('js-tes-copiar')) copiarTexto(textoParaCopiar(t), 'Texto copiado.');
       else if (b.classList.contains('js-tes-tarjeta')) tarjetaTestimonio(t, b);
       else if (b.classList.contains('js-tes-frase')) { d.cerrar(true); formFrase(t); }
@@ -1427,6 +1439,7 @@
     else if (cl.contains('js-pc-invitar')) formInvitar();
     else if (cl.contains('js-pc-invitar-cap')) { var ci = porId(id); if (ci) enviarFormularioCapitulo(ci, b); }
     else if (cl.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+    else if (cl.contains('js-pc-copiar-msj')) copiarTexto(b.getAttribute('data-msj'), 'Mensaje copiado: pégalo donde quieras.');
     else if (cl.contains('js-pc-abierta')) {
       b.disabled = true;
       api('podcastConfigInvitados', { abierta: !(inv_ && inv_.abierta) }).then(function (r) {

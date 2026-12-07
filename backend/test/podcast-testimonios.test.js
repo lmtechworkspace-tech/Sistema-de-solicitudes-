@@ -138,3 +138,15 @@ test('tipos de video y audio por sus bytes', () => {
   assert.equal(T.tipoMedia_(Buffer.from('ID3\0\0\0\0\0\0\0\0\0')), 'audio/mpeg');
   assert.equal(T.tipoMedia_(Buffer.from('MZ\0\0\0\0\0\0\0\0\0\0')), '');
 });
+
+test('el correo y el teléfono del invitado salen de su formulario, para mandarle el enlace', () => {
+  const db = crearDb();
+  P.datos(db, {}, CAMILA);
+  const cap = leerFilas_(db, 'PODCAST_CAPITULOS', COLUMNAS.PODCAST_CAPITULOS)[0];
+  agregarFila_(db, 'PODCAST_POSTULACIONES', { postulacion_id: 'PX', capitulo_id: cap.capitulo_id, estado: 'APROBADA', nombre: cap.invitado, telefono: '+56 9 1111 2222', correo: 'osvaldo@obra.cl', activa: true });
+  const r = T.pedir(db, { capitulo_id: cap.capitulo_id }, CAMILA);
+  const t = T.lista(db, {}, CAMILA).testimonios.find((x) => x.testimonio_id === r.testimonio_id);
+  assert.equal(t.correo, 'osvaldo@obra.cl');
+  assert.equal(t.telefono, '+56 9 1111 2222');
+  assert.ok(!JSON.stringify(T.paginaPublica(db, { token: r.token })).includes('osvaldo@obra.cl'), 'la página pública no lo muestra');
+});

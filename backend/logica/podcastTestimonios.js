@@ -185,10 +185,12 @@ function vista_(x, caps, postulaciones) {
   // La foto para la tarjeta: la que subió aquí, o la del formulario del invitado.
   const post = cap ? postulaciones.find((p) => p.capitulo_id === cap.capitulo_id && p.foto_url && p.estado !== 'DESCARTADA') : null;
   const usos = json_(x.usos, []);
+  // El correo: el que dejó en su formulario de invitado (para mandarle el enlace por correo).
+  const conCorreo = cap ? postulaciones.find((p) => p.capitulo_id === cap.capitulo_id && p.correo && p.estado !== 'DESCARTADA') : null;
   return {
     testimonio_id: x.testimonio_id, token: x.token || '', estado: x.estado, estado_txt: ESTADOS[x.estado] || x.estado,
     capitulo_id: cap ? cap.capitulo_id : '', capitulo_numero: cap ? Number(cap.numero) || 0 : 0, youtube_id: cap ? cap.youtube_id || '' : '',
-    nombre: x.nombre || '', cargo: x.cargo || (cap ? cap.cargo : '') || '', empresa: x.empresa || (cap ? cap.empresa : '') || '', telefono: x.telefono || '',
+    nombre: x.nombre || '', cargo: x.cargo || (cap ? cap.cargo : '') || '', empresa: x.empresa || (cap ? cap.empresa : '') || '', telefono: x.telefono || '', correo: conCorreo ? conCorreo.correo : '',
     experiencia: Number(x.experiencia) || 0, lo_mejor: json_(x.lo_mejor, []), texto: x.texto || '', agradecimiento: x.agradecimiento || '',
     frase: x.frase || '', frase_destacada: x.frase_destacada || '', recomienda: x.recomienda || '',
     permiso: x.permiso || '', permiso_txt: PERMISOS[x.permiso] || '', publicable: x.permiso === 'nombre' || x.permiso === 'anonimo',
