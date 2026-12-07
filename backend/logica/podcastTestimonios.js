@@ -328,7 +328,7 @@ async function vistaPreviaHtml(db, token) {
   let img = IMG_GENERICA; let ancho = 1200; let alto = 630;
   if (x) {
     if (nombre) titulo = nombre + ', deja tu testimonio · Vida de Contratistas';
-    if (cap && (cap.numero || cap.titulo)) desc = 'Tu capítulo' + (Number(cap.numero) ? ' ' + String(cap.numero).padStart(2, '0') : '') + (cap.titulo ? ': «' + cap.titulo + '»' : '') + '. Cuéntanos cómo lo viviste, en palabras o con un video corto: toma 5 minutos.';
+    if (cap && (cap.numero || cap.titulo)) desc = 'Tu capítulo' + (Number(cap.numero) ? ' ' + String(cap.numero).padStart(2, '0') : '') + (cap.titulo ? ': «' + String(cap.titulo).trim().replace(/^[«"“]+|[»"”]+$/g, '') + '»' : '') + '. Cuéntanos cómo lo viviste, en palabras o con un video corto: toma 5 minutos.';
     const yt = cap ? await portadaYoutube_(cap.youtube_id) : '';
     if (yt) { img = yt; ancho = /maxres/.test(yt) ? 1280 : 480; alto = /maxres/.test(yt) ? 720 : 360; }
   }
