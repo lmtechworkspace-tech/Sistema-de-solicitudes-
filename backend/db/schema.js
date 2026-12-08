@@ -511,7 +511,9 @@ const COLUMNAS = {
     // quién no, mensaje sugerido, respaldo y qué mandar después.
     'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados', 'creado_en',
     // Quién lo ve (2026-12-02): 'todos' | 'restringido' + correos y áreas (JSON).
-    'acceso_modo', 'acceso_personas', 'acceso_areas'
+    'acceso_modo', 'acceso_personas', 'acceso_areas',
+    // Cápsulas (2026-12-08): código del video completo del que se cortó este video corto.
+    'parte_de'
   ],
   // Historial de versiones de cada material (qué cambió y cuándo).
   BIBLIOTECA_VERSIONES: [

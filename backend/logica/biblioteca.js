@@ -35,7 +35,7 @@ const { COLUMNAS } = require('../db/schema');
 
 const EMPRESAS = ['GDE', 'RLD', 'HomePymes Digital', 'AyB', 'Vida de Contratistas', 'Interno'];
 const TIPOS = {
-  comercial: 'Comercial', capacitacion: 'Capacitación', soporte: 'Soporte', redes: 'Redes sociales', curso: 'Curso web', interno: 'Interno'
+  comercial: 'Comercial', capacitacion: 'Capacitación', soporte: 'Cápsula', redes: 'Redes sociales', curso: 'Curso web', interno: 'Interno'
 };
 const ESTADOS = ['VIGENTE', 'REVISAR', 'NO_ENCONTRADO', 'INTERNO', 'RETIRADO'];
 // Lo que se le pide ver a quien entra a la empresa, si nadie dijo otra cosa al importar.
@@ -116,10 +116,12 @@ function empresaDe_(codigo, empresa) {
   if (c.startsWith('COM')) return 'Vida de Contratistas';
   return 'Interno';
 }
-function tipoDe_(codigo, grupo) {
+// Cápsula (tipo «soporte»): video corto que responde una pregunta; si se cortó de un video completo, «parte_de» dice de cuál.
+function tipoDe_(codigo, grupo, parteDe) {
   const c = String(codigo || '').toUpperCase();
   const g = String(grupo || '');
   if (c.startsWith('INT')) return 'interno';
+  if (parteDe) return 'soporte';
   if (/WEB\d*$/.test(c)) return 'curso';
   if (/^GDE-S\d/.test(c) || c.startsWith('COM') || /redes/i.test(g)) return 'redes';
   if (/^GDE-R\d/.test(c) || /^RLD-P\d/.test(c) || /preguntas/i.test(g)) return 'soporte';
@@ -183,6 +185,7 @@ function publico_(m, vistos, administra, ahora, versiones) {
     resumen: m.resumen || '', claves: String(m.claves || '').split(/\r?\n|•/).map((x) => x.trim()).filter(Boolean), // la planilla separa con «•»
     enviar_a: m.enviar_a || '', no_enviar: m.no_enviar || '', mensaje: m.mensaje || '', respaldo: m.respaldo || '',
     relacionados: String(m.relacionados || '').split(/[\s,;]+/).filter(Boolean),
+    parte_de: m.parte_de || '',
     se_comparte: !interno && m.estado !== 'RETIRADO' && !!m.link,
     visto: vistos.has(m.material_id),
     orden: Number(m.orden) || 0,
@@ -307,17 +310,23 @@ function registrarEnvio(db, data, contexto) {
   return { registrado: true };
 }
 
-const CAMPOS = ['codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo', 'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota', 'obligatorio', 'orden', 'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados'];
+const CAMPOS = ['codigo', 'empresa', 'grupo', 'titulo', 'publico', 'cuando', 'tipo', 'duracion', 'formato', 'version_fecha', 'estado', 'link', 'link_whatsapp', 'nota', 'obligatorio', 'orden', 'resumen', 'claves', 'enviar_a', 'no_enviar', 'mensaje', 'respaldo', 'relacionados', 'parte_de'];
+function codigoValido_(v) {
+  const c = texto_(v, 20).toUpperCase();
+  return /^[A-Z0-9]{2,5}-[A-Z0-9]{1,6}$/.test(c) ? c : '';
+}
 function normalizar_(d) {
   const codigo = texto_(d.codigo, 20).toUpperCase();
+  const parteDe = codigoValido_(d.parte_de);
   return {
+    parte_de: parteDe === codigo ? '' : parteDe,
     codigo,
     empresa: empresaDe_(codigo, d.empresa),
     grupo: texto_(d.grupo, 80),
     titulo: texto_(d.titulo, 160),
     publico: texto_(d.publico, 160),
     cuando: texto_(d.cuando, 200),
-    tipo: TIPOS[d.tipo] ? d.tipo : tipoDe_(codigo, d.grupo),
+    tipo: TIPOS[d.tipo] ? d.tipo : tipoDe_(codigo, d.grupo, parteDe),
     duracion: texto_(d.duracion, 12),
     formato: texto_(d.formato, 40),
     version_fecha: fechaTexto_(d.version_fecha),
@@ -367,7 +376,7 @@ const ENCABEZADOS = {
   'duración': 'duracion', 'duracion': 'duracion', 'formato': 'formato', 'última versión': 'version_fecha', 'ultima version': 'version_fecha',
   'estado': 'estado', 'link drive': 'link', 'link drive whatsapp': 'link_whatsapp', 'nota': 'nota', 'obligatorio': 'obligatorio',
   'de qué trata': 'resumen', 'de que trata': 'resumen', 'lo que dice': 'claves', 'enviar a': 'enviar_a', 'no enviar a': 'no_enviar',
-  'mensaje sugerido': 'mensaje', 'respaldo': 'respaldo', 'después enviar': 'relacionados', 'despues enviar': 'relacionados',
+  'mensaje sugerido': 'mensaje', 'respaldo': 'respaldo', 'después enviar': 'relacionados', 'despues enviar': 'relacionados', 'viene de': 'parte_de', 'parte de': 'parte_de', 'video completo': 'parte_de',
   'versiones': 'versiones', 'historial de versiones': 'versiones', 'qué cambió': 'que_cambio', 'que cambio': 'que_cambio'
 };
 

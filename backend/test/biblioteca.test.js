@@ -227,3 +227,22 @@ test('versiones: historial desde la planilla (sin duplicar), versión nueva sola
   assert.equal(g3.duracion, '7:05');
   assert.equal(typeof ACCIONES.registrarVersionBiblioteca, 'function');
 });
+
+test('cápsulas: «Viene de» enlaza el video corto con su video completo y lo marca como cápsula', () => {
+  const db = db_();
+  const cab = PLANILLA[2].concat(['Viene de']);
+  const filas = [cab,
+    PLANILLA[4].concat(['']),
+    ['RLD-PV03', 'RLD - Gestión Integral', 'Cápsulas prevencionista', 'Cómo valido los documentos', 'Prevencionista', 'Soporte', '1:10', '16:9', '', 'Vigente', '', '', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAAV3/view', '', '', 'rld-01'],
+    ['RLD-PV09', 'RLD - Gestión Integral', '', 'Se apunta a sí misma', 'Prevencionista', '', '0:40', '16:9', '', 'Vigente', '', '', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAAV9/view', '', '', 'RLD-PV09'],
+    ['RLD-PV10', 'RLD - Gestión Integral', '', 'Código raro', 'Prevencionista', '', '0:40', '16:9', '', 'Vigente', '', '', '', 'https://drive.google.com/file/d/AAAAAAAAAAAAAAAAVA/view', '', '', '<script>']];
+  B.importarCatalogo(db, { filas }, ADM);
+  const ms = B.getBiblioteca(db, {}, NUEVA).materiales;
+  const cap = ms.find((x) => x.codigo === 'RLD-PV03');
+  assert.equal(cap.parte_de, 'RLD-01', 'en mayúscula');
+  assert.equal(cap.tipo, 'soporte');
+  assert.equal(cap.tipo_nombre, 'Cápsula');
+  assert.equal(ms.find((x) => x.codigo === 'RLD-01').parte_de, '');
+  assert.equal(ms.find((x) => x.codigo === 'RLD-PV09').parte_de, '', 'no puede venir de sí misma');
+  assert.equal(ms.find((x) => x.codigo === 'RLD-PV10').parte_de, '', 'solo códigos válidos');
+});
