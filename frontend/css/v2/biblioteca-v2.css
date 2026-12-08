@@ -373,3 +373,5 @@ button.bb-mini__titulo { cursor: pointer; } button.bb-mini__titulo:hover { color
 .bb-bloque--familia { padding: 12px 14px; border-radius: var(--sx-radio); background: color-mix(in srgb, #f59f00 7%, var(--sx-superficie)); border: 1px solid color-mix(in srgb, #f59f00 25%, var(--sx-borde-suave)); }
 @media (max-width: 900px) { .bb-familia { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .bb-capsulas { grid-template-columns: 1fr; } .bb-capsula__mini { width: 80px; } }
+
+/* cápsulas: videos cortos que vienen de un video completo (familias en «Para enviar a clientes») */
