@@ -537,6 +537,14 @@ const COLUMNAS = {
   BIBLIOTECA_ENVIOS: [
     'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha'
   ],
+  // Módulo Plataformas, etapa 1 (2026-12-08, logica/plataformas.js): clientes, sus plataformas y el traspaso.
+  PLAT_CLIENTES: [
+    'cliente_id', 'rut', 'nombre', 'nombre_norm', 'plataformas', 'plataforma_otra', 'estado', 'encargado_email', 'nota',
+    'en_sigso', 'en_hp', 'en_rld', 'nombres_fuente', 'cat_cliente_id', 'creado_en', 'actualizado_en', 'actualizado_por', 'activo'
+  ],
+  PLAT_CLIENTES_HIST: ['hist_id', 'cliente_id', 'fecha', 'campo', 'antes', 'despues', 'usuario_email'],
+  PLAT_EQUIPO: ['equipo_id', 'usuario_email', 'nombre', 'rol', 'activo', 'creado_en', 'creado_por'],
+  PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [
     'doc_id', 'persona_id', 'tipo', 'nombre',

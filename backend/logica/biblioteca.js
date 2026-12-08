@@ -228,7 +228,12 @@ function getBiblioteca(db, data, contexto) {
   try { require('./bibliotecaEvaluaciones').resumenPara(db, contexto, lista); } catch (err) { /* sin evaluaciones: la biblioteca sigue */ }
   return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
     // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
-    puede_api: contexto.super_admin === true || contexto.rol === 'ADM' };
+    puede_api: contexto.super_admin === true || contexto.rol === 'ADM',
+    // Módulo Plataformas (plataformas.js): quién ve y quién registra «Clientes y plataformas».
+    plataformas: plataformasAcceso_(db, contexto) };
+}
+function plataformasAcceso_(db, contexto) {
+  try { const a = require('./plataformas').acceso_(db, contexto); return { ve: a.ve, edita: a.edita }; } catch (err) { return { ve: false, edita: false }; }
 }
 
 /** Lo que yo envié: para hacer seguimiento y reenviar. */

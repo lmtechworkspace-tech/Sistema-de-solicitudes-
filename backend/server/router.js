@@ -547,6 +547,13 @@ const ACCIONES = {
   getClavesApiBiblioteca: (db, data, contexto) => BibliotecaApi.getClaves(db, data, contexto),
   crearClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.crearClave(db, data, contexto),
   revocarClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.revocarClave(db, data, contexto),
+  // Módulo Plataformas, etapa 1 (2026-12-08): clientes y plataformas + cruce de listas.
+  getPlataformas: (db, data, contexto) => require('../logica/plataformas').getPlataformas(db, data, contexto),
+  guardarClientePlataformas: (db, data, contexto) => require('../logica/plataformas').guardarCliente(db, data, contexto),
+  getHistorialClientePlataformas: (db, data, contexto) => require('../logica/plataformas').getHistorialCliente(db, data, contexto),
+  importarListaPlataformas: (db, data, contexto) => require('../logica/plataformas').importarLista(db, data, contexto),
+  traerSigsoPlataformas: (db, data, contexto) => require('../logica/plataformas').traerSigso(db, data, contexto),
+  guardarEquipoPlataformas: (db, data, contexto) => require('../logica/plataformas').guardarEquipo(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),
