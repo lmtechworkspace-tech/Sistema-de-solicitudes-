@@ -38,14 +38,18 @@
     certificados: { titulo: 'Mis capacitaciones', sub: 'Mira el video, rinde su evaluación y descarga tu certificado de Gestión Integral.' },
     evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' },
     // Módulo Plataformas, etapa 1 (2026-12-08, plataformas-clientes-v2.js + backend/logica/plataformas.js).
+    practicantes: { titulo: 'Practicantes', sub: 'Tareas, evaluaciones y nota de práctica (40 % material · 30 % tareas · 30 % encargada). Y la formación del equipo.', migas: 'Plataformas · Formación' },
     plataformas: { titulo: 'Clientes y plataformas', sub: 'Qué plataforma usa cada cliente y en qué va su traspaso. Meta: todos traspasados el 10 de enero.', migas: 'Plataformas · Clientes' },
     cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Plataformas · Clientes' }
   };
   // Vistas que solo ve quien administra la Biblioteca.
   var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
   // Vistas del Departamento de Plataformas: su equipo, quien administra y Gerencia (solo ve).
-  var SOLO_PLAT = ['plataformas', 'cruce'];
-  var plat_ = null;
+  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes'];
+  var plat_ = null, form_ = null;
+  // Cada vista de Plataformas la pinta su archivo: clientes y cruce (etapa 1) o practicantes (etapa 2).
+  function modPlat(v) { return v === 'practicantes' ? window.SigsoPlatFormacion : window.SigsoPlatClientes; }
+  function datPlat(v) { return v === 'practicantes' ? form_ : plat_; }
   function vePlat() { return !!(datos_ && datos_.plataformas && datos_.plataformas.ve); }
   function esPlat(v) { return SOLO_PLAT.indexOf(v) !== -1; }
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
@@ -130,7 +134,7 @@
       submodulos: [
         { id: 'plataformas', nombre: 'Clientes y plataformas', icono: 'empresa', descripcion: 'Traspaso y cruce de listas', items: [{ id: 'plataformas', nombre: 'Clientes y plataformas' }, { id: 'cruce', nombre: 'Cruce de listas' }] },
         { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Videos y cursos del grupo', items: [{ id: 'clientes', nombre: 'Para clientes' }, { id: 'interno', nombre: 'Material interno' }, { id: 'queenvio', nombre: '¿Qué envío?' }, { id: 'envios', nombre: 'Mis envíos' }] },
-        { id: 'formacion', nombre: 'Formación', icono: 'medalla', descripcion: 'Inducción y certificados', items: [{ id: 'induccion', nombre: 'Mi inducción' }, { id: 'certificados', nombre: 'Mis capacitaciones' }] },
+        { id: 'formacion', nombre: 'Formación', icono: 'medalla', descripcion: 'Inducción, certificados y práctica', items: [{ id: 'induccion', nombre: 'Mi inducción' }, { id: 'certificados', nombre: 'Mis capacitaciones' }, { id: 'practicantes', nombre: 'Practicantes' }] },
         { id: 'catalogo', nombre: 'Catálogo', icono: 'ajustes', items: [{ id: 'catalogo', nombre: 'Catálogo' }] },
         { id: 'permisos', nombre: '¿Quién ve qué?', icono: 'candado', items: [{ id: 'permisos', nombre: '¿Quién ve qué?' }] },
         { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'Inducción, envíos y evaluaciones', items: [{ id: 'avance', nombre: 'Avance y envíos' }, { id: 'evaluaciones', nombre: 'Evaluaciones' }] }
@@ -146,7 +150,7 @@
     var acciones = U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' });
     if (vista_ === 'catalogo') acciones += U.boton({ texto: 'Importar planilla', icono: 'subir', variante: 'fantasma', clase: 'js-bb-importar' }) +
       U.boton({ texto: 'Agregar material', icono: 'mas', variante: 'primario', clase: 'js-bb-nuevo' });
-    if (esPlat(vista_) && window.SigsoPlatClientes) acciones += SigsoPlatClientes.acciones(vista_, plat_);
+    if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(v.migas || 'Plataformas · Material') + '</span><h1>' + U.esc(v.titulo) + '</h1>' +
       '<span class="sx2-tenue" style="font-size:.875rem">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
   }
@@ -157,16 +161,17 @@
   var datosEn_ = 0, extraEn_ = {};
   var EXTRA = { avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
     certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}],
-    plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}] };
+    plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}] };
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
     if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
     else if (v === 'certificados') misCerts_ = d; else if (v === 'evaluaciones') resultados_ = d;
+    else if (v === 'practicantes') form_ = d;
     else if (esPlat(v)) { plat_ = d; extraEn_.plataformas = extraEn_.cruce = Date.now(); }
     extraEn_[v] = Date.now();
   }
-  function tieneExtra(v) { return esPlat(v) ? !!plat_ : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
+  function tieneExtra(v) { return esPlat(v) ? !!datPlat(v) : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
   function mostrarVista() {
     if (!datos_ || !document.getElementById('biblioteca-v2')) { cargar(false); return; }
     pintar(true);
@@ -194,7 +199,7 @@
     if (vista_ === 'permisos') pedidos.push(api('getPermisosBiblioteca', {}));
     if (vista_ === 'certificados') pedidos.push(api('getMisCertificadosBiblioteca', {}));
     if (vista_ === 'evaluaciones') pedidos.push(api('getResultadosEvaluacionesBiblioteca', {}));
-    if (esPlat(vista_)) pedidos.push(api('getPlataformas', {}));
+    if (esPlat(vista_)) pedidos.push(api(EXTRA[vista_][0], {}));
     Promise.all(pedidos).then(function (r) {
       if (t !== turno_) return;
       if (!r[0] || !r[0].ok) {
@@ -221,7 +226,7 @@
     var c = contenedor();
     if (!c || !datos_) return;
     var y = window.scrollY;
-    var cuerpo = esPlat(vista_) ? (window.SigsoPlatClientes ? SigsoPlatClientes.html(vista_, plat_) : '') : vista_ === 'certificados' ? vistaCertificados() : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
+    var cuerpo = esPlat(vista_) ? (modPlat(vista_) ? modPlat(vista_).html(vista_, datPlat(vista_)) : '') : vista_ === 'certificados' ? vistaCertificados() : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
       vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : (ambito_ = vista_ === 'interno' ? 'interno' : 'clientes', vistaExplorar());
     c.innerHTML = '<div class="sx2-pagina bb">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
     if (silencioso) { c.querySelectorAll('.sx2-entra').forEach(function (el) { el.style.animation = 'none'; }); window.scrollTo(0, y); }
@@ -1202,7 +1207,7 @@
     var raiz = ev.target.closest('#biblioteca-v2');
     if (!raiz) return;
     if (ev.target.closest('.js-bb-recargar')) { cargar(true); return; }
-    if (esPlat(vista_) && window.SigsoPlatClientes && SigsoPlatClientes.click(ev)) return;
+    if (esPlat(vista_) && modPlat(vista_) && modPlat(vista_).click(ev)) return;
     var ir = ev.target.closest('.js-bb-ir');
     if (ir) { irA(ir.getAttribute('data-vista')); return; }
     if (ev.target.closest('.js-bb-limpiar')) { filtroEmpresa_ = filtroTipo_ = filtroGrupo_ = filtroFormato_ = busca_ = ''; pintar(true); return; }
@@ -1291,7 +1296,7 @@
   document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (!t.matches || !t.closest('#biblioteca-v2')) return;
-    if (esPlat(vista_) && window.SigsoPlatClientes && SigsoPlatClientes.cambio(ev)) return;
+    if (esPlat(vista_) && modPlat(vista_) && modPlat(vista_).cambio(ev)) return;
     if (t.matches('.js-bb-f-empresa')) { filtroEmpresa_ = t.value; filtroGrupo_ = ''; pintar(true); }
     else if (t.matches('.js-bb-f-tipo')) { filtroTipo_ = t.value; filtroGrupo_ = ''; pintar(true); }
     else if (t.matches('.js-bb-f-grupo')) { filtroGrupo_ = t.value; pintar(true); }
@@ -1309,7 +1314,7 @@
   });
   var esperaBusca_ = null;
   document.addEventListener('input', function (ev) {
-    if (ev.target.matches && esPlat(vista_) && window.SigsoPlatClientes && ev.target.closest('#biblioteca-v2') && SigsoPlatClientes.entrada(ev)) return;
+    if (ev.target.matches && esPlat(vista_) && modPlat(vista_) && ev.target.closest('#biblioteca-v2') && modPlat(vista_).entrada(ev)) return;
     if (ev.target.matches && ev.target.matches('.js-bb-busca-envios')) {
       buscaEnvios_ = ev.target.value;
       clearTimeout(esperaBusca_);
@@ -1342,6 +1347,10 @@
   registrarArbol();
   if (window.SigsoPlatClientes) SigsoPlatClientes.conectar({
     api: api, aviso: aviso, datos: function () { return plat_; },
+    pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
+  });
+  if (window.SigsoPlatFormacion) SigsoPlatFormacion.conectar({
+    api: api, aviso: aviso, datos: function () { return form_; },
     pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
   });
   window.SigsoBibliotecaV2 = {

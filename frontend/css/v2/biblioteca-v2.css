@@ -427,3 +427,36 @@ button.bb-mini__titulo { cursor: pointer; } button.bb-mini__titulo:hover { color
 .pc-equipo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .pc-equipo li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .875rem; }
 @media (max-width: 720px) { .pc-avance { height: 120px; gap: 4px; } .pc-estado { min-width: 0; } }
+
+/* Plataformas · Practicantes (etapa 2, plataformas-formacion-v2.js) */
+.pf-vista { display: flex; flex-direction: column; gap: 16px; }
+.pf-regla { margin: 0; font-size: .8125rem; }
+.pf-ficha { display: flex; flex-direction: column; gap: 14px; }
+.pf-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.pf-nombre { font: 700 1.0625rem var(--fuente); color: var(--sx-texto); display: flex; align-items: center; gap: 8px; }
+.pf-meta { font-size: .8125rem; margin-top: 2px; }
+.pf-nota { display: flex; flex-direction: column; align-items: flex-end; }
+.pf-nota__n { font: 800 2rem/1 var(--fuente); font-variant-numeric: tabular-nums; }
+.pf-nota__et { font-size: .75rem; color: var(--sx-texto-3); margin-top: 4px; }
+.pf-nota--ok { color: #15803d; }
+.pf-nota--primario { color: var(--sx-primario, #0D6B86); }
+.pf-nota--alerta { color: #b45309; }
+.pf-nota--neutro { color: var(--sx-texto-3); }
+.pf-partes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.pf-parte { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--sx-borde); border-radius: 10px; background: var(--sx-superficie-2, #f8fafc); }
+.pf-parte__t { font: 600 .75rem var(--fuente); color: var(--sx-texto-2); }
+.pf-parte__n { font: 800 1.375rem var(--fuente); font-variant-numeric: tabular-nums; }
+.pf-parte__d { font-size: .75rem; }
+.pf-tareas td, .pf-evs td { vertical-align: top; }
+.pf-det { font-size: .75rem; margin-top: 2px; }
+.pf-vencida { color: #b91c1c; font-weight: 600; }
+.pf-acc { text-align: right; white-space: nowrap; }
+.pf-sin { margin: 0; font-size: .8125rem; }
+.pf-desplegar { align-self: flex-start; border: 0; background: none; padding: 0; font: 600 .8125rem var(--fuente); color: var(--sx-primario, #0D6B86); cursor: pointer; }
+.pf-botones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--sx-borde); padding-top: 12px; }
+.pf-comentario { margin: 0; font-size: .875rem; padding: 10px 12px; border-left: 3px solid var(--sx-primario, #0D6B86); background: var(--sx-superficie-2, #f8fafc); border-radius: 0 8px 8px 0; }
+.pf-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pf-entrega { padding: 10px 12px; border-radius: 8px; background: var(--sx-superficie-2, #f8fafc); }
+.pf-entrega p { margin: 4px 0 0; font-size: .875rem; white-space: pre-wrap; }
+.pf-eliminar { border: 0; background: none; padding: 0; color: #b91c1c; font: 600 .8125rem var(--fuente); cursor: pointer; text-decoration: underline; }
+.pf-nota__hoy { font-size: .75rem; color: #b45309; margin-top: 4px; text-align: right; max-width: 260px; }

@@ -554,6 +554,10 @@ const ACCIONES = {
   importarListaPlataformas: (db, data, contexto) => require('../logica/plataformas').importarLista(db, data, contexto),
   traerSigsoPlataformas: (db, data, contexto) => require('../logica/plataformas').traerSigso(db, data, contexto),
   guardarEquipoPlataformas: (db, data, contexto) => require('../logica/plataformas').guardarEquipo(db, data, contexto),
+  getFormacionPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').getFormacion(db, data, contexto),
+  guardarPracticaPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').guardarPractica(db, data, contexto),
+  guardarTareaPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').guardarTarea(db, data, contexto),
+  cerrarPracticaPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').cerrarPractica(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),
