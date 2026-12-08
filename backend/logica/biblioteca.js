@@ -221,6 +221,8 @@ function getBiblioteca(db, data, contexto) {
   const usos = {};
   envios.forEach((e) => { if (Date.parse(e.fecha) >= desde) usos[e.codigo] = (usos[e.codigo] || 0) + 1; });
   lista.forEach((m) => { m.envios_equipo = usos[m.codigo] || 0; });
+  // Evaluación y certificado de cada video que la tiene (bibliotecaEvaluaciones.js).
+  try { require('./bibliotecaEvaluaciones').resumenPara(db, contexto, lista); } catch (err) { /* sin evaluaciones: la biblioteca sigue */ }
   return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
     // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
     puede_api: contexto.super_admin === true || contexto.rol === 'ADM' };
@@ -629,5 +631,7 @@ module.exports = {
   registrarVersion, parsearVersiones_,
   getMisEnvios, esReciente_, miniatura_,
   getBiblioteca, marcarVisto, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
-  administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS
+  administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS,
+  // para bibliotecaEvaluaciones.js
+  perfil_, materiales_
 };

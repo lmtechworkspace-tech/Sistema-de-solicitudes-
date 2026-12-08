@@ -523,6 +523,15 @@ const COLUMNAS = {
     'clave_id', 'nombre', 'prefijo', 'hash', 'alcance', 'creada_por', 'creada_en', 'ultimo_uso', 'usos', 'activa', 'revocada_por', 'revocada_en'
   ],
   BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha'],
+  // Evaluaciones y certificados (2026-12-08, logica/bibliotecaEvaluaciones.js): cada intento
+  // con su nota y, al aprobar, un certificado por persona y material (folio + código verificable).
+  BIBLIOTECA_INTENTOS: [
+    'intento_id', 'codigo', 'material_id', 'usuario_email', 'persona_nombre', 'fecha', 'correctas', 'total', 'pct', 'aprobado', 'respuestas'
+  ],
+  BIBLIOTECA_CERTIFICADOS: [
+    'certificado_id', 'folio', 'codigo_verificacion', 'codigo', 'material_id', 'titulo', 'area', 'horas',
+    'usuario_email', 'persona_nombre', 'persona_rut', 'cargo', 'fecha', 'pct', 'version', 'activo'
+  ],
   BIBLIOTECA_ENVIOS: [
     'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha'
   ],

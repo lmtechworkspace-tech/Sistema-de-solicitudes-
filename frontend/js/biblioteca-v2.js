@@ -11,10 +11,13 @@
  *   queenvio   ¿Qué envío?: asistente de 4 preguntas (empresa, quién es, rubro y
  *              momento) que sugiere 3 videos con el porqué, más el procedimiento por momento.
  *   envios     Mis envíos: qué compartí, a quién y cuándo, con «Reenviar».
+ *   certificados Mis capacitaciones: evaluaciones por rendir y certificados obtenidos
+ *              (cada certificado tiene folio y código verificable en /v1/certificado/<código>).
  * En cualquier vista se pueden seleccionar varios videos y enviarlos en un solo
  * mensaje (WhatsApp, correo o copiar); cada envío queda registrado.
  *   catalogo   (quien administra) ordenar el catálogo e importar la planilla.
  *   avance     (quien administra) avance de inducción de cada cuenta y envíos.
+ *   evaluaciones (quien administra) resultados de cada persona en cada evaluación.
  */
 (function () {
   'use strict';
@@ -27,8 +30,13 @@
     envios: { titulo: 'Mis envíos', sub: 'Lo que compartiste, a quién y cuándo: para hacer seguimiento o reenviarlo.' },
     catalogo: { titulo: 'Catálogo', sub: 'Ordena el material: códigos, links, estado y qué es obligatorio.' },
     avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' },
-    permisos: { titulo: '¿Quién ve qué?', sub: 'Decide qué material ve cada persona. Lo interno, si no decides otra cosa, solo lo ve administración.' }
+    permisos: { titulo: '¿Quién ve qué?', sub: 'Decide qué material ve cada persona. Lo interno, si no decides otra cosa, solo lo ve administración.' },
+    // Evaluaciones y certificados (2026-12-08, backend/logica/bibliotecaEvaluaciones.js).
+    certificados: { titulo: 'Mis capacitaciones', sub: 'Mira el video, rinde su evaluación y descarga tu certificado de Gestión Integral.' },
+    evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' }
   };
+  // Vistas que solo ve quien administra la Biblioteca.
+  var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
   var ESTADO = { VIGENTE: ['Vigente', 'ok'], REVISAR: ['Por revisar', 'alerta'], NO_ENCONTRADO: ['Sin archivo', 'critico'], INTERNO: ['Interno', 'neutro'], RETIRADO: ['Retirado', 'neutro'] };
   // El procedimiento «Uso del material audiovisual» (documentacion/portal-plataformas).
@@ -109,13 +117,14 @@
       submodulos: [
         { id: 'explorar', nombre: 'Todo el material', icono: 'libro', items: [{ id: 'explorar', nombre: 'Todo el material' }] },
         { id: 'induccion', nombre: 'Mi inducción', icono: 'medalla', items: [{ id: 'induccion', nombre: 'Mi inducción' }] },
+        { id: 'certificados', nombre: 'Mis capacitaciones', icono: 'escudo', items: [{ id: 'certificados', nombre: 'Mis capacitaciones' }] },
         { id: 'queenvio', nombre: '¿Qué envío?', icono: 'bombilla', items: [{ id: 'queenvio', nombre: '¿Qué envío?' }] },
         { id: 'envios', nombre: 'Mis envíos', icono: 'comentario', items: [{ id: 'envios', nombre: 'Mis envíos' }] },
         { id: 'catalogo', nombre: 'Catálogo', icono: 'ajustes', items: [{ id: 'catalogo', nombre: 'Catálogo' }] },
         { id: 'permisos', nombre: '¿Quién ve qué?', icono: 'candado', items: [{ id: 'permisos', nombre: '¿Quién ve qué?' }] },
-        { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'Inducción y envíos', items: [{ id: 'avance', nombre: 'Avance y envíos' }] }
+        { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'Inducción, envíos y evaluaciones', items: [{ id: 'avance', nombre: 'Avance y envíos' }, { id: 'evaluaciones', nombre: 'Evaluaciones' }] }
       ],
-      visible: function (llave) { return (llave === 'catalogo' || llave === 'avance' || llave === 'permisos') ? admin() : true; }
+      visible: function (llave) { return SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
     });
     if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol();
   }
@@ -134,13 +143,16 @@
   // servidor lo que falta o lo que tiene más de un rato. «Actualizar» y cualquier
   // cambio (guardar, importar, permisos) sí traen todo de nuevo (cargar).
   var datosEn_ = 0, extraEn_ = {};
-  var EXTRA = { avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}] };
+  var EXTRA = { avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
+    certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}] };
+  var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
     if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
+    else if (v === 'certificados') misCerts_ = d; else if (v === 'evaluaciones') resultados_ = d;
     extraEn_[v] = Date.now();
   }
-  function tieneExtra(v) { return v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : true; }
+  function tieneExtra(v) { return v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
   function mostrarVista() {
     if (!datos_ || !document.getElementById('biblioteca-v2')) { cargar(false); return; }
     pintar(true);
@@ -166,6 +178,8 @@
     if (vista_ === 'avance') pedidos.push(api('getAvanceBiblioteca', { dias: 90 }));
     if (vista_ === 'envios') pedidos.push(api('getMisEnviosBiblioteca', {}));
     if (vista_ === 'permisos') pedidos.push(api('getPermisosBiblioteca', {}));
+    if (vista_ === 'certificados') pedidos.push(api('getMisCertificadosBiblioteca', {}));
+    if (vista_ === 'evaluaciones') pedidos.push(api('getResultadosEvaluacionesBiblioteca', {}));
     Promise.all(pedidos).then(function (r) {
       if (t !== turno_) return;
       if (!r[0] || !r[0].ok) {
@@ -177,7 +191,7 @@
       datos_ = r[0].data;
       datosEn_ = Date.now();
       if (antes !== admin()) registrarArbol();
-      if ((vista_ === 'catalogo' || vista_ === 'avance' || vista_ === 'permisos') && !admin()) vista_ = 'explorar';
+      if (SOLO_ADMIN.indexOf(vista_) !== -1 && !admin()) vista_ = 'explorar';
       if (r[1]) guardarExtra(vista_, r[1]);
       pintar(!!silencioso);
     });
@@ -186,7 +200,8 @@
     var c = contenedor();
     if (!c || !datos_) return;
     var y = window.scrollY;
-    var cuerpo = vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : vistaExplorar();
+    var cuerpo = vista_ === 'certificados' ? vistaCertificados() : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
+      vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : vistaExplorar();
     c.innerHTML = '<div class="sx2-pagina bb">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
     if (silencioso) { c.querySelectorAll('.sx2-entra').forEach(function (el) { el.style.animation = 'none'; }); window.scrollTo(0, y); }
     U.animar(c);
@@ -209,6 +224,7 @@
       '<div class="bb-tarjeta__cuerpo">' +
         '<div class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + (m.tipo_nombre ? U.badge(m.tipo_nombre, 'neutro', true) : '') +
           (m.estado !== 'VIGENTE' ? U.badge(est[0], est[1]) : '') + (m.reciente ? U.badge('Reciente', 'alerta') : '') + (m.obligatorio ? U.badge('Inducción', 'info') : '') + (m.visto ? U.badge('Visto', 'ok') : '') +
+          (m.evaluacion ? (m.evaluacion.aprobada ? U.badge('Certificado', 'ok') : U.badge('Con evaluación', 'info')) : '') +
           (m.envios_equipo >= 3 ? '<span class="bb-popular" title="Envíos del equipo en los últimos 90 días">' + U.ico('tendencia', 12) + ' ' + m.envios_equipo + '</span>' : '') + '</div>' +
         '<h3 class="bb-tarjeta__titulo">' + U.esc(m.titulo) + '</h3>' +
         (m.resumen ? '<p class="bb-tarjeta__resumen">' + U.esc(m.resumen) + '</p>' : '') +
@@ -634,6 +650,142 @@
         }).join('') + '</tbody></table></div></section>' : '');
   }
 
+  // --- Evaluaciones y certificados (2026-12-08) -------------------------------------------------
+  // El servidor guarda las respuestas correctas y corrige; aquí solo se muestran las preguntas.
+  function descargarPdf(base64, nombre) {
+    var bin = atob(base64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    var a = document.createElement('a'); a.href = url; a.download = nombre || 'certificado.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function bajarCertificado(id, boton) {
+    if (boton) boton.disabled = true;
+    aviso('Generando tu certificado…', 'info');
+    api('descargarCertificadoBiblioteca', { certificado_id: id }).then(function (r) {
+      if (boton) boton.disabled = false;
+      if (r && r.ok && r.data && r.data.pdf_base64) descargarPdf(r.data.pdf_base64, r.data.filename);
+      else aviso((r && r.message) || 'No se pudo generar el certificado.', 'error');
+    });
+  }
+  // Bloque dentro del panel del video: estado de la evaluación y qué hacer.
+  function bloqueEvaluacion(m) {
+    var e = m.evaluacion;
+    if (!e) return '';
+    if (e.aprobada && e.certificado) {
+      return '<section class="bb-bloque bb-eval bb-eval--ok"><h3>' + U.ico('medalla', 14) + ' Capacitación aprobada</h3>' +
+        '<p>Aprobaste la evaluación con <strong>' + e.certificado.pct + ' %</strong>. Tu certificado tiene el folio <strong>' + U.esc(e.certificado.folio) + '</strong>.</p>' +
+        '<div class="sx2-flex" style="gap:8px;flex-wrap:wrap">' + U.boton({ texto: 'Descargar certificado', icono: 'descargar', variante: 'primario', sm: true, clase: 'js-bb-d-cert' }) +
+        U.boton({ texto: 'Rendir de nuevo', icono: 'tendencia', variante: 'fantasma', sm: true, clase: 'js-bb-d-eval' }) + '</div></section>';
+    }
+    return '<section class="bb-bloque bb-eval"><h3>' + U.ico('escudo', 14) + ' Evaluación y certificado</h3>' +
+      '<p>Después de ver el video, responde ' + e.preguntas + ' preguntas. Con ' + e.nota_minima + ' % o más obtienes tu certificado de capacitación' +
+      (e.intentos ? ' <span class="sx2-tenue">(tu mejor intento: ' + e.mejor_pct + ' %)</span>' : '') + '.</p>' +
+      U.boton({ texto: 'Rendir evaluación', icono: 'check', variante: 'primario', sm: true, clase: 'js-bb-d-eval' }) + '</section>';
+  }
+  function rendir(m) {
+    var d = U.drawer({ titulo: 'Evaluación · ' + m.titulo, subtitulo: '<span class="sx2-tenue">' + U.esc(m.codigo) + '</span>', cuerpo: U.esqueleto('tabla', 4) });
+    d.el.classList.add('sx2-drawer--ancho');
+    api('getEvaluacionBiblioteca', { material_id: m.material_id }).then(function (r) {
+      if (!r || !r.ok) { d.cuerpo(U.vacio({ icono: 'alerta', titulo: 'No se pudo abrir la evaluación', texto: (r && r.message) || 'Inténtalo de nuevo.' })); return; }
+      var ev = r.data;
+      if (!ev.visto) {
+        d.cuerpo(U.vacio({ icono: 'ojo', titulo: 'Primero mira el video', texto: 'La evaluación se habilita después de abrir el video en la Biblioteca.',
+          accion: U.boton({ texto: 'Ver el video', icono: 'ojo', variante: 'primario', clase: 'js-bb-eval-ver' }) }));
+        d.el.addEventListener('click', function (e2) { if (e2.target.closest('.js-bb-eval-ver')) { d.cerrar(true); ver(m); } });
+        return;
+      }
+      d.cuerpo('<p class="bb-eval__intro">' + ev.preguntas.length + ' preguntas de alternativas. Necesitas ' + ev.nota_minima + ' % para aprobar y obtener tu certificado.</p>' +
+        '<form class="bb-eval__form">' + ev.preguntas.map(function (p, i) {
+          return '<fieldset class="bb-eval__preg"><legend><span class="bb-eval__n">' + (i + 1) + '</span>' + U.esc(p.texto) + '</legend>' +
+            p.opciones.map(function (o, j) {
+              return '<label class="bb-eval__op"><input type="radio" name="p' + p.id + '" value="' + j + '" /><span>' + U.esc(o) + '</span></label>';
+            }).join('') + '</fieldset>';
+        }).join('') + '</form>' +
+        '<div class="bb-eval__acciones">' + U.boton({ texto: 'Entregar respuestas', icono: 'check', variante: 'primario', clase: 'js-bb-eval-enviar' }) + '</div>');
+      d.el.addEventListener('click', function (e2) {
+        if (e2.target.closest('.js-bb-eval-ver')) { d.cerrar(true); ver(m); return; }
+        var bc = e2.target.closest('.js-bb-eval-cert');
+        if (bc) { bajarCertificado(bc.getAttribute('data-id'), bc); return; }
+        var b = e2.target.closest('.js-bb-eval-enviar');
+        if (!b) return;
+        var resp = {}, faltan = 0;
+        ev.preguntas.forEach(function (p) {
+          var x = d.el.querySelector('input[name="p' + p.id + '"]:checked');
+          if (x) resp[p.id] = Number(x.value); else faltan++;
+        });
+        if (faltan) { aviso('Te faltan ' + faltan + (faltan === 1 ? ' pregunta' : ' preguntas') + ' por responder.', 'error'); return; }
+        b.disabled = true;
+        api('responderEvaluacionBiblioteca', { material_id: m.material_id, respuestas: resp }).then(function (res) {
+          if (!res || !res.ok) { b.disabled = false; aviso((res && res.message) || 'No se pudo entregar.', 'error'); return; }
+          var x = res.data;
+          if (x.aprobado) {
+            m.evaluacion = Object.assign({}, m.evaluacion || {}, { aprobada: true, certificado: x.certificado, mejor_pct: x.pct });
+            extraEn_.certificados = 0; misCerts_ = null;
+            d.cuerpo('<div class="bb-eval__resultado bb-eval__resultado--ok">' + U.ico('medalla', 40) + '<h3>¡Aprobaste!</h3>' +
+              '<p class="bb-eval__nota">' + x.pct + ' %</p><p>' + x.correctas + ' de ' + x.total + ' respuestas correctas.</p>' +
+              '<p class="sx2-tenue">Tu certificado tiene el folio <strong>' + U.esc(x.certificado.folio) + '</strong> y el código de verificación <strong>' + U.esc(x.certificado.codigo_verificacion) + '</strong>.</p>' +
+              U.boton({ texto: 'Descargar certificado', icono: 'descargar', variante: 'primario', clase: 'js-bb-eval-cert', datos: { id: x.certificado.certificado_id } }) + '</div>');
+          } else {
+            var malas = x.detalle.filter(function (q) { return !q.ok; }).map(function (q) { return q.id + 1; });
+            d.cuerpo('<div class="bb-eval__resultado">' + U.ico('alerta', 40) + '<h3>Todavía no</h3>' +
+              '<p class="bb-eval__nota">' + x.pct + ' %</p><p>' + x.correctas + ' de ' + x.total + ' correctas; necesitas ' + x.nota_minima + ' %.</p>' +
+              '<p class="sx2-tenue">Revisa en el video lo de ' + (malas.length === 1 ? 'la pregunta ' : 'las preguntas ') + malas.join(', ') + ' y vuelve a intentarlo en 2 minutos.</p>' +
+              U.boton({ texto: 'Volver a ver el video', icono: 'ojo', variante: 'primario', clase: 'js-bb-eval-ver' }) + '</div>');
+          }
+          if (vista_ === 'certificados' || vista_ === 'explorar') cargar(true);
+        });
+      });
+    });
+  }
+  function vistaCertificados() {
+    if (!misCerts_) return U.esqueleto('tabla', 4);
+    if (misCerts_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: misCerts_.error }) });
+    var c = misCerts_.certificados || [], p = misCerts_.pendientes || [];
+    var fecha = function (iso) { return iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; };
+    return '<div class="sx2-fila-kpis">' +
+        U.kpi({ i: 0, icono: 'medalla', tono: 'ok', etiqueta: 'Certificados', valor: c.length, unidad: 'de ' + (misCerts_.total_evaluaciones || 0) + ' capacitaciones' }) +
+        U.kpi({ i: 1, icono: 'reloj', tono: p.length ? 'alerta' : 'ok', etiqueta: 'Por rendir', valor: p.length, unidad: p.length === 1 ? 'evaluación' : 'evaluaciones' }) +
+      '</div>' +
+      (p.length ? '<section class="sx2-card sx2-entra" style="--i:2"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Por rendir</h2></div><ul class="bb-certs">' + p.map(function (x) {
+        return '<li class="bb-cert" data-codigo="' + U.esc(x.codigo) + '"><span class="bb-cert__ico bb-cert__ico--pend">' + U.ico('escudo', 18) + '</span>' +
+          '<div class="bb-cert__txt"><strong>' + U.esc(x.titulo) + '</strong><span class="sx2-tenue">' + U.esc(x.codigo) + (x.visto ? ' · video visto' : ' · primero mira el video') + '</span></div>' +
+          (x.visto ? U.boton({ texto: 'Rendir evaluación', icono: 'check', variante: 'primario', sm: true, clase: 'js-bb-rendir' })
+            : U.boton({ texto: 'Ver el video', icono: 'ojo', sm: true, clase: 'js-bb-vercod' })) + '</li>';
+      }).join('') + '</ul></section>' : '') +
+      '<section class="sx2-card sx2-entra" style="--i:3"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Mis certificados</h2></div>' +
+      (c.length ? '<ul class="bb-certs">' + c.map(function (x) {
+        return '<li class="bb-cert"><span class="bb-cert__ico">' + U.ico('medalla', 18) + '</span>' +
+          '<div class="bb-cert__txt"><strong>' + U.esc(x.titulo) + '</strong><span class="sx2-tenue">Folio ' + U.esc(x.folio) + ' · ' + x.pct + ' % · ' + fecha(x.fecha) + ' · código ' + U.esc(x.codigo_verificacion) + '</span></div>' +
+          U.boton({ texto: 'Descargar', icono: 'descargar', sm: true, clase: 'js-bb-cert', datos: { id: x.certificado_id } }) + '</li>';
+      }).join('') + '</ul>' : '<p class="sx2-tenue" style="margin:0">Todavía no tienes certificados: rinde la evaluación de un video para obtener el primero.</p>') + '</section>';
+  }
+  function vistaEvaluaciones() {
+    if (!resultados_) return U.esqueleto('tabla', 5);
+    if (resultados_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: resultados_.error }) });
+    var evs = resultados_.evaluaciones || [], ps = resultados_.personas || [];
+    return '<div class="sx2-fila-kpis">' +
+        U.kpi({ i: 0, icono: 'escudo', tono: 'primario', etiqueta: 'Evaluaciones', valor: evs.length, unidad: 'capacitaciones con certificado' }) +
+        U.kpi({ i: 1, icono: 'medalla', tono: 'ok', etiqueta: 'Certificados emitidos', valor: evs.reduce(function (s, e) { return s + e.aprobados; }, 0), unidad: 'en total' }) +
+        U.kpi({ i: 2, icono: 'equipo', tono: 'primario', etiqueta: 'Personas que rindieron', valor: ps.length, unidad: 'al menos una' }) +
+      '</div>' +
+      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:3"><div class="sx2-card__cab" style="padding:16px 18px 0"><h2 class="sx2-card__titulo">Por capacitación</h2></div><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Código</th><th>Capacitación</th><th>Preguntas</th><th>Rindieron</th><th>Aprobaron</th><th>Intentos</th></tr></thead><tbody>' +
+        evs.map(function (e) {
+          return '<tr><td class="bb-mono">' + U.esc(e.codigo) + '</td><td>' + U.esc(e.titulo) + (e.en_biblioteca ? '' : ' <span class="sx2-tenue">(aún no está en el catálogo)</span>') + '</td><td class="bb-mono">' + e.preguntas + '</td><td class="bb-mono">' + e.rindieron + '</td><td class="bb-mono">' + e.aprobados + '</td><td class="bb-mono">' + e.intentos + '</td></tr>';
+        }).join('') + '</tbody></table></div></section>' +
+      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:4"><div class="sx2-card__cab" style="padding:16px 18px 0"><h2 class="sx2-card__titulo">Por persona</h2><span class="sx2-card__sub">aprueba con ' + resultados_.nota_minima + ' %</span></div>' +
+      (ps.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th>' + evs.map(function (e) { return '<th class="bb-mono" title="' + U.esc(e.titulo) + '">' + U.esc(e.codigo) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        ps.map(function (p) {
+          return '<tr><td><strong>' + U.esc(p.nombre) + '</strong></td>' + evs.map(function (e) {
+            var r = p.resultados[e.codigo];
+            if (!r) return '<td class="sx2-tenue">—</td>';
+            return '<td>' + (r.aprobado ? '<button type="button" class="bb-res bb-res--ok js-bb-cert" data-id="' + U.esc(r.certificado_id || '') + '" title="Descargar certificado ' + U.esc(r.folio || '') + '">' + U.ico('check', 12) + ' ' + r.mejor + ' %</button>'
+              : '<span class="bb-res bb-res--no" title="' + r.intentos + ' intento(s)">' + r.mejor + ' %</span>') + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="sx2-tenue" style="margin:0 18px 18px">Nadie ha rendido una evaluación todavía.</p>') + '</section>';
+  }
+
   // --- Acciones -------------------------------------------------------------------------
   function linkPara(m, canal) { return canal === 'whatsapp' ? (m.link_whatsapp || m.link) : m.link; }
   // El texto del mensaje (sin link): el sugerido en la ficha o uno genérico.
@@ -680,6 +832,7 @@
       subtitulo: '<span class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</span>',
       cuerpo: (m.vista_previa ? '<div class="bb-video"><iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>' : '') +
         (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: solo para el equipo, no se envía a clientes.</p>' : '') +
+        bloqueEvaluacion(m) +
         lineaVersion(m) +
         (m.version > 1 && m.versiones[0].cambios ? '<section class="bb-bloque bb-bloque--nuevo"><h3>' + U.ico('destello', 14) + ' Lo nuevo en la versión ' + m.version + '</h3><p>' + U.esc(m.versiones[0].cambios) + '</p></section>' : '') +
         (m.resumen ? '<section class="bb-bloque"><h3>De qué trata</h3><p>' + U.esc(m.resumen) + '</p></section>' : '') +
@@ -722,6 +875,9 @@
       var rel = ev.target.closest('.js-bb-rel');
       if (rel) { var otro = porCodigo(rel.getAttribute('data-codigo')); if (otro) { d.cerrar(true); ver(otro); } }
       if (ev.target.closest('.js-bb-d-version')) { d.cerrar(true); nuevaVersion(m); }
+      if (ev.target.closest('.js-bb-d-eval')) { d.cerrar(true); rendir(m); }
+      var bc = ev.target.closest('.js-bb-d-cert');
+      if (bc && m.evaluacion && m.evaluacion.certificado) bajarCertificado(m.evaluacion.certificado.certificado_id, bc);
     });
   }
 
@@ -875,6 +1031,14 @@
     if (ev.target.closest('.js-bb-perm-limpiar')) { permSel_ = []; pintar(true); return; }
     var ped = ev.target.closest('.js-bb-perm-editar');
     if (ped) { editarAcceso([ped.closest('[data-perm]').getAttribute('data-perm')]); return; }
+    var bcert = ev.target.closest('.js-bb-cert');
+    if (bcert) { bajarCertificado(bcert.getAttribute('data-id'), bcert); return; }
+    var bev = ev.target.closest('.js-bb-rendir, .js-bb-vercod');
+    if (bev) {
+      var mc = porCodigo((bev.closest('[data-codigo]') || bev).getAttribute('data-codigo'));
+      if (mc) { if (bev.classList.contains('js-bb-rendir')) rendir(mc); else ver(mc); }
+      return;
+    }
     var fila = ev.target.closest('[data-bb]');
     var m = fila && porId(fila.getAttribute('data-bb'));
     if (!m) return;
@@ -946,7 +1110,7 @@
 
   function irA(v) {
     vista_ = VISTAS[v] ? v : 'explorar';
-    if ((vista_ === 'catalogo' || vista_ === 'avance' || vista_ === 'permisos') && datos_ && !admin()) vista_ = 'explorar';
+    if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'explorar';
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
     turno_++;
     mostrarVista();

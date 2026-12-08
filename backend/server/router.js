@@ -536,6 +536,13 @@ const ACCIONES = {
   getPermisosBiblioteca: (db, data, contexto) => Biblioteca.getPermisos(db, data, contexto),
   guardarAccesoBiblioteca: (db, data, contexto) => Biblioteca.guardarAcceso(db, data, contexto),
   retirarMaterialBiblioteca: (db, data, contexto) => Biblioteca.retirarMaterial(db, data, contexto),
+  // Evaluaciones y certificados de capacitación (2026-12-08, logica/bibliotecaEvaluaciones.js):
+  // cualquier sesión rinde lo que puede ver; los resultados de todos, quien administra.
+  getEvaluacionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEvaluaciones').getEvaluacion(db, data, contexto),
+  responderEvaluacionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEvaluaciones').responderEvaluacion(db, data, contexto),
+  getMisCertificadosBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEvaluaciones').getMisCertificados(db, data, contexto),
+  descargarCertificadoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEvaluaciones').descargarCertificado(db, data, contexto),
+  getResultadosEvaluacionesBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEvaluaciones').getResultados(db, data, contexto),
   // API de videos para otros sistemas (2026-12-07): claves que crea un administrador.
   getClavesApiBiblioteca: (db, data, contexto) => BibliotecaApi.getClaves(db, data, contexto),
   crearClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.crearClave(db, data, contexto),

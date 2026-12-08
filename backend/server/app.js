@@ -177,6 +177,23 @@ async function manejar(req, res, db) {
     return res.end(html);
   }
 
+  // Verificación pública de un certificado de capacitación (2026-12-08,
+  // logica/bibliotecaEvaluaciones.js): sin sesión, muestra solo nombre, capacitación,
+  // fecha y folio de quien tiene el código impreso en el certificado.
+  const mCert = req.method === 'GET' && ruta.match(/^\/v1\/certificado\/([A-Za-z0-9-]{1,20})$/);
+  if (mCert) {
+    if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
+    const html = require('../logica/bibliotecaEvaluaciones').verificarHtml(db, mCert[1]);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'"
+    });
+    return res.end(html);
+  }
+
   // API de videos de la Biblioteca (2026-12-07, logica/bibliotecaApi.js): solo
   // lectura, con clave de API en la cabecera. ETag: si nada cambió, 304 sin cuerpo.
   const mVideos = req.method === 'GET' && ruta.match(/^\/v1\/biblioteca\/videos(?:\/([\w-]{1,20}))?$/);
