@@ -47,7 +47,7 @@ jobs:
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
       - name: Empaquetar solo frontend/ como sitio estatico
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: "frontend"
       - name: Publicar en GitHub Pages
