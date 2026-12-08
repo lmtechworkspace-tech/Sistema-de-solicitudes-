@@ -154,7 +154,7 @@ function vistaPrevia_(link) {
 // Portada real del video: la miniatura que Drive genera (funciona sin sesión en archivos compartidos con enlace).
 function miniatura_(link) {
   const m = /drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,})/.exec(link || '');
-  return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w640' : '';
+  return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w640' : ''; // directo, sin la redirección de drive.google.com/thumbnail
 }
 // «Reciente»: se agregó a la biblioteca hace menos de 14 días. (Por fecha de versión no sirve:
 // casi todo el material se hizo en las mismas semanas y saldría marcado todo.)

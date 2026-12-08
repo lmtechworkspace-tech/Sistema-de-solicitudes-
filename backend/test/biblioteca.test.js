@@ -180,7 +180,7 @@ test('mejoras: portada de Drive, recientes, a quién le envié antes, lo más co
   B.importarCatalogo(db, { filas: PLANILLA }, ADM);
   let r = B.getBiblioteca(db, {}, NUEVA);
   const rld = r.materiales.find((m) => m.codigo === 'RLD-01');
-  assert.equal(rld.miniatura, 'https://drive.google.com/thumbnail?id=AAAAAAAAAAAAAAAA01&sz=w640');
+  assert.equal(rld.miniatura, 'https://lh3.googleusercontent.com/d/AAAAAAAAAAAAAAAA01=w640');
   assert.equal(rld.reciente, true, 'recién creado');
   assert.equal(B.esReciente_({ version_fecha: '01/10/2026' }, Date.UTC(2026, 11, 2)), false);
   B.registrarEnvio(db, { material_id: rld.material_id, canal: 'correo', destinatario: 'Constructora del Sur' }, NUEVA);

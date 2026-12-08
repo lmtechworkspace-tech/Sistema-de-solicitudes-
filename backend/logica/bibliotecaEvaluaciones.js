@@ -189,57 +189,102 @@ function fechaLarga_(iso) {
   try { return new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso)); }
   catch (e) { return String(iso).slice(0, 10); }
 }
+// Diseño del certificado (rediseño 2026-12-08): diploma centrado con marco doble, esquinas de
+// marca (azul RLD + verde Gestión Integral), fondo guilloché tenue, sello en roseta y franja de
+// verificación al pie. Todo vectorial (CSS + SVG) para que el PDF quede nítido a cualquier zoom.
+function rosetaSvg_(pct) {
+  // Borde festoneado de 36 puntas alrededor del sello.
+  const n = 36, R1 = 50, R2 = 45.5, pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const r = i % 2 ? R2 : R1, a = (Math.PI * i) / n - Math.PI / 2;
+    pts.push((60 + r * Math.cos(a)).toFixed(2) + ',' + (60 + r * Math.sin(a)).toFixed(2));
+  }
+  return '<svg class="roseta" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">' +
+    '<defs><linearGradient id="gS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34E0A1"/><stop offset="1" stop-color="#109A6B"/></linearGradient>' +
+    '<path id="arcoA" d="M 22 60 A 38 38 0 0 1 98 60"/><path id="arcoB" d="M 25 62 A 35 35 0 0 0 95 62"/></defs>' +
+    '<polygon points="' + pts.join(' ') + '" fill="url(#gS)"/>' +
+    '<circle cx="60" cy="60" r="41" fill="none" stroke="#fff" stroke-width="1.2" stroke-dasharray="1.5 2.2"/>' +
+    '<circle cx="60" cy="60" r="33" fill="#1B2D43"/>' +
+    '<circle cx="60" cy="60" r="30.5" fill="none" stroke="#2BD698" stroke-width=".7"/>' +
+    '<text font-family="GS,Arial" font-size="6.2" font-weight="600" letter-spacing="1.6" fill="#1B2D43"><textPath href="#arcoA" startOffset="50%" text-anchor="middle">GESTIÓN INTEGRAL</textPath></text>' +
+    '<text font-family="GS,Arial" font-size="5.6" font-weight="600" letter-spacing="1.6" fill="#1B2D43"><textPath href="#arcoB" startOffset="50%" text-anchor="middle">★ RLD ★</textPath></text>' +
+    '<text x="60" y="62" text-anchor="middle" font-family="GS,Arial" font-size="17" font-weight="700" fill="#fff">' + esc_(pct) + '%</text>' +
+    '<text x="60" y="73" text-anchor="middle" font-family="GS,Arial" font-size="5.4" font-weight="600" letter-spacing="1.4" fill="#2BD698">APROBADO</text>' +
+    '</svg>';
+}
+// Fondo guilloché: anillos finos concéntricos y desplazados, casi invisibles (marca de agua de seguridad).
+function guillocheSvg_() {
+  let p = '';
+  for (let i = 0; i < 28; i++) {
+    const r = 40 + i * 5.5;
+    p += '<ellipse cx="' + (148.5 + Math.sin(i / 2) * 6).toFixed(1) + '" cy="' + (105 + Math.cos(i / 3) * 4).toFixed(1) + '" rx="' + r.toFixed(1) + '" ry="' + (r * 0.62).toFixed(1) + '"/>';
+  }
+  return '<svg class="guilloche" viewBox="0 0 297 210" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><g fill="none" stroke="#1B2D43" stroke-width=".18" opacity=".07">' + p + '</g></svg>';
+}
+function esquinaSvg_(clase) {
+  return '<svg class="esq ' + clase + '" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">' +
+    '<path d="M0 0H60L0 60Z" fill="#1B2D43"/><path d="M0 46L46 0H54L0 54Z" fill="#2BD698"/><path d="M0 34L34 0H38L0 38Z" fill="#fff" opacity=".18"/></svg>';
+}
 function certificadoHtml(c) {
   const R = require('./certificadoRecursos');
   const url = URL_PUBLICA + '/v1/certificado/' + c.codigo_verificacion;
+  const detalle = [
+    ['Evaluación', esc_(c.pct) + ' %'],
+    c.version ? ['Versión', esc_(String(c.version).split(/\s*[·|]\s*/)[0])] : null,
+    c.horas ? ['Duración', esc_(c.horas) + ' h'] : null
+  ].filter(Boolean);
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><style>' +
     "@font-face{font-family:'GS';src:url(data:font/woff2;base64," + R.GENERAL_SANS_WOFF2 + ") format('woff2');font-weight:200 700}" +
     '@page{size:A4 landscape;margin:0}*{box-sizing:border-box;margin:0;padding:0}' +
-    "html,body{width:297mm;height:210mm;font-family:'GS',Arial,sans-serif;color:#1B2D43;background:#fff}" +
-    '.hoja{position:relative;width:297mm;height:210mm;overflow:hidden}' +
-    '.marco{position:absolute;inset:9mm;border:1.2mm solid #1B2D43;border-radius:3mm}' +
-    '.marco2{position:absolute;inset:11.5mm;border:.35mm solid #2BD698;border-radius:2mm}' +
-    '.banda{position:absolute;right:-30mm;top:-20mm;width:120mm;height:260mm;transform:skewX(-20deg);background:#1B2D43}' +
-    '.banda2{position:absolute;right:62mm;top:-20mm;width:16mm;height:260mm;transform:skewX(-20deg);background:#2BD698}' +
-    '.contenido{position:absolute;left:26mm;top:22mm;width:170mm}' +
-    '.logo{height:24mm}' +
-    '.kicker{margin-top:9mm;font-size:4.2mm;font-weight:600;letter-spacing:.9mm;text-transform:uppercase;color:#0E8A60}' +
-    '.titulo{margin-top:2mm;font-size:13mm;font-weight:600;letter-spacing:-.4mm;line-height:1}' +
-    '.otorga{margin-top:9mm;font-size:4.6mm;color:#575756}' +
-    '.nombre{margin-top:2.5mm;font-size:11mm;font-weight:600;letter-spacing:-.3mm;line-height:1.05;border-bottom:.5mm solid #2BD698;padding-bottom:2.5mm}' +
-    '.dato{margin-top:2.5mm;font-size:4mm;color:#575756}' +
-    '.texto{margin-top:6mm;font-size:4.6mm;color:#575756;line-height:1.45}' +
-    '.curso{margin-top:1.5mm;font-size:7.5mm;font-weight:600;color:#1B2D43;line-height:1.15}' +
-    '.area{margin-top:1.5mm;font-size:4mm;color:#0E8A60;font-weight:600}' +
-    '.pie{position:absolute;left:26mm;bottom:27mm;width:170mm;display:flex;gap:12mm;align-items:flex-end}' +
-    '.firma{width:70mm;border-top:.35mm solid #1B2D43;padding-top:2mm;font-size:3.4mm;line-height:1.35;color:#1B2D43}' +
-    '.firma b{display:block;font-size:3.8mm}' +
-    '.ficha{font-size:3.3mm;line-height:1.5;color:#575756}' +
-    '.ficha b{color:#1B2D43}' +
-    '.sello{position:absolute;right:30mm;bottom:28mm;width:52mm;height:52mm;border-radius:50%;background:#2BD698;color:#1B2D43;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 0 0 2.5mm #fff,0 0 0 3.2mm #2BD698}' +
-    '.sello .p{font-size:12mm;font-weight:700;line-height:1}.sello .t{font-size:3.2mm;font-weight:600;letter-spacing:.4mm;text-transform:uppercase;margin-top:1.5mm}' +
-    '.verif{position:absolute;left:26mm;bottom:13mm;width:150mm;font-size:2.9mm;line-height:1.4;color:#8A96A3}' +
-    '.verif b{color:#1B2D43;font-weight:600;margin-right:2mm;letter-spacing:.15mm}' +
+    "html,body{width:297mm;height:210mm;font-family:'GS',Arial,sans-serif;color:#1B2D43;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+    '.hoja{position:relative;width:297mm;height:210mm;overflow:hidden;background:radial-gradient(120% 90% at 50% 45%,#ffffff 0%,#fbfcfd 60%,#f2f5f8 100%)}' +
+    '.guilloche{position:absolute;inset:0;width:100%;height:100%}' +
+    '.marco{position:absolute;inset:8mm;border:.9mm solid #1B2D43}' +
+    '.marco2{position:absolute;inset:10.2mm;border:.25mm solid #1B2D43;opacity:.55}' +
+    '.marco3{position:absolute;inset:11.6mm;border:.45mm solid #2BD698}' +
+    '.esq{position:absolute;width:46mm;height:46mm}' +
+    '.esq.a{left:8mm;top:8mm}.esq.b{right:8mm;bottom:20.6mm;width:34mm;height:34mm;transform:rotate(180deg)}' +
+    '.centro{position:absolute;left:38mm;right:38mm;top:19mm;text-align:center}' +
+    '.logo{height:19mm}' +
+    '.kicker{margin-top:6mm;display:flex;align-items:center;justify-content:center;gap:5mm;font-size:3.6mm;font-weight:600;letter-spacing:1.4mm;text-transform:uppercase;color:#0E8A60}' +
+    '.kicker i{display:block;width:24mm;height:.35mm;background:linear-gradient(90deg,transparent,#2BD698)}.kicker i.d{background:linear-gradient(90deg,#2BD698,transparent)}' +
+    '.titulo{margin-top:2mm;font-size:15mm;font-weight:600;letter-spacing:-.4mm;line-height:1;color:#1B2D43}' +
+    '.otorga{margin-top:7mm;font-size:4.2mm;color:#5d6773;letter-spacing:.2mm}' +
+    '.nombre{display:inline-block;margin-top:3mm;padding:0 8mm 2.6mm;font-size:12.5mm;font-weight:600;letter-spacing:-.3mm;line-height:1.05;color:#14243a;' +
+      'background:linear-gradient(90deg,transparent,#2BD698 18%,#1B2D43 50%,#2BD698 82%,transparent) bottom/100% .55mm no-repeat}' +
+    '.dato{margin-top:2.6mm;font-size:3.7mm;color:#5d6773;letter-spacing:.15mm}' +
+    '.texto{margin-top:6mm;font-size:4.2mm;color:#5d6773}' +
+    '.curso{margin:2mm auto 0;max-width:190mm;font-size:8mm;font-weight:600;color:#1B2D43;line-height:1.15}' +
+    '.area{display:inline-block;margin-top:3mm;padding:1.2mm 4.5mm;border-radius:10mm;background:#E6FBF3;border:.3mm solid #9BEBCB;font-size:3.4mm;font-weight:600;color:#0E8A60;letter-spacing:.3mm}' +
+    '.pie{position:absolute;left:30mm;right:30mm;bottom:25mm;display:grid;grid-template-columns:1fr 46mm 1fr;align-items:end;gap:10mm}' +
+    '.col{text-align:center;font-size:3.3mm;line-height:1.45;color:#5d6773}' +
+    '.col .v{display:block;font-size:4mm;font-weight:600;color:#1B2D43}' +
+    '.col .l{display:block;margin:0 auto 1.8mm;width:62mm;height:.3mm;background:#1B2D43;opacity:.7}' +
+    '.col .e{display:block;font-size:2.8mm;font-weight:600;letter-spacing:.6mm;text-transform:uppercase;color:#8A96A3;margin-top:.6mm}' +
+    '.roseta{display:block;width:46mm;height:46mm;filter:drop-shadow(0 1mm 1.5mm rgba(27,45,67,.25))}' +
+    '.franja{position:absolute;left:11.6mm;right:11.6mm;bottom:11.6mm;height:9mm;white-space:nowrap;display:flex;align-items:center;justify-content:space-between;padding:0 8mm;background:#1B2D43;color:#C9D3DE;font-size:2.8mm;letter-spacing:.15mm}' +
+    '.franja b{color:#fff;font-weight:600;letter-spacing:.3mm}.franja .g{color:#2BD698;font-weight:600}' +
+    '.detalle{display:flex;gap:6mm}.detalle span b{color:#fff;font-weight:600}' +
     '</style></head><body><div class="hoja">' +
-    '<div class="banda"></div><div class="banda2"></div><div class="marco"></div><div class="marco2"></div>' +
-    '<div class="contenido">' +
+    guillocheSvg_() + '<div class="marco"></div><div class="marco2"></div><div class="marco3"></div>' + esquinaSvg_('a') + esquinaSvg_('b') +
+    '<div class="centro">' +
       '<img class="logo" src="data:image/png;base64,' + R.LOGO_PNG + '" alt="">' +
-      '<div class="kicker">Certificado de capacitación</div>' +
+      '<div class="kicker"><i></i>Certificado de capacitación<i class="d"></i></div>' +
       '<div class="titulo">Capacitación aprobada</div>' +
-      '<div class="otorga">Se certifica que</div>' +
+      '<div class="otorga">Se otorga el presente certificado a</div>' +
       '<div class="nombre">' + esc_(c.persona_nombre) + '</div>' +
-      ((c.persona_rut || c.cargo) ? '<div class="dato">' + esc_([c.persona_rut ? 'RUT ' + c.persona_rut : '', c.cargo].filter(Boolean).join(' · ')) + '</div>' : '') +
-      '<div class="texto">completó y aprobó la capacitación</div>' +
+      ((c.persona_rut || c.cargo) ? '<div class="dato">' + esc_([c.persona_rut ? 'RUT ' + c.persona_rut : '', c.cargo].filter(Boolean).join('  ·  ')) + '</div>' : '') +
+      '<div class="texto">por haber completado y aprobado la capacitación</div>' +
       '<div class="curso">' + esc_(c.titulo) + '</div>' +
       '<div class="area">' + esc_(c.area || 'Gestión Integral') + '</div>' +
     '</div>' +
     '<div class="pie">' +
-      '<div class="firma"><b>Departamento de Operaciones</b>RLD · Gestión Integral</div>' +
-      '<div class="ficha"><b>Fecha:</b> ' + esc_(fechaLarga_(c.fecha)) + '<br><b>Evaluación:</b> ' + esc_(c.pct) + ' % de respuestas correctas' +
-        (c.version ? '<br><b>Versión del contenido:</b> ' + esc_(c.version) : '') + (c.horas ? '<br><b>Duración referencial:</b> ' + esc_(c.horas) + ' h' : '') + '</div>' +
+      '<div class="col"><span class="v">' + esc_(fechaLarga_(c.fecha)) + '</span><span class="l"></span><span class="e">Fecha de emisión</span></div>' +
+      rosetaSvg_(c.pct) +
+      '<div class="col"><span class="v">Departamento de Operaciones</span><span class="l"></span><span class="e">RLD · Gestión Integral</span></div>' +
     '</div>' +
-    '<div class="verif"><b>Folio ' + esc_(c.folio) + ' · Código ' + esc_(c.codigo_verificacion) + '</b><br>Verifica este certificado en ' + esc_(url.replace(/^https?:\/\//, '')) + '</div>' +
-    '<div class="sello"><div class="p">' + esc_(c.pct) + '%</div><div class="t">Aprobado</div></div>' +
+    '<div class="franja"><span><b>Folio ' + esc_(c.folio) + '</b>  ·  Código <span class="g">' + esc_(c.codigo_verificacion) + '</span>  ·  Verifica en ' + esc_(url.replace(/^https?:\/\//, '')) + '</span>' +
+      '<span class="detalle">' + detalle.map((d) => '<span>' + d[0] + ': <b>' + d[1] + '</b></span>').join('') + '</span></div>' +
     '</div></body></html>';
 }
 
