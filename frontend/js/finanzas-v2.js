@@ -228,6 +228,26 @@
     if (!iso) return '';
     return new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
   }
+  /**
+   * E3 · H14 (09-12-2026): al cambiar de pantalla, la anterior quedaba 1–2 s a la vista sin aviso. Ahora se atenúa y
+   * aparece una barra fina arriba hasta que la nueva se pinta (o 4 s, por si una pantalla se repinta por partes).
+   */
+  var cargandoMo_ = null, cargandoT_ = 0;
+  function avisoCargando_() {
+    if (!raiz_ || !raiz_.firstChild) return;
+    avisoListo_();
+    // La misma pantalla otra vez (se repinta sola por partes): sin aviso.
+    if (raiz_.getAttribute('data-fin-vista') === vista_) return;
+    raiz_.setAttribute('data-fin-vista', vista_);
+    raiz_.classList.add('fin7-cargando'); raiz_.setAttribute('aria-busy', 'true');
+    if (window.MutationObserver) { cargandoMo_ = new MutationObserver(avisoListo_); cargandoMo_.observe(raiz_, { childList: true }); }
+    cargandoT_ = setTimeout(avisoListo_, 4000);
+  }
+  function avisoListo_() {
+    if (cargandoMo_) { cargandoMo_.disconnect(); cargandoMo_ = null; }
+    clearTimeout(cargandoT_);
+    if (raiz_) { raiz_.classList.remove('fin7-cargando'); raiz_.removeAttribute('aria-busy'); }
+  }
   function pagina(html) {
     if (!raiz_) return;
     raiz_.innerHTML = '<div class="sx2 sx2-pagina fin2">' + html + '</div>';
@@ -436,7 +456,7 @@
       return;
     }
     var m = MODULOS[vista_] && MODULOS[vista_]();
-    if (m) return m(ctxVista());
+    if (m) { avisoCargando_(); return m(ctxVista()); }
     vista_ = 'inicio';
     var t = ++turno_;
     pagina(cabAbierta('inicio') + U.esqueleto('kpis', 4));

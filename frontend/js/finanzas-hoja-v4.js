@@ -16,7 +16,9 @@
   var x_ = null, cat_ = null;
   var PREF_ = (function () { try { return JSON.parse(localStorage.getItem('sigso_fin_planilla_vista') || '{}') || {}; } catch (e) { return {}; } })();
   function guardarPref() { try { localStorage.setItem('sigso_fin_planilla_vista', JSON.stringify(PREF_)); } catch (e) { /* sin almacenamiento */ } }
-  function prefClases() { return (PREF_.foco ? ' fin5-foco' : '') + (PREF_.grande ? ' fin5-grande' : '') + (PREF_.sinLado ? ' fin5-sin-lado' : ''); }
+  // E3 «la planilla primero» (09-12-2026): el panel «Banco y grupos» y los totales con sus pasos quedan plegados hasta que
+  // se abren (PREF_.lado, PREF_.totales): la tabla queda arriba y en un portátil se ven ~15 filas en vez de 4.
+  function prefClases() { return (PREF_.foco ? ' fin5-foco' : '') + (PREF_.grande ? ' fin5-grande' : '') + (PREF_.lado ? ' fin7-con-lado' : ' fin5-sin-lado'); }
   var DIAS_ = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   // Color propio de cada letra de grupo (el mismo en la fila y en el panel).
   function tonoGrupo(letra) { var n = 0; String(letra || '').split('').forEach(function (ch) { n = n * 26 + (ch.charCodeAt(0) - 64); }); return (n * 47) % 360; }
@@ -77,7 +79,7 @@
     x_.aviso('Se recuperó lo que quedó sin guardar. Revisa la fila nueva y guárdala con Enter.', 'exito');
   }
 
-  var COLS = [['fecha', 'Fecha'], ['nombre', 'Nombre'], ['obs', 'OBS'], ['plan', 'Plan de cuenta'], ['monto', 'Monto'], ['grupo', 'Grupo'], ['fact', 'N° factura'], ['glosa', 'Detalle banco']];
+  var COLS = [['fecha', 'Fecha'], ['nombre', 'Nombre'], ['obs', 'OBS'], ['plan', 'Plan de cuenta'], ['monto', 'Monto'], ['grupo', 'Grupo'], ['fact', 'N° fact.'], ['glosa', 'Detalle banco']];
   var ATAJO_OBS = { A: 'ABONO', R: 'ABONO RENTA', I: 'IVA', M: 'IMPOSICIONES', S: 'SALDO', P: 'PENDIENTE' };
   var AYUDA_OBS = { ABONO: 'honorario si entra · gasto si sale', 'ABONO RENTA': 'honorario de renta', IVA: 'dinero del cliente para su IVA', IMPOSICIONES: 'dinero del cliente para imposiciones', SALDO: 'dinero del cliente a su favor', PENDIENTE: 'dinero del cliente por resolver' };
   // Ayuda de cada columna (el «?» de la cabecera): qué va, cómo se escribe y un ejemplo, en palabras simples.
@@ -267,9 +269,11 @@
       (d.cuenta_ref && d.filas.length ? U.boton({ texto: 'Descargar Excel', icono: 'descargar', sm: true, variante: 'secundario', clase: 'js-f4-excel', datos: { cap: 'EXPORTAR' } }) : '') +
       U.boton({ texto: 'Subir cartola', icono: 'subir', sm: true, variante: 'primario', clase: 'js-f4-cargar', datos: { cap: 'REGISTRAR' } });
     if (est_.filtro !== 'todas' && !d.filas.some(function (f) { return pasaFiltro(f); })) est_.filtro = 'todas';
-    var interior = d.cuentas.length ? miniHtml(d) + barraHtml(d, mesesVisibles(d)) + caminoHtml(d) + kpisHtml(d) +
-        '<div class="fin5-planilla-env' + prefClases() + '"><div class="fin5-planilla"><div class="fin5-principal">' + rescateHtml(d) + filtrosHtml(d) + guiaHtml(d) + hojaHtml(d, animar) + '</div>' +
-        '<aside class="fin5-lado" aria-label="Banco y grupos">' + bancoHtml(d) + pasoHtml(d) + gruposHtml(d) + atajosHtml() + '</aside></div></div>'
+    var interior = d.cuentas.length ? barraHtml(d, mesesVisibles(d)) + resumenHtml(d) +
+        '<div class="fin7-totales js-f7-totales"' + (PREF_.totales ? '' : ' hidden') + '>' + caminoHtml(d) + kpisHtml(d) + '</div>' +
+        '<div class="fin5-planilla-env' + prefClases() + '"><div class="fin5-planilla"><div class="fin5-principal">' + rescateHtml(d) + guiaHtml(d) + hojaHtml(d, animar) + '</div>' +
+        '<aside class="fin5-lado" id="fin7-lado" aria-label="Banco y grupos"><div class="fin7-lado__cab"><h2>Banco y grupos</h2><button type="button" class="fin7-lado__cerrar js-f7-lado" aria-label="Cerrar el panel">' + U.ico('equis', 16) + '</button></div>' +
+        bancoHtml(d) + pasoHtml(d) + gruposHtml(d) + atajosHtml() + '</aside></div></div>'
       : vacioHtml('subir', 'Todavía no hay una cuenta del banco', 'Sube la primera cartola del banco: con ella se crea la cuenta y empieza la planilla.', U.boton({ texto: 'Subir cartola', icono: 'subir', variante: 'primario', clase: 'js-f4-cargar' }));
     var c = cuerpoPlanilla();
     if (c) {
@@ -296,15 +300,32 @@
     return Object.keys(m).sort();
   }
   function barraHtml(d, meses) {
-    return '<div class="fin5-barra fin5-entra" style="--i:0">' +
-      '<div class="fin5-meses-env"><div class="fin5-meses" role="tablist" aria-label="Mes"><span class="fin5-meses__ind" aria-hidden="true"></span>' +
-        meses.map(function (m) { return '<button type="button" role="tab" class="fin5-mes js-f4-mes" data-mes="' + m + '" aria-selected="' + (m === d.periodo) + '"' + ((d.meses_con_datos || d.meses || []).indexOf(m) === -1 ? ' data-vacio="1" title="Sin movimientos todavía: falta traer la cartola de este mes"' : '') + '>' + txt(mesCorto(m)) + '</button>'; }).join('') + '</div>' +
-        '<button type="button" class="fin5-mes-mas js-f5-mes-mas" aria-haspopup="dialog" title="Abrir otro mes"><b>+</b><span>Mes</span></button></div>' +
+    // E3: el mes con flechas (antes, una pestaña por mes); el nombre abre la lista de meses («+ Mes»).
+    var k = meses.indexOf(d.periodo), ant = k > 0 ? meses[k - 1] : '', sig = k >= 0 && k < meses.length - 1 ? meses[k + 1] : '';
+    var sinDatos = (d.meses_con_datos || d.meses || []).indexOf(d.periodo) === -1;
+    return '<div class="fin5-barra fin7-barra fin5-entra" style="--i:0">' +
+      '<div class="fin7-mes" role="group" aria-label="Mes">' +
+        '<button type="button" class="fin7-mes__flecha js-f4-mes" data-mes="' + ant + '"' + (ant ? ' aria-label="Mes anterior: ' + txt(mesLargo(ant)) + '"' : ' disabled aria-label="No hay mes anterior"') + '>‹</button>' +
+        '<button type="button" class="fin7-mes__nombre js-f5-mes-mas" aria-haspopup="dialog" title="Elegir otro mes"' + (sinDatos ? ' data-vacio="1"' : '') + '>' + txt(mesLargo(d.periodo)) + '</button>' +
+        '<button type="button" class="fin7-mes__flecha js-f4-mes" data-mes="' + sig + '"' + (sig ? ' aria-label="Mes siguiente: ' + txt(mesLargo(sig)) + '"' : ' disabled aria-label="No hay mes siguiente"') + '>›</button></div>' +
       (d.cuentas.length > 1 ? '<label class="fin5-select">' + U.ico('empresa', 15) + '<select class="js-f4-cuenta" aria-label="Cuenta del banco">' + d.cuentas.map(function (c) { return '<option value="' + txt(c.id) + '"' + (c.id === d.cuenta_ref ? ' selected' : '') + '>' + txt(c.empresa + ' · ' + c.nombre) + '</option>'; }).join('') + '</select></label>'
         : (d.cuentas[0] ? '<span class="fin5-pildora fin5-pildora--suave">' + U.ico('empresa', 14) + txt(d.cuentas[0].empresa + ' · ' + d.cuentas[0].nombre) + '</span>' : '')) +
       (d.cerrado ? '<span class="fin5-pildora fin5-pildora--neutro">' + U.ico('candado', 14) + 'Mes cerrado</span><button type="button" class="fin5-mini fin5-mini--acento js-f5-portada">' + U.ico('documento', 13) + 'Portada del mes</button>' : '') +
-      '<span class="fin5-barra__mes js-f5-barra-mes">' + txt(mesLargo(d.periodo)) + ' · ' + d.filas.length + ' fila(s)</span>' +
+      filtrosHtml(d) +
     '</div>';
+  }
+  // E3: una línea con lo esencial del mes; «Ver totales y pasos» despliega las tarjetas y el camino de 6 pasos.
+  function resumenHtml(d) {
+    var t = d.totales || {}, e = d.estado || {}, c = d.cartola, cuadra = !!c && !e.falta && !e.esperando;
+    var comp = d.filas.filter(function (f) { return pasaFiltro(f, 'completar'); }).length, ga = gruposAbiertos(d).length;
+    var act = caminoPasos(d).filter(function (p) { return !p.hecho; })[0];
+    var pend = [e.falta ? e.falta + ' por anotar' : '', comp ? comp + ' por completar' : '', ga ? ga + (ga === 1 ? ' grupo abierto' : ' grupos abiertos') : ''].filter(Boolean).join(' · ');
+    return '<div class="fin7-resumen" aria-label="Resumen del mes">' +
+      '<span>ABONO <b>' + txt(plata(t.ABONO)) + '</b></span><span>ABONO RENTA <b>' + txt(plata(t['ABONO RENTA'])) + '</b></span><span>TOTAL <b>' + txt(plata(t.TOTAL)) + '</b></span>' +
+      '<span class="fin7-resumen__' + (cuadra ? 'ok' : c ? 'alerta' : 'neutro') + '">' + U.ico(cuadra ? 'check' : 'alerta', 13) + (cuadra ? 'Cuadra con la cartola' : c ? 'No cuadra todavía' : 'Falta la cartola') + '</span>' +
+      (pend ? '<span class="fin7-resumen__alerta">' + txt(pend) + '</span>' : '') +
+      '<span class="fin7-resumen__der"><button type="button" class="fin7-resumen__ver js-f7-totales-btn" aria-expanded="' + !!PREF_.totales + '"' + (act ? ' title="Ahora: ' + txt(act.t) + '"' : '') + '>' + (PREF_.totales ? 'Ocultar totales y pasos ▴' : 'Ver totales y pasos ▾') + '</button>' +
+      '<button type="button" class="fin7-lado-btn js-f7-lado" aria-controls="fin7-lado" aria-expanded="' + !!PREF_.lado + '">' + U.ico('panel', 14) + 'Banco y grupos' + (ga ? ' <span class="fin7-lado-btn__n" aria-label="' + ga + ' por decidir">' + ga + '</span>' : '') + '</button></span></div>';
   }
   function kpisHtml(d) {
     var t = d.totales, e = d.estado;
@@ -423,18 +444,26 @@
     else if (f === 'esperando') h = '<h3>Anotadas que el banco todavía no trae</h3><p>Si ya subiste la cartola completa del mes, revisa la fecha y el monto: puede haber un número mal escrito, o el banco lo registró en otro mes.</p>';
     return '<div class="fin5-guia"' + (h ? '' : ' hidden') + '>' + (h ? U.ico('bombilla', 18) + '<div>' + h + '</div>' : '') + '</div>';
   }
+  /** E3: abre o cierra el panel «Banco y grupos» sin repintar la tabla. */
+  function abrirLado(si) {
+    PREF_.lado = !!si; guardarPref();
+    var env = x_.raiz().querySelector('.fin5-planilla-env'); if (env) env.className = 'fin5-planilla-env' + prefClases();
+    Array.prototype.forEach.call(x_.raiz().querySelectorAll('.fin7-lado-btn'), function (b) { b.setAttribute('aria-expanded', String(!!si)); });
+    if (si) { var c = x_.raiz().querySelector('.fin7-lado__cerrar'); if (c) c.focus(); }
+  }
   function irPaso(id) {
     var raiz = x_.raiz();
     if (id === 'cartola') { x_.ir('cargas'); return; }
     if (id === 'cierre') { abrirRevision(); return; }
     if (id === 'grupos') {
+      if (!PREF_.lado) abrirLado(true);
       var ab = gruposAbiertos(est_.datos)[0], card = raiz.querySelector(ab ? '.fin5-grupo[data-letra="' + ab.letra + '"]' : '.fin5-grupos');
       if (card) { card.scrollIntoView({ block: 'center', behavior: reducido() ? 'auto' : 'smooth' }); card.classList.remove('fin5-resalta'); void card.offsetWidth; card.classList.add('fin5-resalta'); }
       return;
     }
     est_.filtro = est_.datos.filas.some(function (f) { return pasaFiltro(f, id); }) ? id : 'todas';
     filtrar();
-    var t = raiz.querySelector('.fin5-filtros'); if (t) t.scrollIntoView({ block: 'start', behavior: reducido() ? 'auto' : 'smooth' });
+    var t = raiz.querySelector('.fin5-barra'); if (t) t.scrollIntoView({ block: 'start', behavior: reducido() ? 'auto' : 'smooth' });
     var l = lineas(), i = l.findIndex(function (z) { return z.f && faltaDe(z.f); });
     if (i >= 0) { var q = faltaDe(l[i].f); seleccionar(i, colDe(q.col), true); }
   }
@@ -640,21 +669,19 @@
   }
   // ---- Recorrido de la primera vez: marca cada parte de la planilla y explica para qué sirve ----------------
   var TOUR_ = [
-    ['.fin5-camino', 'El camino del mes', 'Son los pasos para dejar listo un mes. El que toca va marcado en azul y debajo dice qué hacer. Toca un paso para ir directo a lo que falta.'],
-    ['.fin5-kpis', 'El resumen', 'Como arriba en el Excel: ABONO, ABONO RENTA, SALDO, PENDIENTE y el TOTAL. Se calcula solo con lo que anotas.'],
+    ['.fin7-barra', 'La barra de trabajo', 'Cambia de mes con las flechas ‹ › (o toca el nombre del mes para elegir otro), filtra lo pendiente y busca.'],
+    ['.fin7-resumen', 'El resumen del mes', 'Como arriba en el Excel: ABONO, ABONO RENTA y el TOTAL, si cuadra con la cartola y lo que falta. «Ver totales y pasos» abre las tarjetas y el camino del mes.'],
     ['.fin4-hoja thead', 'Las columnas y sus «?»', 'Cada columna tiene un «?»: tócalo y explica qué va ahí, cómo se escribe y un ejemplo.'],
     ['.fin4-fila--nueva', 'Aquí se anota', 'Haz clic en la fila nueva y escribe como en Excel: día, nombre, OBS (una letra basta) y monto. Enter guarda y baja.'],
-    ['.js-f5-completar', 'Lo que falta, en naranjo', 'En «Qué es» lo pendiente sale en naranjo. Tócalo y SIGSO te lleva a la celda que hay que llenar.'],
-    ['.fin5-banco', 'El banco', 'Muestra si lo anotado coincide con la cartola. Cuando todo está en el banco, dice «Cuadra».'],
-    ['.fin5-grupos', 'Los grupos', 'Juntan lo que mandó un cliente con lo que se pagó por él. Si sobra o falta dinero, aquí se decide qué pasa.'],
-    ['.js-f5-revisar', 'Revisar el mes', 'Al terminar, abre la revisión: muestra lo que falta, los nombres escritos distinto y permite enviar el mes a revisión o cerrarlo.']
+    ['.js-f5-completar', 'Lo que falta, en naranjo', 'En «Estado» lo pendiente sale en naranjo. Tócalo y SIGSO te lleva a la celda que hay que llenar.'],
+    ['.fin7-lado-btn', 'Banco y grupos', 'Abre el panel con la cartola, los grupos de fondos y los atajos. Si un grupo tiene dinero por decidir, el botón muestra cuántos.']
   ];
   var tour_ = null;
-  function tourVisto() { try { return !!localStorage.getItem('sigso_fin_tour_planilla_1'); } catch (e) { return true; } }
-  function tourMarcar() { try { localStorage.setItem('sigso_fin_tour_planilla_1', '1'); } catch (e) { /* sin almacenamiento */ } }
+  function tourVisto() { try { return !!localStorage.getItem('sigso_fin_tour_planilla_2'); } catch (e) { return true; } }
+  function tourMarcar() { try { localStorage.setItem('sigso_fin_tour_planilla_2', '1'); } catch (e) { /* sin almacenamiento */ } }
   function tour(forzar) {
     if (tour_ || (!forzar && (tourVisto() || !editable()))) return;
-    var pasos = TOUR_.filter(function (t) { return x_.raiz().querySelector(t[0]); });
+    var pasos = TOUR_.filter(function (t) { var e = x_.raiz().querySelector(t[0]); return e && e.getClientRects().length; });
     if (!pasos.length) return;
     var el = document.createElement('div'); el.className = 'fin5-tour'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Recorrido por la planilla');
     el.innerHTML = '<div class="fin5-tour__foco"></div><div class="fin5-tour__card" tabindex="-1"></div>';
@@ -837,10 +864,10 @@
   }
   function mesVecino(p, n) { var a = String(p).split('-').map(Number); return new Date(Date.UTC(a[0], a[1] - 1 + n, 1)).toISOString().slice(0, 7); }
   function filtrosHtml(d) {
-    var pref = function (k, t, ico, tit) { return '<button type="button" class="fin5-vista__b js-f5-pref" data-p="' + k + '" aria-pressed="' + !!(k === 'sinLado' ? !PREF_.sinLado : PREF_[k]) + '" title="' + tit + '">' + ico + '<span>' + t + '</span></button>'; };
-    return '<div class="fin5-filtros fin5-entra" style="--i:2">' + chipsHtml(d) +
+    var pref = function (k, t, ico, tit) { return '<button type="button" class="fin5-vista__b js-f5-pref" data-p="' + k + '" aria-pressed="' + !!PREF_[k] + '" title="' + tit + '" aria-label="' + t + '">' + ico + '</button>'; };
+    return '<div class="fin5-filtros">' + chipsHtml(d) +
       '<div class="fin5-vista" role="group" aria-label="Cómo se ve la planilla">' + pref('foco', 'Solo lo pendiente', U.ico('diana', 14), 'Atenúa lo que está bien y deja a la vista lo que hay que tocar') +
-        pref('grande', 'Letra grande', '<b class="fin5-vista__aa">Aa</b>', 'Letra y filas más grandes') + pref('sinLado', 'Panel', U.ico('panel', 14), 'Muestra u oculta el panel del banco y los grupos') + '</div>' +
+        pref('grande', 'Letra grande', '<b class="fin5-vista__aa">Aa</b>', 'Letra y filas más grandes') + '</div>' +
       '<label class="fin5-buscar">' + U.ico('lupa', 15) + '<input type="search" class="js-f5-buscar" placeholder="Buscar nombre, monto, plan o factura…" value="' + txt(est_.busca) + '" aria-label="Buscar en la planilla"></label></div>';
   }
   function chipsHtml(d) {
@@ -854,7 +881,7 @@
   function hojaHtml(d, animar) {
     var ed = editable();
     return '<section class="fin5-card fin5-tabla fin5-entra" style="--i:3"><div class="fin4-hoja-env" tabindex="-1"><table class="fin4-hoja' + (animar && !reducido() ? ' fin5-hoja--entra' : '') + '" aria-label="Planilla de ' + txt(mesLargo(d.periodo)) + '"><thead><tr><th class="fin4-idx">#</th>' +
-      COLS.concat([['saldo', 'Saldo'], ['que', 'Qué es'], ['banco', 'Banco']]).map(function (k) { return '<th class="' + (k[0] === 'monto' || k[0] === 'saldo' ? 'fin4-n' : '') + '"><span class="fin5-th">' + k[1] + '<button type="button" class="fin5-th-ayuda js-f5-col-ayuda" data-col="' + k[0] + '" aria-label="¿Qué va en ' + txt(k[1]) + '?" aria-haspopup="dialog">?</button></span></th>'; }).join('') + '</tr></thead><tbody>' +
+      COLS.concat([['saldo', 'Saldo'], ['que', 'Estado']]).map(function (k) { return '<th class="' + (k[0] === 'monto' || k[0] === 'saldo' ? 'fin4-n' : '') + '"><span class="fin5-th">' + k[1] + '<button type="button" class="fin5-th-ayuda js-f5-col-ayuda" data-col="' + k[0] + '" aria-label="¿Qué va en ' + txt(k[1]) + '?" aria-haspopup="dialog">?</button></span></th>'; }).join('') + '</tr></thead><tbody>' +
       cuerpoHoja(ed) + '</tbody></table></div>' +
       '<footer class="fin5-tabla__pie"><span class="fin5-tabla__ico">' + U.ico(ed ? 'editar' : 'ojo', 14) + '</span><p class="fin4-ayuda js-f4-ayuda" aria-live="polite"></p>' +
       '<span class="fin5-acc-fila js-f5-acc-fila"></span><span class="fin5-guardado js-f5-guardado" aria-live="polite"></span>' +
@@ -863,7 +890,7 @@
   function cuerpoHoja(ed) {
     var l = lineas();
     var vacia = (est_.datos.filas || []).length && !l.some(function (z) { return z.f; });
-    return (vacia ? '<tr class="fin5-sin"><td colspan="' + (COLS.length + 4) + '">' + U.ico('lupa', 16) + ' Ninguna fila coincide con el filtro. <button type="button" class="sx2-enlace js-f5-limpiar">Ver todas</button></td></tr>' : '') +
+    return (vacia ? '<tr class="fin5-sin"><td colspan="' + (COLS.length + 3) + '">' + U.ico('lupa', 16) + ' Ninguna fila coincide con el filtro. <button type="button" class="sx2-enlace js-f5-limpiar">Ver todas</button></td></tr>' : '') +
       l.map(function (z, i) { return separadorDia(l, i) + filaHtml(z, i, ed); }).join('');
   }
 
@@ -873,8 +900,9 @@
     var ant = i > 0 && l[i - 1].f ? l[i - 1].f.fecha : '';
     if (ant === z.f.fecha) return '';
     var f = z.f.fecha, del = est_.datos.filas.filter(function (x) { return x.fecha === f; }), neto = del.reduce(function (a, x) { return a + (x.monto || 0); }, 0);
+    if (del.length < 2) return '';
     var dia = DIAS_[new Date(f + 'T12:00:00Z').getUTCDay()];
-    return '<tr class="fin5-dia" aria-hidden="true"><td colspan="' + (COLS.length + 4) + '"><span><b>' + txt(dia.charAt(0).toUpperCase() + dia.slice(1) + ' ' + Number(f.slice(8)) + ' de ' + MESES_[Number(f.slice(5, 7)) - 1]) + '</b>' +
+    return '<tr class="fin5-dia" aria-hidden="true"><td colspan="' + (COLS.length + 3) + '"><span><b>' + txt(dia.charAt(0).toUpperCase() + dia.slice(1) + ' ' + Number(f.slice(8)) + ' de ' + MESES_[Number(f.slice(5, 7)) - 1]) + '</b>' +
       '<small>' + del.length + ' movimiento' + (del.length === 1 ? '' : 's') + ' · neto <i class="' + (neto < 0 ? 'fin2-neg' : 'fin2-pos') + '">' + (neto < 0 ? '−' : '+') + txt(plata(Math.abs(neto))) + '</i></small></span></td></tr>';
   }
   function atajosHtml() {
@@ -900,7 +928,7 @@
     var f = z.f || {}, v = valores(z);
     var clase = z.nueva ? 'fin4-fila--nueva' : f.temp ? 'fin5-pendiente' : f.banco === 'falta' ? 'fin4-fila--falta' : (f.que && f.que.k === 'rev') ? 'fin4-fila--rev' : '';
     var sug = !z.nueva && f.banco === 'falta' && !f.nombre ? sugerirNombre(f) : '';
-    var ph = z.nueva ? { fecha: 'día · ' + corta(fechaDefecto()), nombre: 'escribe aquí para anotar', obs: 'OBS', monto: '+ entra / − sale' } : f.banco === 'falta' ? { nombre: sug ? '¿' + sug + '? ↵' : '¿quién es?', obs: 'OBS' } : {};
+    var ph = z.nueva ? { fecha: corta(fechaDefecto()), nombre: 'escribe aquí para anotar', obs: 'OBS', monto: '+ entra / − sale' } : f.banco === 'falta' ? { nombre: sug ? '¿' + sug + '? ↵' : '¿quién es?', obs: 'OBS' } : {};
     var falta = z.nueva ? null : faltaDe(f), sugPlan = falta && falta.tipo === 'plan' ? sugerirPlan(f) : '';
     if (falta && falta.tipo === 'plan') ph.plan = sugPlan ? '¿' + sugPlan + '? ↵' : 'falta: ¿en qué se gastó?';
     if (!z.nueva && f.sug_fact && !f.fact) ph.fact = '¿' + f.sug_fact.fact + '? ↵';
@@ -909,7 +937,7 @@
     var grupo = !z.nueva && f.grupo ? (est_.datos.grupos || []).filter(function (g) { return g.letra === f.grupo; })[0] : null;
     var banco = z.nueva ? (listo() ? '<span class="fin4-chip fin4-chip--borr">Enter guarda</span>' : est_.borrador.fecha || est_.borrador.monto || est_.borrador.nombre ? '<span class="fin4-chip fin4-chip--borr">sin guardar</span>' : '')
       : f.temp ? '<span class="fin4-chip fin4-chip--esp"><i></i>guardando…</span>'
-        : (f.banco === 'ok' ? '<span class="fin4-chip fin4-chip--ok"><i></i>en banco</span>' : f.banco === 'esperando' ? '<span class="fin4-chip fin4-chip--esp"><i></i>esperando</span>' : '<span class="fin4-chip fin4-chip--falta"><i></i>falta anotar</span>') +
+        : (f.banco === 'ok' ? '<span class="fin4-chip fin4-chip--ok" title="Está en la cartola del banco"><i></i>en banco</span>' : f.banco === 'esperando' ? '<span class="fin4-chip fin4-chip--esp" title="Anotada; el banco todavía no la trae"><i></i>esperando</span>' : '<span class="fin4-chip fin4-chip--falta" title="Está en el banco y falta anotarla"><i></i>falta anotar</span>') +
           (f.fecha_banco ? '<small class="fin5-fbanco" title="El banco lo contabilizó el ' + txt(f.fecha_banco.split('-').reverse().join('-')) + '">banco ' + txt(corta(f.fecha_banco)) + '</small>' : '') +
           (f.movida ? '<small class="fin5-fbanco fin5-fbanco--movida" title="Pasada a este mes a mano">movida</small>' : '');
     var doc = !z.nueva && !f.temp && f.sug_doc && f.sug_doc.nombre && (f.banco === 'falta' || !f.nombre) ? f.sug_doc : null;
@@ -932,8 +960,7 @@
           '<span class="fin4-v' + (num ? '' : tono) + extra + (ph[k[0]] ? ' fin5-con-ph' : '') + '" data-ph="' + txt(ph[k[0]] || '') + '">' + contenido + '</span></td>';
       }).join('') +
       '<td class="fin4-n fin4-saldo" data-l="Saldo"><span class="fin4-v">' + (z.nueva || f.temp ? '' : plata(f.saldo)) + '</span></td>' +
-      '<td class="fin4-c-que" data-l="Qué es"><span class="fin4-v">' + que + '</span></td>' +
-      '<td class="fin4-c-banco" data-l="Banco"><span class="fin4-v">' + banco + '</span></td></tr>';
+      '<td class="fin4-c-que fin7-estado" data-l="Estado"><span class="fin4-v">' + banco + que + '</span></td></tr>';
   }
   function gruposHtml(d) {
     var g = (d.grupos || []).slice().sort(function (a, b) { var pa = a.decision === 'PENDIENTE' && a.suma ? 0 : 1, pb = b.decision === 'PENDIENTE' && b.suma ? 0 : 1; return pa - pb; });
@@ -2110,9 +2137,17 @@
         return;
       }
       if (b && b.classList.contains('js-f5-arriba')) { var bar = x_.raiz().querySelector('.fin5-barra'); if (bar) bar.scrollIntoView({ block: 'start', behavior: reducido() ? 'auto' : 'smooth' }); return; }
+      if (b && b.classList.contains('js-f7-lado')) { abrirLado(!PREF_.lado); return; }
+      if (b && b.classList.contains('js-f7-totales-btn')) {
+        PREF_.totales = !PREF_.totales; guardarPref();
+        var tt = x_.raiz().querySelector('.js-f7-totales'); if (tt) tt.hidden = !PREF_.totales;
+        b.setAttribute('aria-expanded', String(!!PREF_.totales)); b.textContent = PREF_.totales ? 'Ocultar totales y pasos ▴' : 'Ver totales y pasos ▾';
+        if (PREF_.totales) observarResumen();
+        return;
+      }
       if (b && b.classList.contains('js-f5-pref')) {
         var k = b.dataset.p; PREF_[k] = !PREF_[k]; guardarPref();
-        b.setAttribute('aria-pressed', String(k === 'sinLado' ? !PREF_.sinLado : PREF_[k]));
+        b.setAttribute('aria-pressed', String(!!PREF_[k]));
         var env = x_.raiz().querySelector('.fin5-planilla-env'); if (env) env.className = 'fin5-planilla-env' + prefClases();
         return;
       }
@@ -2165,6 +2200,11 @@
     window.addEventListener('resize', function () { if (ac_) abrirAc(false); cerrarMeses(); cerrarAyudaCol(); });
     document.addEventListener('scroll', function (ev) { if (ac_) abrirAc(false); if (popA_ && !popA_.el.contains(ev.target)) cerrarAyudaCol(); }, true);
     // Una deuda de la lista se abre con Enter (como con el clic).
+    // E3: Esc cierra el panel «Banco y grupos» cuando el foco está dentro, y devuelve el foco a su botón.
+    raiz.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape' || !PREF_.lado || !ev.target.closest || !ev.target.closest('.fin5-lado')) return;
+      ev.preventDefault(); abrirLado(false); var bl = raiz.querySelector('.fin7-lado-btn'); if (bl) bl.focus();
+    });
     raiz.addEventListener('keydown', function (ev) { var tr = ev.target.closest && ev.target.closest('.js-f5-deuda'); if (tr && ev.key === 'Enter') { ev.preventDefault(); verDeuda(tr.dataset.id); } });
     raiz.addEventListener('keydown', function (ev) { var tr = ev.target.closest && ev.target.closest('.js-f5-pano-ficha'); if (tr && ev.key === 'Enter') { ev.preventDefault(); x_.ir('clientes', { cliente_ficha: tr.dataset.id }); } });
     raiz.addEventListener('input', function (ev) {
