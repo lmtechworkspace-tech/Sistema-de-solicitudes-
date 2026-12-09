@@ -429,7 +429,7 @@ function agenteParcial(db, data) {
     const f = archivoSeguro_(d.archivo, t.tipo);
     if (!f) return { ok: false, message: 'Archivo no válido.' };
     t.parciales = t.parciales || [];
-    if (!t.parciales.some((x) => x.nombre === f.nombre) && t.parciales.length < BANCO_ARCHIVOS) t.parciales.push(f);
+    if (!t.parciales.some((x) => x.nombre === f.nombre) && t.parciales.length < BANCO_ARCHIVOS) { t.parciales.push(f); avisarArchivo_(t, f); }
   }
   if (d.mes) { const m = mesSeguro_(d.mes); if (m) { t.meses_vistos = t.meses_vistos || {}; t.meses_vistos[m.periodo] = m; } }
   return { ok: true };
@@ -467,6 +467,11 @@ function archivoSeguro_(f, tipo) {
   if (!/\.xlsx?$/i.test(nombre)) return null;
   return { nombre, numero: String(f.numero || '').replace(/\D/g, '').slice(0, 6), fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(f.fecha || '')) ? f.fecha : '', base64: f.base64 };
 }
+/**
+ * Cada archivo que llega se entrega a quien hizo el pedido (Finanzas lo guarda en la bóveda hasta importarlo, E1 09-12-2026):
+ * así no depende de la memoria del servidor. Nunca detiene al robot.
+ */
+function avisarArchivo_(t, f) { try { if (t.alArchivo) t.alArchivo(f); } catch (e) { /* lo traído sigue en el pedido */ } }
 /** Cómo quedó un mes (lo que dice el PC), acotado. */
 function mesSeguro_(m) {
   if (!m || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m.periodo || ''))) return null;
@@ -490,7 +495,7 @@ function terminarBanco_(t, r) {
   // Lo que llegó por partes primero; después lo de la entrega final que no estaba (sin repetir).
   const archivos = (t.parciales || []).slice();
   ((r && r.archivos) || []).slice(0, BANCO_ARCHIVOS).map((f) => archivoSeguro_(f, t.tipo)).filter(Boolean)
-    .forEach((f) => { if (archivos.length < BANCO_ARCHIVOS && !archivos.some((x) => x.nombre === f.nombre)) archivos.push(f); });
+    .forEach((f) => { if (archivos.length < BANCO_ARCHIVOS && !archivos.some((x) => x.nombre === f.nombre)) { archivos.push(f); avisarArchivo_(t, f); } });
   t.parciales = null;
   const disponibles = ((r && r.disponibles) || []).slice(0, 60).map((d) => ({ numero: String((d && d.numero) || '').replace(/\D/g, '').slice(0, 6), fecha: /^\d{4}-\d{2}-\d{2}$/.test(String((d && d.fecha) || '')) ? d.fecha : '' }));
   const dg = r && r.diagnostico && typeof r.diagnostico === 'object'
@@ -561,7 +566,7 @@ function iniciarBanco_(db, d) {
   }
   if (nMeses > 1 && !g.meses) { borrar(); return { ok: false, sin_agente: true, message: 'El programa del PC de la oficina todavía no sabe traer varios meses de una vez (se actualiza solo en unos minutos). Mientras, pide un mes.' }; }
   const t = { trabajo_id: crypto.randomUUID(), tipo, email: String(d.email || '').toLowerCase(), periodo: d.periodo, hasta, n_meses: nMeses, rut, rut_empresa: rutEmpresa, cliente: null, estado: 'EN_CURSO',
-    paso: 'Esperando al robot de la oficina', inicio: new Date().toISOString(), fin: '', resultado: null, agente: '', clave, asistido: !clave, alTerminar: d.alTerminar || null, senal: Date.now() };
+    paso: 'Esperando al robot de la oficina', inicio: new Date().toISOString(), fin: '', resultado: null, agente: '', clave, asistido: !clave, alTerminar: d.alTerminar || null, alArchivo: d.alArchivo || null, senal: Date.now() };
   borrar();
   trabajos_.set(t.trabajo_id, t);
   enCurso_ = t.trabajo_id;
@@ -599,7 +604,7 @@ function iniciarBanco_(db, d) {
 /** Lo mismo que agenteParcial, cuando el robot corre aquí (pruebas). */
 function agenteParcialLocal_(t, d) {
   t.senal = Date.now();
-  if (d.archivo) { const f = archivoSeguro_(d.archivo, t.tipo); if (f) { t.parciales = t.parciales || []; if (!t.parciales.some((x) => x.nombre === f.nombre)) t.parciales.push(f); } }
+  if (d.archivo) { const f = archivoSeguro_(d.archivo, t.tipo); if (f) { t.parciales = t.parciales || []; if (!t.parciales.some((x) => x.nombre === f.nombre)) { t.parciales.push(f); avisarArchivo_(t, f); } } }
   if (d.mes) { const m = mesSeguro_(d.mes); if (m) { t.meses_vistos = t.meses_vistos || {}; t.meses_vistos[m.periodo] = m; } }
 }
 /** Los archivos sin su contenido (la pantalla pregunta seguido: el contenido se pide aparte, uno a uno). */

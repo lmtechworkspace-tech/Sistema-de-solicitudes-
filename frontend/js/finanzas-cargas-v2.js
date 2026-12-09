@@ -79,14 +79,15 @@
       }).join('') + '</ul>' : '<p class="fin2-ayuda">Se llena al publicar la hoja MEJORAS de la planilla SIGECO.</p>' }) : '') +
     '</div>');
     x_.aplicarCapacidades(x_.raiz());
-    if (vista === 'cargas') ['bci', 'sii'].forEach(function (k) { robotGeneral(k); notaRango(k); robotAlAbrir(k); robotFalta(k); });
+    if (vista === 'cargas') ['bci', 'sii'].forEach(function (k) { robotGeneral(k); notaRango(k); robotAlAbrir(k); robotFalta(k); cargarGuardados(k); });
   }
 
   // ---- robots de la oficina: cartolas del BCI y ventas del SII (03-11 y 09-11-2026; varios meses 12-11-2026) ----------
   // Un mismo componente para los dos: rango «Desde · Hasta» (hasta 12 meses con UNA sola entrada al banco o al SII), avance
   // mes a mes mientras trabaja, cada archivo se puede revisar apenas llega, y «Revisar todo» revisa los archivos uno tras
   // otro con su lector de siempre e importa de una vez solo los que están listos (cuadran, son nuevos y se sabe de quién son).
-  // Lo demás se revisa a mano, como siempre. Lo traído queda en el servidor 12 horas: se puede dejar trabajando e irse.
+  // Lo demás se revisa a mano, como siempre. Lo traído queda guardado en la bóveda hasta importarlo (E1, 09-12-2026): se puede
+  // dejar trabajando e irse, y si nadie lo importa aparece al volver («Quedaron sin importar») y en El mes › Para revisar.
   // backend/logica/finanzasRobotBci.js, finanzasRobotSii.js y controlInternoRobot.js.
   var MESES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   function mesAnterior() { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
@@ -140,7 +141,7 @@
       }
     }
   };
-  var rb_ = { bci: { trabajo: '', vuelta: 0, archivos: [], g: null, lote: null }, sii: { trabajo: '', vuelta: 0, archivos: [], g: null, lote: null } };
+  var rb_ = { bci: { trabajo: '', vuelta: 0, archivos: [], g: null, lote: null, guardados: [] }, sii: { trabajo: '', vuelta: 0, archivos: [], g: null, lote: null, guardados: [] } };
   function caja(k) { var r = x_.raiz(); return r && r.querySelector('.fin2-robot[data-robot="' + k + '"]'); }
 
   // ---- v6: hasta dónde está cada fuente, por empresa ------------------------------------------------------------
@@ -197,7 +198,7 @@
           '<span class="fin2-ayuda js-rb-nota" aria-live="polite"></span></div>' +
       '</div>' +
       '<details class="fin2-robot__clave"><summary>' + txt(R.resumenClave) + '</summary>' + R.clave + '</details>' +
-      '<div class="js-rb-estado" aria-live="polite"></div><div class="js-rb-lote"></div></div>' });
+      '<div class="js-rb-guardados" aria-live="polite"></div><div class="js-rb-estado" aria-live="polite"></div><div class="js-rb-lote"></div></div>' });
   }
 
   /** ¿Hay PC? ¿Sabe de varios meses? ¿Está ocupado con el otro robot? */
@@ -328,7 +329,7 @@
       if (vuelta !== S.vuelta || !c.isConnected) return;
       // Una consulta que no llegó no detiene al robot: se vuelve a preguntar (se rinde tras ~2 minutos seguidos).
       if (r && r.transporte && (fallos || 0) < 24) { setTimeout(function () { robotSeguir(k, vuelta, (fallos || 0) + 1); }, 5000); return; }
-      if (!r || !r.ok) { c.querySelector('.js-rb-estado').innerHTML = cinta('critico', txt((r && r.message) || 'Se perdió el pedido.') + (r && r.transporte ? ' Lo que traiga el robot queda guardado 12 horas: vuelve a esta pantalla y aparecerá aquí.' : '')); c.querySelector('.js-rb-ir').disabled = false; return; }
+      if (!r || !r.ok) { c.querySelector('.js-rb-estado').innerHTML = cinta('critico', txt((r && r.message) || 'Se perdió el pedido.') + (r && r.transporte ? ' Lo que traiga el robot queda guardado hasta importarlo: vuelve a esta pantalla y aparecerá aquí.' : '')); c.querySelector('.js-rb-ir').disabled = false; return; }
       var e = r.data;
       pintarEstado(k, e);
       if (e.estado === 'EN_CURSO') { setTimeout(function () { robotSeguir(k, vuelta); }, 3000); return; }
@@ -348,6 +349,7 @@
     var meses = (enCurso ? av.meses : res.meses) || [];
     var lista = listaMeses(e.periodo, e.hasta || e.periodo);
     S.archivos = archivos; S.trabajo = e.trabajo_id;
+    pintarGuardados(k);
     var h = '';
     if (enCurso) {
       var m = /(\d+) de (\d+)/.exec(e.paso || '');
@@ -356,7 +358,7 @@
       h += '<div class="fin2-robot__avance"><div class="fin2-robot__barra" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>' +
         '<p class="fin2-robot__paso"><span class="fin2-robot__latido" aria-hidden="true"></span><b>' + txt(e.paso || 'Trabajando…') + '</b></p>' +
         (e.asistido && /Esperando que alguien/.test(e.paso || '') ? '<p class="fin2-ayuda">' + txt(R.asistido) + '</p>' : '') +
-        '<p class="fin2-ayuda">Puedes seguir trabajando en otra pantalla: el robot sigue en el PC de la oficina y lo que traiga queda guardado aquí 12 horas.' + (archivos.length ? ' Lo que ya llegó se puede revisar ahora.' : '') + '</p></div>';
+        '<p class="fin2-ayuda">Puedes seguir trabajando en otra pantalla: el robot sigue en el PC de la oficina y lo que traiga queda guardado hasta que se importe.' + (archivos.length ? ' Lo que ya llegó se puede revisar ahora.' : '') + '</p></div>';
     } else if (e.estado !== 'LISTO') {
       if (res.estado === 'SIN_VENTAS' || res.estado === 'SIN_CARTOLAS') h += cinta('info', txt(res.mensaje || 'No hay datos de ese período.'));
       else {
@@ -402,9 +404,66 @@
     }).join('') + '</ol>';
   }
 
+  // ---- E1 (09-12-2026): lo traído y sin importar queda guardado en la bóveda ----------------------------------------
+  // Antes vivía 12 horas en la memoria del servidor y se perdía (así se perdieron las ventas del SII de junio). Ahora cada
+  // archivo se guarda al llegar y queda «sin importar» hasta que se importa (lo marca la importación), se revisa y no
+  // trae nada nuevo, o alguien lo descarta. Aquí se muestra lo que no es del pedido que está en pantalla.
+  var TIPO_TRAIDO = { bci: 'BCI', sii: 'SII_VENTAS' };
+  function cargarGuardados(k) {
+    return x_.api('finanzasTraidos', { tipo: TIPO_TRAIDO[k] }).then(function (r) {
+      if (!r || !r.ok) return;
+      rb_[k].guardados = (r.data.pendientes || []).map(function (g) { return Object.assign({}, g, { traido_id: g.id }); });
+      pintarGuardados(k);
+    });
+  }
+  function idGuardado(k, a) {
+    if (a.traido_id) return a.traido_id;
+    var g = rb_[k].guardados.filter(function (x) { return x.nombre === a.nombre; })[0];
+    return g ? g.id : '';
+  }
+  function resolverGuardado(k, a, estado, nota) {
+    var id = idGuardado(k, a); if (!id) return Promise.resolve();
+    return x_.api('finanzasTraidoMarcar', { id: id, estado: estado, nota: nota || '' }).then(function () {
+      rb_[k].guardados = rb_[k].guardados.filter(function (x) { return x.id !== id; });
+      pintarGuardados(k);
+    });
+  }
+  function guardadosVisibles(k) {
+    var S = rb_[k], enPantalla = {};
+    (S.lote ? S.lote.filas.map(function (f) { return f.a; }) : S.archivos || []).forEach(function (a) { enPantalla[a.nombre] = true; });
+    return S.guardados.filter(function (g) { return !enPantalla[g.nombre]; });
+  }
+  function pintarGuardados(k) {
+    var R = ROBOTS[k], c = caja(k); if (!c) return;
+    var el = c.querySelector('.js-rb-guardados'); if (!el) return;
+    var l = guardadosVisibles(k);
+    if (!l.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="fin2-robot__guardados">' + cinta('alerta', '<b>' + (l.length === 1 ? 'Quedó 1 archivo traído y sin importar.' : 'Quedaron ' + l.length + ' archivos traídos y sin importar.') + '</b> Siguen guardados en la bóveda: revísalos e impórtalos, o descarta los que no sirvan.') +
+      '<div class="fin2-robot__archivos-cab"><b>' + l.length + ' sin importar</b>' + U.boton({ texto: 'Revisar todos', icono: 'check', variante: 'primario', sm: true, clase: 'js-rb-guardados-todo' }) + '</div>' +
+      '<ul class="fin2-robot__archivos">' + l.map(function (a) {
+        return '<li><span class="fin2-robot__archivo-ico">' + U.ico(k === 'bci' ? 'dinero' : 'recibo', 16) + '</span><span class="fin2-robot__archivo-txt"><b>' + txt(R.etiqueta(a)) + '</b><small>' + txt(R.detalle(a)) +
+          ' · traído el ' + txt(fechaCl(String(a.traido_en || '').slice(0, 10))) + '</small></span>' +
+          U.boton({ texto: 'Descartar', sm: true, variante: 'fantasma', clase: 'js-rb-descartar', datos: { id: a.id } }) + '</li>';
+      }).join('') + '</ul></div>';
+  }
+  function revisarGuardados(k) {
+    var S = rb_[k], l = guardadosVisibles(k); if (!l.length) return;
+    S.archivos = l.slice();
+    revisarTodo(k);
+    pintarGuardados(k);
+  }
+  function descartarGuardado(k, id) {
+    var a = rb_[k].guardados.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    U.confirmar({ titulo: 'Descartar ' + ROBOTS[k].etiqueta(a), boton: 'Sí, descartar', peligro: true,
+      texto: 'Se deja de mostrar como pendiente y no se importa. Queda anotado en la bitácora. Si después hace falta, se puede volver a traer con el robot.' })
+      .then(function (si) { if (si) resolverGuardado(k, a, 'DESCARTADO', 'descartado a mano'); });
+  }
+
   /** El contenido de un archivo traído (se pide aparte: el avance no lo trae). */
   function contenido(k, a) {
-    return x_.api(ROBOTS[k].api + 'Archivo', { trabajo_id: rb_[k].trabajo, nombre: a.nombre }).then(function (r) {
+    var id = idGuardado(k, a);
+    var q = id ? x_.api('finanzasTraidoArchivo', { id: id }) : x_.api(ROBOTS[k].api + 'Archivo', { trabajo_id: rb_[k].trabajo, nombre: a.nombre });
+    return q.then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.message) || 'No se pudo traer el archivo.');
       return aBytes(r.data.archivo.base64);
     });
@@ -444,6 +503,7 @@
           f.resumen = v.facturas + ' factura(s), ' + v.notas_credito + ' nota(s) de crédito · ' + v.nuevas + ' nueva(s)' + (v.sin_cliente ? ' · ' + v.sin_cliente + ' de clientes que no están en SIGSO' : '');
           f.estado = !v.nuevas ? 'repetido' : f.empresa ? 'listo' : 'mano';
           f.texto = !v.nuevas ? 'Ya estaba importado' : f.empresa ? 'Empresa ' + f.empresa : 'Falta saber qué empresa la emitió: revísalo a mano';
+          if (!v.nuevas) resolverGuardado(k, f.a, 'IMPORTADO', 'nada nuevo');
         });
       }
       if (!window.SigsoLectorXlsx) throw new Error('Este navegador no puede leer el archivo.');
@@ -456,6 +516,7 @@
         f.empresa = v.cuenta_conocida ? v.cuenta_conocida.empresa : '';
         f.resumen = v.banco + ' ···' + v.ultimos4 + ' · ' + fechaCl(v.desde) + ' al ' + fechaCl(v.hasta) + ' · ' + v.movimientos + ' movimiento(s), ' + v.nuevas + ' nuevo(s)';
         f.estado = !v.cuadra ? 'mano' : !v.nuevas ? 'repetido' : f.empresa ? 'listo' : 'mano';
+        if (v.cuadra && !v.nuevas) resolverGuardado(k, f.a, 'IMPORTADO', 'nada nuevo');
         f.texto = !v.cuadra ? 'Los saldos NO cuadran: revísala a mano' : !v.nuevas ? 'Ya estaba importada' : f.empresa ? 'Cuenta de ' + f.empresa : 'Cuenta que SIGSO no conoce: revísala a mano';
       });
     });
@@ -497,7 +558,7 @@
         });
       }).then(function () { pintarRevision(k); });
     }, Promise.resolve()).then(function () {
-      L.importando = false; pintarRevision(k); robotFalta(k);
+      L.importando = false; pintarRevision(k); robotFalta(k); cargarGuardados(k);
       var n = L.filas.filter(function (f) { return f.estado === 'importado'; }).length;
       x_.aviso(n + ' archivo(s) importados.', 'exito');
     });
@@ -880,6 +941,8 @@
         else if (b.classList.contains('js-rb-revisar')) robotRevisar(k, Number(b.dataset.i));
         else if (b.classList.contains('js-rb-todo')) revisarTodo(k);
         else if (b.classList.contains('js-rb-importar')) importarListas(k);
+        else if (b.classList.contains('js-rb-guardados-todo')) revisarGuardados(k);
+        else if (b.classList.contains('js-rb-descartar')) descartarGuardado(k, b.dataset.id);
       }
     });
     raiz.addEventListener('keydown', function (ev) { var s = ev.target.closest && ev.target.closest('.js-fca-soltar'); if (s && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); s.querySelector('input').click(); } });

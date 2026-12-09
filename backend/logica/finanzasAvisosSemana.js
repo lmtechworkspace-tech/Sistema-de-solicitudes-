@@ -11,6 +11,8 @@
  *   3. Cartolas del BCI atrasadas (la cuenta más atrasada no llega al último día del mes pasado).
  *   4. Ventas del SII del mes pasado que no se han comprobado con el SII o que no cuadran.
  *   5. El mes pasado sin cerrar después del día 5.
+ *   6. Archivos que trajeron los robots y nadie importó (E1, 09-12-2026: antes se perdían a las 12 horas).
+ *   7. El robot de la oficina lleva más de 2 días sin conectarse.
  * Una vez por semana (clave «avisos-semana|<lunes>» en FIN_AJUSTES): revisarlo de más dentro de la ventana no repite.
  */
 
@@ -55,7 +57,31 @@ function avisos_(db, hoy) {
   if (Number(hoy.slice(8, 10)) > 5 && todas_('SELECT 1 FROM FIN_MOVIMIENTOS WHERE periodo = ? LIMIT 1', pasado).length && !esCerrado_(pasado)) {
     l.push({ id: 'cierre', n: 1, texto: nombreMes_(pasado).replace(/^./, (c) => c.toUpperCase()) + ' sigue sin cerrar (El mes → Cerrar el mes).' });
   }
+  // 6. Lo traído por los robots y sin importar.
+  try {
+    const p = require('./finanzasTraidos').pendientes_();
+    if (p.length) {
+      const bci = p.filter((x) => x.tipo === 'BCI').length, sii = p.length - bci;
+      l.push({ id: 'traidos', n: p.length, texto: (p.length === 1 ? '1 archivo traído' : p.length + ' archivos traídos') + ' por el robot sin importar (' +
+        [bci ? bci + ' cartola' + (bci === 1 ? '' : 's') + ' del BCI' : '', sii ? sii + ' de ventas del SII' : ''].filter(Boolean).join(' y ') + '; Traer datos → «Revisar todos»).' });
+    }
+  } catch (e) { /* sin tabla todavía */ }
+  // 7. El robot de la oficina sin conectarse.
+  const r = robotDesconectado_(db);
+  if (r) l.push({ id: 'robot', n: 1, texto: (r === '-' ? 'El robot de la oficina nunca se ha conectado' : 'El robot de la oficina no se conecta desde el ' + r) + ' (enciende el PC de la oficina y revisa que el programa esté abierto).' });
   return l;
+}
+/** Si hay robots de la oficina dados de alta y ninguno da señales hace más de 2 días: la fecha del último contacto (dd-mm). */
+function robotDesconectado_(db, ahora) {
+  try {
+    const { leerFilas_ } = require('../db/sqliteRepo');
+    const { COLUMNAS } = require('../db/schema');
+    const activos = leerFilas_(db, 'CI_ROBOT_AGENTES', COLUMNAS.CI_ROBOT_AGENTES).filter((a) => a.activo === true || a.activo === 'TRUE' || a.activo === 1);
+    if (!activos.length) return '';
+    const ult = activos.map((a) => String(a.ultimo_contacto || '')).filter(Boolean).sort().pop() || '';
+    if (ult && Date.parse(ult) > (ahora || Date.now()) - 2 * 86400000) return '';
+    return ult ? ult.slice(8, 10) + '-' + ult.slice(5, 7) : '-';
+  } catch (e) { return ''; }
 }
 function esCerrado_(p) { try { return require('./finanzasCierre').mesCerrado_(p); } catch (e) { return false; } }
 
@@ -94,4 +120,4 @@ async function programado(db, ahora) {
   } catch (e) { return { hecho: false, motivo: 'error', error: String(e && e.message || e) }; }
 }
 
-module.exports = { avisos_, programado, lunes_ };
+module.exports = { avisos_, programado, lunes_, robotDesconectado_ };

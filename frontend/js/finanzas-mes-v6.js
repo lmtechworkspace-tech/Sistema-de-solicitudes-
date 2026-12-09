@@ -139,7 +139,7 @@
   }
 
   // Lo mismo que llega los lunes a la campana: cuántas cosas hay que mirar y dónde (de todos los meses, no solo este).
-  var IR_AVISO = { vencidas: 'cobros', sin_anotar: 'planilla', cartolas: 'cargas', sii: 'sii', cierre: 'cierre' };
+  var IR_AVISO = { vencidas: 'cobros', sin_anotar: 'planilla', cartolas: 'cargas', sii: 'sii', cierre: 'cierre', traidos: 'cargas', robot: 'cargas' };
   function avisosHtml(av) {
     if (!av || !av.avisos || !av.avisos.length) return '';
     return '<section class="fin5-card fin6-avisos fin5-entra" style="--i:2"><header class="fin5-card__cab"><h2>Para revisar</h2><span class="fin6-cuenta">' + av.avisos.length + '</span></header><ul>' +

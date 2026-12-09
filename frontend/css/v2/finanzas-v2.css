@@ -2392,3 +2392,6 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin6-cero { color: var(--sx-ok); font-weight: 700; }
 .fin6-cuenta--info { background: color-mix(in srgb, var(--fin) 13%, transparent); color: var(--fin-solido, var(--fin)); }
 .fin6-falta { font-size: .78rem; color: color-mix(in srgb, var(--sx-alerta) 85%, var(--sx-texto)); }
+/* E1 (09-12-2026): lo traído por el robot y sin importar, guardado en la bóveda. */
+.fin2-robot__guardados { display: grid; gap: 8px; margin: 0 0 12px; }
+.fin2-robots > .sx2-card:has(.fin2-robot__guardados) { grid-column: 1 / -1; }

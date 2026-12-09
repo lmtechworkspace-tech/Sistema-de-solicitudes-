@@ -429,6 +429,7 @@ const importarVentas = B.conBoveda('', function (db, data, contexto, x) {
       .run(I.hmac_('emisor|' + rutNorm_(r.rut_emisor)), empresa);
   }
   const res = guardarFacturas_(db, empresa, r.docs.map((d0) => Object.assign({}, d0, { fuente: { tipo: 'RCV', archivo: txt_(data.nombre).slice(0, 120) } })), 'rcv', x.nombre);
+  require('./finanzasTraidos').marcarPorNombre_('SII_VENTAS', data && data.nombre, x.nombre, res.nuevas + ' nuevas');
   x.registrar('IMPORTAR_VENTAS_SII', empresa + ': ' + res.nuevas + ' nuevas, ' + res.actualizadas + ' actualizadas de ' + r.docs.length);
   return Object.assign({ empresa, documentos: r.docs.length }, res);
 });

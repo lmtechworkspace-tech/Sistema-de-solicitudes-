@@ -15,6 +15,7 @@
 const B = require('./finanzasBoveda');
 const Base = require('./finanzasBase');
 const RB = require('./controlInternoRobot');
+const Traidos = require('./finanzasTraidos');
 const { errorValidacion } = require('./errores');
 
 const email_ = (contexto) => String((contexto && contexto.email) || '').toLowerCase();
@@ -34,6 +35,7 @@ const iniciar = B.conBoveda('', function (db, data, contexto, x) {
   const asistido = !pedido.clave;
   const rango = pedido.periodo + (pedido.hasta && pedido.hasta !== pedido.periodo ? ' a ' + pedido.hasta : '');
   pedido.alTerminar = (r) => x.registrar('ROBOT_BCI', rango + ' · ' + r.estado + (r.estado === 'OK' ? ' · ' + r.archivos.map((a) => 'N° ' + a.numero).join(', ') : ' · ' + r.mensaje.slice(0, 120)));
+  pedido.alArchivo = (a) => Traidos.guardar_('BCI', pedido.email, a);
   const r = RB.iniciarBanco_(db, pedido);
   if (!r.ok) return Object.assign(errorValidacion('robot', r.message), { codigo: r.ocupado ? 'OCUPADO' : r.sin_agente ? 'SIN_AGENTE' : undefined });
   x.registrar('ROBOT_BCI', 'Pidió las cartolas de ' + rango + (asistido ? ' (entrada a mano en el PC de la oficina)' : ''));

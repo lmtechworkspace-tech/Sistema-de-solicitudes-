@@ -30,7 +30,7 @@ const LECTURAS = ['finanzasResumen', 'finanzasLibro', 'finanzasLibroNombres', 'f
   // El cotejo con el SII es una lectura: quien no puede REGISTRAR ve el resultado, pero no deja constancia.
   'finanzasCotejoSiiResumen', 'finanzasCotejarSii', 'finanzasAvisosSemana', 'finanzasFuentesEstado', 'finanzasEstadoPlanillas',
   // «Sigo aquí» solo renueva la inactividad de la bóveda mientras se escribe (no lee ni escribe datos).
-  'finanzasSigoAqui'];
+  'finanzasSigoAqui', 'finanzasTraidos', 'finanzasTraidoArchivo'];
 const ACCESO = ['finanzasEstado', 'finanzasPrepararAutenticador', 'finanzasActivarAutenticador', 'finanzasEntrar', 'finanzasSalir'];
 // Escrituras que validan el nombre de la acción antes del permiso (sin escribir nada).
 const VALIDAN_ANTES = ['finanzasDecidirApertura'];

@@ -529,6 +529,7 @@ const importarCartola = B.conBoveda('', function (db, data, contexto, x) {
   } catch (e) { d.exec('ROLLBACK'); throw e; }
   // Lo anotado antes en el registro (o llevado del Excel sin cartola) se une con su movimiento del banco.
   const unidas = nuevas ? require('./finanzasRegistro').unirConCartola_(cuenta.id, c.desde, c.hasta) : 0;
+  require('./finanzasTraidos').marcarPorNombre_('BCI', data && data.nombre_archivo, x.nombre, nuevas + ' nuevos');
   x.registrar('IMPORTAR_CARTOLA', c.banco + ' ···' + c.numero.slice(-4) + ' ' + c.desde + ' a ' + c.hasta + ': ' + nuevas + ' nuevos de ' + c.movimientos.length + (unidas ? ' · ' + unidas + ' unidos con lo anotado' : ''));
   return { cuenta: { empresa: cuenta.empresa, banco: cuenta.banco, ultimos4: cuenta.ultimos4 }, nuevas, repetidas: c.movimientos.length - nuevas, unidas, periodo: c.desde.slice(0, 7) };
 });
