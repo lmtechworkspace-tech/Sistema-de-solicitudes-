@@ -679,3 +679,4 @@
   }
   window.SigsoFinanzas = { cargar: cargar, refrescar: refrescar, irAItem: irAItem, ir: function (v) { vista_ = v; abrir(); } };
 })();
+// Bóveda: con actividad en pantalla se renueva sola (finanzasSigoAqui) y avisa 2 min antes de cerrarse.
