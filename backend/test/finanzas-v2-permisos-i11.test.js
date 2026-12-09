@@ -21,19 +21,19 @@ const Cat = require('../logica/finanzasCatalogos');
 const R = require('../logica/finanzasReportes');
 
 // Lecturas conocidas (todo lo demás escribe y debe pedir capacidad). Si se agrega una escritura sin capacidad, esta prueba falla.
-const LECTURAS = ['finanzasResumen', 'finanzasLibro', 'finanzasLibroNombres', 'finanzasLibroFlujo', 'finanzasLibroClientes', 'finanzasHoja', 'finanzasInforme', 'finanzasHojaRevision', 'finanzasDeudas', 'finanzasPanoramaClientes', 'finanzasFinanciamiento', 'finanzasPrestamosSocios', 'finanzasDescargarRespaldo', 'finanzasRobotBciGeneral', 'finanzasRobotBciEstado', 'finanzasRobotBciUltimo', 'finanzasRobotBciArchivo', 'finanzasRobotSiiGeneral', 'finanzasRobotSiiEstado', 'finanzasRobotSiiUltimo', 'finanzasRobotSiiArchivo', 'finanzasRobotFalta', 'finanzasHojaFlujo', 'finanzasHojaClientes', 'finanzasHojaCobranza', 'finanzasBitacora', 'finanzasCatalogo', 'finanzasRevisarCartola', 'finanzasMovimientos', 'finanzasResumenBancos', 'finanzasRevisarVentas', 'finanzasCobranza',
-  'finanzasFichaCliente', 'finanzasInformePdf', 'finanzasPresupuesto', 'finanzasCierre', 'finanzasRevisarAntes', 'finanzasElMes', 'finanzasRevisarExcelBancos', 'finanzasCatalogos', 'finanzasOperaciones',
-  'finanzasOperacion', 'finanzasPerfiles', 'finanzasRevisarOperacion', 'finanzasFuentesObligacion', 'finanzasFuenteObligacion', 'finanzasPrevisualizarPlantillas', 'finanzasConciliacion', 'finanzasCandidatos',
-  'finanzasFondos', 'finanzasFichaFondos', 'finanzasClientes', 'finanzasCliente', 'finanzasDescargarAdjunto', 'finanzasRelacionesCobro', 'finanzasFacturas', 'finanzasCobrosElegibles', 'finanzasPendientes',
-  'finanzasPrevisualizarReparto', 'finanzasGastosCompartidos', 'finanzasPrestamos', 'finanzasProyectos', 'finanzasProvisiones', 'finanzasCompromisos', 'finanzasProyeccion', 'finanzasReporte',
-  'finanzasReporteDetalle', 'finanzasExportar', 'finanzasReglas', 'finanzasFuentes', 'finanzasFuente', 'finanzasCuadroControl', 'finanzasCandidatas', 'finanzasDondeQuedo', 'finanzasMejoras', 'finanzasVersionCierre',
+const LECTURAS = ['finanzasResumen', 'finanzasLibroClientes', 'finanzasHoja', 'finanzasInforme', 'finanzasHojaRevision', 'finanzasDeudas', 'finanzasPanoramaClientes', 'finanzasFinanciamiento', 'finanzasPrestamosSocios', 'finanzasDescargarRespaldo', 'finanzasRobotBciGeneral', 'finanzasRobotBciEstado', 'finanzasRobotBciUltimo', 'finanzasRobotBciArchivo', 'finanzasRobotSiiGeneral', 'finanzasRobotSiiEstado', 'finanzasRobotSiiUltimo', 'finanzasRobotSiiArchivo', 'finanzasRobotFalta', 'finanzasHojaFlujo', 'finanzasHojaClientes', 'finanzasHojaCobranza', 'finanzasBitacora', 'finanzasCatalogo', 'finanzasRevisarCartola', 'finanzasMovimientos', 'finanzasResumenBancos', 'finanzasRevisarVentas',
+  'finanzasFichaCliente', 'finanzasPresupuesto', 'finanzasCierre', 'finanzasRevisarAntes', 'finanzasRevisarExcelBancos', 'finanzasCatalogos', 'finanzasOperaciones',
+  'finanzasOperacion', 'finanzasPerfiles', 'finanzasRevisarOperacion', 'finanzasFuentesObligacion', 'finanzasFuenteObligacion', 'finanzasPrevisualizarPlantillas', 'finanzasCandidatos',
+  'finanzasClientes', 'finanzasCliente', 'finanzasDescargarAdjunto', 'finanzasRelacionesCobro', 'finanzasFacturas', 'finanzasCobrosElegibles',
+  'finanzasProyectos',
+  'finanzasExportar', 'finanzasReglas', 'finanzasFuentes', 'finanzasFuente', 'finanzasCuadroControl', 'finanzasCandidatas', 'finanzasDondeQuedo', 'finanzasMejoras', 'finanzasVersionCierre',
   // El cotejo con el SII es una lectura: quien no puede REGISTRAR ve el resultado, pero no deja constancia.
   'finanzasCotejoSiiResumen', 'finanzasCotejarSii', 'finanzasAvisosSemana', 'finanzasFuentesEstado', 'finanzasEstadoPlanillas',
   // «Sigo aquí» solo renueva la inactividad de la bóveda mientras se escribe (no lee ni escribe datos).
   'finanzasSigoAqui', 'finanzasTraidos', 'finanzasTraidoArchivo'];
 const ACCESO = ['finanzasEstado', 'finanzasPrepararAutenticador', 'finanzasActivarAutenticador', 'finanzasEntrar', 'finanzasSalir'];
 // Escrituras que validan el nombre de la acción antes del permiso (sin escribir nada).
-const VALIDAN_ANTES = ['finanzasDecidirApertura'];
+const VALIDAN_ANTES = [];
 const op = (db, D, ctx, o) => Op.guardar(db, D(Object.assign({ empresa: 'HomePymes', medio: 'EFECTIVO', confirmar: true, fecha: '2026-08-05', sentido: 'ENTRADA', monto: 1000, tipo: 'INGRESO', cuenta: 'Servicio Mensual' }, o)), ctx);
 
 test('I11.1 · matriz por API: con solo lectura, toda escritura pide capacidad y nada cambia; las lecturas responden', (t) => {
@@ -54,8 +54,6 @@ test('I11.1 · matriz por API: con solo lectura, toda escritura pide capacidad y
     else if (!permiso && VALIDAN_ANTES.indexOf(n) === -1) fallas.push(n + ': una escritura respondió sin pedir capacidad');
   }
   assert.deepEqual(fallas, []);
-  // La que valida antes, con datos válidos, también pide capacidad.
-  assert.equal(ACCIONES.finanzasDecidirApertura(db, D2({ id: 'x', accion: 'APROBAR' }), ctx2).codigo, 'PERMISO');
 });
 
 test('I11.1 · capacidades finas: quien solo registra no aplica, no cierra ni configura', (t) => {

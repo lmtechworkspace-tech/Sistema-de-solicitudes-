@@ -2529,3 +2529,5 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin7-det > summary { padding: 9px 0; flex-wrap: wrap; row-gap: 2px; }
 @media (max-width: 900px) { .fin7-mas { grid-template-columns: 1fr; } }
 .fin5-inf-cajon > .fin5-inf-sec > .fin5-card__cab h2 { display: none; }
+/* E5 (H10): filtro de consultas de la bitácora */
+.fin7-bit-filtro { margin: 0 0 10px; font-size: 13px; color: var(--sx2-texto-2, #475569); }

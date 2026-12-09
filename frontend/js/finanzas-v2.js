@@ -63,7 +63,7 @@
     // E4 (09-12-2026): el «Informe en PDF» largo se retiró; el PDF para gerencia sale del Informe del mes.
     tablero: 'informe' };
   // v5.9: el apartado (área del servidor) de cada pantalla; quien tiene SIGSO_FINANZAS_AREAS solo ve los suyos.
-  var AREA_DE_VISTA = { elmes: 'PLANILLA', planilla: 'PLANILLA', cargas: 'PLANILLA', cierre: 'PLANILLA', informe: 'INFORMES', tablero: 'INFORMES', exportar: 'INFORMES',
+  var AREA_DE_VISTA = { elmes: 'PLANILLA', planilla: 'PLANILLA', cargas: 'PLANILLA', cierre: 'PLANILLA', informe: 'INFORMES', exportar: 'INFORMES',
     flujo: 'FLUJO', presupuesto: 'FLUJO', saldos: 'SALDOS', cobros: 'COBRANZA', panorama: 'COBRANZA', deudas: 'COBRANZA', sii: 'COBRANZA', clientes: 'COBRANZA', cobranza: 'COBRANZA',
     bancos: 'AJUSTES', catalogos: 'AJUSTES', reglas: 'AJUSTES' };
   function oculta(v) { return !!(v[2] && (v[2].oculta || v[2].de)); }
@@ -115,7 +115,6 @@
     flujo: ['FLUJO', 'Ingresos y egresos por plan de cuenta, mes a mes, como las hojas FLUJO de SIGECO.'],
     libro: ['Libro del banco', 'La planilla BANCOS dentro de SIGSO: se anota cada movimiento y, al subir la cartola, SIGSO lo comprueba con el banco.'],
     pendientes: ['Pendientes', 'Lo que falta resolver en todo Finanzas; cada fila abre dónde se resuelve.'],
-    tablero: ['Informe en PDF', 'El mes en una página para gerencia: su comparación, su calidad y lo que conviene revisar.'],
     exportar: ['Descargar', 'Los datos en Excel o CSV con su corte y su estado, y el respaldo cifrado.'],
     bitacora: ['Bitácora', 'Todo lo que se hace en la bóveda, en orden y encadenado.'],
     bancos: ['Cuentas del banco', 'Saldos, cartolas cargadas y el dinero de clientes en cada cuenta.'],
@@ -162,7 +161,29 @@
     EXPORTAR_MOVIMIENTOS: ['Exportó movimientos', 'alerta'], EXPORTAR_OPERACIONES: ['Exportó operaciones', 'alerta'], EXPORTAR_CARTERA: ['Exportó la cartera', 'alerta'], EXPORTAR_FONDOS: ['Exportó fondos', 'alerta'],
     EXPORTAR_APLICACIONES: ['Exportó aplicaciones', 'alerta'], EXPORTAR_PRESUPUESTO: ['Exportó el presupuesto', 'alerta'], EXPORTAR_INFORME: ['Exportó el informe', 'alerta'],
     CARGA_LIBRO: ['Cargó una planilla anterior', 'info'], MIGRAR_HOJA: ['Publicó una hoja de la planilla', 'ok'], REGLA_EDITAR: ['Editó una regla', 'info'], REGLA_DESACTIVAR: ['Desactivó una regla', 'alerta'],
-    PAGADOR_EDITAR: ['Editó un pagador', 'info'], ALIAS_EDITAR: ['Editó un nombre corto', 'info'], CATALOGO_NUEVO: ['Agregó a un catálogo', 'info'], CATALOGO_EDITAR: ['Editó un catálogo', 'info']
+    PAGADOR_EDITAR: ['Editó un pagador', 'info'], ALIAS_EDITAR: ['Editó un nombre corto', 'info'], CATALOGO_NUEVO: ['Agregó a un catálogo', 'info'], CATALOGO_EDITAR: ['Editó un catálogo', 'info'],
+    // E5 (09-12-2026): nombres para los códigos que la bitácora mostraba tal cual (H10).
+    VER_INFORME: ['Vio el informe del mes', 'info'], VER_REGLAS: ['Vio las reglas', 'info'], VER_CIERRE_VERSION: ['Vio una versión del cierre', 'info'],
+    VER_FONDOS: ['Vio los fondos de clientes', 'info'], VER_FONDOS_CLIENTE: ['Vio los fondos de un cliente', 'info'], VER_PLANIFICACION: ['Vio la planificación', 'info'],
+    VER_PROYECCION: ['Vio la proyección', 'info'], VER_DETALLE_REPORTE: ['Vio el detalle de una cifra', 'info'], VER_MES: ['Vio los pasos del mes', 'info'],
+    REGISTRO_ANOTAR: ['Anotó en la planilla', 'ok'], REGISTRO_CORREGIR: ['Corrigió una fila de la planilla', 'info'], REGISTRO_BORRAR: ['Borró una fila de la planilla', 'alerta'],
+    HOJA_MOVER_MES: ['Movió una fila a otro mes', 'info'], HOJA_GRUPO: ['Agrupó filas de la planilla', 'info'], LIBRO_DESDE_BANCOS: ['Llevó el mes del Excel BANCOS', 'ok'],
+    LIBRO_REAPLICAR: ['Volvió a aplicar las reglas', 'info'], IMPORTAR_DOC_BANCO: ['Subió un documento del banco', 'ok'], ACEPTAR_SUGERENCIAS_DOC: ['Aceptó sugerencias de un documento', 'ok'],
+    CUENTA_DE_PASO: ['Configuró una cuenta de paso', 'info'], FACTURAS_SEGURAS: ['Marcó facturas seguras', 'ok'], COTEJO_SII: ['Cuadró con el SII', 'info'],
+    CORREGIR_CON_SII: ['Corrigió con el SII', 'ok'], CLIENTE_FICHA: ['Editó la ficha de un cliente', 'info'], CLIENTE_SERVICIO: ['Editó un servicio de un cliente', 'info'],
+    CLIENTE_PROYECTO: ['Editó un proyecto de un cliente', 'info'], DOCUMENTO_NUEVO: ['Agregó un documento', 'info'], DOCUMENTO_EDITAR: ['Editó un documento', 'info'],
+    DOCUMENTO_ADJUNTO: ['Adjuntó un archivo', 'info'], DOCUMENTO_DESCARGAR: ['Descargó un adjunto', 'alerta'], RELACION_COBRO_FIN: ['Terminó un cobro por terceros', 'info'],
+    DEUDA_ANTERIOR_NUEVA: ['Agregó una deuda anterior', 'info'], DEUDA_ANTERIOR_EDITAR: ['Editó una deuda anterior', 'info'], DEUDA_ANTERIOR_QUITAR: ['Quitó una deuda anterior', 'alerta'],
+    DEUDA_ANTERIOR_CARGA: ['Cargó deudas anteriores', 'ok'], OPERACION_DUPLICAR: ['Duplicó una operación', 'info'], REGLA_CREAR: ['Creó una regla', 'info'],
+    PRESTAMISTA: ['Editó un prestamista', 'info'], PRESTAMISTA_BORRAR: ['Quitó un prestamista', 'alerta'], PROYECTO_FINANZAS: ['Editó un proyecto', 'info'], PROYECTO_META: ['Fijó la meta de un proyecto', 'info'],
+    PRESTAMO: ['Registró un préstamo', 'info'], GASTO_COMPARTIDO: ['Registró un gasto compartido', 'info'], PROVISION: ['Registró una provisión', 'info'], COMPROMISO: ['Registró un compromiso', 'info'],
+    RESPALDO_DESCARGA: ['Descargó el respaldo completo', 'alerta'], RESPALDO_SEMANAL: ['Respaldo semanal enviado', 'ok'], ROBOT_BCI: ['Pidió cartolas al robot del BCI', 'info'],
+    ROBOT_SII: ['Pidió ventas al robot del SII', 'info'], DESCARTAR_TRAIDO: ['Descartó un archivo traído', 'alerta'],
+    // Códigos de versiones anteriores que pueden seguir en el historial.
+    GESTION_DESDE_PLANILLA: ['Creó una gestión desde la planilla', 'info'], CONCILIAR_REMANENTE: ['Concilió un remanente', 'info'],
+    FONDOS_REASIGNAR_ANULAR: ['Anuló una reasignación de fondos', 'alerta'], APERTURAS_LOTE: ['Propuso saldos iniciales en lote', 'info'],
+    APERTURA_CORREGIR: ['Corrigió un saldo inicial', 'info'], REMANENTE_HONORARIO: ['Pasó un remanente a honorario', 'info'],
+    GASTO_COMPARTIDO_VINCULAR: ['Vinculó un gasto compartido', 'info'], PRESTAMO_VINCULAR: ['Vinculó un préstamo', 'info']
   };
 
   function txt(v) { return U.esc(String(v == null ? '' : v)); }
@@ -405,7 +426,6 @@
     sii: function () { return window.SigsoFinanzasHoja && SigsoFinanzasHoja.verSii; },
     elmes: function () { return window.SigsoFinanzasMes && SigsoFinanzasMes.ver; },
     registro: function () { return window.SigsoFinanzasRegistro && SigsoFinanzasRegistro.ver; },
-    tablero: function () { return window.SigsoFinanzasInformes && SigsoFinanzasInformes.ver; },
     exportar: function () { return window.SigsoFinanzasInformes && SigsoFinanzasInformes.verExportar; },
     bancos: function () { return window.SigsoFinanzasBancos && SigsoFinanzasBancos.verBancos; },
     cargas: function () { return window.SigsoFinanzasCargas && SigsoFinanzasCargas.ver; },
@@ -484,7 +504,7 @@
     };
   }
   // Compatibilidad: las vistas anteriores llamaban cab('Bancos'), cab('Tablero'), etc.
-  var COMPAT_ = { 'El mes': 'planilla', Tablero: 'tablero', Bancos: 'bancos', Movimientos: 'movimientos', Cobranza: 'cobranza', Presupuesto: 'presupuesto', Cierre: 'cierre', Resumen: 'inicio', 'Bitácora': 'bitacora' };
+  var COMPAT_ = { 'El mes': 'planilla', Tablero: 'informe', Bancos: 'bancos', Movimientos: 'movimientos', Cobranza: 'cobranza', Presupuesto: 'presupuesto', Cierre: 'cierre', Resumen: 'inicio', 'Bitácora': 'bitacora' };
   function cabAbierta(seccion, extra) {
     var id = COMPAT_[seccion] || seccion;
     var tt = TITULOS_[id] || TITULOS_.inicio;
@@ -568,16 +588,29 @@
     if (U.animar) U.animar(raiz_);
   }
 
-  function verBitacora() {
+  // E5 (H10): las consultas («Vio…») siguen en la bitácora encadenada, pero la pantalla las oculta salvo que se pidan:
+  // así lo importante (quién entró, qué cambió, qué se descargó) no queda tapado.
+  var verConsultas_ = false;
+  function esConsulta(f) { return /^VER_/.test(f.accion) && f.accion !== 'VER_BITACORA'; }
+  // Un código sin nombre (nuevo o armado por partes) se muestra en palabras, nunca como VER_ALGO.
+  function nombreAccion(c) {
+    if (NOMBRES_ACCION[c]) return NOMBRES_ACCION[c];
+    var p = String(c || '').toLowerCase().replace(/_+/g, ' ').trim();
+    if (/^ver /.test(p)) return ['Consultó ' + p.slice(4), 'info'];
+    return [p ? p.charAt(0).toUpperCase() + p.slice(1) : '—', 'neutro'];
+  }
+  function verBitacora(previa) {
     vista_ = 'bitacora';
     publicar();
     var t = ++turno_;
     pagina(cabAbierta('bitacora') + U.esqueleto('tabla', 8));
-    api('finanzasBitacora', { limite: 300 }).then(function (r) {
+    // Mostrar u ocultar las consultas repinta lo ya traído: no vuelve a pedir la bitácora (ni deja otra línea en ella).
+    (previa ? Promise.resolve(previa) : api('finanzasBitacora', { limite: 300 })).then(function (r) {
       if (t !== turno_ || !r || !r.ok) return;
       var c = r.data.cadena;
-      var filas = r.data.filas.map(function (f) {
-        var a = NOMBRES_ACCION[f.accion] || [f.accion, 'neutro'];
+      var todas = r.data.filas, consultas = todas.filter(esConsulta).length;
+      var filas = todas.filter(function (f) { return verConsultas_ || !esConsulta(f); }).map(function (f) {
+        var a = nombreAccion(f.accion);
         return '<tr><td class="fin2-num">' + txt(fechaHora(f.ts)) + '</td><td>' + txt(f.nombre || '—') + '</td><td>' + U.badge(a[0], a[1]) +
           (f.detalle ? ' <span class="fin2-det">' + txt(f.detalle) + '</span>' : '') + '</td><td class="fin2-mono">' + txt(f.ip) + '</td><td class="fin2-mono" title="' + txt(f.equipo) + '">' + txt(String(f.equipo || '').slice(0, 8)) + '</td></tr>';
       }).join('');
@@ -585,8 +618,11 @@
         '<div class="fin2-cadena ' + (c.ok ? 'fin2-cadena--ok' : 'fin2-cadena--mal') + ' sx2-entra">' + U.ico(c.ok ? 'escudo' : 'alerta', 18) +
           (c.ok ? '<span><b>Bitácora íntegra.</b> Las ' + c.filas + ' entradas están encadenadas: si alguien editara o borrara una, se notaría aquí.</span>'
                 : '<span><b>Atención: la bitácora fue alterada</b> desde la entrada ' + c.rota_en + '. Avisa al administrador.</span>') + '</div>' +
+        (consultas ? '<label class="fin2-check fin7-bit-filtro"><input type="checkbox" class="js-fin-bit-consultas"' + (verConsultas_ ? ' checked' : '') + '><span>Mostrar también las consultas (' + consultas + ' «Vio…» entre las últimas ' + todas.length + ' entradas)</span></label>' : '') +
         U.card({ sinRelleno: true, cuerpo: '<div class="fin2-tabla-envoltura"><table class="fin2-tabla"><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>IP</th><th>Equipo</th></tr></thead><tbody>' +
           (filas || '<tr><td colspan="5">Sin registros.</td></tr>') + '</tbody></table></div>' }));
+      var chk = document.querySelector('.js-fin-bit-consultas');
+      if (chk) chk.addEventListener('change', function () { verConsultas_ = chk.checked; verBitacora(r); });
     });
   }
 
