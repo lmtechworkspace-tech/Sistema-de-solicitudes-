@@ -1205,3 +1205,56 @@ button.p4-cifra:focus-visible { outline: 3px solid var(--sx-primario); outline-o
   .p4-tabla .pd-fila--venc { box-shadow: inset 3px 0 0 #C2362B; }
   .p4-lista > .pc-barra { padding: 12px 16px 8px; }
 }
+
+/* === Plataformas 3.0 · Material (2026-12-09) =====================================================
+   Cabecera petróleo con el cambio Para clientes / Material interno; debajo tres tarjetas cuyas partes
+   suman su total (qué hay, por plataforma, tu inducción). Los filtros y los videos siguen igual. */
+.p4-cambio { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); }
+.p4-cambio__op { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-radius: 9px; background: transparent; color: rgba(255, 255, 255, .85); font: 600 .875rem var(--fuente); cursor: pointer; white-space: nowrap; }
+.p4-cambio__op b { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: .75rem; text-align: center; }
+.p4-cambio__op:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+.p4-cambio__op.es-activo { background: #fff; color: #0A4E5D; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
+.p4-cambio__op.es-activo b { background: #E0EEF1; color: #0A4E5D; }
+.p4-cambio__op:focus-visible { outline: 3px solid #8FD3E0; outline-offset: 2px; }
+
+.p4-mats { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: stretch; }
+.p4-mat { gap: 12px; }
+.p4-mat__n { display: flex; align-items: baseline; gap: 8px; }
+.p4-mat__n b { font-size: 2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--sx-texto); font-variant-numeric: tabular-nums; }
+.p4-mat__n span { font-size: .9375rem; color: var(--sx-texto-2); }
+.p4-mat__partes { display: flex; flex-direction: column; gap: 6px; }
+.p4-mat__parte { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: none; font: inherit; font-size: .875rem; color: var(--sx-texto); text-align: left; }
+button.p4-mat__parte { cursor: pointer; border-color: var(--sx-borde); }
+button.p4-mat__parte:hover { border-color: var(--sx-primario); }
+.p4-mat__parte.es-activo { border-color: var(--sx-primario); background: #E0EEF1; }
+.p4-mat__parte i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.p4-mat__parte span { display: flex; flex-direction: column; }
+.p4-mat__parte small { font-size: .75rem; color: var(--sx-texto-3); }
+.p4-mat__parte b { margin-left: auto; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.p4-mat__nota { margin: auto 0 0; display: flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--sx-texto-2); line-height: 1.45; }
+.p4-mat__plats { display: flex; flex-direction: column; gap: 4px; }
+.p4-mat__plat { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 32px; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: .875rem; color: var(--sx-texto); text-align: left; cursor: pointer; }
+.p4-mat__plat > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p4-mat__plat b { text-align: right; font-variant-numeric: tabular-nums; }
+.p4-mat__plat:hover { background: var(--sx-superficie-2, #F6F8FA); }
+.p4-mat__plat.es-activo { background: #E0EEF1; color: #0A4E5D; font-weight: 600; }
+.p4-mat__plat.es-tenue { opacity: .55; }
+.p4-mat__pista { display: block; height: 10px; border-radius: 999px; background: var(--sx-superficie-2, #EEF1F4); overflow: hidden; }
+.p4-mat__pista > span { display: block; height: 100%; border-radius: inherit; background: #0B6478; }
+.p4-mat__plat:focus-visible, .p4-mat__parte:focus-visible { outline: 3px solid var(--sx-primario); outline-offset: 2px; }
+.p4-mat__todas { background: none; border: 0; padding: 0; font: inherit; font-size: .8125rem; cursor: pointer; }
+.p4-mat .sx2-boton { align-self: flex-start; }
+
+[data-tema="oscuro"] .p4-mat__parte.es-activo, [data-tema="oscuro"] .p4-mat__plat.es-activo { background: rgba(95, 183, 200, .16); color: #B5E2EA; }
+[data-tema="oscuro"] .p4-mat__pista > span { background: #5FB7C8; }
+[data-tema="oscuro"] .p4-cambio__op.es-activo { background: #E6F2F4; }
+
+@media (max-width: 640px) {
+  .p4-heroe .sx2-cabecera__acciones:has(.p4-cambio) { width: 100%; flex-wrap: wrap; }
+  .p4-heroe .p4-cambio { flex: 1 1 100%; min-width: 0; }
+  .p4-cambio__op { flex: 1 1 auto; min-width: 0; justify-content: center; gap: 5px; padding: 8px 4px; font-size: .8125rem; }
+  .p4-cambio__op b { min-width: 0; padding: 1px 6px; }
+  .p4-cambio__op svg { display: none; }
+  .p4-cambio__op span { overflow: hidden; text-overflow: ellipsis; }
+  .p4-mat__plat { grid-template-columns: minmax(0, 110px) minmax(0, 1fr) 28px; }
+}

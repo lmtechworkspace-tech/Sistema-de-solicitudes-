@@ -207,6 +207,7 @@
     // Plantilla 3.0 (2026-12-09): una pantalla puede dar su propia frase de cabecera (Hoy: «Hoy: 4
     // pedidos atrasados…»); entonces la cabecera va en franja petróleo.
     var propia = esPlat(vista_) && modPlat(vista_) && modPlat(vista_).titulo ? modPlat(vista_).titulo(vista_, datPlat(vista_)) : null;
+    if (!propia && (vista_ === 'clientes' || vista_ === 'interno') && datos_ && activos().length) { propia = tituloMaterial(); acciones = cambioMaterial() + acciones; }
     if (propia) return '<header class="sx2-cabecera p4-heroe sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas + ' · ' + nombre) + '</span><h1>' + U.esc(propia.titulo) + '</h1>' +
       '<span class="bb3-sub">' + U.esc(propia.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas) + '</span><h1>' + U.esc(nombre) + '</h1>' +
@@ -470,6 +471,77 @@
       '<option value="">' + U.esc(todos) + '</option>' +
       opciones.map(function (o) { return '<option value="' + U.esc(o[0]) + '"' + (o[0] === valor ? ' selected' : '') + '>' + U.esc(o[1]) + '</option>'; }).join('') + '</select></label>';
   }
+  // --- Plantilla 3.0 (2026-12-09): Material ---------------------------------------------------
+  // La cabecera dice cuánto hay; debajo, tres tarjetas cuyas partes suman su total: qué hay
+  // (completos + cápsulas), por plataforma (cada barra filtra) y la inducción de quien mira.
+  function plural3(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function tituloMaterial() {
+    var n = deAmbito(vista_).length;
+    return vista_ === 'interno'
+      ? { titulo: plural3(n, 'video solo para el equipo', 'videos solo para el equipo'), sub: 'Cómo trabajamos por dentro y los reels que publica Marketing. Nada de esto se envía a clientes.' }
+      : { titulo: plural3(n, 'video para enviar a clientes', 'videos para enviar a clientes'), sub: 'Ordenados por plataforma. Envía siempre el link de aquí: así el cliente ve la última versión.' };
+  }
+  function cambioMaterial() {
+    var b = function (v, ico, txt) {
+      return '<button type="button" role="tab" class="p4-cambio__op js-bb-ir' + (vista_ === v ? ' es-activo' : '') + '" aria-selected="' + (vista_ === v) + '" data-vista="' + v + '">' + U.ico(ico, 15) +
+        '<span>' + txt + '</span><b>' + deAmbito(v).length + '</b></button>';
+    };
+    return '<div class="p4-cambio" role="tablist" aria-label="Qué material ver">' + b('clientes', 'megafono', 'Para clientes') + b('interno', 'candado', 'Material interno') + '</div>';
+  }
+  function barraPartes(partes, total) {
+    return '<span class="p4-barra p4-barra--alta" aria-hidden="true">' + (total ? partes.filter(function (p) { return p.n; }).map(function (p) {
+      return '<span style="width:' + (100 * p.n / total).toFixed(1) + '%;background:' + p.color + '"></span>';
+    }).join('') : '') + '</span>';
+  }
+  function resumenMaterial(a, base, ind) {
+    var total = base.length;
+    // 1. Qué hay. Para clientes: completos + cápsulas (cada parte filtra). Interno: procesos + reels.
+    var partes = a === 'interno'
+      ? [{ txt: 'Procesos internos', n: base.filter(function (m) { return m.tipo !== 'redes'; }).length, color: '#0B6478' },
+         { txt: 'Reels para redes', n: base.filter(function (m) { return m.tipo === 'redes'; }).length, color: '#9DB8BE' }]
+      : [{ txt: 'Videos completos', n: base.filter(function (m) { return !esCapsula(m); }).length, color: '#0B6478', v: 'completos', ayuda: 'para capacitar o presentar' },
+         { txt: 'Cápsulas cortas', n: base.filter(esCapsula).length, color: '#9DB8BE', v: 'capsulas', ayuda: 'una pregunta cada una' }];
+    var conWsp = base.filter(function (m) { return !!m.link_whatsapp; }).length;
+    var conEval = base.filter(function (m) { return !!m.evaluacion; }).length;
+    var que = '<section class="p4-card p4-mat sx2-entra" style="--i:1" aria-labelledby="p4-mat-que">' +
+      '<h2 id="p4-mat-que">Qué hay</h2>' +
+      '<div class="p4-mat__n"><b>' + total + '</b><span>' + (total === 1 ? 'video' : 'videos') + '</span></div>' + barraPartes(partes, total) +
+      '<div class="p4-mat__partes">' + partes.map(function (p) {
+        var clic = !!p.v, activo = clic && filtroFormato_ === p.v;
+        return '<' + (clic ? 'button type="button" class="p4-mat__parte js-bb-formato' + (activo ? ' es-activo' : '') + '" data-v="' + p.v + '" aria-pressed="' + activo + '"' : 'div class="p4-mat__parte"') + '>' +
+          '<i style="background:' + p.color + '"></i><span>' + U.esc(p.txt) + (p.ayuda ? '<small>' + U.esc(p.ayuda) + '</small>' : '') + '</span><b>' + p.n + '</b></' + (clic ? 'button' : 'div') + '>';
+      }).join('') + '</div>' +
+      '<p class="p4-mat__nota">' + (a === 'interno'
+        ? (conEval ? plural3(conEval, 'tiene', 'tienen') + ' evaluación y ' + (conEval === 1 ? 'da' : 'dan') + ' certificado.' : 'Nada se envía a clientes.')
+        : (conWsp ? U.ico('comentario', 14) + ' ' + conWsp + ' de ' + total + ' tienen versión liviana para WhatsApp.' : 'Ninguno tiene versión para WhatsApp todavía.')) + '</p>' +
+      '</section>';
+    // 2. Por plataforma: una barra por empresa con su número; suman el total. Tocar una filtra.
+    var empresas = (datos_.empresas || []).filter(function (e) { return base.some(function (m) { return m.empresa === e; }); })
+      .map(function (e) { return { e: e, n: base.filter(function (m) { return m.empresa === e; }).length }; })
+      .sort(function (x, y) { return y.n - x.n; });
+    var maxE = Math.max.apply(null, empresas.map(function (x) { return x.n; }).concat([1]));
+    var plat = '<section class="p4-card p4-mat sx2-entra" style="--i:2" aria-labelledby="p4-mat-plat">' +
+      '<div class="p4-card__cab"><h2 id="p4-mat-plat">Por plataforma</h2>' + (filtroEmpresa_ ? '<button type="button" class="sx2-enlace p4-mat__todas js-bb-emp" data-v="">Ver todas</button>' : '') + '</div>' +
+      '<div class="p4-mat__plats">' + empresas.map(function (x) {
+        var activo = filtroEmpresa_ === x.e;
+        return '<button type="button" class="p4-mat__plat js-bb-emp' + (activo ? ' es-activo' : '') + (filtroEmpresa_ && !activo ? ' es-tenue' : '') + '" data-v="' + U.esc(x.e) + '" aria-pressed="' + activo + '">' +
+          '<span>' + U.esc(NOMBRE_EMPRESA[x.e] || x.e) + '</span><span class="p4-mat__pista"><span style="width:' + (100 * x.n / maxE).toFixed(1) + '%"></span></span><b>' + x.n + '</b></button>';
+      }).join('') + '</div>' +
+      '<p class="p4-mat__nota">' + (empresas.length === 1 ? 'Todo es de una plataforma.' : 'Suman ' + total + '. Toca una para ver solo su material.') + '</p></section>';
+    // 3. Tu inducción (solo en Para clientes y si hay videos obligatorios).
+    var induc = '';
+    if (a === 'clientes' && ind.total) {
+      var pct = Math.round(100 * (ind.vistos || 0) / ind.total), faltan = ind.total - (ind.vistos || 0);
+      induc = '<section class="p4-card p4-mat sx2-entra" style="--i:3" aria-labelledby="p4-mat-ind">' +
+        '<div class="p4-card__cab"><h2 id="p4-mat-ind">Tu inducción</h2><span class="p4-pill p4-pill--' + (faltan ? 'am' : 'ok') + '">' + (faltan ? 'Faltan ' + faltan : 'Completa') + '</span></div>' +
+        '<div class="p4-mat__n"><b>' + (ind.vistos || 0) + '</b><span>de ' + ind.total + ' videos vistos · ' + pct + ' %</span></div>' +
+        '<span class="p4-meta__barra" role="img" aria-label="' + (ind.vistos || 0) + ' de ' + ind.total + ' videos de inducción vistos"><span style="width:' + pct + '%"></span></span>' +
+        '<p class="p4-mat__nota">' + (faltan ? 'Velos para conocer lo que vende cada plataforma del grupo.' : 'Ya conoces lo que vende cada plataforma del grupo.') + '</p>' +
+        (faltan ? U.boton({ texto: 'Seguir mi inducción', icono: 'medalla', variante: 'primario', sm: true, clase: 'js-bb-ir', datos: { vista: 'induccion' } }) : '') +
+        '</section>';
+    }
+    return '<div class="p4-mats">' + que + plat + induc + '</div>';
+  }
   function vistaExplorar() {
     var a = ambito_;
     var todos = activos();
@@ -480,7 +552,6 @@
     }
     var ind = datos_.induccion || {};
     var base = deAmbito(a);
-    var nCli = deAmbito('clientes').length, nInt = deAmbito('interno').length;
     // Los filtros solo ofrecen lo que existe en este lugar (y el grupo, en la empresa elegida).
     if (filtroEmpresa_ && !base.some(function (m) { return m.empresa === filtroEmpresa_; })) filtroEmpresa_ = '';
     if (filtroTipo_ && !base.some(function (m) { return m.tipo === filtroTipo_; })) filtroTipo_ = '';
@@ -489,31 +560,7 @@
     if (filtroGrupo_ && grupos.indexOf(filtroGrupo_) === -1) filtroGrupo_ = '';
     var empresas = (datos_.empresas || []).filter(function (e) { return base.some(function (m) { return m.empresa === e; }); });
     var tipos = datos_.tipos || {};
-    var cuenta = function (f) { return base.filter(f).length; };
-    var kpis = a === 'interno'
-      ? [['libro', 'Material interno', base.length, 'videos', 'k1'], ['maletin', 'Procesos internos', cuenta(function (m) { return m.empresa === 'Interno'; }), 'del equipo', 'k2'],
-         ['megafono', 'Reels para redes', cuenta(function (m) { return m.tipo === 'redes'; }), 'solo Marketing publica', 'k3'], ['medalla', 'Con evaluación', cuenta(function (m) { return !!m.evaluacion; }), 'dan certificado', 'k4']]
-      : [['libro', 'Para enviar', base.length, 'videos', 'k1', ''], ['maletin', 'Videos completos', cuenta(function (m) { return !esCapsula(m); }), 'comerciales y tutoriales', 'k2', 'completos'],
-         ['rayo', 'Cápsulas cortas', cuenta(esCapsula), 'una pregunta cada una', 'k3', 'capsulas'],
-         ['comentario', 'Con versión WhatsApp', cuenta(function (m) { return !!m.link_whatsapp; }), 'livianas para el celular', 'k4']];
-    return '<section class="bb-hero sx2-entra">' +
-        '<div class="bb-hero__txt"><span class="bb-hero__kicker">Materiales y biblioteca de videos</span>' +
-          '<h2>' + (a === 'interno' ? 'Material interno' : 'Material para enviar a clientes') + '</h2>' +
-          '<p>' + (a === 'interno' ? 'Solo para el equipo: cómo trabajamos por dentro y los reels que publica Marketing. Nada de esto se envía a clientes.'
-            : 'Lo que puedes mandar a un cliente o prospecto, ordenado por plataforma. Siempre el link de aquí: así ven la última versión.') + '</p></div>' +
-        '<div class="bb-hero__tabs" role="tablist" aria-label="Qué material ver">' +
-          '<button type="button" role="tab" class="bb-hero__tab js-bb-ir' + (a === 'clientes' ? ' activo' : '') + '" aria-selected="' + (a === 'clientes') + '" data-vista="clientes">' + U.ico('megafono', 16) + '<span>Para clientes</span><b>' + nCli + '</b></button>' +
-          '<button type="button" role="tab" class="bb-hero__tab js-bb-ir' + (a === 'interno' ? ' activo' : '') + '" aria-selected="' + (a === 'interno') + '" data-vista="interno">' + U.ico('candado', 16) + '<span>Material interno</span><b>' + nInt + '</b></button>' +
-        '</div></section>' +
-      '<div class="bb-kpis">' + kpis.map(function (k, i) {
-        // Los KPI de formato filtran al tocarlos (Videos completos / Cápsulas cortas / Para enviar = todos).
-        var clic = k[5] !== undefined, tag = clic ? 'button' : 'div';
-        return '<' + tag + (clic ? ' type="button" data-v="' + k[5] + '" aria-pressed="' + (filtroFormato_ === k[5]) + '"' : '') +
-          ' class="bb-kpi bb-kpi--' + k[4] + (clic ? ' bb-kpi--clic js-bb-formato' : '') + (clic && filtroFormato_ === k[5] ? ' activo' : '') + ' sx2-entra" style="--i:' + i + '"><span class="bb-kpi__ico">' + U.ico(k[0], 20) + '</span>' +
-          '<span class="bb-kpi__txt"><span class="bb-kpi__etq">' + U.esc(k[1]) + '</span><span class="bb-kpi__val">' + k[2] + '</span><span class="bb-kpi__uni">' + U.esc(k[3]) + '</span></span></' + tag + '>';
-      }).join('') + '</div>' +
-      (a === 'clientes' && !ind.completa && ind.total ? '<button type="button" class="bb-franja sx2-entra js-bb-ir" data-vista="induccion">' + U.ico('medalla', 18) +
-        '<span><strong>Te faltan ' + (ind.total - ind.vistos) + ' videos de inducción.</strong> Velos para conocer lo que vende cada plataforma del grupo.</span>' + U.ico('derecha', 16) + '</button>' : '') +
+    return resumenMaterial(a, base, ind) +
       '<div class="bb-filtros sx2-entra">' +
         '<label class="bb-buscar">' + U.ico('lupa', 16) + '<input type="search" id="bb-busca" class="js-bb-busca" placeholder="Buscar por nombre, código o cliente…" value="' + U.esc(busca_) + '" /></label>' +
         selector('js-bb-f-empresa', 'Empresa', 'Todas las empresas', empresas.map(function (e) { return [e, NOMBRE_EMPRESA[e] || e]; }), filtroEmpresa_) +
@@ -1309,6 +1356,8 @@
     var ir = ev.target.closest('.js-bb-ir');
     if (ir) { irA(ir.getAttribute('data-vista')); return; }
     if (ev.target.closest('.js-bb-limpiar')) { filtroEmpresa_ = filtroTipo_ = filtroGrupo_ = filtroFormato_ = busca_ = ''; pintar(true); return; }
+    var em = ev.target.closest('.js-bb-emp');
+    if (em) { var ve = em.getAttribute('data-v') || ''; filtroEmpresa_ = filtroEmpresa_ === ve ? '' : ve; filtroGrupo_ = ''; pintar(true); return; }
     var fo = ev.target.closest('.js-bb-formato');
     if (fo) { var v = fo.getAttribute('data-v') || ''; filtroFormato_ = filtroFormato_ === v ? '' : v; pintar(true); return; }
     var pi = ev.target.closest('.js-bb-ind');
