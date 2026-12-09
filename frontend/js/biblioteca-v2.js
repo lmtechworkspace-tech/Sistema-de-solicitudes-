@@ -204,6 +204,11 @@
     var vs = vistasDe(area);
     var nombre = vs.length > 1 ? (vs.filter(function (x) { return x[0] === vista_; })[0] || [0, v.titulo])[1] : area.nombre;
     var migas = modulo + (vs.length > 1 && area.nombre !== modulo ? ' · ' + area.nombre : '');
+    // Plantilla 3.0 (2026-12-09): una pantalla puede dar su propia frase de cabecera (Hoy: «Hoy: 4
+    // pedidos atrasados…»); entonces la cabecera va en franja petróleo.
+    var propia = esPlat(vista_) && modPlat(vista_) && modPlat(vista_).titulo ? modPlat(vista_).titulo(vista_, datPlat(vista_)) : null;
+    if (propia) return '<header class="sx2-cabecera p4-heroe sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas + ' · ' + nombre) + '</span><h1>' + U.esc(propia.titulo) + '</h1>' +
+      '<span class="bb3-sub">' + U.esc(propia.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas) + '</span><h1>' + U.esc(nombre) + '</h1>' +
       '<span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
   }

@@ -200,8 +200,20 @@ function getHoy(db, data, contexto) {
     traspaso: { total: cuentan.length, listos: cuentan.filter((c) => c.estado === 'CAPACITADO' || c.estado === 'OPERANDO').length,
       sin_empezar: cuentan.filter((c) => c.estado === 'PENDIENTE').length, sin_plataforma: cuentan.filter((c) => !(c.plataformas || []).length).length },
     fallas_abiertas: fallas,
-    sesiones: require('./plataformasEquipo').sesionesProximas_(db, contexto, hoy, semana)
+    sesiones: require('./plataformasEquipo').sesionesProximas_(db, contexto, hoy, semana),
+    // Plantilla 3.0: cada total de Hoy trae sus partes, y las partes suman el total.
+    por_estado: ['PENDIENTE', 'CARGADO', 'CAPACITADO', 'OPERANDO'].map((e) => ({ estado: e, n: cuentan.filter((c) => c.estado === e).length })),
+    pedidos: require('./plataformasPedidos').resumenHoy_(db, contexto, 6),
+    habilitaciones: habilitaciones_(db)
   };
+}
+// Persona × plataforma asignada, por nivel. «Habilitadas» cuenta también a las formadoras.
+function habilitaciones_(db) {
+  const activos = new Set(equipo_(db).map((e) => correo_(e.usuario_email)));
+  const filas = leer_(db, 'PLAT_HABILITACIONES').filter(vivo_).filter((h) => activos.has(correo_(h.usuario_email)));
+  const habilitadas = filas.filter((h) => h.nivel === 'HABILITADA' || h.nivel === 'FORMADORA').length;
+  const formacion = filas.filter((h) => h.nivel === 'FORMACION').length;
+  return { total: filas.length, habilitadas, formacion, sin_nivel: filas.length - habilitadas - formacion };
 }
 
 // --- Reporte del mes ------------------------------------------------------------------------

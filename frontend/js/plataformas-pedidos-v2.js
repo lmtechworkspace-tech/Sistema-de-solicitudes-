@@ -21,6 +21,7 @@
   var ABIERTOS = ['RECIBIDO', 'ASIGNADO', 'EN_CURSO', 'ESPERANDO', 'ESCALADO', 'POR_REVISAR'];
   var DETENIDOS = ['ESPERANDO', 'ESCALADO'];
 
+  var enfocar_ = null;
   function x_() { return ctx_ && ctx_.datos ? ctx_.datos() : null; }
   function abierto(p) { return ABIERTOS.indexOf(p.estado) !== -1; }
   function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -441,6 +442,7 @@
     html: function (vista, x) {
       if (!x) return U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6);
       if (x.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: x.error }) });
+      if (enfocar_ && vista === 'bandejaped') { var idE = enfocar_; enfocar_ = null; setTimeout(function () { abrirFicha(idE); }, 0); }
       var cuerpo = vista === 'midia' ? vistaMiDia(x) : vista === 'nuevopedido' ? vistaNuevo(x) : vista === 'bandejaped' ? vistaBandeja(x) : vista === 'tipospedido' ? vistaTipos(x) : vistaMios(x);
       return '<div class="pc-vista pd-vista--' + vista + '">' + cuerpo + '</div>';
     },
@@ -453,6 +455,8 @@
       var sin = ab.filter(function (p) { return !p.responsable_email; }).length;
       return { n: venc + sin, tono: venc ? 'peligro' : 'ambar' };
     },
-    abrir: abrirFicha
+    abrir: abrirFicha,
+    // Desde Hoy: abrir este pedido apenas la Bandeja tenga sus datos.
+    enfocar: function (id) { enfocar_ = id || null; }
   };
 })();

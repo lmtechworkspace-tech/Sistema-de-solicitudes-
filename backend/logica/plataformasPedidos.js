@@ -618,8 +618,47 @@ function contadores_(db, contexto) {
   } catch (err) { return null; }
 }
 
+// Para «Hoy» (plantilla 3.0, 2026-12-09): los pedidos abiertos repartidos en cuatro grupos que
+// suman el total (atrasados + vencen hoy + en plazo + plazo detenido), la carga por persona y los
+// más urgentes. Solo el equipo y gerencia; el resto del personal no ve la bandeja del departamento.
+function resumenHoy_(db, contexto, limite) {
+  try {
+    const q = quien_(db, contexto);
+    if (!q.equipo && q.rol !== 'GERENCIA') return null;
+    autocerrar_(db);
+    const ahora = ahoraMs_();
+    const cache = new Map();
+    const nombres = (e) => { const k = correo_(e); if (!cache.has(k)) cache.set(k, nombreDe_(db, k)); return cache.get(k); };
+    const grupo = (pl) => pl.vencido ? 'atrasados' : pl.tono === 'gris' ? 'detenidos' : pl.hoy ? 'hoy' : 'en_plazo';
+    const abiertos = pedidos_(db).filter((p) => ABIERTOS.indexOf(p.estado) !== -1).map((p) => ({ p, pl: plazo_(p, ahora) }));
+    const cuenta = { total: abiertos.length, atrasados: 0, hoy: 0, en_plazo: 0, detenidos: 0, por_revisar: 0, sin_asignar: 0 };
+    const porPersona = new Map();
+    abiertos.forEach(({ p, pl }) => {
+      const g = grupo(pl);
+      cuenta[g]++;
+      if (p.estado === 'POR_REVISAR') cuenta.por_revisar++;
+      const k = correo_(p.responsable_email);
+      if (!k) { cuenta.sin_asignar++; return; }
+      const fila = porPersona.get(k) || { email: k, nombre: nombres(k), abiertos: 0, atrasados: 0, mia: q.mios.has(k) };
+      fila.abiertos++;
+      if (g === 'atrasados') fila.atrasados++;
+      porPersona.set(k, fila);
+    });
+    const rango = { atrasados: 0, hoy: 1, en_plazo: 2, detenidos: 3 };
+    const urgentes = abiertos
+      .sort((a, b) => (rango[grupo(a.pl)] - rango[grupo(b.pl)]) || ((b.pl.pct || 0) - (a.pl.pct || 0)))
+      .slice(0, limite || 6)
+      .map(({ p, pl }) => ({
+        pedido_id: p.pedido_id, numero: p.numero, titulo: p.titulo || '', cliente: p.cliente_nombre || '', plataforma: p.plataforma || '',
+        estado: p.estado, responsable: p.responsable_email ? nombres(p.responsable_email) : '', mio: q.mios.has(correo_(p.responsable_email)),
+        plazo: { tono: pl.tono, texto: pl.texto }, grupo: grupo(pl)
+      }));
+    return { ...cuenta, por_persona: [...porPersona.values()].sort((a, b) => (b.abiertos - a.abiertos) || a.nombre.localeCompare(b.nombre, 'es')), urgentes };
+  } catch (err) { return null; }
+}
+
 module.exports = {
-  getPedidos, crearPedido, accionPedido, guardarTipo, contadores_,
+  getPedidos, crearPedido, accionPedido, guardarTipo, contadores_, resumenHoy_,
   TIPOS, ESTADOS, ABIERTOS,
   // Para pruebas.
   _sumarHabiles: sumarHabiles_, _habilesEntre: habilesEntre_, _plazo: plazo_, _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }

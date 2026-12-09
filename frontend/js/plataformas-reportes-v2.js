@@ -36,138 +36,157 @@
   }
   function ir(vista, txt) { return '<button type="button" class="sx2-enlace js-bb-ir" data-vista="' + vista + '">' + U.esc(txt) + U.ico('derecha', 14) + '</button>'; }
 
-  // --- Hoy -----------------------------------------------------------------------------------
-  function lista(items, fila, vacioTxt) {
-    return items.length ? '<ul class="pr-lista">' + items.map(fila).join('') + '</ul>' : '<p class="sx2-tenue pr-nada">' + U.esc(vacioTxt) + '</p>';
-  }
-  function filaCap(c, conDia) {
-    return '<li' + (c.mia ? ' class="pr-mia"' : '') + '><span class="pr-cuando">' + (conDia ? fecha(c.fecha) + ' ' : '') + U.esc(c.hora || (conDia ? '' : 'sin hora')) + '</span>' +
-      '<span class="pr-que"><b>' + U.esc(c.tema) + '</b><span class="sx2-tenue">' + U.esc(c.cliente) + ' · ' + U.esc(c.plataforma) + (c.mia ? ' · la das tú' : '') + '</span></span></li>';
-  }
-  // --- Hoy (Mesa de control v3, 2026-12-09) ---------------------------------------------------
-  // Se lee de una mirada: una frase con lo de hoy (cada número es una puerta), el gráfico del
-  // traspaso con una línea por cliente, lo del día y la semana, y una línea por cada otra pestaña.
-  var RANGO_ET = { PENDIENTE: 0, CARGADO: 1, CAPACITADO: 2, OPERANDO: 3 };
+  // --- Hoy (plantilla 3.0, 2026-12-09) -------------------------------------------------------
+  // Lo mejor de las intranets RLD y GDE con los colores de SIGSO: la cabecera dice lo importante en
+  // una frase; cada total trae sus partes (y las partes suman el total); el traspaso es una barra a
+  // la meta y una fila por etapa; después lo que toca ahora, por plazo, y la semana.
   var NOMBRE_ET = { PENDIENTE: 'Por traspasar', CARGADO: 'Cargado', CAPACITADO: 'Capacitado', OPERANDO: 'Opera solo' };
-  function diaMes(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? Number(p[2]) + ' ' + MESES[Number(p[1]) - 1].slice(0, 3) : ''; }
-  function masDias(iso, n) { return new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
-  function puerta(vista, txt, tono) { return '<button type="button" class="pr3-puerta' + (tono ? ' pr3-puerta--' + tono : '') + ' js-bb-ir" data-vista="' + vista + '">' + txt + '</button>'; }
-  function marca(t, x, y) {
-    if (t === 'CARGADO') return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#2F8DA3" stroke-width="2"/>';
-    if (t === 'CAPACITADO') return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#0B6478" stroke-width="2"/><path d="M' + x + ' ' + (y - 5) + 'a5 5 0 0 1 0 10z" fill="#0B6478"/>';
-    if (t === 'OPERANDO') return '<circle cx="' + x + '" cy="' + y + '" r="7.5" fill="#fff" stroke="#0B6478" stroke-width="1.4"/><circle cx="' + x + '" cy="' + y + '" r="4.6" fill="#0B6478"/>';
-    if (t === 'PROG') return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#2F8DA3" stroke-width="1.6" stroke-dasharray="2.6 2"/>';
-    return '<path d="M' + x + ' ' + (y - 6) + 'l6 10.5h-12z" fill="#B42318"/><path d="M' + x + ' ' + (y - 2) + 'v3.2" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>';
+  var COLOR_ET = { PENDIENTE: '#CFDDE0', CARGADO: '#9DB8BE', CAPACITADO: '#3E8A9A', OPERANDO: '#0B6478' };
+  function diaLargo(iso) {
+    var x = new Date(iso + 'T12:00:00');
+    return isNaN(x) ? '' : x.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
   }
-  function graficoTraspaso(x) {
-    var L = x.lineas || [];
-    if (!L.length) return '<p class="sx2-tenue pr-nada">Todavía no hay clientes en el traspaso. ' + ir('cruce', 'Cargar las listas') + '</p>';
-    var filas = L.slice().sort(function (a, b) { return (RANGO_ET[b.estado] - RANGO_ET[a.estado]) || a.nombre.localeCompare(b.nombre, 'es'); });
-    var fechas = [];
-    filas.forEach(function (c) { ['CARGADO', 'CAPACITADO', 'OPERANDO'].forEach(function (e) { if (c.hitos[e]) fechas.push(c.hitos[e]); }); if (c.sin_cerrar) fechas.push(c.sin_cerrar); });
-    var desde = fechas.concat([masDias(x.hoy, -28)]).sort()[0];
-    if (desde < masDias(x.hoy, -90)) desde = masDias(x.hoy, -90);
-    var hasta = masDias(x.tope || x.meta, 3);
-    var VW = 760, X0 = 186, X1 = VW - 108, TOP = 38, FH = 34, VH = TOP + filas.length * FH + 26;
-    var total = dias(desde, hasta) || 1;
-    var px = function (iso) { var dd = Math.max(0, Math.min(total, dias(desde, iso))); return Math.round((X0 + dd * (X1 - X0) / total) * 10) / 10; };
-    var corta = function (s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; };
-    var s = '<svg class="pr3-graf" viewBox="0 0 ' + VW + ' ' + VH + '" role="img" aria-label="Traspaso por cliente: ' +
-      U.esc(filas.map(function (c) { return c.nombre + ', ' + (c.sin_cerrar ? 'capacitación sin cerrar' : NOMBRE_ET[c.estado]); }).join('; ')) + '">' +
-      '<defs><pattern id="pr3-rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#F3F5F8"/><path d="M0 0v6" stroke="#DCE1E8" stroke-width="2"/></pattern></defs>';
-    // Tope: lo que va de la meta al último día posible, rayado.
-    s += '<rect x="' + px(x.meta) + '" y="' + (TOP - 10) + '" width="' + Math.max(0, px(x.tope || x.meta) - px(x.meta)) + '" height="' + (filas.length * FH + 10) + '" fill="url(#pr3-rayas)"/>';
-    // Semanas (lunes) con su fecha arriba.
-    var lun = desde; while (new Date(lun + 'T12:00:00Z').getUTCDay() !== 1) lun = masDias(lun, 1);
-    for (; lun <= hasta; lun = masDias(lun, 7)) {
-      s += '<line x1="' + px(lun) + '" x2="' + px(lun) + '" y1="' + (TOP - 10) + '" y2="' + (TOP + filas.length * FH) + '" stroke="#E6EAEF"/>' +
-        '<text x="' + px(lun) + '" y="' + (TOP - 16) + '" class="pr3-eje" text-anchor="middle">' + diaMes(lun) + '</text>';
-    }
-    filas.forEach(function (c, i) {
-      var y = TOP + i * FH + FH / 2, h = c.hitos || {}, ini = h.CARGADO || h.CAPACITADO || h.OPERANDO;
-      var fin = c.estado === 'OPERANDO' && h.OPERANDO ? h.OPERANDO : x.hoy;
-      s += '<g class="pr3-fila js-pr-cli js-bb-ir" data-vista="plataformas" data-pc="' + U.esc(c.cliente_id) + '" tabindex="0" role="link" aria-label="Abrir la ficha de ' + U.esc(c.nombre) + '">' +
-        '<rect x="0" y="' + (y - FH / 2) + '" width="' + VW + '" height="' + FH + '" fill="transparent"/>' +
-        '<text x="0" y="' + (y + 4) + '" class="pr3-nom">' + U.esc(corta(c.nombre, 26)) + '</text>' +
-        '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + y + '" y2="' + y + '" stroke="#E6EAEF" stroke-width="1"/>';
-      if (ini) s += '<line x1="' + px(ini) + '" x2="' + px(fin) + '" y1="' + y + '" y2="' + y + '" stroke="#0B6478" stroke-width="2.4" stroke-linecap="round"/>';
-      if (c.programada) s += '<line x1="' + px(x.hoy) + '" x2="' + px(c.programada) + '" y1="' + y + '" y2="' + y + '" stroke="#2F8DA3" stroke-width="1.6" stroke-dasharray="3 3"/>' + marca('PROG', px(c.programada), y);
-      ['CARGADO', 'CAPACITADO', 'OPERANDO'].forEach(function (e) { if (h[e]) s += marca(e, px(h[e]), y); });
-      if (c.sin_cerrar) s += marca('FALLA', px(c.sin_cerrar), y);
-      s += '<text x="' + VW + '" y="' + (y + 4) + '" text-anchor="end" class="pr3-et' + (c.sin_cerrar ? ' pr3-et--er' : c.estado === 'PENDIENTE' ? ' pr3-et--mu' : '') + '">' + (c.sin_cerrar ? 'Sin cerrar' : NOMBRE_ET[c.estado]) + '</text></g>';
-    });
-    var yb = TOP + filas.length * FH;
-    s += '<line x1="' + px(x.meta) + '" x2="' + px(x.meta) + '" y1="' + (TOP - 10) + '" y2="' + yb + '" stroke="#0B6478" stroke-width="1.4" stroke-dasharray="4 3"/>' +
-      '<text x="' + px(x.meta) + '" y="' + (yb + 18) + '" text-anchor="middle" class="pr3-meta">Meta ' + diaMes(x.meta) + '</text>' +
-      '<line x1="' + px(x.hoy) + '" x2="' + px(x.hoy) + '" y1="' + (TOP - 10) + '" y2="' + yb + '" stroke="#16202F" stroke-width="1.6"/>' +
-      '<rect x="' + (px(x.hoy) - 18) + '" y="' + (yb + 5) + '" width="36" height="18" rx="5" fill="#16202F"/><text x="' + px(x.hoy) + '" y="' + (yb + 18) + '" text-anchor="middle" class="pr3-hoy">Hoy</text>';
-    return s + '</svg>';
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function unirY(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+  // Una tarjeta-cifra: total grande, barra con las partes y la leyenda con cada parte.
+  function cifra(o) {
+    var total = o.partes.reduce(function (s, p) { return s + p.n; }, 0);
+    var barra = total ? '<span class="p4-barra" aria-hidden="true">' + o.partes.filter(function (p) { return p.n; }).map(function (p) {
+      return '<span style="width:' + (100 * p.n / total).toFixed(1) + '%;background:' + p.color + '"></span>';
+    }).join('') + '</span>' : '<span class="p4-barra" aria-hidden="true"></span>';
+    var tag = o.vista ? 'button type="button"' : 'div';
+    return '<' + tag + ' class="p4-cifra sx2-entra' + (o.vista ? ' js-bb-ir' : '') + '"' + (o.vista ? ' data-vista="' + o.vista + '"' : '') + '>' +
+      '<span class="p4-cifra__t"><span class="p4-cifra__ico p4-tono--' + o.tono + '">' + U.ico(o.icono, 18) + '</span>' + U.esc(o.titulo) + '</span>' +
+      '<span class="p4-cifra__n">' + total + (o.de ? '<small> ' + U.esc(o.de) + '</small>' : '') + '</span>' + barra +
+      '<span class="p4-ley">' + o.partes.map(function (p) {
+        return '<span' + (p.alerta && p.n ? ' class="p4-ley--er"' : '') + '><i style="background:' + p.color + '"></i>' + U.esc(p.txt) + '<b>' + p.n + '</b></span>';
+      }).join('') + '</span>' + (o.nota ? '<span class="p4-cifra__nota">' + o.nota + '</span>' : '') +
+      '</' + (o.vista ? 'button' : 'div') + '>';
   }
-  function leyenda() {
-    var g = function (t, txt) { return '<span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">' + marca(t, 9, 9.5) + '</svg>' + txt + '</span>'; };
-    return '<p class="pr3-ley">' + g('CARGADO', 'Cargado') + g('CAPACITADO', 'Capacitado') + g('OPERANDO', 'Opera solo') + g('PROG', 'Capacitación programada') + g('FALLA', 'Pasó sin cerrar') + '</p>';
-  }
+  function pill(tono, txt) { return '<span class="p4-pill p4-pill--' + tono + '">' + U.esc(txt) + '</span>'; }
   function vistaHoy(x) {
-    var faltan = dias(x.hoy, x.meta);
-    var t = x.traspaso;
-    var frase = [];
-    if (x.sin_cerrar.length) frase.push(puerta('capacitaciones', x.sin_cerrar.length + (x.sin_cerrar.length === 1 ? ' capacitación sin cerrar' : ' capacitaciones sin cerrar'), 'er'));
-    if (x.capacitaciones_hoy.length) frase.push(puerta('capacitaciones', x.capacitaciones_hoy.length === 1 ? '1 capacitación a las ' + (x.capacitaciones_hoy[0].hora || 'hora por fijar') : x.capacitaciones_hoy.length + ' capacitaciones'));
-    if (x.soporte_pendiente.length) frase.push(puerta('soporte', x.soporte_pendiente.length + (x.soporte_pendiente.length === 1 ? ' consulta por responder' : ' consultas por responder')));
-    var unir = function (l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; };
-    var estado = '<p class="pr3-estado sx2-entra">' + (frase.length ? 'Hoy: ' + unir(frase) + '. ' : 'Hoy no hay nada pendiente. ') +
-      (faltan < 0 ? '<b class="pr3-rojo">La meta del traspaso venció hace ' + Math.abs(faltan) + ' días.</b>' : 'Meta del traspaso en ' + faltan + (faltan === 1 ? ' día.' : ' días.')) + '</p>';
+    var t = x.traspaso, ped = x.pedidos, hab = x.habilitaciones || { total: 0 };
+    var faltanDias = dias(x.hoy, x.meta);
+    var porEstado = {}; (x.por_estado || []).forEach(function (e) { porEstado[e.estado] = e.n; });
 
-    var porCapacitar = t.total - t.listos;
-    var lectura = (porCapacitar ? 'Faltan <b>' + porCapacitar + '</b> ' + (porCapacitar === 1 ? 'cliente' : 'clientes') + ' por capacitar' + (faltan >= 0 ? ' y quedan ' + faltan + ' días para la meta.' : '.') : 'Todos los clientes están capacitados u operando.') +
-      (x.sin_cerrar.length ? ' Cerrar ' + (x.sin_cerrar.length === 1 ? 'la capacitación pendiente' : 'las capacitaciones pendientes') + ' es lo que más acerca la meta.' : '');
-    var traspaso = '<section class="pr3-panel sx2-entra" aria-labelledby="pr3-t-tras">' +
-      '<div class="pr3-panel__lado"><h2 id="pr3-t-tras">Traspaso a plataforma</h2>' +
-        '<p class="pr3-cifra"><button type="button" class="pr3-cifra__n js-bb-ir" data-vista="plataformas">' + t.listos + '</button><span>de ' + t.total + ' clientes capacitados u operando</span></p>' +
-        '<p class="pr3-lectura">' + lectura + '</p>' + leyenda() + '</div>' +
-      '<div class="pr3-panel__graf">' + graficoTraspaso(x) + '</div></section>';
+    // 1. Las cifras.
+    var tarjetas = [];
+    if (ped) tarjetas.push(cifra({ titulo: 'Pedidos abiertos', icono: 'bandeja', tono: ped.atrasados ? 'er' : 'pr', vista: 'bandejaped', partes: [
+      { txt: 'Atrasados', n: ped.atrasados, color: '#C2362B', alerta: true }, { txt: 'Vencen hoy', n: ped.hoy, color: '#E0952F' },
+      { txt: 'En plazo', n: ped.en_plazo, color: '#0B6478' }, { txt: 'Plazo detenido', n: ped.detenidos, color: '#B8C2CC' }],
+      nota: ped.sin_asignar ? plural(ped.sin_asignar, 'sin asignar', 'sin asignar') : '' }));
+    else tarjetas.push(cifra({ titulo: 'Consultas por responder', icono: 'comentario', tono: 'pr', vista: 'soporte', partes: [
+      { txt: 'Tuyas', n: x.soporte_pendiente.filter(function (s) { return s.mia; }).length, color: '#0B6478' },
+      { txt: 'Del equipo', n: x.soporte_pendiente.filter(function (s) { return !s.mia; }).length, color: '#9DB8BE' }] }));
+    tarjetas.push(cifra({ titulo: 'Clientes del traspaso', icono: 'empresa', tono: 'pr', vista: 'plataformas', partes: ['PENDIENTE', 'CARGADO', 'CAPACITADO', 'OPERANDO'].map(function (e) {
+      return { txt: NOMBRE_ET[e], n: porEstado[e] || 0, color: COLOR_ET[e] };
+    }) }));
+    tarjetas.push(cifra({ titulo: 'Capacitaciones', icono: 'equipo', tono: x.sin_cerrar.length ? 'er' : 'ok', vista: 'capacitaciones', partes: [
+      { txt: 'Pasaron sin cerrar', n: x.sin_cerrar.length, color: '#C2362B', alerta: true }, { txt: 'Hoy', n: x.capacitaciones_hoy.length, color: '#0B6478' },
+      { txt: 'Próximos 7 días', n: x.capacitaciones_semana.length, color: '#9DB8BE' }] }));
+    tarjetas.push(hab.total ? cifra({ titulo: 'Habilitaciones del equipo', icono: 'medalla', tono: 'mo', vista: 'matrizform', partes: [
+      { txt: 'Habilitadas', n: hab.habilitadas, color: '#0B6478' }, { txt: 'En formación', n: hab.formacion, color: '#9DB8BE' },
+      { txt: 'Sin nivel', n: hab.sin_nivel, color: '#D5DCE1' }], nota: 'Persona × plataforma asignada' }) :
+      '<button type="button" class="p4-cifra p4-cifra--vacia sx2-entra js-bb-ir" data-vista="matrizform"><span class="p4-cifra__t"><span class="p4-cifra__ico p4-tono--mo">' + U.ico('medalla', 18) + '</span>Habilitaciones del equipo</span>' +
+      '<span class="p4-cifra__nota">Todavía no hay plataformas asignadas a las personas del equipo. Asígnalas en Equipo › Por plataforma.</span></button>');
 
-    var item = function (cuando, titulo, sub, accion, cls) {
-      return '<li' + (cls ? ' class="' + cls + '"' : '') + '><span class="pr3-cuando">' + cuando + '</span><span class="pr3-que"><b>' + titulo + '</b><span>' + sub + '</span></span>' + (accion || '') + '</li>';
-    };
-    var boton = function (txt, vista, primario) { return U.boton({ texto: txt, sm: true, variante: primario ? 'primario' : 'secundario', clase: 'js-bb-ir', datos: { vista: vista } }); };
-    var frena = x.sin_cerrar.map(function (c) {
-      return item(fecha(c.fecha), 'Cerrar «' + U.esc(c.tema) + '»', U.esc(c.cliente) + ', ' + U.esc(plat(c.plataforma)) + '. Sin marcar asistentes, el cliente no cuenta como capacitado.', boton('Marcar asistentes', 'capacitaciones', true), 'pr3-er');
+    // 2. El traspaso: barra a la meta y una fila por etapa.
+    var pct = t.total ? Math.round(100 * t.listos / t.total) : 0;
+    var faltan = t.total - t.listos;
+    var maxEt = Math.max.apply(null, ['PENDIENTE', 'CARGADO', 'CAPACITADO', 'OPERANDO'].map(function (e) { return porEstado[e] || 0; }).concat([1]));
+    var filasEt = ['PENDIENTE', 'CARGADO', 'CAPACITADO', 'OPERANDO'].map(function (e) {
+      var n = porEstado[e] || 0, cuenta = e === 'CAPACITADO' || e === 'OPERANDO';
+      return '<button type="button" class="p4-et' + (cuenta ? ' p4-et--cuenta' : '') + ' js-bb-ir" data-vista="plataformas"><span>' + NOMBRE_ET[e] + '</span>' +
+        '<span class="p4-et__barra"><span style="width:' + (100 * n / maxEt).toFixed(1) + '%;background:' + (cuenta ? '#0B6478' : '#9DB8BE') + '"></span></span><b>' + n + '</b></button>';
     }).join('');
-    var delDia = x.capacitaciones_hoy.map(function (c) {
-      return item(U.esc(c.hora || 'Hoy'), U.esc(c.tema), U.esc(c.cliente) + ', ' + U.esc(plat(c.plataforma)) + (c.mia ? '. La das tú.' : '.'), boton('Abrir', 'capacitaciones'));
-    }).concat(x.soporte_pendiente.slice(0, 4).map(function (s2) {
-      return item(fecha(s2.fecha), 'Responder: ' + U.esc(s2.tema), U.esc(s2.cliente) + ', ' + U.esc(plat(s2.plataforma)) + (s2.ticket ? ', ticket ' + U.esc(s2.ticket) : '') + (s2.mia ? '. Es tuya.' : '.'), boton('Responder', 'soporte'));
-    })).concat(x.tareas.slice(0, 3).map(function (t2) {
-      return item(t2.fecha_limite ? fecha(t2.fecha_limite) : 'Sin plazo', U.esc(t2.titulo), t2.mia ? 'Tu tarea de práctica.' : U.esc(t2.practicante) + ' la entregó.', boton(x.evalua ? 'Revisar' : 'Abrir', 'practicantes'));
-    })).join('');
-    var hoyCol = '<section class="pr3-col sx2-entra" aria-labelledby="pr3-t-hoy"><h2 id="pr3-t-hoy">Para hoy</h2><p class="pr3-sub">' + fecha(x.hoy) + '</p>' +
-      (frena ? '<h3 class="pr3-h3 pr3-h3--er">' + U.ico('alerta', 14) + 'Frena la meta</h3><ul class="pr3-lista">' + frena + '</ul>' : '') +
-      (delDia ? '<h3 class="pr3-h3">Del día</h3><ul class="pr3-lista">' + delDia + '</ul>' : (frena ? '' : '<p class="pr3-nada">Nada para hoy. Buen momento para avanzar con los clientes por traspasar.</p>')) + '</section>';
+    var lecturaMeta = !t.total ? 'Todavía no hay clientes en el traspaso.' :
+      !faltan ? 'Todos los clientes están capacitados u operando.' :
+      'Faltan ' + plural(faltan, 'cliente', 'clientes') + (faltanDias >= 0 ? ' y quedan ' + plural(faltanDias, 'día', 'días') + ' para la meta del ' + diaMes(x.meta) + '.' : '. La meta del ' + diaMes(x.meta) + ' ya pasó.');
+    var traspaso = '<section class="p4-card p4-tras sx2-entra" aria-labelledby="p4-t-tras">' +
+      '<div class="p4-card__cab"><div><h2 id="p4-t-tras">Traspaso a plataforma</h2><p class="p4-sub">Meta: todos capacitados u operando al ' + diaMes(x.meta) + '</p></div>' + ir('plataformas', 'Ver clientes') + '</div>' +
+      (t.total ? '<div class="p4-meta"><span class="p4-meta__n">' + t.listos + '</span><span class="p4-meta__de">de ' + t.total + ' · <b>' + pct + ' %</b></span>' +
+        pill(faltan && faltanDias < 0 ? 'er' : faltan ? 'am' : 'ok', faltan ? (faltanDias < 0 ? 'Meta vencida' : 'Faltan ' + faltan) : 'Meta cumplida') + '</div>' +
+        '<span class="p4-meta__barra" role="img" aria-label="' + t.listos + ' de ' + t.total + ' clientes listos"><span style="width:' + pct + '%"></span></span>' +
+        '<p class="p4-sub">' + lecturaMeta + (x.sin_cerrar.length ? ' Cerrar ' + (x.sin_cerrar.length === 1 ? 'la capacitación que pasó' : 'las capacitaciones que pasaron') + ' es lo que más acerca la meta.' : '') + '</p>' +
+        '<div class="p4-ets"><div class="p4-ets__cab"><span>Etapa</span><span>Clientes</span></div>' + filasEt +
+        '<div class="p4-ets__total"><b>Total</b><span>Capacitado + Opera solo = ' + t.listos + ', lo que cuenta para la meta</span><b>' + t.total + '</b></div></div>'
+        : '<p class="p4-nada">Todavía no hay clientes en el traspaso. ' + ir('cruce', 'Cargar las listas') + '</p>') +
+      '</section>';
 
-    var semana = x.capacitaciones_semana.map(function (c) { return { f: c.fecha, h: c.hora, t: c.tema, s: c.cliente, eq: false }; })
+    // 3. Carga del equipo (si hay pedidos asignados).
+    var carga = '';
+    if (ped && ped.por_persona.length) {
+      var maxP = Math.max.apply(null, ped.por_persona.map(function (p) { return p.abiertos; }).concat([1]));
+      var suma = ped.por_persona.map(function (p) { return p.abiertos; });
+      carga = '<section class="p4-card sx2-entra" aria-labelledby="p4-t-carga"><div class="p4-card__cab"><div><h2 id="p4-t-carga">Carga del equipo</h2><p class="p4-sub">Pedidos abiertos por persona</p></div></div>' +
+        '<ul class="p4-carga">' + ped.por_persona.slice(0, 6).map(function (p) {
+          return '<li>' + U.avatar({ nombre: p.nombre, email: p.email }, 'sm') + '<span class="p4-carga__q"><span class="p4-carga__fila"><b>' + U.esc(p.nombre) + (p.mia ? ' <small>(tú)</small>' : '') + '</b>' +
+            '<span><b>' + p.abiertos + '</b>' + (p.atrasados ? ' · <em>' + plural(p.atrasados, 'atrasado', 'atrasados') + '</em>' : '') + '</span></span>' +
+            '<span class="p4-et__barra"><span style="width:' + (100 * p.abiertos / maxP).toFixed(1) + '%"></span></span></span></li>';
+        }).join('') + '</ul>' +
+        '<p class="p4-sub p4-carga__suma">' + (suma.length > 1 ? suma.join(' + ') + (ped.sin_asignar ? ' + ' + ped.sin_asignar + ' sin asignar' : '') + ' = ' + ped.total + ' abiertos.' : ped.total + ' abiertos.') + '</p></section>';
+    }
+
+    // 4. Lo que toca ahora: lo más urgente primero, mezclando pedidos, capacitaciones, soporte y tareas.
+    var boton = function (txt, vista, extra) { return '<button type="button" class="p4-btn js-bb-ir' + (extra && extra.clase ? ' ' + extra.clase : '') + '" data-vista="' + vista + '"' + (extra && extra.datos ? extra.datos : '') + '>' + U.esc(txt) + '</button>'; };
+    var fila = function (p, titulo, sub, accion) { return '<li>' + p + '<span class="p4-toca__q"><b>' + titulo + '</b><span>' + sub + '</span></span>' + accion + '</li>'; };
+    var toca = [];
+    x.sin_cerrar.forEach(function (c) { toca.push([0, fila(pill('er', 'Pasó sin cerrar'), 'Cerrar «' + U.esc(c.tema) + '»', U.esc(c.cliente) + ' · ' + U.esc(plat(c.plataforma)) + '. Sin asistentes, el cliente no cuenta como capacitado.', boton('Marcar asistentes', 'capacitaciones'))]); });
+    (ped ? ped.urgentes : []).forEach(function (p) {
+      if (p.grupo === 'en_plazo' || p.grupo === 'detenidos') return;
+      toca.push([p.grupo === 'atrasados' ? 1 : 2, fila(pill(p.grupo === 'atrasados' ? 'er' : 'am', p.plazo.texto), U.esc(p.numero + ' · ' + p.titulo),
+        U.esc([p.cliente, plat(p.plataforma), p.responsable ? (p.mio ? 'tú' : p.responsable) : 'sin asignar'].filter(Boolean).join(' · ')),
+        boton('Trabajar', 'bandejaped', { clase: 'js-pr-ped', datos: ' data-ped="' + U.esc(p.pedido_id) + '"' }))]);
+    });
+    if (ped && ped.por_revisar) toca.push([2, fila(pill('am', 'Por revisar'), plural(ped.por_revisar, 'respuesta espera visto bueno', 'respuestas esperan visto bueno'), 'Lo que resolvió alguien aún no habilitado en esa plataforma.', boton('Revisar', 'bandejaped'))]);
+    x.capacitaciones_hoy.forEach(function (c) { toca.push([3, fila(pill('pr', 'Hoy ' + (c.hora || '')), U.esc(c.tema), U.esc(c.cliente) + ' · ' + U.esc(plat(c.plataforma)) + (c.mia ? ' · la das tú' : ''), boton('Abrir', 'capacitaciones'))]); });
+    x.soporte_pendiente.slice(0, 4).forEach(function (s) { toca.push([4, fila(pill('gr', 'Desde ' + fecha(s.fecha)), 'Responder: ' + U.esc(s.tema), U.esc(s.cliente) + ' · ' + U.esc(plat(s.plataforma)) + (s.ticket ? ' · ticket ' + U.esc(s.ticket) : '') + (s.mia ? ' · es tuya' : ''), boton('Responder', 'soporte'))]); });
+    x.tareas.slice(0, 3).forEach(function (k) { toca.push([5, fila(pill('gr', k.fecha_limite ? 'Para ' + fecha(k.fecha_limite) : 'Sin plazo'), U.esc(k.titulo), k.mia ? 'Tu tarea de práctica.' : U.esc(k.practicante) + ' la entregó.', boton(x.evalua ? 'Revisar' : 'Abrir', 'practicantes'))]); });
+    toca.sort(function (a, b) { return a[0] - b[0]; });
+    var tocaHtml = '<section class="p4-card sx2-entra" aria-labelledby="p4-t-toca"><div class="p4-card__cab"><div><h2 id="p4-t-toca">Lo que toca ahora</h2><p class="p4-sub">Por plazo: lo atrasado primero</p></div>' +
+      (ped ? ir('bandejaped', 'Ver todos los pedidos') : '') + '</div>' +
+      (toca.length ? '<ul class="p4-toca">' + toca.slice(0, 8).map(function (z) { return z[1]; }).join('') + '</ul>' +
+        (toca.length > 8 ? '<p class="p4-sub">Y ' + plural(toca.length - 8, 'cosa más', 'cosas más') + ' en sus pantallas.</p>' : '')
+        : '<p class="p4-nada">Nada urgente por ahora. Buen momento para avanzar con los clientes por traspasar.</p>') + '</section>';
+
+    // 5. La semana.
+    var semana = x.capacitaciones_hoy.concat(x.capacitaciones_semana).map(function (c) { return { f: c.fecha, h: c.hora, t: c.tema, s: c.cliente + ' · ' + plat(c.plataforma), eq: false }; })
       .concat((x.sesiones || []).map(function (s3) { return { f: s3.fecha, h: s3.hora, t: s3.tema, s: s3.mia ? 'Tu sesión interna' : 'Sesión interna de ' + s3.persona, eq: true }; }))
       .sort(function (a, b) { return (a.f + (a.h || '')).localeCompare(b.f + (b.h || '')); });
-    var porDia = {}; semana.forEach(function (e) { (porDia[e.f] = porDia[e.f] || []).push(e); });
-    var semCol = '<section class="pr3-col sx2-entra" aria-labelledby="pr3-t-sem"><h2 id="pr3-t-sem">Esta semana</h2><p class="pr3-sub">Capacitaciones con clientes y sesiones del equipo, próximos 7 días</p>' +
-      (semana.length ? '<ol class="pr3-sem">' + Object.keys(porDia).sort().map(function (f) {
-        return '<li><span class="pr3-sem__dia">' + fecha(f) + '</span><ul>' + porDia[f].map(function (e) {
-          return '<li class="' + (e.eq ? 'pr3-sem__eq' : '') + '"><span>' + U.esc(e.h || '') + '</span><b>' + U.esc(e.t) + '</b><small>' + U.esc(e.s) + '</small></li>';
-        }).join('') + '</ul></li>';
-      }).join('') + '</ol>' : '<p class="pr3-nada">Nada agendado esta semana.</p>') +
-      '<p class="pr3-pie">' + ir('capacitaciones', 'Ver todas las capacitaciones') + '</p></section>';
+    var semHtml = '<section class="p4-card sx2-entra" aria-labelledby="p4-t-sem"><div class="p4-card__cab"><div><h2 id="p4-t-sem">Esta semana</h2><p class="p4-sub">Capacitaciones y sesiones del equipo, próximos 7 días</p></div></div>' +
+      (semana.length ? '<ol class="p4-sem">' + semana.slice(0, 7).map(function (e) {
+        var dd = new Date(e.f + 'T12:00:00');
+        return '<li' + (e.f === x.hoy ? ' class="p4-sem--hoy"' : '') + '><span class="p4-sem__dia"><b>' + dd.getDate() + '</b>' + dd.toLocaleDateString('es-CL', { weekday: 'short' }).replace('.', '') + '</span>' +
+          '<span class="p4-toca__q"><b>' + (e.h ? U.esc(e.h) + ' · ' : '') + U.esc(e.t) + '</b><span>' + U.esc(e.s) + '</span></span></li>';
+      }).join('') + '</ol>' : '<p class="p4-nada">Nada agendado esta semana.</p>') +
+      '<p class="p4-pie">' + ir('capacitaciones', 'Ver todas las capacitaciones') + '</p></section>';
 
-    var otra = function (titulo, vista, cifra, unidad, nota, tono) {
-      return '<button type="button" class="pr3-otra js-bb-ir" data-vista="' + vista + '"><span class="pr3-otra__t">' + titulo + U.ico('derecha', 14) + '</span>' +
-        '<span class="pr3-otra__c' + (tono ? ' pr3-otra__c--' + tono : '') + '">' + cifra + ' <small>' + unidad + '</small></span><span class="pr3-otra__n">' + nota + '</span></button>';
-    };
-    var otras = '<div class="pr3-otras sx2-entra">' +
-      otra('Soporte', 'soporte', x.soporte_pendiente.length, x.soporte_pendiente.length === 1 ? 'consulta por responder' : 'consultas por responder', x.soporte_pendiente.some(function (s4) { return s4.mia; }) ? 'Hay consultas tuyas.' : 'Todas las consultas del equipo.') +
-      otra('Equipo', 'equipoform', (x.sesiones || []).length, (x.sesiones || []).length === 1 ? 'sesión esta semana' : 'sesiones esta semana', 'Formación del equipo y practicantes.') +
-      otra('Módulos de clientes', 'checklist', x.fallas_abiertas, x.fallas_abiertas === 1 ? 'falla abierta' : 'fallas abiertas', t.sin_plataforma ? t.sin_plataforma + (t.sin_plataforma === 1 ? ' cliente sin plataforma anotada.' : ' clientes sin plataforma anotada.') : 'Todos los clientes con su plataforma.', x.fallas_abiertas ? 'er' : '') +
-      '</div>';
-    return estado + traspaso + '<div class="pr3-cols">' + hoyCol + semCol + '</div>' + otras;
+    // 6. Pie: lo que no es de todos los días.
+    var pie = '<p class="p4-otros sx2-entra">' +
+      (x.fallas_abiertas ? '<button type="button" class="p4-otro p4-otro--er js-bb-ir" data-vista="checklist">' + U.ico('alerta', 14) + plural(x.fallas_abiertas, 'falla abierta en módulos de clientes', 'fallas abiertas en módulos de clientes') + '</button>' : '') +
+      (t.sin_plataforma ? '<button type="button" class="p4-otro js-bb-ir" data-vista="plataformas">' + plural(t.sin_plataforma, 'cliente sin plataforma anotada', 'clientes sin plataforma anotada') + '</button>' : '') +
+      '<span>Cada número abre su pantalla y se cuenta con la misma regla que esa pantalla.</span></p>';
+
+    return '<div class="p4-cifras">' + tarjetas.join('') + '</div>' +
+      '<div class="p4-fila">' + traspaso + (carga || '') + '</div>' +
+      '<div class="p4-fila">' + tocaHtml + semHtml + '</div>' + pie;
   }
+  // La frase de la cabecera: lo que más importa hoy, con números.
+  function tituloHoy(x) {
+    if (!x || x.error || !x.traspaso) return null;
+    var partes = [];
+    if (x.pedidos && x.pedidos.atrasados) partes.push(plural(x.pedidos.atrasados, 'pedido atrasado', 'pedidos atrasados'));
+    if (x.sin_cerrar.length) partes.push(plural(x.sin_cerrar.length, 'capacitación sin cerrar', 'capacitaciones sin cerrar'));
+    if (x.capacitaciones_hoy.length) partes.push(plural(x.capacitaciones_hoy.length, 'capacitación hoy', 'capacitaciones hoy'));
+    if (!partes.length && x.pedidos && x.pedidos.hoy) partes.push(plural(x.pedidos.hoy, 'pedido vence hoy', 'pedidos vencen hoy'));
+    var t = x.traspaso;
+    return {
+      titulo: partes.length ? 'Hoy: ' + unirY(partes) : 'Hoy no hay nada atrasado',
+      sub: diaLargo(x.hoy).replace(/^./, function (c) { return c.toUpperCase(); }) + '. ' +
+        (t.total ? 'El traspaso va en ' + t.listos + ' de ' + t.total + ' clientes a la meta del ' + diaMes(x.meta) + '. ' : '') + (partes.length ? 'Lo urgente está abajo, ordenado por plazo.' : 'Nada urgente por ahora.')
+    };
+  }
+  function diaMes(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? Number(p[2]) + ' de ' + MESES[Number(p[1]) - 1] : ''; }
 
   // --- Checklist -----------------------------------------------------------------------------
   function vistaChecklist(x) {
@@ -330,19 +349,12 @@
     var p = t.closest('.js-pr-plat'); if (p) { platChk_ = p.getAttribute('data-v'); ctx_.pintar(); return true; }
     if (t.closest('.pr-vista--checklist') && t.closest('.sx2-kpi--clic[data-filtro="fallas"]')) { soloFallas_ = !soloFallas_; ctx_.pintar(); return true; }
     if (t.closest('.js-pr-modulos')) { modulosForm(); return true; }
-    // Una línea del gráfico del traspaso: deja lista la ficha de ese cliente; la navegación a
-    // Clientes la hace biblioteca-v2.js con el mismo clic (js-bb-ir), por eso se devuelve false.
-    var cli = t.closest('.js-pr-cli');
-    if (cli && window.SigsoPlatClientes && SigsoPlatClientes.enfocar) SigsoPlatClientes.enfocar(cli.getAttribute('data-pc'));
+    // Un pedido urgente de Hoy: la Bandeja lo abre apenas tenga sus datos; la navegación la hace
+    // biblioteca-v2.js con el mismo clic (js-bb-ir), por eso se devuelve false.
+    var pd = t.closest('.js-pr-ped');
+    if (pd && window.SigsoPlatPedidos && SigsoPlatPedidos.enfocar) SigsoPlatPedidos.enfocar(pd.getAttribute('data-ped'));
     return false;
   }
-  // Las líneas del gráfico se abren también con Enter o la barra espaciadora.
-  document.addEventListener('keydown', function (ev) {
-    var g = ev.target && ev.target.closest && ev.target.closest('.js-pr-cli');
-    if (!g || (ev.key !== 'Enter' && ev.key !== ' ')) return;
-    ev.preventDefault();
-    g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
   function cambio(ev) {
     var t = ev.target;
     if (t.matches('.js-pr-celda')) { marcar(t); return true; }
@@ -382,6 +394,8 @@
       var cuerpo = vista === 'checklist' ? vistaChecklist(x) : vista === 'reporteplat' ? vistaReporte(x) : vistaHoy(x);
       return '<div class="pc-vista pr-vista--' + vista + '">' + cuerpo + '</div>';
     },
-    click: click, cambio: cambio, entrada: entrada
+    click: click, cambio: cambio, entrada: entrada,
+    // Plantilla 3.0: la cabecera de Hoy es una frase con lo importante (biblioteca-v2.js la pinta).
+    titulo: function (vista, x) { return vista === 'hoyplat' ? tituloHoy(x) : null; }
   };
 })();
