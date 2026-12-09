@@ -38,8 +38,11 @@ const RECETA = {
   rut: '#rut_aux',                                       // el banco le pone puntos y guion solo
   clave: '#clave',
   ingresar: '^ingresar$',
-  menuCuentas: '^cuentas$',
-  menuCartola: '^cartola hist[oó]rica$',
+  // 09-12-2026, recorrido real: el tablero nuevo («Resumen de tu negocio», dentro del recuadro oss.bci.cl) ya no muestra
+  // el menú Cuentas; trae accesos directos cuyo texto incluye el ícono de flecha («Cartola Histórica arrow_forward»).
+  // Se acepta ese ícono al final (solo íconos de flecha: «Transferir arrow_forward» nunca calza).
+  menuCuentas: '^cuentas(\\s+(arrow_forward(_ios)?|chevron_right|navigate_next|keyboard_arrow_(right|down)|expand_more|›|>))?$',
+  menuCartola: '^cartola hist[oó]rica(\\s+(arrow_forward(_ios)?|chevron_right|navigate_next|keyboard_arrow_right|›|>))?$',
   detalle: 'cartola de cuenta corriente|detalle cartola',
   exportar: '^exportar',
   descargarExcel: '^descargar excel$',

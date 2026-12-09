@@ -137,7 +137,9 @@ function sitio() {
     //  - pestana: el portal se abre en OTRA pestaña (el formulario tiene target=_blank);
     //  - sombra: el menú vive dentro de un componente (shadow DOM);
     //  - raro: una página que el robot no conoce (debe decir dónde quedó, no «el banco no respondió»).
-    const variante = /^\/login-(pestana|sombra|raro)$/.exec(u.pathname);
+    //  - tablero (09-12-2026): el tablero nuevo «Resumen de tu negocio», sin menú Cuentas, con accesos directos cuyo
+    //    texto lleva el ícono de flecha («Cartola Histórica arrow_forward»), al lado de «Transferir».
+    const variante = /^\/login-(pestana|sombra|raro|tablero)$/.exec(u.pathname);
     if (variante) {
       return html(res, '<form method="post" action="/entrar?d=' + variante[1] + '"' + (variante[1] === 'pestana' ? ' target="_blank"' : '') + '><input id="rut_aux" name="rut"><input id="clave" name="clave" type="password"><button type="submit">INGRESAR</button></form>');
     }
@@ -146,6 +148,13 @@ function sitio() {
         ' r.innerHTML = \'<nav><a href="#" id="cu">Cuentas</a><ul id="sub" style="display:none"><li><a href="/cartolas">Cartola Histórica</a></li></ul><a href="/salir">Salir</a></nav>\';' +
         ' r.getElementById("cu").onclick = (e) => { e.preventDefault(); r.getElementById("sub").style.display = "block"; }; } });</script><bci-menu></bci-menu><h1>Inicio</h1>');
     }
+    if (u.pathname === '/destino-tablero') return html(res, '<h1>Bci Pyme</h1><iframe src="/tablero-oss" style="width:1200px;height:800px;border:0"></iframe>');
+    if (u.pathname === '/tablero-oss') {
+      return html(res, '<h1>Resumen de tu negocio</h1><h3>¡Refiere y GANA tú y tu referido!</h3><a href="#">Aquí</a>' +
+        ['Transferir', 'Mis Movimientos', 'Consulta de Transferencias', 'Mis Destinatarios', 'Cartola Histórica'].map((t) =>
+          '<a href="' + (t === 'Cartola Histórica' ? '/cartolas-bci' : t === 'Transferir' ? '/transferir' : '#') + '">' + t + ' <i class="material-icons">arrow_forward</i></a>').join(' '));
+    }
+    if (u.pathname === '/transferir') { visto.transferir = (visto.transferir || 0) + 1; return html(res, '<h1>Transferir</h1>'); }
     if (u.pathname === '/destino-raro') return html(res, '<h1>Bienvenido a tu banco</h1><button>Productos</button><button>Ayuda</button>');
     if (u.pathname === '/login' || u.pathname === '/login-extra' || u.pathname === '/login-corta') {
       const extra = u.pathname === '/login-extra' ? '<label for="rut_emp">RUT empresa</label><input id="rut_emp" name="rut_emp">' : '';
@@ -299,6 +308,11 @@ test('revisión 04-11: portal en otra pestaña, menú dentro de un componente y 
     // 2) El menú está dentro de un componente (shadow DOM): igual lo encuentra.
     const som = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10' }, { receta: con('sombra'), oculto: true });
     assert.equal(som.estado, 'OK', som.mensaje + ' ' + JSON.stringify(som.diagnostico));
+    // 2b) 09-12-2026: el tablero nuevo, sin menú Cuentas, con el acceso «Cartola Histórica arrow_forward». Nunca «Transferir».
+    const tab = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10' }, { receta: con('tablero'), oculto: true });
+    assert.equal(tab.estado, 'OK', tab.mensaje + ' ' + JSON.stringify(tab.diagnostico));
+    assert.deepEqual(tab.archivos.map((a) => a.numero), ['021', '022']);
+    assert.ok(!visto.transferir, 'nunca entra a Transferir');
     // 3) Una página que no conoce: dice dónde quedó (no «el banco no respondió»), con sus botones y el recorrido.
     visto.intentos = 0;
     const t0 = Date.now();
