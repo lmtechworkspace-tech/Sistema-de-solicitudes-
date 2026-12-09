@@ -702,3 +702,4 @@
   window.SigsoFinanzas = { cargar: cargar, refrescar: refrescar, irAItem: irAItem, ir: function (v) { vista_ = v; abrir(); } };
 })();
 // Bóveda: con actividad en pantalla se renueva sola (finanzasSigoAqui) y avisa 2 min antes de cerrarse.
+// E2 (09-12-2026): 5 áreas y 11 pantallas; las subpantallas van en la segunda fila de su pestaña.
