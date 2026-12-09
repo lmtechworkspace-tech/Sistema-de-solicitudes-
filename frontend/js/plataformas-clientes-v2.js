@@ -59,87 +59,168 @@
     return l.length ? l.join('') : '<span class="sx2-tenue">Sin plataforma</span>';
   }
 
-  // --- Vista: Clientes y plataformas ---------------------------------------------------------
-  function vistaClientes(x) {
-    var todos = x.clientes || [];
-    var cuentan = todos.filter(function (c) { return c.estado !== 'NO_APLICA'; });
-    var hechos = cuentan.filter(listo).length;
-    var pct = cuentan.length ? Math.round(hechos * 100 / cuentan.length) : 0;
-    var dias = diasHasta(x.meta);
-    var pendientes = cuentan.filter(function (c) { return c.estado === 'PENDIENTE'; }).length;
+  // --- Vista: Traspaso (Mesa de control v3, 2026-12-09) ---------------------------------------
+  // La regla de etapas es el gráfico y también el filtro; la cuenta dice siempre si se ve todo o
+  // una parte; cada filtro aparece como etiqueta con X. La ficha se abre al costado sin salir de
+  // la lista y pasa al cliente anterior o siguiente (también con las flechas del teclado).
+  var ORDEN_ETAPA = { PENDIENTE: 0, CARGADO: 1, CAPACITADO: 2, OPERANDO: 3, NO_APLICA: -1 };
+  var COLOR_ETAPA = { PENDIENTE: ['#AEB8C5', '#16202F'], CARGADO: ['#86C7D5', '#0B2E36'], CAPACITADO: ['#2F8DA3', '#fff'], OPERANDO: ['#0B6478', '#fff'] };
+  var CORTO_ETAPA = { PENDIENTE: 'Por traspasar', CARGADO: 'Cargado', CAPACITADO: 'Capacitado', OPERANDO: 'Opera solo', NO_APLICA: 'No aplica' };
+  var soloMios_ = false, sel_ = '', hist_ = {};
+  // El mismo glifo en la regla, la tabla y la ficha: vacío, cargado, medio lleno, lleno.
+  function glifo(estado) {
+    var s = '<svg class="pc3-gl" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">';
+    if (estado === 'PENDIENTE') return s + '<circle cx="8" cy="8" r="5.2" fill="none" stroke="#97A2B1" stroke-width="1.6" stroke-dasharray="2.4 2"/></svg>';
+    if (estado === 'CARGADO') return s + '<circle cx="8" cy="8" r="5.2" fill="#fff" stroke="#2F8DA3" stroke-width="1.8"/></svg>';
+    if (estado === 'CAPACITADO') return s + '<circle cx="8" cy="8" r="5.2" fill="#fff" stroke="#0B6478" stroke-width="1.8"/><path d="M8 2.8a5.2 5.2 0 0 1 0 10.4z" fill="#0B6478"/></svg>';
+    if (estado === 'OPERANDO') return s + '<circle cx="8" cy="8" r="6.4" fill="none" stroke="#0B6478" stroke-width="1.2"/><circle cx="8" cy="8" r="4" fill="#0B6478"/></svg>';
+    return s + '<path d="M4.5 8h7" stroke="#97A2B1" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  }
+  function iniciales(nombre) {
+    return String(nombre || '?').replace(/\b(S\.?A\.?|SpA|Ltda\.?|EIRL)\b/gi, '').trim().split(/\s+/).filter(function (p) { return !/^(de|del|la|las|los|el|y)$/i.test(p); }).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase();
+  }
+  function esMio(c, x) { return (x.mios || []).indexOf(String(c.encargado_email || '').toLowerCase()) !== -1; }
+  function listaTraspaso(x) {
     var q = busca_.trim().toLowerCase();
-    var lista = todos.filter(function (c) {
+    return (x.clientes || []).filter(function (c) {
       if (filtroEstado_ && c.estado !== filtroEstado_) return false;
+      if (soloMios_ && !esMio(c, x)) return false;
       if (filtroPlat_ === 'NINGUNA' ? (c.plataformas || []).length : filtroPlat_ && (c.plataformas || []).indexOf(filtroPlat_) === -1) return false;
       if (q && (c.nombre + ' ' + c.rut + ' ' + (c.encargado_email || '')).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
-    var edita = x.acceso && x.acceso.edita;
-    var nEstado = function (id) { return todos.filter(function (c) { return c.estado === id; }).length; };
-
-    var kpis = '<div class="sx2-fila-kpis">' +
-      U.kpi({ i: 0, icono: 'empresa', tono: 'primario', etiqueta: 'Clientes', valor: cuentan.length, unidad: 'por traspasar a plataforma' }) +
-      U.kpi({ i: 1, icono: 'check', tono: pct >= 100 ? 'ok' : 'primario', etiqueta: 'Traspasados', valor: hechos, unidad: pct + '% · capacitados u operando', progreso: pct }) +
-      U.kpi({ i: 2, icono: 'alerta', tono: pendientes ? 'alerta' : 'ok', etiqueta: 'Sin empezar', valor: pendientes, unidad: 'por traspasar', filtro: 'PENDIENTE', activo: filtroEstado_ === 'PENDIENTE' }) +
-      U.kpi({ i: 3, icono: 'calendario', tono: dias < 0 ? 'critico' : dias <= 10 ? 'alerta' : 'neutro', etiqueta: 'Meta ' + fecha(x.meta + 'T12:00:00Z').slice(0, 5),
-        valor: dias < 0 ? 'Vencida' : dias, unidad: dias < 0 ? 'tope ' + fecha(x.tope + 'T12:00:00Z').slice(0, 5) : (dias === 1 ? 'día' : 'días') + ' · todos traspasados' }) +
-      '</div>';
-
+  }
+  function vistaClientes(x) {
+    var todos = x.clientes || [];
     if (!todos.length) {
-      return kpis + U.card({ cuerpo: U.vacio({ icono: 'empresa', titulo: 'Todavía no hay clientes',
+      return U.card({ cuerpo: U.vacio({ icono: 'empresa', titulo: 'Todavía no hay clientes',
         texto: 'Empieza por el cruce: trae los clientes de SIGSO e importa la planilla de HomePymes y la de la intranet de RLD.',
         accion: U.boton({ texto: 'Ir al cruce de listas', icono: 'tendencia', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'cruce' } }) }) });
     }
+    var cuentan = todos.filter(function (c) { return c.estado !== 'NO_APLICA'; });
+    var pct = cuentan.length ? Math.round(cuentan.filter(listo).length * 100 / cuentan.length) : 0;
+    var dias = diasHasta(x.meta);
+    var lista = listaTraspaso(x);
+    var edita = x.acceso && x.acceso.edita;
+    var nEst = function (id) { return todos.filter(function (c) { return c.estado === id; }).length; };
 
-    var chipsEstado = '<div class="pc-filtros sx2-entra" style="--i:2">' +
-      U.chip({ texto: 'Todos', n: todos.length, activo: !filtroEstado_, clase: 'js-pc-estado-f', datos: { v: '' } }) +
-      (x.estados || []).map(function (e) { return U.chip({ texto: e.nombre, n: nEstado(e.id), tono: TONO_ESTADO[e.id], activo: filtroEstado_ === e.id, clase: 'js-pc-estado-f', datos: { v: e.id } }); }).join('') +
-      '</div>';
-    var barra = '<div class="pc-barra sx2-entra" style="--i:3">' +
-      '<input type="search" class="sx2-input js-pc-busca" id="pc-busca" placeholder="Buscar cliente, RUT o encargado…" value="' + U.esc(busca_) + '" />' +
-      '<select class="sx2-input js-pc-plat-f" aria-label="Plataforma"><option value="">Todas las plataformas</option>' +
+    // Regla: cada tramo es una etapa, su ancho es cuántos clientes hay; un clic filtra.
+    var regla = '<div class="pc3-regla sx2-entra" role="group" aria-label="Clientes por etapa del traspaso. Elige una etapa para filtrar la tabla.">' +
+      ['PENDIENTE', 'CARGADO', 'CAPACITADO', 'OPERANDO'].map(function (id) {
+        var k = nEst(id), on = filtroEstado_ === id, col = COLOR_ETAPA[id];
+        return '<button type="button" class="pc3-tramo js-pc-estado-f' + (on ? ' is-on' : filtroEstado_ ? ' is-apagado' : '') + (k ? '' : ' is-cero') + '" data-v="' + id + '" aria-pressed="' + on + '"' +
+          ' style="flex:' + (k ? k + ' 1 0' : '0 0 auto') + ';--fondo:' + col[0] + ';--tinta:' + col[1] + '">' + U.esc(CORTO_ETAPA[id]) + ' <b>' + k + '</b></button>';
+      }).join('') + '</div>';
+
+    var herr = '<div class="pc3-herr sx2-entra">' +
+      ((x.mios || []).length && todos.some(function (c) { return c.encargado_email; }) ? '<button type="button" class="pc3-tg js-pc-mios' + (soloMios_ ? ' is-on' : '') + '" aria-pressed="' + soloMios_ + '"><span class="pc3-tg__sw"></span>Solo mis clientes</button>' : '') +
+      '<select class="sx2-input pc3-plat js-pc-plat-f" aria-label="Plataforma"><option value="">Todas las plataformas</option>' +
         (x.plataformas || []).map(function (p) { return '<option value="' + p.id + '"' + (filtroPlat_ === p.id ? ' selected' : '') + '>' + U.esc(p.nombre) + '</option>'; }).join('') +
         '<option value="NINGUNA"' + (filtroPlat_ === 'NINGUNA' ? ' selected' : '') + '>Sin plataforma</option></select>' +
+      '<input type="search" class="sx2-input pc3-busca js-pc-busca" id="pc-busca" placeholder="Buscar cliente, RUT o encargado" aria-label="Buscar cliente" value="' + U.esc(busca_) + '" />' +
       '</div>';
-    var filas = lista.map(function (c) {
-      var estado = edita
-        ? '<select class="sx2-input pc-estado pc-estado--' + c.estado.toLowerCase() + ' js-pc-estado" aria-label="Estado de ' + U.esc(c.nombre) + '">' +
-          (x.estados || []).map(function (e) { return '<option value="' + e.id + '"' + (c.estado === e.id ? ' selected' : '') + '>' + U.esc(e.nombre) + '</option>'; }).join('') + '</select>'
-        : U.badge(nombreEstado(c.estado), TONO_ESTADO[c.estado]);
-      return '<tr data-pc="' + U.esc(c.cliente_id) + '">' +
-        '<td><button type="button" class="pc-nombre js-pc-abrir">' + U.esc(c.nombre) + '</button>' + (c.rut ? '<span class="pc-rut">' + rutBonito(c.rut) + '</span>' : '<span class="pc-rut pc-rut--sin">Sin RUT</span>') + '</td>' +
-        '<td>' + platsHtml(c) + '</td>' +
-        '<td>' + estado + '</td>' +
-        '<td>' + fuentesHtml(c) + '</td>' +
-        '<td class="pc-quien">' + U.esc(encargado(c.encargado_email)) + '</td>' +
-        '<td>' + U.boton({ soloIcono: true, icono: edita ? 'editar' : 'ojo', titulo: edita ? 'Editar' : 'Ver', variante: 'fantasma', sm: true, clase: 'js-pc-abrir' }) + '</td></tr>';
-    }).join('');
-    var tabla = '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:4"><div class="bb-tabla-caja"><table class="bb-tabla pc-tabla"><thead><tr>' +
-      '<th>Cliente</th><th>Plataformas</th><th>Estado del traspaso</th><th>Está en</th><th>Encargado</th><th></th></tr></thead><tbody>' +
-      (filas || '<tr><td colspan="6" class="sx2-tenue" style="text-align:center;padding:28px">Ningún cliente con esos filtros.</td></tr>') +
-      '</tbody></table></div><p class="pc-pie sx2-tenue">' + lista.length + ' de ' + todos.length + ' clientes</p></section>';
 
-    return kpis + avanceHtml(x) + chipsEstado + barra + tabla;
+    var chip = function (texto, clase) { return '<span class="pc3-chip">' + U.esc(texto) + '<button type="button" class="' + clase + '" aria-label="Quitar filtro: ' + U.esc(texto) + '">' + U.ico('equis', 13) + '</button></span>'; };
+    var chips = (filtroEstado_ ? chip('Etapa: ' + CORTO_ETAPA[filtroEstado_], 'js-pc-q-etapa') : '') +
+      (soloMios_ ? chip('Solo mis clientes', 'js-pc-mios') : '') +
+      (filtroPlat_ ? chip('Plataforma: ' + (filtroPlat_ === 'NINGUNA' ? 'sin plataforma' : nombrePlat(filtroPlat_)), 'js-pc-q-plat') : '') +
+      (busca_.trim() ? chip('«' + busca_.trim() + '»', 'js-pc-q-busca') : '');
+    var res = '<div class="pc3-res" role="status"><span><b>' + lista.length + '</b> de ' + todos.length + ' clientes</span>' + chips +
+      (chips ? '<button type="button" class="pc3-limpiar js-pc-limpiar">Quitar filtros</button>' : '') +
+      '<span class="pc3-meta' + (dias < 0 ? ' is-vencida' : dias <= 10 ? ' is-cerca' : '') + '">' + pct + ' % traspasado · ' +
+        (dias < 0 ? 'meta vencida, tope ' + fecha(x.tope + 'T12:00:00Z').slice(0, 5) : 'meta del ' + fecha(x.meta + 'T12:00:00Z').slice(0, 5) + ' en ' + dias + (dias === 1 ? ' día' : ' días')) + '</span></div>';
+
+    var abierta = sel_ && lista.some(function (c) { return c.cliente_id === sel_; });
+    var filas = lista.map(function (c) {
+      var etapa = edita
+        ? '<span class="pc3-etapa">' + glifo(c.estado) + '<select class="pc3-etapa__sel js-pc-estado" aria-label="Etapa de ' + U.esc(c.nombre) + '">' +
+          (x.estados || []).map(function (e) { return '<option value="' + e.id + '"' + (c.estado === e.id ? ' selected' : '') + '>' + U.esc(CORTO_ETAPA[e.id] || e.nombre) + '</option>'; }).join('') + '</select></span>'
+        : '<span class="pc3-etapa">' + glifo(c.estado) + U.esc(CORTO_ETAPA[c.estado] || nombreEstado(c.estado)) + '</span>';
+      return '<tr data-pc="' + U.esc(c.cliente_id) + '"' + (abierta && c.cliente_id === sel_ ? ' class="is-sel" aria-current="true"' : '') + '>' +
+        '<td><div class="pc3-cli"><span class="pc3-mono" aria-hidden="true">' + U.esc(iniciales(c.nombre)) + '</span><span><button type="button" class="pc-nombre js-pc-sel">' + U.esc(c.nombre) + '</button>' +
+        (c.rut ? '<span class="pc-rut">' + rutBonito(c.rut) + '</span>' : '<span class="pc-rut pc-rut--sin">Sin RUT</span>') + '</span></div></td>' +
+        '<td>' + etapa + '</td>' +
+        '<td>' + platsHtml(c) + '</td>' +
+        '<td>' + fuentesHtml(c) + '</td>' +
+        '<td class="pc-quien">' + U.esc(encargado(c.encargado_email)) + '</td></tr>';
+    }).join('');
+    var vacio = '<tr><td colspan="5" class="pc3-vacio">Ningún cliente con estos filtros. <button type="button" class="pc3-limpiar js-pc-limpiar">Quitar filtros</button></td></tr>';
+    var tabla = '<div class="bb-tabla-caja pc3-tabla-caja"><table class="bb-tabla pc-tabla pc3-tabla"><thead><tr>' +
+      '<th>Cliente</th><th>Etapa</th><th>Plataformas</th><th>Está en</th><th>Encargado</th></tr></thead><tbody>' + (filas || vacio) + '</tbody></table></div>';
+
+    return regla + herr + res + '<div class="pc3-tw' + (abierta ? '' : ' is-sin') + '"><div class="pc3-tw__lista">' + tabla + '</div>' + (abierta ? fichaHtml(x, lista) : '') + '</div>';
+  }
+
+  // Fechas en que el cliente llegó a cada etapa, sacadas del historial.
+  function fechasEtapa(h) {
+    var f = {};
+    (h || []).slice().sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); }).forEach(function (e) {
+      if (e.campo !== 'estado') return;
+      var r = ORDEN_ETAPA[e.despues];
+      ['CARGADO', 'CAPACITADO', 'OPERANDO'].forEach(function (id) { if (r >= ORDEN_ETAPA[id] && !f[id]) f[id] = e.fecha; });
+    });
+    return f;
+  }
+  function fichaHtml(x, lista) {
+    var i = 0;
+    lista.forEach(function (c, j) { if (c.cliente_id === sel_) i = j; });
+    var c = lista[i], h = hist_[c.cliente_id], rango = ORDEN_ETAPA[c.estado];
+    var fe = h && !h.cargando ? fechasEtapa(h.historial) : {};
+    var PASOS = [['CARGADO', 'Cargado en la plataforma'], ['CAPACITADO', 'Capacitado'], ['OPERANDO', 'Opera solo']];
+    var pasos = c.estado === 'NO_APLICA' ? '<p class="sx2-tenue">Este cliente no entra en el traspaso.</p>' : '<ol class="pc3-pasos">' + PASOS.map(function (p) {
+      var r = ORDEN_ETAPA[p[0]], est = rango >= r ? 'hecho' : rango + 1 === r ? 'ahora' : '';
+      return '<li class="' + est + '"><span class="pc3-pasos__pt">' + (est === 'hecho' ? U.ico('check', 12) : '') + '</span><b>' + p[1] + '</b><span class="pc3-pasos__f">' +
+        (est === 'hecho' ? (fe[p[0]] ? fecha(fe[p[0]]).slice(0, 5) : h && !h.cargando ? '' : '…') : est === 'ahora' ? 'siguiente' : '') + '</span></li>';
+    }).join('') + '</ol>';
+    var act = !h || h.cargando ? '<p class="sx2-tenue">Cargando…</p>' : actividadHtml(h.actividad);
+    var edita = x.acceso && x.acceso.edita;
+    return '<aside class="pc3-ficha sx2-entra" data-pc="' + U.esc(c.cliente_id) + '" aria-labelledby="pc3-ficha-t">' +
+      '<div class="pc3-fnav">' +
+        '<button type="button" class="js-pc-ant" aria-label="Cliente anterior"' + (lista.length < 2 ? ' disabled' : '') + '>' + U.ico('izquierda', 15) + 'Anterior</button>' +
+        '<span>' + (i + 1) + ' de ' + lista.length + '</span>' +
+        '<button type="button" class="js-pc-sig" aria-label="Cliente siguiente"' + (lista.length < 2 ? ' disabled' : '') + '>Siguiente' + U.ico('derecha', 15) + '</button>' +
+        '<button type="button" class="pc3-fnav__x js-pc-cerrar" aria-label="Cerrar ficha">' + U.ico('equis', 17) + '</button></div>' +
+      '<div class="pc3-fcab"><span class="pc3-mono pc3-mono--g" aria-hidden="true">' + U.esc(iniciales(c.nombre)) + '</span><div><h2 id="pc3-ficha-t">' + U.esc(c.nombre) + '</h2>' +
+        '<p>' + (c.rut ? 'RUT ' + rutBonito(c.rut) : '<span class="pc-rut--sin">Sin RUT</span>') + '</p></div></div>' +
+      '<div class="pc3-facc">' +
+        (edita ? U.boton({ texto: 'Programar capacitación', icono: 'calendario', variante: 'primario', sm: true, clase: 'js-bb-prog', datos: { pc: c.cliente_id, v: 'capacitaciones' } }) +
+          U.boton({ texto: 'Consulta', icono: 'comentario', variante: 'secundario', sm: true, clase: 'js-bb-prog', datos: { pc: c.cliente_id, v: 'soporte' } }) : '') +
+        U.boton({ texto: edita ? 'Editar' : 'Ver detalle', icono: edita ? 'editar' : 'ojo', variante: 'fantasma', sm: true, clase: 'js-pc-abrir' }) + '</div>' +
+      '<section class="pc3-fblq"><h3>Etapa del traspaso</h3>' + pasos + '</section>' +
+      '<section class="pc3-fblq"><dl class="pc3-kv">' +
+        '<dt>Plataformas</dt><dd>' + platsHtml(c) + '</dd>' +
+        '<dt>Encargado</dt><dd>' + U.esc(encargado(c.encargado_email)) + '</dd>' +
+        '<dt>Está en</dt><dd>' + fuentesHtml(c) + '</dd>' +
+        (c.nota ? '<dt>Nota</dt><dd>' + U.esc(c.nota) + '</dd>' : '') +
+      '</dl></section>' +
+      '<section class="pc3-fblq"><h3>Lo que se ha hecho</h3>' + act + '</section>' +
+      '<p class="pc3-teclas"><span><kbd>↑</kbd><kbd>↓</kbd> otro cliente</span><span><kbd>Esc</kbd> cerrar</span></p>' +
+      '</aside>';
+  }
+  function abrirFicha(id) {
+    sel_ = id;
+    if (id && !hist_[id]) {
+      hist_[id] = { cargando: true };
+      ctx_.api('getHistorialClientePlataformas', { cliente_id: id }).then(function (r) {
+        hist_[id] = r && r.ok ? r.data : { historial: [], actividad: null };
+        if (sel_ === id) ctx_.pintar();
+      });
+    }
+    ctx_.pintar();
+    var f = document.querySelector('#biblioteca-v2 .pc3-ficha');
+    if (f && f.getBoundingClientRect().top < 0) f.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  function moverFicha(paso) {
+    var x = d(); if (!x || !sel_) return;
+    var lista = listaTraspaso(x), i = -1;
+    lista.forEach(function (c, j) { if (c.cliente_id === sel_) i = j; });
+    if (i === -1 || lista.length < 2) return;
+    abrirFicha(lista[(i + paso + lista.length) % lista.length].cliente_id);
   }
   function encargado(email) {
     if (!email) return '—';
     var e = ((d() || {}).equipo || []).filter(function (p) { return p.usuario_email === email; })[0];
     return e && e.nombre ? e.nombre : email.split('@')[0];
-  }
-  // Avance semanal: barras con lo traspasado cada semana y el % acumulado.
-  function avanceHtml(x) {
-    var a = x.avance || { semanas: [] };
-    var max = Math.max.apply(null, a.semanas.map(function (s) { return s.nuevos; }).concat([1]));
-    return U.card({ titulo: 'Avance semanal del traspaso', icono: 'grafico', i: 1, cuerpo:
-      '<div class="pc-avance">' + a.semanas.map(function (s) {
-        var alto = Math.round(s.nuevos * 100 / max);
-        return '<div class="pc-avance__col" title="Semana del ' + fecha(s.semana + 'T12:00:00Z') + ': ' + s.nuevos + ' traspasados · ' + s.pct + '% acumulado">' +
-          '<span class="pc-avance__n">' + (s.nuevos || '') + '</span>' +
-          '<span class="pc-avance__barra"><span style="height:' + (s.nuevos ? Math.max(alto, 6) : 0) + '%"></span></span>' +
-          '<span class="pc-avance__pct">' + s.pct + '%</span>' +
-          '<span class="pc-avance__sem">' + fecha(s.semana + 'T12:00:00Z').slice(0, 5) + '</span></div>';
-      }).join('') + '</div>' +
-      '<p class="sx2-tenue pc-nota">Cuenta un cliente la primera semana que queda «Capacitado» u «Operando solo». Meta del director: todos al ' + fecha(x.meta + 'T12:00:00Z') + ' (tope ' + fecha(x.tope + 'T12:00:00Z') + ').</p>' });
   }
 
   // --- Vista: Cruce de listas -----------------------------------------------------------------
@@ -251,7 +332,7 @@
         if (nuevo) { envio.nombre = datos.nombre; envio.rut = datos.rut; } else envio.cliente_id = c.cliente_id;
         return ctx_.api('guardarClientePlataformas', envio);
       },
-      listo: function () { if (edita) ctx_.recargar(); }
+      listo: function () { if (edita) { if (c.cliente_id) delete hist_[c.cliente_id]; ctx_.recargar(); } }
     });
   }
 
@@ -264,7 +345,7 @@
     }).join('');
     U.formulario({
       titulo: 'Equipo del departamento',
-      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Quienes están aquí ven y registran Clientes y plataformas. Gerencia solo ve.</span>',
+      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Quienes están aquí ven y registran los clientes de Plataformas. Gerencia solo ve.</span>',
       campos: '<ul class="pc-equipo">' + (lista || '<li class="sx2-tenue">Todavía no hay nadie.</li>') + '</ul>' +
         '<p class="sx2-campo__et" style="margin-top:12px">Agregar persona</p>' +
         U.campo('Correo', '<input class="sx2-input" name="usuario_email" type="email" required />') +
@@ -321,6 +402,15 @@
     var t = ev.target;
     var ef = t.closest('.js-pc-estado-f') || t.closest('.sx2-kpi--clic[data-filtro]');
     if (ef && t.closest('.pc-vista')) { var v = ef.getAttribute('data-v'); if (v === null) v = ef.getAttribute('data-filtro'); filtroEstado_ = filtroEstado_ === v && v ? '' : v; ctx_.pintar(); return true; }
+    if (t.closest('.js-pc-mios')) { soloMios_ = !soloMios_; ctx_.pintar(); return true; }
+    if (t.closest('.js-pc-q-etapa')) { filtroEstado_ = ''; ctx_.pintar(); return true; }
+    if (t.closest('.js-pc-q-plat')) { filtroPlat_ = ''; ctx_.pintar(); return true; }
+    if (t.closest('.js-pc-q-busca')) { busca_ = ''; ctx_.pintar(); return true; }
+    if (t.closest('.js-pc-limpiar')) { filtroEstado_ = filtroPlat_ = busca_ = ''; soloMios_ = false; ctx_.pintar(); return true; }
+    if (t.closest('.js-pc-sel')) { var fs = t.closest('[data-pc]'); if (fs) abrirFicha(fs.getAttribute('data-pc') === sel_ ? '' : fs.getAttribute('data-pc')); return true; }
+    if (t.closest('.js-pc-ant')) { moverFicha(-1); return true; }
+    if (t.closest('.js-pc-sig')) { moverFicha(1); return true; }
+    if (t.closest('.js-pc-cerrar')) { cerrarFicha(); return true; }
     var cr = t.closest('.js-pc-cruce');
     if (cr) { modoCruce_ = cr.getAttribute('data-v'); ctx_.pintar(); return true; }
     if (t.closest('.js-pc-abrir')) { var fila = t.closest('[data-pc]'); var c = fila && porId(fila.getAttribute('data-pc')); if (c) editar(c); return true; }
@@ -348,6 +438,7 @@
       var fila = t.closest('[data-pc]'), id = fila && fila.getAttribute('data-pc');
       if (!id) return true;
       t.disabled = true;
+      delete hist_[id];
       ctx_.api('guardarClientePlataformas', { cliente_id: id, estado: t.value }).then(function (r) {
         t.disabled = false;
         if (!r || !r.ok) { ctx_.aviso((r && r.message) || 'No se pudo guardar.', 'error'); ctx_.pintar(); return; }
@@ -358,6 +449,23 @@
     }
     return false;
   }
+  function cerrarFicha() {
+    var id = sel_;
+    sel_ = '';
+    ctx_.pintar();
+    // El foco vuelve al nombre del cliente que estaba abierto: quien usa teclado no se pierde.
+    var b = id && document.querySelector('#biblioteca-v2 tr[data-pc="' + id + '"] .js-pc-sel');
+    if (b) b.focus();
+  }
+  // Flechas y Esc con la ficha abierta (no mientras se escribe en un campo ni con un formulario abierto).
+  document.addEventListener('keydown', function (ev) {
+    if (!sel_ || ev.altKey || ev.ctrlKey || ev.metaKey || !document.querySelector('#biblioteca-v2 .pc3-ficha')) return;
+    if (document.querySelector('.sx2-drawer')) return;
+    var t = ev.target;
+    if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); moverFicha(ev.key === 'ArrowDown' ? 1 : -1); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); cerrarFicha(); }
+  });
   var espera_ = null;
   function entrada(ev) {
     if (!ev.target.matches('.js-pc-busca')) return false;
@@ -387,6 +495,17 @@
       if (x.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: x.error }) });
       return '<div class="pc-vista">' + (vista === 'cruce' ? vistaCruce(x) : vistaClientes(x)) + '</div>';
     },
-    click: click, cambio: cambio, entrada: entrada
+    click: click, cambio: cambio, entrada: entrada,
+    // Desde el Resumen: abrir Clientes con la ficha de ese cliente y sin filtros que lo escondan.
+    enfocar: function (id) {
+      filtroEstado_ = filtroPlat_ = busca_ = ''; soloMios_ = false; sel_ = id || '';
+      if (id && !hist_[id]) {
+        hist_[id] = { cargando: true };
+        ctx_.api('getHistorialClientePlataformas', { cliente_id: id }).then(function (r) {
+          hist_[id] = r && r.ok ? r.data : { historial: [], actividad: null };
+          if (sel_ === id && document.querySelector('#biblioteca-v2 .pc3-ficha')) ctx_.pintar();
+        });
+      }
+    }
   };
 })();

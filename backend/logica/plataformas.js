@@ -153,6 +153,8 @@ function getPlataformas(db, data, contexto) {
     roles: ROLES_EQUIPO.map(([id, nombre]) => ({ id, nombre })),
     meta: META_TRASPASO, tope: TOPE_TRASPASO,
     clientes: lista, ultima_importacion: ultima, equipo,
+    // Los correos de quien consulta: «Solo mis clientes» filtra por encargado sin pedir nada más.
+    mios: misCorreos_(contexto),
     avance: avance_(db, lista, 8)
   };
 }
@@ -365,5 +367,5 @@ function marcarCapacitado_(db, clienteId, contexto) {
 module.exports = {
   clientesPublicos_, marcarCapacitado_, PLATAFORMAS_LISTA: PLATAFORMAS,
   getPlataformas, guardarCliente, getHistorialCliente, importarLista, traerSigso, guardarEquipo,
-  acceso_, avance_, clientes_: (db) => clientes_(db).map(publico_), normRut_, normNombre_, leerLista_, lunes_, PLATAFORMAS, ESTADOS, META_TRASPASO
+  acceso_, avance_, clientes_: (db) => clientes_(db).map(publico_), normRut_, normNombre_, leerLista_, lunes_, PLATAFORMAS, ESTADOS, META_TRASPASO, TOPE_TRASPASO
 };

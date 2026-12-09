@@ -39,13 +39,13 @@
     evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' },
     // Módulo Plataformas, etapa 1 (2026-12-08, plataformas-clientes-v2.js + backend/logica/plataformas.js).
     equipoform: { titulo: 'Formación del equipo', sub: 'La ruta de videos de cada integrante (su avance sale solo de la Biblioteca) y sus sesiones de capacitación interna con nota.', migas: 'Plataformas · Formación' },
-    hoyplat: { titulo: 'Hoy en Plataformas', sub: 'Lo que toca hoy y esta semana: capacitaciones, consultas pendientes, tareas y cuánto falta para la meta.', migas: 'Plataformas' },
-    checklist: { titulo: 'Checklist de módulos', sub: 'Qué módulos probó cada cliente. Arriba, el % de uso de cada módulo; las fallas van a desarrollo.', migas: 'Plataformas · Clientes' },
+    hoyplat: { titulo: 'Hoy en Plataformas', sub: 'Cómo va el traspaso y qué toca hoy. Cada número lleva a su pestaña.', migas: 'Plataformas' },
+    checklist: { titulo: 'Módulos de clientes', sub: 'Qué módulos probó cada cliente. Arriba, el % de uso de cada módulo; las fallas van a desarrollo.', migas: 'Plataformas · Clientes' },
     reporteplat: { titulo: 'Reporte del mes', sub: 'Por encargado, por plataforma, avance semanal del traspaso y % de uso por módulo.', migas: 'Plataformas · Reportes' },
     capacitaciones: { titulo: 'Capacitaciones', sub: 'Cada capacitación a un cliente: quién asistió, evaluación y certificado. Al quedar realizada, el cliente pasa a «Capacitado».', migas: 'Plataformas · Clientes' },
     soporte: { titulo: 'Soporte', sub: 'Cada consulta atendida: cliente, canal, qué se envió y n.º de ticket (las de RLD ya están en la intranet).', migas: 'Plataformas · Clientes' },
     practicantes: { titulo: 'Practicantes', sub: 'Tareas, evaluaciones y nota de práctica (40 % material · 30 % tareas · 30 % encargada). Y la formación del equipo.', migas: 'Plataformas · Formación' },
-    plataformas: { titulo: 'Clientes y plataformas', sub: 'Qué plataforma usa cada cliente y en qué va su traspaso. Meta: todos traspasados el 10 de enero.', migas: 'Plataformas · Clientes' },
+    plataformas: { titulo: 'Traspaso de clientes', sub: 'En qué va el traspaso de cada cliente. Toca una etapa para ver solo esos clientes, y un nombre para abrir su ficha.', migas: 'Plataformas · Clientes' },
     cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Plataformas · Clientes' }
   };
   // Vistas que solo ve quien administra la Biblioteca.
@@ -130,36 +130,64 @@
   function activos() { return (datos_ && datos_.materiales || []).filter(function (m) { return m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO'; }); }
   function porId(id) { return (datos_ && datos_.materiales || []).filter(function (m) { return m.material_id === id; })[0]; }
 
+  // --- Áreas (2026-12-09, Mesa de control v3 aprobada por el dueño) --------------------
+  // Una pestaña por pregunta. Lo que antes era una pantalla aparte ahora es una vista
+  // dentro de su pestaña (Clientes: Traspaso / Módulos / Cruce de listas). Lo personal
+  // (Mi formación) y la administración (Configuración) quedan fuera de las pestañas.
+  var AREAS = [
+    { id: 'resumen', nombre: 'Resumen', icono: 'calendario', descripcion: 'Lo que toca hoy y el avance a la meta', vistas: [['hoyplat', 'Hoy'], ['reporteplat', 'Reporte del mes']] },
+    { id: 'clientesplat', nombre: 'Clientes', icono: 'empresa', descripcion: 'En qué va cada cliente', vistas: [['plataformas', 'Traspaso'], ['checklist', 'Módulos'], ['cruce', 'Cruce de listas']] },
+    { id: 'capacitaciones', nombre: 'Capacitaciones', icono: 'equipo', descripcion: 'Qué capacitaciones hay y quién asistió', vistas: [['capacitaciones', 'Capacitaciones']] },
+    { id: 'soporte', nombre: 'Soporte', icono: 'comentario', descripcion: 'Qué consultas faltan por responder', vistas: [['soporte', 'Soporte']] },
+    { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Qué le envío a este cliente', vistas: [['clientes', 'Para clientes'], ['interno', 'Material interno'], ['queenvio', '¿Qué envío?'], ['envios', 'Mis envíos']] },
+    { id: 'equipo', nombre: 'Equipo', icono: 'medalla', descripcion: 'Cómo va la formación del equipo', vistas: [['equipoform', 'Formación del equipo'], ['practicantes', 'Practicantes'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones']] },
+    { id: 'miformacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción y tus certificados', propia: true, vistas: [['induccion', 'Mi inducción'], ['certificados', 'Mis capacitaciones']] },
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['catalogo', 'Catálogo'], ['permisos', '¿Quién ve qué?']] }
+  ];
+  function vistaVisible(llave) { return esPlat(llave) ? vePlat() : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
+  function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
+  function areaDe(v) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i]; return AREAS[4]; }
+  // La última vista abierta de cada área: volver a una pestaña deja la vista como estaba.
+  var ultimaDe_ = {};
+
   // --- Árbol del sidebar ---------------------------------------------------------------
   function registrarArbol() {
     if (!window.SigsoNav) return;
     SigsoNav.registrar('biblioteca', {
-      // 2026-12-08: la Biblioteca pasa a ser el módulo del Departamento de Plataformas
-      // (decisión del dueño): «Clientes y plataformas» arriba y la Biblioteca adentro como «Material».
+      // 2026-12-08: la Biblioteca pasa a ser el módulo del Departamento de Plataformas.
+      // 2026-12-09: el árbol sigue las mismas áreas que las pestañas de la página.
       nombre: 'Plataformas',
-      submodulos: [
-        { id: 'hoyplat', nombre: 'Hoy', icono: 'calendario', descripcion: 'Lo que toca hoy y esta semana', items: [{ id: 'hoyplat', nombre: 'Hoy' }] },
-        { id: 'plataformas', nombre: 'Clientes y plataformas', icono: 'empresa', descripcion: 'Traspaso, capacitaciones y soporte', items: [{ id: 'plataformas', nombre: 'Clientes y plataformas' }, { id: 'capacitaciones', nombre: 'Capacitaciones' }, { id: 'soporte', nombre: 'Soporte' }, { id: 'checklist', nombre: 'Checklist de módulos' }, { id: 'cruce', nombre: 'Cruce de listas' }] },
-        { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Videos y cursos del grupo', items: [{ id: 'clientes', nombre: 'Para clientes' }, { id: 'interno', nombre: 'Material interno' }, { id: 'queenvio', nombre: '¿Qué envío?' }, { id: 'envios', nombre: 'Mis envíos' }] },
-        { id: 'formacion', nombre: 'Formación', icono: 'medalla', descripcion: 'Inducción, certificados y práctica', items: [{ id: 'induccion', nombre: 'Mi inducción' }, { id: 'certificados', nombre: 'Mis capacitaciones' }, { id: 'equipoform', nombre: 'Formación del equipo' }, { id: 'practicantes', nombre: 'Practicantes' }] },
-        { id: 'catalogo', nombre: 'Catálogo', icono: 'ajustes', items: [{ id: 'catalogo', nombre: 'Catálogo' }] },
-        { id: 'permisos', nombre: '¿Quién ve qué?', icono: 'candado', items: [{ id: 'permisos', nombre: '¿Quién ve qué?' }] },
-        { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'El mes de Plataformas, envíos y evaluaciones', items: [{ id: 'reporteplat', nombre: 'Reporte del mes' }, { id: 'avance', nombre: 'Avance y envíos' }, { id: 'evaluaciones', nombre: 'Evaluaciones' }] }
-      ],
-      visible: function (llave) { return esPlat(llave) ? vePlat() : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
+      submodulos: AREAS.map(function (a) {
+        return { id: a.id, nombre: a.nombre, icono: a.icono, descripcion: a.descripcion, plano: a.vistas.length === 1 ? true : false,
+          items: a.vistas.map(function (v) { return { id: v[0], nombre: v[1] }; }) };
+      }),
+      visible: vistaVisible
     });
     if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol();
   }
 
   // --- Carga ---------------------------------------------------------------------------
+  // La banda: el nombre, qué muestra esta vista, las acciones, las pestañas del área y,
+  // si el área tiene más de una, sus vistas. Igual en todas las pantallas del módulo.
   function cabecera() {
-    var v = VISTAS[vista_];
+    var v = VISTAS[vista_], area = areaDe(vista_);
     var acciones = U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' });
     if (vista_ === 'catalogo') acciones += U.boton({ texto: 'Importar planilla', icono: 'subir', variante: 'fantasma', clase: 'js-bb-importar' }) +
       U.boton({ texto: 'Agregar material', icono: 'mas', variante: 'primario', clase: 'js-bb-nuevo' });
     if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
-    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(v.migas || 'Plataformas · Material') + '</span><h1>' + U.esc(v.titulo) + '</h1>' +
-      '<span class="sx2-tenue" style="font-size:.875rem">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
+    var titulo = area.propia ? area.nombre : vePlat() ? 'Plataformas' : 'Material';
+    var pestanas = AREAS.filter(function (a) { return !a.propia && vistasDe(a).length; });
+    var tabs = pestanas.length > 1 ? '<nav class="bb3-tabs" aria-label="Pestañas de Plataformas"><div class="bb3-tabs__riel">' + pestanas.map(function (a) {
+      var on = a === area;
+      return '<button type="button" class="bb3-tab js-bb3-area" data-area="' + a.id + '"' + (on ? ' aria-current="page"' : '') + '>' + U.esc(a.nombre) + '</button>';
+    }).join('') + '</div></nav>' : '';
+    var vs = vistasDe(area);
+    var vistas = vs.length > 1 ? '<div class="sx2-segmento bb3-vistas" role="group" aria-label="Vistas de ' + U.esc(area.nombre) + '">' + vs.map(function (x) {
+      return '<button type="button" class="sx2-segmento__op js-bb-ir" data-vista="' + x[0] + '" aria-pressed="' + (x[0] === vista_) + '">' + U.esc(x[1]) + '</button>';
+    }).join('') + '</div>' : '';
+    return '<div class="bb3-banda sx2-entra' + (tabs ? '' : ' bb3-banda--sola') + '"><header class="sx2-cabecera"><div class="sx2-cabecera__txt"><h1>' + U.esc(titulo) + '</h1>' +
+      '<span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>' + tabs + '</div>' +
+      (vistas ? '<div class="bb3-herr">' + vistas + '</div>' : '');
   }
   // Rapidez (2026-12-02): el servidor está lejos (~0,3 s por viaje). Cambiar de vista ya
   // no vuelve a pedir todo: se pinta al instante con lo que hay y solo se pide al
@@ -244,6 +272,7 @@
     c.innerHTML = '<div class="sx2-pagina bb">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
     if (silencioso) { c.querySelectorAll('.sx2-entra').forEach(function (el) { el.style.animation = 'none'; }); window.scrollTo(0, y); }
     U.animar(c);
+    if (pendiente_ && (!esPlat(vista_) || datPlat(vista_))) revisarPendiente();
   }
 
   // --- Piezas ---------------------------------------------------------------------------
@@ -1229,6 +1258,19 @@
     var raiz = ev.target.closest('#biblioteca-v2');
     if (!raiz) return;
     if (ev.target.closest('.js-bb-recargar')) { cargar(true); return; }
+    // Desde la ficha del cliente: capacitación o consulta nueva con ese cliente ya elegido.
+    var pr = ev.target.closest('.js-bb-prog');
+    if (pr && window.SigsoPlatTrabajo && SigsoPlatTrabajo.nueva) {
+      var pv = pr.getAttribute('data-v'), pid = pr.getAttribute('data-pc');
+      irYHacer(pv, function () { return SigsoPlatTrabajo.nueva(pv, pid); });
+      return;
+    }
+    var ar = ev.target.closest('.js-bb3-area');
+    if (ar) {
+      var a = AREAS.filter(function (x) { return x.id === ar.getAttribute('data-area'); })[0], vs = a ? vistasDe(a) : [];
+      if (vs.length) irA(ultimaDe_[a.id] && vistaVisible(ultimaDe_[a.id]) ? ultimaDe_[a.id] : vs[0][0]);
+      return;
+    }
     if (esPlat(vista_) && modPlat(vista_) && modPlat(vista_).click(ev)) return;
     var ir = ev.target.closest('.js-bb-ir');
     if (ir) { irA(ir.getAttribute('data-vista')); return; }
@@ -1356,14 +1398,70 @@
 
   function irA(v) {
     if (v === 'explorar') v = 'clientes'; // la ruta antigua
+    if (pendiente_ && pendiente_.vista !== v) pendiente_ = null; // se fue a otra parte: la acción pendiente ya no corresponde
     vista_ = VISTAS[v] ? v : 'clientes';
     if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'clientes';
     if (esPlat(vista_) && datos_ && !vePlat()) vista_ = 'clientes';
     if (vista_ === 'clientes' || vista_ === 'interno') { if (ambito_ !== vista_) { filtroEmpresa_ = filtroTipo_ = filtroGrupo_ = filtroFormato_ = busca_ = ''; } ambito_ = vista_; }
+    ultimaDe_[areaDe(vista_).id] = vista_;
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
     turno_++;
     mostrarVista();
   }
+
+  // --- Ctrl K (Mesa de control v3, 2026-12-09) ---------------------------------------------
+  // La paleta de SIGSO pregunta aquí por clientes de Plataformas, acciones con ese cliente y
+  // material. Usa lo ya cargado; si falta, lo pide una vez y la paleta se repinta al llegar.
+  var pendiente_ = null, pidiendoPaleta_ = {};
+  // Ir a una vista y, cuando sus datos estén, hacer algo (abrir un formulario con el cliente elegido).
+  function irYHacer(v, fn) { pendiente_ = { vista: v, fn: fn }; irA(v); revisarPendiente(); }
+  function revisarPendiente() {
+    if (!pendiente_ || pendiente_.vista !== vista_ || !document.getElementById('biblioteca-v2')) return;
+    var p = pendiente_;
+    setTimeout(function () { if (pendiente_ === p && p.fn() !== false) pendiente_ = null; }, 0);
+  }
+  function pedirParaPaleta(llave, accion, guardarDato) {
+    if (pidiendoPaleta_[llave]) return;
+    pidiendoPaleta_[llave] = true;
+    api(accion, {}).then(function (r) {
+      if (r && r.ok) guardarDato(r.data);
+      if (window.SigsoPaletaRefrescar) SigsoPaletaRefrescar();
+    }, function () { /* sin resultados de este módulo */ });
+  }
+  function normal(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  var ETAPA_PALETA = { PENDIENTE: 'Por traspasar', CARGADO: 'Cargado', CAPACITADO: 'Capacitado', OPERANDO: 'Opera solo', NO_APLICA: 'No aplica' };
+  (window.SigsoPaletaFuentes = window.SigsoPaletaFuentes || []).push({ modulo: 'biblioteca', buscar: function (q) {
+    var grupos = [];
+    if (!datos_) { pedirParaPaleta('bib', 'getBiblioteca', function (d) { if (!datos_) { datos_ = d; datosEn_ = Date.now(); registrarArbol(); } }); return grupos; }
+    if (vePlat() && !plat_) pedirParaPaleta('plat', 'getPlataformas', function (d) { if (!plat_) { plat_ = d; extraEn_.plataformas = extraEn_.cruce = Date.now(); } });
+    if (vePlat() && plat_ && !plat_.error) {
+      var clientes = (plat_.clientes || []).filter(function (c) { return normal(c.nombre + ' ' + c.rut).indexOf(q) !== -1; })
+        .sort(function (a, b) { return normal(a.nombre).indexOf(q) - normal(b.nombre).indexOf(q); });
+      if (clientes.length) {
+        grupos.push({ grupo: 'Clientes de Plataformas', items: clientes.slice(0, 5).map(function (c) {
+          return { titulo: c.nombre, detalle: 'Plataformas › Clientes · ' + (ETAPA_PALETA[c.estado] || c.estado), icono: 'empresa',
+            ejecutar: function () { if (window.SigsoPlatClientes && SigsoPlatClientes.enfocar) SigsoPlatClientes.enfocar(c.cliente_id); irA('plataformas'); } };
+        }) });
+        var c0 = clientes[0];
+        if (plat_.acceso && plat_.acceso.edita && window.SigsoPlatTrabajo && SigsoPlatTrabajo.nueva) {
+          grupos.push({ grupo: 'Acciones', items: [
+            { titulo: 'Programar capacitación para ' + c0.nombre, detalle: 'Plataformas › Capacitaciones', icono: 'calendario',
+              ejecutar: function () { irYHacer('capacitaciones', function () { return SigsoPlatTrabajo.nueva('capacitaciones', c0.cliente_id); }); } },
+            { titulo: 'Registrar consulta de ' + c0.nombre, detalle: 'Plataformas › Soporte', icono: 'comentario',
+              ejecutar: function () { irYHacer('soporte', function () { return SigsoPlatTrabajo.nueva('soporte', c0.cliente_id); }); } }
+          ] });
+        }
+      }
+    }
+    var mats = activos().filter(function (m) { return normal(m.codigo + ' ' + m.titulo).indexOf(q) !== -1; }).slice(0, 5);
+    if (mats.length) {
+      grupos.push({ grupo: 'Material', items: mats.map(function (m) {
+        return { titulo: m.titulo, detalle: m.codigo + ' · Plataformas › Material', icono: 'libro',
+          ejecutar: function () { irA(esInterno(m) ? 'interno' : 'clientes'); setTimeout(function () { ver(m); }, 0); } };
+      }) });
+    }
+    return grupos;
+  } });
 
   var porDefecto_ = false;
   registrarArbol();

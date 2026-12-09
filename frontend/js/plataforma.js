@@ -1103,7 +1103,29 @@
       if (accion === 'ir') mostrarModulo_(boton.getAttribute('data-modulo'));
       else if (accion === 'item') irAItemArbol_(boton.getAttribute('data-modulo'), boton.getAttribute('data-item'));
       else if (accion === 'solicitud') abrirSolicitudDesdePaleta_(boton.getAttribute('data-id'));
+      else if (accion === 'fuente') {
+        var f = paletaAcciones_[Number(boton.getAttribute('data-id'))];
+        if (f) { if (f.modulo && moduloActivo_ !== f.modulo) mostrarModulo_(f.modulo); f.ejecutar(); }
+      }
     });
+    // Un módulo que trae sus datos después de abrir la paleta pide repintar los resultados.
+    window.SigsoPaletaRefrescar = function () { if (paletaAbierta_()) renderResultadosPaleta_(input.value); };
+  }
+
+  // 2026-12-09 (Mesa de control v3): los módulos suman sus propios resultados a Ctrl K.
+  // Cada fuente es function (q, crudo, { modulos }) → [{ grupo, modulo, items: [{ titulo, detalle, icono, ejecutar }] }].
+  // Solo se consultan las fuentes de módulos que la cuenta tiene, y solo con texto escrito.
+  var paletaAcciones_ = [];
+  function gruposDeFuentes_(q, crudo) {
+    var out = [];
+    var mods = modulosDeLaCuenta_();
+    (window.SigsoPaletaFuentes || []).forEach(function (fuente) {
+      if (fuente.modulo && mods.indexOf(fuente.modulo) === -1) return;
+      var grupos = [];
+      try { grupos = fuente.buscar(q, crudo, { modulos: mods }) || []; } catch (e) { grupos = []; }
+      grupos.forEach(function (g) { if (g && g.items && g.items.length) out.push({ grupo: g.grupo, modulo: fuente.modulo, items: g.items.slice(0, 6) }); });
+    });
+    return out;
   }
 
   function marcarSeleccionPaleta_(items, sinDesplazar) {
@@ -1196,6 +1218,14 @@
         return itemPaletaHtml_({ accion: p.item ? 'item' : 'ir', modulo: p.modulo, item: p.item, icono: p.icono, titulo: p.nombre, detalle: p.ruta });
       }).join('');
     }
+
+    paletaAcciones_ = [];
+    if (q) gruposDeFuentes_(q, crudo).forEach(function (g) {
+      html += '<div class="sx2-paleta__grupo">' + UIv2.esc(g.grupo) + '</div>' + g.items.map(function (it) {
+        paletaAcciones_.push({ modulo: g.modulo, ejecutar: it.ejecutar });
+        return itemPaletaHtml_({ accion: 'fuente', id: String(paletaAcciones_.length - 1), icono: it.icono, titulo: it.titulo, detalle: it.detalle });
+      }).join('');
+    });
 
     var conBandeja = modulosDeLaCuenta_().indexOf('bandeja') !== -1;
     var solicitudes = q && conBandeja

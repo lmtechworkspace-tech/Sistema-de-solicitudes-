@@ -44,41 +44,129 @@
     return '<li' + (c.mia ? ' class="pr-mia"' : '') + '><span class="pr-cuando">' + (conDia ? fecha(c.fecha) + ' ' : '') + U.esc(c.hora || (conDia ? '' : 'sin hora')) + '</span>' +
       '<span class="pr-que"><b>' + U.esc(c.tema) + '</b><span class="sx2-tenue">' + U.esc(c.cliente) + ' · ' + U.esc(c.plataforma) + (c.mia ? ' · la das tú' : '') + '</span></span></li>';
   }
+  // --- Hoy (Mesa de control v3, 2026-12-09) ---------------------------------------------------
+  // Se lee de una mirada: una frase con lo de hoy (cada número es una puerta), el gráfico del
+  // traspaso con una línea por cliente, lo del día y la semana, y una línea por cada otra pestaña.
+  var RANGO_ET = { PENDIENTE: 0, CARGADO: 1, CAPACITADO: 2, OPERANDO: 3 };
+  var NOMBRE_ET = { PENDIENTE: 'Por traspasar', CARGADO: 'Cargado', CAPACITADO: 'Capacitado', OPERANDO: 'Opera solo' };
+  function diaMes(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? Number(p[2]) + ' ' + MESES[Number(p[1]) - 1].slice(0, 3) : ''; }
+  function masDias(iso, n) { return new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+  function puerta(vista, txt, tono) { return '<button type="button" class="pr3-puerta' + (tono ? ' pr3-puerta--' + tono : '') + ' js-bb-ir" data-vista="' + vista + '">' + txt + '</button>'; }
+  function marca(t, x, y) {
+    if (t === 'CARGADO') return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#2F8DA3" stroke-width="2"/>';
+    if (t === 'CAPACITADO') return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#0B6478" stroke-width="2"/><path d="M' + x + ' ' + (y - 5) + 'a5 5 0 0 1 0 10z" fill="#0B6478"/>';
+    if (t === 'OPERANDO') return '<circle cx="' + x + '" cy="' + y + '" r="7.5" fill="#fff" stroke="#0B6478" stroke-width="1.4"/><circle cx="' + x + '" cy="' + y + '" r="4.6" fill="#0B6478"/>';
+    if (t === 'PROG') return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#2F8DA3" stroke-width="1.6" stroke-dasharray="2.6 2"/>';
+    return '<path d="M' + x + ' ' + (y - 6) + 'l6 10.5h-12z" fill="#B42318"/><path d="M' + x + ' ' + (y - 2) + 'v3.2" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>';
+  }
+  function graficoTraspaso(x) {
+    var L = x.lineas || [];
+    if (!L.length) return '<p class="sx2-tenue pr-nada">Todavía no hay clientes en el traspaso. ' + ir('cruce', 'Cargar las listas') + '</p>';
+    var filas = L.slice().sort(function (a, b) { return (RANGO_ET[b.estado] - RANGO_ET[a.estado]) || a.nombre.localeCompare(b.nombre, 'es'); });
+    var fechas = [];
+    filas.forEach(function (c) { ['CARGADO', 'CAPACITADO', 'OPERANDO'].forEach(function (e) { if (c.hitos[e]) fechas.push(c.hitos[e]); }); if (c.sin_cerrar) fechas.push(c.sin_cerrar); });
+    var desde = fechas.concat([masDias(x.hoy, -28)]).sort()[0];
+    if (desde < masDias(x.hoy, -90)) desde = masDias(x.hoy, -90);
+    var hasta = masDias(x.tope || x.meta, 3);
+    var VW = 760, X0 = 186, X1 = VW - 108, TOP = 38, FH = 34, VH = TOP + filas.length * FH + 26;
+    var total = dias(desde, hasta) || 1;
+    var px = function (iso) { var dd = Math.max(0, Math.min(total, dias(desde, iso))); return Math.round((X0 + dd * (X1 - X0) / total) * 10) / 10; };
+    var corta = function (s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+    var s = '<svg class="pr3-graf" viewBox="0 0 ' + VW + ' ' + VH + '" role="img" aria-label="Traspaso por cliente: ' +
+      U.esc(filas.map(function (c) { return c.nombre + ', ' + (c.sin_cerrar ? 'capacitación sin cerrar' : NOMBRE_ET[c.estado]); }).join('; ')) + '">' +
+      '<defs><pattern id="pr3-rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#F3F5F8"/><path d="M0 0v6" stroke="#DCE1E8" stroke-width="2"/></pattern></defs>';
+    // Tope: lo que va de la meta al último día posible, rayado.
+    s += '<rect x="' + px(x.meta) + '" y="' + (TOP - 10) + '" width="' + Math.max(0, px(x.tope || x.meta) - px(x.meta)) + '" height="' + (filas.length * FH + 10) + '" fill="url(#pr3-rayas)"/>';
+    // Semanas (lunes) con su fecha arriba.
+    var lun = desde; while (new Date(lun + 'T12:00:00Z').getUTCDay() !== 1) lun = masDias(lun, 1);
+    for (; lun <= hasta; lun = masDias(lun, 7)) {
+      s += '<line x1="' + px(lun) + '" x2="' + px(lun) + '" y1="' + (TOP - 10) + '" y2="' + (TOP + filas.length * FH) + '" stroke="#E6EAEF"/>' +
+        '<text x="' + px(lun) + '" y="' + (TOP - 16) + '" class="pr3-eje" text-anchor="middle">' + diaMes(lun) + '</text>';
+    }
+    filas.forEach(function (c, i) {
+      var y = TOP + i * FH + FH / 2, h = c.hitos || {}, ini = h.CARGADO || h.CAPACITADO || h.OPERANDO;
+      var fin = c.estado === 'OPERANDO' && h.OPERANDO ? h.OPERANDO : x.hoy;
+      s += '<g class="pr3-fila js-pr-cli js-bb-ir" data-vista="plataformas" data-pc="' + U.esc(c.cliente_id) + '" tabindex="0" role="link" aria-label="Abrir la ficha de ' + U.esc(c.nombre) + '">' +
+        '<rect x="0" y="' + (y - FH / 2) + '" width="' + VW + '" height="' + FH + '" fill="transparent"/>' +
+        '<text x="0" y="' + (y + 4) + '" class="pr3-nom">' + U.esc(corta(c.nombre, 26)) + '</text>' +
+        '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + y + '" y2="' + y + '" stroke="#E6EAEF" stroke-width="1"/>';
+      if (ini) s += '<line x1="' + px(ini) + '" x2="' + px(fin) + '" y1="' + y + '" y2="' + y + '" stroke="#0B6478" stroke-width="2.4" stroke-linecap="round"/>';
+      if (c.programada) s += '<line x1="' + px(x.hoy) + '" x2="' + px(c.programada) + '" y1="' + y + '" y2="' + y + '" stroke="#2F8DA3" stroke-width="1.6" stroke-dasharray="3 3"/>' + marca('PROG', px(c.programada), y);
+      ['CARGADO', 'CAPACITADO', 'OPERANDO'].forEach(function (e) { if (h[e]) s += marca(e, px(h[e]), y); });
+      if (c.sin_cerrar) s += marca('FALLA', px(c.sin_cerrar), y);
+      s += '<text x="' + VW + '" y="' + (y + 4) + '" text-anchor="end" class="pr3-et' + (c.sin_cerrar ? ' pr3-et--er' : c.estado === 'PENDIENTE' ? ' pr3-et--mu' : '') + '">' + (c.sin_cerrar ? 'Sin cerrar' : NOMBRE_ET[c.estado]) + '</text></g>';
+    });
+    var yb = TOP + filas.length * FH;
+    s += '<line x1="' + px(x.meta) + '" x2="' + px(x.meta) + '" y1="' + (TOP - 10) + '" y2="' + yb + '" stroke="#0B6478" stroke-width="1.4" stroke-dasharray="4 3"/>' +
+      '<text x="' + px(x.meta) + '" y="' + (yb + 18) + '" text-anchor="middle" class="pr3-meta">Meta ' + diaMes(x.meta) + '</text>' +
+      '<line x1="' + px(x.hoy) + '" x2="' + px(x.hoy) + '" y1="' + (TOP - 10) + '" y2="' + yb + '" stroke="#16202F" stroke-width="1.6"/>' +
+      '<rect x="' + (px(x.hoy) - 18) + '" y="' + (yb + 5) + '" width="36" height="18" rx="5" fill="#16202F"/><text x="' + px(x.hoy) + '" y="' + (yb + 18) + '" text-anchor="middle" class="pr3-hoy">Hoy</text>';
+    return s + '</svg>';
+  }
+  function leyenda() {
+    var g = function (t, txt) { return '<span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">' + marca(t, 9, 9.5) + '</svg>' + txt + '</span>'; };
+    return '<p class="pr3-ley">' + g('CARGADO', 'Cargado') + g('CAPACITADO', 'Capacitado') + g('OPERANDO', 'Opera solo') + g('PROG', 'Capacitación programada') + g('FALLA', 'Pasó sin cerrar') + '</p>';
+  }
   function vistaHoy(x) {
     var faltan = dias(x.hoy, x.meta);
-    var t = x.traspaso, pct = t.total ? Math.round(t.listos * 100 / t.total) : 0;
-    var kpis = '<div class="sx2-fila-kpis">' +
-      U.kpi({ i: 0, icono: 'calendario', tono: 'primario', etiqueta: 'Capacitaciones hoy', valor: x.capacitaciones_hoy.length, unidad: x.capacitaciones_semana.length + ' más esta semana' }) +
-      U.kpi({ i: 1, icono: 'comentario', tono: x.soporte_pendiente.length ? 'alerta' : 'ok', etiqueta: 'Consultas pendientes', valor: x.soporte_pendiente.length, unidad: 'por resolver' }) +
-      U.kpi({ i: 2, icono: 'check', tono: pct >= 100 ? 'ok' : 'info', etiqueta: 'Traspaso', valor: pct + ' %', unidad: t.listos + ' de ' + t.total + ' clientes' }) +
-      U.kpi({ i: 3, icono: faltan < 0 ? 'alerta' : 'reloj', tono: faltan < 0 ? 'critico' : faltan <= 14 ? 'alerta' : 'neutro', etiqueta: 'Meta ' + fecha(x.meta),
-        valor: Math.abs(faltan), unidad: faltan < 0 ? 'días de atraso' : faltan === 1 ? 'día' : 'días' }) +
+    var t = x.traspaso;
+    var frase = [];
+    if (x.sin_cerrar.length) frase.push(puerta('capacitaciones', x.sin_cerrar.length + (x.sin_cerrar.length === 1 ? ' capacitación sin cerrar' : ' capacitaciones sin cerrar'), 'er'));
+    if (x.capacitaciones_hoy.length) frase.push(puerta('capacitaciones', x.capacitaciones_hoy.length === 1 ? '1 capacitación a las ' + (x.capacitaciones_hoy[0].hora || 'hora por fijar') : x.capacitaciones_hoy.length + ' capacitaciones'));
+    if (x.soporte_pendiente.length) frase.push(puerta('soporte', x.soporte_pendiente.length + (x.soporte_pendiente.length === 1 ? ' consulta por responder' : ' consultas por responder')));
+    var unir = function (l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; };
+    var estado = '<p class="pr3-estado sx2-entra">' + (frase.length ? 'Hoy: ' + unir(frase) + '. ' : 'Hoy no hay nada pendiente. ') +
+      (faltan < 0 ? '<b class="pr3-rojo">La meta del traspaso venció hace ' + Math.abs(faltan) + ' días.</b>' : 'Meta del traspaso en ' + faltan + (faltan === 1 ? ' día.' : ' días.')) + '</p>';
+
+    var porCapacitar = t.total - t.listos;
+    var lectura = (porCapacitar ? 'Faltan <b>' + porCapacitar + '</b> ' + (porCapacitar === 1 ? 'cliente' : 'clientes') + ' por capacitar' + (faltan >= 0 ? ' y quedan ' + faltan + ' días para la meta.' : '.') : 'Todos los clientes están capacitados u operando.') +
+      (x.sin_cerrar.length ? ' Cerrar ' + (x.sin_cerrar.length === 1 ? 'la capacitación pendiente' : 'las capacitaciones pendientes') + ' es lo que más acerca la meta.' : '');
+    var traspaso = '<section class="pr3-panel sx2-entra" aria-labelledby="pr3-t-tras">' +
+      '<div class="pr3-panel__lado"><h2 id="pr3-t-tras">Traspaso a plataforma</h2>' +
+        '<p class="pr3-cifra"><button type="button" class="pr3-cifra__n js-bb-ir" data-vista="plataformas">' + t.listos + '</button><span>de ' + t.total + ' clientes capacitados u operando</span></p>' +
+        '<p class="pr3-lectura">' + lectura + '</p>' + leyenda() + '</div>' +
+      '<div class="pr3-panel__graf">' + graficoTraspaso(x) + '</div></section>';
+
+    var item = function (cuando, titulo, sub, accion, cls) {
+      return '<li' + (cls ? ' class="' + cls + '"' : '') + '><span class="pr3-cuando">' + cuando + '</span><span class="pr3-que"><b>' + titulo + '</b><span>' + sub + '</span></span>' + (accion || '') + '</li>';
+    };
+    var boton = function (txt, vista, primario) { return U.boton({ texto: txt, sm: true, variante: primario ? 'primario' : 'secundario', clase: 'js-bb-ir', datos: { vista: vista } }); };
+    var frena = x.sin_cerrar.map(function (c) {
+      return item(fecha(c.fecha), 'Cerrar «' + U.esc(c.tema) + '»', U.esc(c.cliente) + ', ' + U.esc(plat(c.plataforma)) + '. Sin marcar asistentes, el cliente no cuenta como capacitado.', boton('Marcar asistentes', 'capacitaciones', true), 'pr3-er');
+    }).join('');
+    var delDia = x.capacitaciones_hoy.map(function (c) {
+      return item(U.esc(c.hora || 'Hoy'), U.esc(c.tema), U.esc(c.cliente) + ', ' + U.esc(plat(c.plataforma)) + (c.mia ? '. La das tú.' : '.'), boton('Abrir', 'capacitaciones'));
+    }).concat(x.soporte_pendiente.slice(0, 4).map(function (s2) {
+      return item(fecha(s2.fecha), 'Responder: ' + U.esc(s2.tema), U.esc(s2.cliente) + ', ' + U.esc(plat(s2.plataforma)) + (s2.ticket ? ', ticket ' + U.esc(s2.ticket) : '') + (s2.mia ? '. Es tuya.' : '.'), boton('Responder', 'soporte'));
+    })).concat(x.tareas.slice(0, 3).map(function (t2) {
+      return item(t2.fecha_limite ? fecha(t2.fecha_limite) : 'Sin plazo', U.esc(t2.titulo), t2.mia ? 'Tu tarea de práctica.' : U.esc(t2.practicante) + ' la entregó.', boton(x.evalua ? 'Revisar' : 'Abrir', 'practicantes'));
+    })).join('');
+    var hoyCol = '<section class="pr3-col sx2-entra" aria-labelledby="pr3-t-hoy"><h2 id="pr3-t-hoy">Para hoy</h2><p class="pr3-sub">' + fecha(x.hoy) + '</p>' +
+      (frena ? '<h3 class="pr3-h3 pr3-h3--er">' + U.ico('alerta', 14) + 'Frena la meta</h3><ul class="pr3-lista">' + frena + '</ul>' : '') +
+      (delDia ? '<h3 class="pr3-h3">Del día</h3><ul class="pr3-lista">' + delDia + '</ul>' : (frena ? '' : '<p class="pr3-nada">Nada para hoy. Buen momento para avanzar con los clientes por traspasar.</p>')) + '</section>';
+
+    var semana = x.capacitaciones_semana.map(function (c) { return { f: c.fecha, h: c.hora, t: c.tema, s: c.cliente, eq: false }; })
+      .concat((x.sesiones || []).map(function (s3) { return { f: s3.fecha, h: s3.hora, t: s3.tema, s: s3.mia ? 'Tu sesión interna' : 'Sesión interna de ' + s3.persona, eq: true }; }))
+      .sort(function (a, b) { return (a.f + (a.h || '')).localeCompare(b.f + (b.h || '')); });
+    var porDia = {}; semana.forEach(function (e) { (porDia[e.f] = porDia[e.f] || []).push(e); });
+    var semCol = '<section class="pr3-col sx2-entra" aria-labelledby="pr3-t-sem"><h2 id="pr3-t-sem">Esta semana</h2><p class="pr3-sub">Capacitaciones con clientes y sesiones del equipo, próximos 7 días</p>' +
+      (semana.length ? '<ol class="pr3-sem">' + Object.keys(porDia).sort().map(function (f) {
+        return '<li><span class="pr3-sem__dia">' + fecha(f) + '</span><ul>' + porDia[f].map(function (e) {
+          return '<li class="' + (e.eq ? 'pr3-sem__eq' : '') + '"><span>' + U.esc(e.h || '') + '</span><b>' + U.esc(e.t) + '</b><small>' + U.esc(e.s) + '</small></li>';
+        }).join('') + '</ul></li>';
+      }).join('') + '</ol>' : '<p class="pr3-nada">Nada agendado esta semana.</p>') +
+      '<p class="pr3-pie">' + ir('capacitaciones', 'Ver todas las capacitaciones') + '</p></section>';
+
+    var otra = function (titulo, vista, cifra, unidad, nota, tono) {
+      return '<button type="button" class="pr3-otra js-bb-ir" data-vista="' + vista + '"><span class="pr3-otra__t">' + titulo + U.ico('derecha', 14) + '</span>' +
+        '<span class="pr3-otra__c' + (tono ? ' pr3-otra__c--' + tono : '') + '">' + cifra + ' <small>' + unidad + '</small></span><span class="pr3-otra__n">' + nota + '</span></button>';
+    };
+    var otras = '<div class="pr3-otras sx2-entra">' +
+      otra('Soporte', 'soporte', x.soporte_pendiente.length, x.soporte_pendiente.length === 1 ? 'consulta por responder' : 'consultas por responder', x.soporte_pendiente.some(function (s4) { return s4.mia; }) ? 'Hay consultas tuyas.' : 'Todas las consultas del equipo.') +
+      otra('Equipo', 'equipoform', (x.sesiones || []).length, (x.sesiones || []).length === 1 ? 'sesión esta semana' : 'sesiones esta semana', 'Formación del equipo y practicantes.') +
+      otra('Módulos de clientes', 'checklist', x.fallas_abiertas, x.fallas_abiertas === 1 ? 'falla abierta' : 'fallas abiertas', t.sin_plataforma ? t.sin_plataforma + (t.sin_plataforma === 1 ? ' cliente sin plataforma anotada.' : ' clientes sin plataforma anotada.') : 'Todos los clientes con su plataforma.', x.fallas_abiertas ? 'er' : '') +
       '</div>';
-    var avisos = [];
-    if (x.sin_cerrar.length) avisos.push('<strong>' + x.sin_cerrar.length + (x.sin_cerrar.length === 1 ? ' capacitación ya pasó y sigue «programada».</strong> Ciérrala:' : ' capacitaciones ya pasaron y siguen «programadas».</strong> Ciérralas:') + ' marca quién asistió para que el cliente quede como capacitado.');
-    if (t.sin_plataforma) avisos.push('<strong>' + t.sin_plataforma + (t.sin_plataforma === 1 ? ' cliente' : ' clientes') + ' sin plataforma anotada.</strong> Sin eso no entran al checklist ni a los reportes por plataforma.');
-    if (x.fallas_abiertas) avisos.push('<strong>' + x.fallas_abiertas + (x.fallas_abiertas === 1 ? ' módulo marcado con falla' : ' módulos marcados con falla') + '</strong> en el checklist de clientes.');
-    var caja = avisos.length ? '<div class="pr-avisos sx2-entra" style="--i:2">' + avisos.map(function (a) { return '<p>' + U.ico('alerta', 16) + '<span>' + a + '</span></p>'; }).join('') + '</div>' : '';
-    var col1 = U.card({ titulo: 'Hoy', icono: 'calendario', i: 3, cuerpo: lista(x.capacitaciones_hoy, function (c) { return filaCap(c, false); }, 'No hay capacitaciones para hoy.') +
-        (x.sin_cerrar.length ? '<h3 class="pr-sub pr-sub--alerta">Pasaron sin cerrar</h3>' + lista(x.sin_cerrar, function (c) { return filaCap(c, true); }, '') : '') +
-        '<h3 class="pr-sub">Próximos 7 días</h3>' + lista(x.capacitaciones_semana, function (c) { return filaCap(c, true); }, 'Nada agendado esta semana.') +
-        '<p class="pr-pie">' + ir('capacitaciones', 'Ir a capacitaciones') + '</p>' });
-    var col2 = U.card({ titulo: 'Consultas pendientes', icono: 'comentario', i: 4, cuerpo: lista(x.soporte_pendiente, function (s) {
-        return '<li' + (s.mia ? ' class="pr-mia"' : '') + '><span class="pr-cuando">' + fecha(s.fecha) + '</span><span class="pr-que"><b>' + U.esc(s.tema) + '</b><span class="sx2-tenue">' +
-          U.esc(s.cliente) + ' · ' + U.esc(s.plataforma) + (s.ticket ? ' · ticket ' + U.esc(s.ticket) : '') + (s.mia ? ' · tuya' : '') + '</span></span></li>';
-      }, 'Nada pendiente.') + '<p class="pr-pie">' + ir('soporte', 'Ir a soporte') + '</p>' }) +
-      (x.tareas.length || x.evalua ? U.card({ titulo: x.evalua ? 'Tareas por revisar' : 'Mis tareas de práctica', icono: 'medalla', i: 5, cuerpo: lista(x.tareas, function (t2) {
-        return '<li><span class="pr-cuando">' + (t2.fecha_limite ? fecha(t2.fecha_limite) : 'sin plazo') + '</span><span class="pr-que"><b>' + U.esc(t2.titulo) + '</b><span class="sx2-tenue">' +
-          (t2.mia ? 'Pendiente' : U.esc(t2.practicante) + ' la entregó') + '</span></span></li>';
-      }, x.evalua ? 'Nada entregado por revisar.' : 'No tienes tareas pendientes.') + '<p class="pr-pie">' + ir('practicantes', 'Ir a practicantes') + '</p>' }) : '');
-    var sesiones = (x.sesiones || []).length ? U.card({ titulo: 'Sesiones internas del equipo', icono: 'medalla', i: 5, sub: 'próximos 7 días', cuerpo: lista(x.sesiones, function (s) {
-        return '<li' + (s.mia ? ' class="pr-mia"' : '') + '><span class="pr-cuando">' + fecha(s.fecha) + ' ' + U.esc(s.hora || '') + '</span><span class="pr-que"><b>' + U.esc(s.tema) + '</b><span class="sx2-tenue">' +
-          (s.mia ? 'Tu sesión' : 'Para ' + U.esc(s.persona)) + (s.instructor ? ' · la da ' + U.esc(s.instructor) : '') + '</span></span></li>';
-      }, '') + '<p class="pr-pie">' + ir('equipoform', 'Ir a formación del equipo') + '</p>' }) : '';
-    var traspaso = U.card({ titulo: 'Traspaso de clientes', icono: 'empresa', i: 6, cuerpo:
-      '<div class="pr-traspaso">' + barraPct(pct, pct >= 100 ? 'ok' : 'primario') + '<span><b>' + t.listos + '</b> de ' + t.total + ' capacitados u operando · ' + t.sin_empezar + ' sin empezar</span></div>' +
-      '<p class="pr-pie">' + ir('plataformas', 'Ver clientes') + '</p>' });
-    return kpis + caja + '<div class="pr-columnas"><div>' + col1 + '</div><div>' + col2 + sesiones + traspaso + '</div></div>';
+    return estado + traspaso + '<div class="pr3-cols">' + hoyCol + semCol + '</div>' + otras;
   }
 
   // --- Checklist -----------------------------------------------------------------------------
@@ -109,7 +197,7 @@
       '</div>';
     if (!clientes.length || !mods.length) {
       return chips + kpis + U.card({ cuerpo: U.vacio({ icono: 'ajustes', titulo: !mods.length ? 'Esta plataforma no tiene módulos' : 'Ningún cliente tiene ' + platChk_,
-        texto: !mods.length ? 'La encargada arma la lista con «Módulos».' : 'Anota la plataforma de cada cliente en Clientes y plataformas.' }) });
+        texto: !mods.length ? 'La encargada arma la lista con «Módulos».' : 'Anota la plataforma de cada cliente en la pestaña Clientes.' }) });
     }
     var barra = '<div class="pc-barra sx2-entra" style="--i:2"><input type="search" class="sx2-input js-pr-busca" id="pr-busca" placeholder="Buscar cliente…" value="' + U.esc(buscaChk_) + '" />' +
       '<span class="sx2-tenue pr-ayuda">Elige el estado en cada casilla. «Falla» pide contar qué pasa.</span></div>';
@@ -242,8 +330,19 @@
     var p = t.closest('.js-pr-plat'); if (p) { platChk_ = p.getAttribute('data-v'); ctx_.pintar(); return true; }
     if (t.closest('.pr-vista--checklist') && t.closest('.sx2-kpi--clic[data-filtro="fallas"]')) { soloFallas_ = !soloFallas_; ctx_.pintar(); return true; }
     if (t.closest('.js-pr-modulos')) { modulosForm(); return true; }
+    // Una línea del gráfico del traspaso: deja lista la ficha de ese cliente; la navegación a
+    // Clientes la hace biblioteca-v2.js con el mismo clic (js-bb-ir), por eso se devuelve false.
+    var cli = t.closest('.js-pr-cli');
+    if (cli && window.SigsoPlatClientes && SigsoPlatClientes.enfocar) SigsoPlatClientes.enfocar(cli.getAttribute('data-pc'));
     return false;
   }
+  // Las líneas del gráfico se abren también con Enter o la barra espaciadora.
+  document.addEventListener('keydown', function (ev) {
+    var g = ev.target && ev.target.closest && ev.target.closest('.js-pr-cli');
+    if (!g || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+    ev.preventDefault();
+    g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
   function cambio(ev) {
     var t = ev.target;
     if (t.matches('.js-pr-celda')) { marcar(t); return true; }

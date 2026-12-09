@@ -55,7 +55,7 @@
       '. Cada evaluación pasa a nota con la escala al ' + x.exigencia + ' %.</p>';
     if (!ps.length) {
       h += U.card({ cuerpo: U.vacio({ icono: 'equipo', titulo: a.ve_todo ? 'Todavía no hay practicantes' : 'No tienes una práctica registrada',
-        texto: a.ve_todo ? 'Agrega a cada practicante en Clientes y plataformas › Equipo, con el rol «Practicante».' : 'Pídele a la encargada del departamento que te agregue como practicante.' }) });
+        texto: a.ve_todo ? 'Agrega a cada practicante en Clientes › Equipo, con el rol «Practicante».' : 'Pídele a la encargada del departamento que te agregue como practicante.' }) });
     } else {
       h += ps.map(function (p, i) { return ficha(p, x, i); }).join('');
     }

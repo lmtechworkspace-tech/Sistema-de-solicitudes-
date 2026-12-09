@@ -39,7 +39,7 @@
     var ps = x.personas || [];
     if (!ps.length) {
       return U.card({ cuerpo: U.vacio({ icono: 'equipo', titulo: 'Todavía no hay equipo',
-        texto: 'Quien administra agrega a las personas del departamento con «Equipo» en Clientes y plataformas. Después aquí se arma la ruta y las sesiones de cada una.' }) });
+        texto: 'Quien administra agrega a las personas del departamento con «Equipo» en la pestaña Clientes. Después aquí se arma la ruta y las sesiones de cada una.' }) });
     }
     var p = persona(x);
     var chips = ps.length > 1 ? '<div class="pc-filtros sx2-entra" style="--i:0">' + ps.map(function (q) {

@@ -172,8 +172,27 @@ function getHoy(db, data, contexto) {
     .sort((x, y) => String(x.fecha_limite || '9').localeCompare(String(y.fecha_limite || '9')));
   const cuentan = clientes.filter((c) => c.estado !== 'NO_APLICA');
   const fallas = leer_(db, 'PLAT_CHECKLIST').filter((c) => c.estado === 'FALLA').length;
+  // Mesa de control v3 (2026-12-09): una línea por cliente para el gráfico del traspaso. Solo datos
+  // anotados: el día en que llegó a cada etapa (historial), su próxima capacitación programada y la
+  // que pasó sin cerrar. No se proyecta nada.
+  const RANGO = { PENDIENTE: 0, CARGADO: 1, CAPACITADO: 2, OPERANDO: 3 };
+  const hitos = new Map();
+  leer_(db, 'PLAT_CLIENTES_HIST').filter((h) => h.campo === 'estado').sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))).forEach((h) => {
+    const r = RANGO[h.despues];
+    if (!r) return;
+    const m = hitos.get(h.cliente_id) || {};
+    const dia = new Date(Date.parse(h.fecha) - 3 * 3600e3).toISOString().slice(0, 10);
+    ['CARGADO', 'CAPACITADO', 'OPERANDO'].forEach((e) => { if (r >= RANGO[e] && !m[e]) m[e] = dia; });
+    hitos.set(h.cliente_id, m);
+  });
+  const lineas = cuentan.map((c) => {
+    const suyas = caps.filter((k) => k.cliente_id === c.cliente_id).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)));
+    const prox = suyas.find((k) => k.fecha >= hoy), atrasada = suyas.find((k) => k.fecha < hoy);
+    return { cliente_id: c.cliente_id, nombre: c.nombre, estado: c.estado, hitos: hitos.get(c.cliente_id) || {},
+      programada: prox ? prox.fecha : '', sin_cerrar: atrasada ? atrasada.fecha : '' };
+  });
   return {
-    hoy, meta: P_().META_TRASPASO,
+    hoy, meta: P_().META_TRASPASO, tope: P_().TOPE_TRASPASO, lineas,
     capacitaciones_hoy: caps.filter((c) => c.fecha === hoy).map(cap).sort(orden),
     capacitaciones_semana: caps.filter((c) => c.fecha > hoy && c.fecha <= semana).map(cap).sort(orden),
     sin_cerrar: caps.filter((c) => c.fecha < hoy).map(cap).sort(orden),

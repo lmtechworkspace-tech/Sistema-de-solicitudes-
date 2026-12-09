@@ -118,10 +118,10 @@
   }
   function rutBonito(r) { var p = String(r).split('-'); return p.length < 2 ? r : p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + p[1]; }
 
-  function capForm(c) {
+  function capForm(c, clienteId) {
     var x = d('capacitaciones');
     var nueva = !c;
-    c = c || { fecha: hoy(), estado: 'PROGRAMADA', modalidad: 'MEET', capacitador_email: '', asistentes: [] };
+    c = c || { fecha: hoy(), estado: 'PROGRAMADA', modalidad: 'MEET', capacitador_email: '', asistentes: [], cliente_id: clienteId || '' };
     var edita = x.acceso.edita;
     var conCerts = c.asistentes.some(function (a) { return a.certificado; });
     var campos =
@@ -253,10 +253,10 @@
       '</tbody></table></div><p class="pc-pie sx2-tenue">' + lista.length + ' de ' + todas.length + ' atenciones · Las de Gestión Integral llevan el n.º de ticket de la intranet de RLD.</p></section>';
   }
 
-  function sopForm(s) {
+  function sopForm(s, clienteId) {
     var x = d('soporte');
     var nueva = !s;
-    s = s || { fecha: hoy(), canal: 'WHATSAPP', estado: 'RESUELTO', materiales: [] };
+    s = s || { fecha: hoy(), canal: 'WHATSAPP', estado: 'RESUELTO', materiales: [], cliente_id: clienteId || '' };
     var edita = x.acceso.edita;
     var lista = '<datalist id="pt-mats">' + (x.materiales || []).map(function (m) { return '<option value="' + U.esc(m.codigo) + '">' + U.esc(m.titulo) + '</option>'; }).join('') + '</datalist>';
     U.formulario({
@@ -349,6 +349,14 @@
       if (x.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: x.error }) });
       return '<div class="pc-vista pt-vista--' + vista + '">' + (vista === 'soporte' ? vistaSoporte(x) : vistaCaps(x)) + '</div>';
     },
-    click: click, cambio: cambio, entrada: entrada
+    click: click, cambio: cambio, entrada: entrada,
+    // Desde Ctrl K o la ficha del cliente: una capacitación o atención nueva con el cliente ya elegido.
+    // Devuelve false si los datos de esa vista todavía no llegan (quien llama espera y reintenta).
+    nueva: function (vista, clienteId) {
+      var x = d(vista);
+      if (!x || x.error || !x.acceso || !x.acceso.edita) return false;
+      if (vista === 'soporte') sopForm(null, clienteId); else capForm(null, clienteId);
+      return true;
+    }
   };
 })();
