@@ -17,11 +17,10 @@ concurrency:
   group: "pages"
   cancel-in-progress: true
 
+# Dos trabajos, como la plantilla oficial de GitHub: «empaquetar» y luego «publicar». Con uno solo, el paso de
+# publicar a veces no encontraba el paquete recién subido («No artifacts named github-pages», dic-2026).
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar el repositorio
@@ -50,6 +49,13 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: "frontend"
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Publicar en GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
