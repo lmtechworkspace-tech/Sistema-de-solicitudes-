@@ -16,8 +16,21 @@
 
   var U = UIv2;
   var ctx_ = null; // { api, aviso, datos, guardar, pintar, ir }
-  var filtro_ = 'abiertos', busca_ = '', tipoF_ = '', ficha_ = null;
-  var TONO_ESTADO = { RECIBIDO: 'alerta', ASIGNADO: 'info', EN_CURSO: 'primario', ESPERANDO: 'neutro', ESCALADO: 'neutro', POR_REVISAR: 'info', RESUELTO: 'ok', CERRADO: 'neutro', CANCELADO: 'neutro' };
+  // ficha_: { id, d } con la ficha en un cajón; { id, alLado: true } con la ficha al lado de la Bandeja.
+  var filtro_ = 'abiertos', busca_ = '', tipoF_ = '', ficha_ = null, sel_ = null;
+  // Plantilla 3.0: toda pastilla lleva punto y palabra; el color dice lo mismo que la palabra.
+  var TONO_ESTADO = { RECIBIDO: 'am', ASIGNADO: 'pr', EN_CURSO: 'pr', ESPERANDO: 'gr', ESCALADO: 'gr', POR_REVISAR: 'pr', RESUELTO: 'ok', CERRADO: 'gr', CANCELADO: 'gr' };
+  var TONO_PLAZO = { er: 'er', am: 'am', ok: 'ok', gris: 'gr', fin: 'gr' };
+  // Los abiertos en cuatro grupos que no se pisan (los mismos de «Hoy»): suman el total.
+  var GRUPOS = [
+    ['venc', 'Atrasados', '#C2362B'], ['hoy', 'Vencen hoy', '#E0952F'], ['plazo', 'En plazo', '#0B6478'], ['detenidos', 'Plazo detenido', '#B8C2CC']
+  ];
+  function grupo(p) { var pl = p.plazo || {}; return pl.vencido ? 'venc' : pl.tono === 'gris' ? 'detenidos' : pl.hoy ? 'hoy' : 'plazo'; }
+  function pill(tono, txt) { return '<span class="p4-pill p4-pill--' + tono + '">' + U.esc(txt) + '</span>'; }
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function unirY(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+  // La ficha va al lado de la lista solo si hay ancho para las dos.
+  function alLado() { return !!(window.matchMedia && window.matchMedia('(min-width: 1280px)').matches); }
   var ABIERTOS = ['RECIBIDO', 'ASIGNADO', 'EN_CURSO', 'ESPERANDO', 'ESCALADO', 'POR_REVISAR'];
   var DETENIDOS = ['ESPERANDO', 'ESCALADO'];
 
@@ -43,9 +56,9 @@
   function soyYo(x, email) { return !!email && (x.acceso.correos || []).indexOf(String(email).toLowerCase()) !== -1; }
   function plazoHtml(p) {
     var pl = p.plazo || {};
-    return '<span class="pd-plazo pd-plazo--' + U.esc(pl.tono || 'gris') + '">' + U.esc(pl.texto || '') + '</span>';
+    return pl.texto ? pill(TONO_PLAZO[pl.tono] || 'gr', pl.texto) : '';
   }
-  function estadoHtml(x, p) { return U.badge(nombreEstado(x, p.estado), TONO_ESTADO[p.estado] || 'neutro'); }
+  function estadoHtml(x, p) { return pill(TONO_ESTADO[p.estado] || 'gr', nombreEstado(x, p.estado)); }
   function quePide(x, p) {
     return [p.tipo_nombre, p.cliente, p.plataforma ? nombrePlat(x, p.plataforma) : ''].filter(Boolean).join(' · ');
   }
@@ -194,42 +207,105 @@
   }
 
   // --- Bandeja ---------------------------------------------------------------------------------
+  // [id, nombre, prueba, oculto]: los ocultos no son pestaña; se eligen desde el reparto de arriba.
   var FILTROS = [
     ['abiertos', 'Abiertos', abierto],
     ['sin', 'Sin asignar', function (p) { return abierto(p) && !p.responsable_email; }],
     ['mios', 'Míos', function (p, x) { return abierto(p) && soyYo(x, p.responsable_email); }],
-    ['venc', 'Vencidos', function (p) { return abierto(p) && p.plazo && p.plazo.vencido; }],
+    ['venc', 'Atrasados', function (p) { return abierto(p) && grupo(p) === 'venc'; }],
     ['revisar', 'Por revisar', function (p) { return p.estado === 'POR_REVISAR'; }],
-    ['detenidos', 'Detenidos', function (p) { return DETENIDOS.indexOf(p.estado) !== -1; }],
-    ['resueltos', 'Resueltos y cerrados', function (p) { return !abierto(p); }]
+    ['resueltos', 'Resueltos y cerrados', function (p) { return !abierto(p); }],
+    ['hoy', 'Vencen hoy', function (p) { return abierto(p) && grupo(p) === 'hoy'; }, true],
+    ['plazo', 'En plazo', function (p) { return abierto(p) && grupo(p) === 'plazo'; }, true],
+    ['detenidos', 'Plazo detenido', function (p) { return abierto(p) && grupo(p) === 'detenidos'; }, true]
   ];
+  // Cabecera 3.0 de la Bandeja: una frase con lo que importa, no un título.
+  function tituloBandeja(x) {
+    if (!x || x.error || !x.acceso) return null;
+    var ab = (x.bandeja || []).filter(abierto);
+    var n = { venc: 0, hoy: 0, plazo: 0, detenidos: 0 };
+    ab.forEach(function (p) { n[grupo(p)]++; });
+    var sin = ab.filter(function (p) { return !p.responsable_email; }).length;
+    var rev = ab.filter(function (p) { return p.estado === 'POR_REVISAR'; }).length;
+    var partes = [];
+    if (n.venc) partes.push(plural(n.venc, 'atrasado', 'atrasados'));
+    if (n.hoy) partes.push(plural(n.hoy, 'vence hoy', 'vencen hoy'));
+    if (sin) partes.push(sin + ' sin asignar');
+    if (rev && x.acceso.encarga) partes.push(rev + ' por revisar');
+    return {
+      titulo: ab.length ? plural(ab.length, 'pedido abierto', 'pedidos abiertos') : 'Sin pedidos abiertos',
+      sub: !ab.length ? 'Cuando alguien pida algo al departamento, aparece aquí.' : partes.length ? 'De ellos, ' + unirY(partes) + '.' : 'Todos van en plazo.'
+    };
+  }
+  // El reparto de los abiertos: una barra y cuatro grupos que suman el total; cada grupo filtra la lista.
+  function repartoHtml(x, ab) {
+    var n = { venc: 0, hoy: 0, plazo: 0, detenidos: 0 };
+    ab.forEach(function (p) { n[grupo(p)]++; });
+    var barra = ab.length ? GRUPOS.filter(function (g) { return n[g[0]]; }).map(function (g) {
+      return '<span style="width:' + (100 * n[g[0]] / ab.length).toFixed(1) + '%;background:' + g[2] + '"></span>';
+    }).join('') : '';
+    return '<section class="p4-card p4-reparto sx2-entra" style="--i:1" aria-label="Cómo van los pedidos abiertos">' +
+      '<div class="p4-reparto__cab"><span class="p4-reparto__n">' + ab.length + '</span><span class="p4-reparto__de">' + (ab.length === 1 ? 'pedido abierto' : 'pedidos abiertos') + ', por su plazo</span></div>' +
+      '<span class="p4-barra p4-barra--alta" aria-hidden="true">' + barra + '</span>' +
+      '<div class="p4-reparto__grupos">' + GRUPOS.map(function (g) {
+        return '<button type="button" class="p4-grupo js-pd-f' + (filtro_ === g[0] ? ' es-activo' : '') + (g[0] === 'venc' && n.venc ? ' p4-grupo--er' : '') + '" data-v="' + g[0] + '" aria-pressed="' + (filtro_ === g[0]) + '">' +
+          '<i style="background:' + g[2] + '"></i><span>' + g[1] + '</span><b>' + n[g[0]] + '</b></button>';
+      }).join('') + '</div></section>';
+  }
+  function filaBandeja(x, p, sel) {
+    var plat = p.plataforma ? '<span class="p4-plat">' + U.esc(nombrePlat(x, p.plataforma)) + '</span>' : '';
+    var origen = p.por_cliente ? ((x.canales || []).filter(function (c) { return c.id === p.canal; })[0] || {}).nombre || '' : 'pidió ' + (p.solicitante || '');
+    return '<tr class="js-pd-abrir pd-fila' + (p.plazo && p.plazo.vencido && abierto(p) ? ' pd-fila--venc' : '') + (sel ? ' es-sel' : '') + '" data-ped="' + U.esc(p.pedido_id) + '"' + (sel ? ' aria-current="true"' : '') + '>' +
+      '<td class="p4-td-plazo">' + (abierto(p) ? plazoHtml(p) : estadoHtml(x, p)) + '</td>' +
+      '<td class="p4-td-ped"><button type="button" class="p4-ped"><span class="p4-ped__num">' + U.esc(p.numero) + ' · ' + U.esc(p.tipo_nombre || '') + '</span>' +
+        '<b>' + U.esc(p.titulo) + '</b><small>' + U.esc(origen) + '</small></button></td>' +
+      '<td class="p4-td-cli">' + (p.cliente ? '<span class="p4-cli">' + U.esc(p.cliente) + '</span>' : '<span class="p4-nada">—</span>') + plat + '</td>' +
+      '<td class="p4-td-resp">' + (p.responsable ? '<span class="p4-resp">' + U.avatar({ nombre: p.responsable, email: p.responsable_email }, 'sm') + '<span>' + U.esc(p.responsable) + '</span></span>' : pill('am', 'Sin asignar')) + '</td>' +
+      '<td class="p4-td-est">' + (abierto(p) ? estadoHtml(x, p) : '') + '</td></tr>';
+  }
+  // La ficha al lado: la misma ficha del cajón, con su cabecera y la barra del plazo.
+  function fichaLado(x, p) {
+    var pl = p.plazo || {};
+    var barra = abierto(p) && pl.pct !== undefined && pl.tono !== 'gris' ? '<div class="p4-fplazo"><span class="p4-fplazo__barra p4-fplazo--' + (TONO_PLAZO[pl.tono] || 'gr') + '"><span style="width:' + Math.max(2, Math.min(100, pl.pct || 0)) + '%"></span></span>' +
+      '<small>' + (pl.vencido ? 'Se pasó del plazo' : (pl.pct || 0) + ' % del plazo ya usado') + '</small></div>' : '';
+    return '<aside class="p4-card p4-ficha sx2-entra" style="--i:3" aria-label="Ficha del pedido ' + U.esc(p.numero) + '">' +
+      '<div class="p4-ficha__cab"><span class="p4-ped__num">' + U.esc(p.numero) + ' · ' + U.esc(p.tipo_nombre || '') + '</span>' +
+      '<h2>' + U.esc(p.titulo) + '</h2><div class="p4-ficha__pills">' + estadoHtml(x, p) + (abierto(p) ? plazoHtml(p) : '') + (p.revisado ? pill('ok', 'Revisado') : '') + '</div>' + barra + '</div>' +
+      fichaHtml(x, p, true) + '</aside>';
+  }
   function vistaBandeja(x) {
     var b = x.bandeja || [];
+    var ab = b.filter(abierto);
     var f = FILTROS.filter(function (y) { return y[0] === filtro_; })[0] || FILTROS[0];
-    var chips = '<div class="pc-filtros sx2-entra" style="--i:1">' + FILTROS.map(function (y) {
+    var pestanas = '<div class="p4-tabs" role="tablist">' + FILTROS.filter(function (y) { return !y[3]; }).map(function (y) {
       var n = b.filter(function (p) { return y[2](p, x); }).length;
-      return U.chip({ texto: y[1], n: n, activo: filtro_ === y[0], tono: (y[0] === 'venc' && n) ? 'critico' : (y[0] === 'sin' && n) ? 'alerta' : null, clase: 'js-pd-f', datos: { v: y[0] } });
+      var activo = filtro_ === y[0] || (y[0] === 'abiertos' && f[3]);
+      return '<button type="button" role="tab" class="p4-tab js-pd-f' + (activo ? ' es-activo' : '') + (y[0] === 'venc' && n ? ' p4-tab--er' : y[0] === 'sin' && n ? ' p4-tab--am' : '') + '" data-v="' + y[0] + '" aria-selected="' + activo + '">' +
+        U.esc(y[1]) + ' <b>' + n + '</b></button>';
     }).join('') + '</div>';
-    var barra = '<div class="pc-barra sx2-entra" style="--i:2"><input type="search" class="sx2-input js-pd-busca" id="pd-busca" placeholder="Buscar n.º, cliente, pedido o persona…" value="' + U.esc(busca_) + '" />' +
+    var aviso = f[3] ? '<p class="p4-filtro">Mostrando: <b>' + U.esc(f[1].toLowerCase()) + '</b> <button type="button" class="sx2-enlace js-pd-f" data-v="abiertos">Ver todos los abiertos</button></p>' : '';
+    var barra = '<div class="pc-barra"><input type="search" class="sx2-input js-pd-busca" id="pd-busca" placeholder="Buscar n.º, cliente, pedido o persona…" value="' + U.esc(busca_) + '" />' +
       '<select class="sx2-input js-pd-tipof" aria-label="Tipo"><option value="">Todos los tipos</option>' + (x.tipos || []).map(function (t) {
         return '<option value="' + U.esc(t.id) + '"' + (t.id === tipoF_ ? ' selected' : '') + '>' + U.esc(t.nombre) + '</option>';
       }).join('') + '</select></div>';
     var q = norm(busca_);
     var filas = b.filter(function (p) { return f[2](p, x); }).filter(function (p) { return !tipoF_ || p.tipo === tipoF_; })
       .filter(function (p) { return !q || norm([p.numero, p.titulo, p.cliente, p.responsable, p.solicitante, p.contacto, p.tipo_nombre].join(' ')).indexOf(q) !== -1; });
+    // Con ancho, la ficha va al lado: la elegida o, si no está en la lista, la primera (la más urgente).
+    var lado = alLado() && filas.length;
+    // Si el elegido salió de la lista por lo que se acaba de hacer (p. ej. quedó resuelto), sigue a la vista.
+    var sel = lado ? (filas.filter(function (p) { return p.pedido_id === sel_; })[0] || b.filter(function (p) { return p.pedido_id === sel_; })[0] || filas[0]) : null;
+    if (lado && !(ficha_ && ficha_.d)) ficha_ = { id: sel.pedido_id, alLado: true };
+    if (!lado && ficha_ && ficha_.alLado) ficha_ = null;
     var tabla = !filas.length ? U.vacio({ icono: 'bandeja', titulo: b.length ? 'Nada con ese filtro' : 'Todavía no hay pedidos',
-        texto: b.length ? 'Prueba con otro filtro o borra la búsqueda.' : 'Cuando alguien pida algo al departamento, o registres lo que llegue de un cliente, aparece aquí.',
-        accion: x.acceso.equipo ? U.boton({ texto: 'Registrar un pedido', icono: 'mas', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'nuevopedido' } }) : '' })
-      : '<div class="pd-tabla-envoltura"><table class="sx2-tabla pc-tabla pd-tabla"><thead><tr><th>N.º</th><th>Pedido</th><th>Responsable</th><th>Estado</th><th>Plazo</th></tr></thead><tbody>' +
-        filas.map(function (p) {
-          return '<tr class="js-pd-abrir pd-fila' + (p.plazo && p.plazo.vencido ? ' pd-fila--venc' : '') + '" data-ped="' + U.esc(p.pedido_id) + '">' +
-            '<td class="pd-num">' + U.esc(p.numero) + '</td>' +
-            '<td><button type="button" class="pc-nombre">' + U.esc(p.titulo) + '</button><span class="pc-rut">' + U.esc(quePide(x, p)) +
-              (p.por_cliente ? ' · ' + U.esc((x.canales.filter(function (c) { return c.id === p.canal; })[0] || {}).nombre || '') : ' · pidió ' + U.esc(p.solicitante)) + '</span></td>' +
-            '<td>' + (p.responsable ? U.esc(p.responsable) : '<span class="pd-sin">Sin asignar</span>') + '</td>' +
-            '<td>' + estadoHtml(x, p) + '</td><td>' + plazoHtml(p) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-    return chips + barra + U.card({ i: 3, sinRelleno: !!filas.length, cuerpo: tabla });
+        texto: b.length ? 'Prueba con otra pestaña o borra la búsqueda.' : 'Cuando alguien pida algo al departamento, o registres lo que llegue de un cliente, aparece aquí.',
+        accion: x.acceso.equipo && !b.length ? U.boton({ texto: 'Registrar un pedido', icono: 'mas', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'nuevopedido' } }) : '' })
+      : '<div class="pd-tabla-envoltura"><table class="p4-tabla"><thead><tr><th>Plazo</th><th>Pedido</th><th class="p4-td-cli">Cliente</th><th class="p4-td-resp">Lo tiene</th><th class="p4-td-est">Estado</th></tr></thead><tbody>' +
+        filas.map(function (p) { return filaBandeja(x, p, sel && sel.pedido_id === p.pedido_id); }).join('') + '</tbody></table></div>' +
+        '<p class="p4-pie">' + plural(filas.length, 'pedido', 'pedidos') + (f[0] === 'abiertos' ? ', del plazo más corto al más holgado' : '') + '</p>';
+    var lista = '<section class="p4-card p4-lista sx2-entra" style="--i:2">' + pestanas + aviso + barra + tabla + '</section>';
+    return (ab.length || b.length ? repartoHtml(x, ab) : '') +
+      '<div class="p4-bj' + (lado ? ' p4-bj--lado' : '') + '">' + lista + (lado ? fichaLado(x, sel) : '') + '</div>';
   }
 
   // --- Mis pedidos ---------------------------------------------------------------------------------
@@ -307,7 +383,7 @@
       comentar: a.equipo || esSol || a.rol === 'GERENCIA'
     };
   }
-  function fichaHtml(x, p) {
+  function fichaHtml(x, p, lado) {
     var pu = puede(x, p);
     var t = tipoDe(x, p.tipo) || { campos: [] };
     var datos = [['Cliente', p.cliente], ['Plataforma', nombrePlat(x, p.plataforma)],
@@ -349,34 +425,42 @@
     var hist = '<h3 class="pd-h3">Historia</h3><ol class="pd-hist">' + p.historia.slice().reverse().map(function (h) {
       return '<li><span class="pd-hist__cuando">' + U.esc(cuando(h.fecha)) + ' · ' + U.esc(h.quien) + '</span>' + U.esc(h.texto || h.accion) + '</li>';
     }).join('') + '</ol>';
-    return '<div class="pd-ficha"><div class="pd-ficha__estado">' + estadoHtml(x, p) + plazoHtml(p) + (p.revisado ? U.badge('Revisado', 'ok') : '') + '</div>' +
+    return '<div class="pd-ficha">' + (lado ? '' : '<div class="pd-ficha__estado">' + estadoHtml(x, p) + plazoHtml(p) + (p.revisado ? pill('ok', 'Revisado') : '') + '</div>') +
       preg + dl + det + pasos + acciones + hist + '</div>';
   }
   function buscar(x, id) { return (x.bandeja || []).concat(x.mios || []).filter(function (p) { return p.pedido_id === id; })[0]; }
+  // Un botón o un paso de la ficha (en el cajón o al lado de la Bandeja). caja: el elemento que la contiene.
+  function botonFicha(caja, btn) {
+    if (!btn || btn.disabled) return;
+    var acc = btn.getAttribute('data-acc');
+    var nota = (caja.querySelector('.js-pd-nota') || {}).value || '';
+    var extra = { texto: nota.trim() };
+    if (acc === 'asignar') extra.responsable_email = (caja.querySelector('.js-pd-a') || {}).value || '';
+    if (acc === 'escalar') extra.solicitud_ref = ((caja.querySelector('.js-pd-ref') || {}).value || '').trim();
+    if (acc === 'cancelar' && !window.confirm('¿Cancelar este pedido? Queda en la historia con el motivo que escribiste.')) return;
+    btn.disabled = true;
+    accion(acc, extra);
+  }
+  function pasoFicha(c) { accion('paso', { indice: Number(c.getAttribute('data-i')), hecho: c.checked }); }
   function abrirFicha(id) {
     var x = x_();
     var p = x && buscar(x, id);
     if (!p) return;
+    if (alLado() && document.querySelector('.pd-vista--bandejaped') && (x.bandeja || []).indexOf(p) !== -1) {
+      sel_ = id;
+      if (ficha_ && ficha_.d) ficha_.d.cerrar && ficha_.d.cerrar(true);
+      ficha_ = { id: id, alLado: true };
+      ctx_.pintar();
+      var fl = document.querySelector('.p4-ficha');
+      if (fl && fl.getBoundingClientRect().top < 0) fl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
     var d = U.drawer({ titulo: p.numero + ' · ' + p.titulo, subtitulo: '<span class="bb3-sub">' + U.esc(p.tipo_nombre) + '</span>', cuerpo: fichaHtml(x, p),
       alCerrar: function () { if (ficha_ && ficha_.d === d) ficha_ = null; } });
     d.el.classList.add('sx2-drawer--ancho');
     ficha_ = { d: d, id: id };
-    d.el.addEventListener('change', function (ev) {
-      var c = ev.target.closest('.js-pd-paso');
-      if (c) accion('paso', { indice: Number(c.getAttribute('data-i')), hecho: c.checked });
-    });
-    d.el.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('.js-pd-acc');
-      if (!btn || btn.disabled) return;
-      var acc = btn.getAttribute('data-acc');
-      var nota = (d.el.querySelector('.js-pd-nota') || {}).value || '';
-      var extra = { texto: nota.trim() };
-      if (acc === 'asignar') extra.responsable_email = (d.el.querySelector('.js-pd-a') || {}).value || '';
-      if (acc === 'escalar') extra.solicitud_ref = ((d.el.querySelector('.js-pd-ref') || {}).value || '').trim();
-      if (acc === 'cancelar' && !window.confirm('¿Cancelar este pedido? Queda en la historia con el motivo que escribiste.')) return;
-      btn.disabled = true;
-      accion(acc, extra);
-    });
+    d.el.addEventListener('change', function (ev) { var c = ev.target.closest('.js-pd-paso'); if (c) pasoFicha(c); });
+    d.el.addEventListener('click', function (ev) { botonFicha(d.el, ev.target.closest('.js-pd-acc')); });
   }
   var TXT_OK = { tomar: 'Lo tomaste.', asignar: 'Pedido asignado.', iniciar: 'En curso.', esperar: 'Plazo detenido: esperando al cliente.', escalar: 'Escalado: el plazo queda detenido.',
     reanudar: 'El plazo vuelve a correr.', resolver: 'Pedido resuelto.', visto_bueno: 'Visto bueno dado.', corregir: 'Se pidió la corrección.', responder: 'Respuesta enviada.',
@@ -400,7 +484,7 @@
     ctx_.api('getPedidosPlataformas', {}).then(function (r) {
       if (r && r.ok) ctx_.guardar(r.data);
       ctx_.pintar();
-      if (ficha_) { var x = x_(), p = x && buscar(x, ficha_.id); if (p) ficha_.d.cuerpo(fichaHtml(x, p)); }
+      if (ficha_ && ficha_.d) { var x = x_(), p = x && buscar(x, ficha_.id); if (p) ficha_.d.cuerpo(fichaHtml(x, p)); }
       if (despues) despues();
     });
   }
@@ -409,12 +493,15 @@
   function click(ev) {
     var t = ev.target;
     var ti = t.closest('.js-pd-tipo'); if (ti) { formNuevo(ti.getAttribute('data-tipo')); return true; }
-    var f = t.closest('.js-pd-f'); if (f) { filtro_ = f.getAttribute('data-v'); ctx_.pintar(); return true; }
+    var f = t.closest('.js-pd-f'); if (f) { filtro_ = f.getAttribute('data-v'); sel_ = null; ctx_.pintar(); return true; }
+    var fl = t.closest('.p4-ficha');
+    if (fl) { var bt = t.closest('.js-pd-acc'); if (bt) botonFicha(fl, bt); return !!bt; }
     var ab = t.closest('.js-pd-abrir'); if (ab) { abrirFicha(ab.getAttribute('data-ped')); return true; }
     var te = t.closest('.js-pd-tipoedit'); if (te) { formTipo(te.getAttribute('data-tipo')); return true; }
     return false;
   }
   function cambio(ev) {
+    var c = ev.target.closest('.p4-ficha .js-pd-paso'); if (c) { pasoFicha(c); return true; }
     if (!ev.target.matches('.js-pd-tipof')) return false;
     tipoF_ = ev.target.value; ctx_.pintar(); return true;
   }
@@ -433,6 +520,8 @@
 
   window.SigsoPlatPedidos = {
     conectar: function (ctx) { ctx_ = ctx; },
+    // Plantilla 3.0: la Bandeja da su frase de cabecera.
+    titulo: function (vista, x) { return vista === 'bandejaped' ? tituloBandeja(x) : null; },
     acciones: function (vista, x) {
       if (!x || x.error || !x.acceso) return '';
       if ((vista === 'midia' || vista === 'bandejaped') && x.acceso.equipo) return U.boton({ texto: 'Registrar pedido', icono: 'mas', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'nuevopedido' } });
@@ -442,7 +531,11 @@
     html: function (vista, x) {
       if (!x) return U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6);
       if (x.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: x.error }) });
-      if (enfocar_ && vista === 'bandejaped') { var idE = enfocar_; enfocar_ = null; setTimeout(function () { abrirFicha(idE); }, 0); }
+      if (enfocar_ && vista === 'bandejaped') {
+        var idE = enfocar_; enfocar_ = null;
+        if (alLado()) { sel_ = idE; var fE = FILTROS.filter(function (y) { return y[0] === filtro_; })[0]; if (fE && !fE[2](buscar(x, idE) || {}, x)) filtro_ = 'abiertos'; }
+        else setTimeout(function () { abrirFicha(idE); }, 0);
+      }
       var cuerpo = vista === 'midia' ? vistaMiDia(x) : vista === 'nuevopedido' ? vistaNuevo(x) : vista === 'bandejaped' ? vistaBandeja(x) : vista === 'tipospedido' ? vistaTipos(x) : vistaMios(x);
       return '<div class="pc-vista pd-vista--' + vista + '">' + cuerpo + '</div>';
     },

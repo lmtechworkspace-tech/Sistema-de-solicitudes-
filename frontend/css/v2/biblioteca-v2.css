@@ -1106,3 +1106,102 @@ button.p4-cifra:focus-visible { outline: 3px solid var(--sx-primario); outline-o
   .p4-toca__q { min-width: 0; flex-basis: 100%; }
   .p4-ets__total span { grid-column: 1 / -1; order: 3; }
 }
+
+/* === Plataformas 3.0 · Bandeja de pedidos (2026-12-09) ===========================================
+   Arriba, los abiertos repartidos por plazo (suman el total y cada grupo filtra); debajo, la lista con
+   pestañas y, si hay ancho, la ficha del pedido al lado (la misma del cajón). */
+.pd-vista--bandejaped { display: flex; flex-direction: column; gap: 16px; }
+.p4-reparto { gap: 12px; }
+.p4-reparto__cab { display: flex; align-items: baseline; gap: 10px; }
+.p4-reparto__n { font-size: 2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--sx-texto); font-variant-numeric: tabular-nums; }
+.p4-reparto__de { font-size: .9375rem; color: var(--sx-texto-2); }
+.p4-barra--alta { height: 12px; }
+.p4-reparto__grupos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.p4-grupo { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--sx-borde); border-radius: 12px; background: var(--sx-superficie); font: inherit; font-size: .875rem; color: var(--sx-texto-2); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.p4-grupo i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.p4-grupo b { margin-left: auto; font-size: 1.125rem; color: var(--sx-texto); font-variant-numeric: tabular-nums; }
+.p4-grupo:hover { border-color: var(--sx-primario); }
+.p4-grupo.es-activo { border-color: var(--sx-primario); background: #E0EEF1; color: #0A4E5D; }
+.p4-grupo--er, .p4-grupo--er b { color: #A12B22; font-weight: 600; }
+.p4-grupo:focus-visible, .p4-tab:focus-visible, .p4-ped:focus-visible { outline: 3px solid var(--sx-primario); outline-offset: 2px; }
+
+.p4-bj { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.p4-bj--lado { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); }
+.p4-lista { padding: 0 0 8px; gap: 0; overflow: hidden; }
+.p4-lista > .pc-barra { padding: 14px 20px 10px; }
+.p4-lista > .sx2-vacio { padding: 20px; }
+
+.p4-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--sx-borde); overflow-x: auto; scrollbar-width: none; }
+.p4-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 14px 10px 12px; border: 0; background: none; font: inherit; font-size: .875rem; font-weight: 600; color: var(--sx-texto-2); white-space: nowrap; cursor: pointer; }
+.p4-tab b { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--sx-superficie-2, #EEF1F4); font-size: .75rem; text-align: center; color: var(--sx-texto-2); font-variant-numeric: tabular-nums; }
+.p4-tab:hover { color: var(--sx-texto); }
+.p4-tab.es-activo { color: var(--sx-primario); }
+.p4-tab.es-activo::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--sx-primario); }
+.p4-tab.es-activo b { background: #E0EEF1; color: #0A4E5D; }
+.p4-tab--er b { background: #FBE3E1; color: #A12B22; }
+.p4-tab--am b { background: #FCEDD8; color: #8A4A07; }
+.p4-filtro { margin: 12px 20px 0; font-size: .875rem; color: var(--sx-texto-2); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.p4-filtro .sx2-enlace { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+
+.p4-tabla { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.p4-tabla th { padding: 8px 12px; text-align: left; font-size: .75rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--sx-texto-3); border-bottom: 1px solid var(--sx-borde); background: var(--sx-superficie-2, #F6F8FA); }
+.p4-tabla th:first-child, .p4-tabla td:first-child { padding-left: 20px; }
+.p4-tabla td { padding: 12px; vertical-align: middle; border-bottom: 1px solid var(--sx-borde-suave, #EEF1F4); }
+.p4-tabla tr:last-child td { border-bottom: 0; }
+.p4-tabla .pd-fila:hover td { background: var(--sx-superficie-2, #F6F8FA); }
+.p4-tabla .pd-fila.es-sel td { background: #EDF5F7; }
+.p4-tabla .pd-fila.es-sel td:first-child { box-shadow: inset 3px 0 0 var(--sx-primario); }
+.p4-tabla .pd-fila--venc td:first-child { box-shadow: inset 3px 0 0 #C2362B; }
+.p4-td-plazo { width: 1%; white-space: nowrap; }
+.p4-ped { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--sx-texto); cursor: pointer; min-width: 0; }
+.p4-ped b { font-weight: 600; font-size: .9375rem; line-height: 1.3; }
+.p4-ped small { font-size: .75rem; color: var(--sx-texto-3); }
+.p4-ped__num { font-size: .75rem; font-weight: 600; color: var(--sx-texto-3); font-variant-numeric: tabular-nums; }
+.p4-cli { display: block; font-weight: 500; color: var(--sx-texto); }
+.p4-plat { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 6px; background: var(--sx-superficie-2, #EEF1F4); font-size: .75rem; font-weight: 600; color: var(--sx-texto-2); }
+.p4-resp { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.p4-td-est { white-space: nowrap; }
+.p4-lista .p4-pie { padding: 10px 20px 4px; font-size: .8125rem; color: var(--sx-texto-3); }
+
+.p4-ficha { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; gap: 16px; }
+.p4-ficha__cab { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--sx-borde); }
+.p4-ficha__cab h2 { font-size: 1.25rem; line-height: 1.3; }
+.p4-ficha__pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.p4-fplazo { display: flex; flex-direction: column; gap: 4px; }
+.p4-fplazo small { font-size: .75rem; color: var(--sx-texto-3); }
+.p4-fplazo__barra { display: block; height: 8px; border-radius: 999px; background: var(--sx-superficie-2, #EEF1F4); overflow: hidden; }
+.p4-fplazo__barra > span { display: block; height: 100%; border-radius: inherit; background: #0B6478; }
+.p4-fplazo--am > span { background: #E0952F; }
+.p4-fplazo--er > span { background: #C2362B; }
+.p4-ficha .pd-ficha { gap: 16px; }
+.p4-ficha .pd-acciones { background: var(--sx-superficie-2, #F6F8FA); border-radius: 12px; }
+
+[data-tema="oscuro"] .p4-grupo.es-activo, [data-tema="oscuro"] .p4-tab.es-activo b { background: rgba(95, 183, 200, .16); color: #B5E2EA; }
+[data-tema="oscuro"] .p4-grupo--er, [data-tema="oscuro"] .p4-grupo--er b { color: #F4A79E; }
+[data-tema="oscuro"] .p4-tab--er b { background: rgba(232, 107, 94, .16); color: #F4A79E; }
+[data-tema="oscuro"] .p4-tab--am b { background: rgba(242, 187, 92, .16); color: #F2BB5C; }
+[data-tema="oscuro"] .p4-tabla .pd-fila.es-sel td { background: rgba(95, 183, 200, .1); }
+[data-tema="oscuro"] .p4-tab.es-activo { color: #8FD3E0; }
+[data-tema="oscuro"] .p4-tab.es-activo::after { background: #5FB7C8; }
+[data-tema="oscuro"] .p4-fplazo__barra > span { background: #5FB7C8; }
+[data-tema="oscuro"] .p4-fplazo--am > span { background: #E0952F; }
+[data-tema="oscuro"] .p4-fplazo--er > span { background: #E86B5E; }
+
+@media (max-width: 1100px) {
+  .p4-tabla .p4-td-est { display: none; }
+}
+@media (max-width: 760px) {
+  .p4-reparto__grupos { grid-template-columns: 1fr 1fr; }
+  .p4-tabla thead { display: none; }
+  .p4-tabla, .p4-tabla tbody, .p4-tabla tr, .p4-tabla td { display: block; }
+  .p4-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 16px; border-bottom: 1px solid var(--sx-borde-suave, #EEF1F4); }
+  .p4-tabla td, .p4-tabla td:first-child { padding: 0; border: 0; width: auto; min-width: 0; }
+  .p4-tabla .p4-td-ped { grid-column: 1; grid-row: 1; }
+  .p4-tabla .p4-td-plazo { grid-column: 2; grid-row: 1; justify-self: end; }
+  .p4-tabla .p4-td-cli { grid-column: 1 / -1; font-size: .8125rem; }
+  .p4-tabla .p4-td-cli .p4-cli { display: inline; margin-right: 6px; }
+  .p4-tabla .p4-td-resp { grid-column: 1 / -1; font-size: .8125rem; }
+  .p4-tabla .pd-fila--venc td:first-child, .p4-tabla .pd-fila.es-sel td:first-child { box-shadow: none; }
+  .p4-tabla .pd-fila--venc { box-shadow: inset 3px 0 0 #C2362B; }
+  .p4-lista > .pc-barra { padding: 12px 16px 8px; }
+}
