@@ -535,7 +535,9 @@ const COLUMNAS = {
     'usuario_email', 'persona_nombre', 'persona_rut', 'cargo', 'fecha', 'pct', 'version', 'activo'
   ],
   BIBLIOTECA_ENVIOS: [
-    'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha'
+    'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha',
+    // 2026-12-09: si el destinatario es un cliente de Plataformas, queda ligado (ficha y reportes del cliente).
+    'cliente_id'
   ],
   // Módulo Plataformas, etapa 1 (2026-12-08, logica/plataformas.js): clientes, sus plataformas y el traspaso.
   PLAT_CLIENTES: [
@@ -551,6 +553,8 @@ const COLUMNAS = {
   PLAT_SOPORTE: ['soporte_id', 'cliente_id', 'fecha', 'plataforma', 'canal', 'consulta_de', 'tema', 'resumen', 'ticket', 'estado', 'materiales', 'atendido_por', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
   PLAT_MODULOS: ['modulo_id', 'plataforma', 'nombre', 'orden', 'activo', 'creado_en', 'creado_por'],
   PLAT_CHECKLIST: ['checklist_id', 'cliente_id', 'modulo_id', 'estado', 'nota', 'actualizado_en', 'actualizado_por'],
+  PLAT_RUTAS: ['ruta_id', 'usuario_email', 'codigos', 'actualizado_en', 'actualizado_por'],
+  PLAT_SESIONES: ['sesion_id', 'usuario_email', 'fecha', 'hora', 'plataforma', 'tema', 'instructor', 'estado', 'nota', 'comentario', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
   PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [

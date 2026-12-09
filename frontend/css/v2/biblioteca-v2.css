@@ -528,3 +528,25 @@ span.pr-celda { display: inline-block; text-align: center; cursor: default; }
 .pr-uso b { text-align: right; font-variant-numeric: tabular-nums; }
 .pr-uso .sx2-tenue { font-size: .6875rem; }
 .pr-falla { font: 700 .625rem var(--fuente); color: #b91c1c; }
+
+/* Plataformas · Formación del equipo (plataformas-equipo-v2.js) y cierre del análisis */
+.pe-vista .sx2-card { margin-bottom: 16px; }
+.pe-avance { margin-bottom: 6px; }
+.pe-avance .pr-barra { height: 10px; }
+.pe-ruta { list-style: none; margin: 0; padding: 0; }
+.pe-ruta li { display: grid; grid-template-columns: 20px 70px minmax(0, 1fr) 56px 84px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--sx-borde); font-size: .8125rem; }
+.pe-ruta li:last-child { border-bottom: 0; }
+.pe-ruta li.pe-visto .pe-tit { color: var(--sx-texto-3); }
+.pe-marca { color: #16a34a; display: flex; }
+.pe-cod { font-size: .75rem; color: var(--sx-texto-2); }
+.pe-cuando { font-size: .6875rem; text-align: right; }
+.pe-rapidos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.pe-cuenta { margin: 6px 0; font-size: .75rem; }
+.pe-lista { max-height: 50vh; overflow: auto; border: 1px solid var(--sx-borde); border-radius: 10px; padding: 4px 12px 10px; }
+.pe-op { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; font-size: .8125rem; cursor: pointer; }
+.pe-op .bb-mono { font-size: .75rem; color: var(--sx-texto-2); min-width: 64px; }
+.pc-act-res { margin: 0 0 6px; font-size: .8125rem; color: var(--sx-texto-2); }
+.bb-ayuda-cli { display: block; margin-top: 4px; font-size: .75rem; }
+.pr-uso-cli { display: inline-grid; grid-template-columns: 80px 40px; gap: 6px; align-items: center; }
+.pr-mini th, .pr-mini td { padding: 8px 6px; }
+.pr-mini th { white-space: normal; }

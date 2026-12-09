@@ -34,6 +34,8 @@ SigsoManual.indice([
     resumen: 'Recibir los reportes de las áreas y armar el informe de gestión para la gerencia.' },
   { id: 'hompy', archivo: 'hompy', grupo: 'Áreas', titulo: 'Hompy, la mascota', icono: 'hompy', color: 'var(--mod-hompy)', modulos: ['hompy'],
     resumen: 'Calendario, reporte de salida a terreno con su dinero, Estudio TikTok, marcas colaboradoras y reporte del mes.' },
+  { id: 'plataformas', archivo: 'plataformas', grupo: 'Áreas', titulo: 'Plataformas (departamento)', icono: 'libro', color: '#0e7490', modulos: ['biblioteca'],
+    resumen: 'Hoy, clientes y traspaso, cruce de listas, capacitaciones con certificado, soporte, checklist de módulos, formación del equipo y reporte del mes.' },
   { id: 'finanzas', archivo: 'finanzas', grupo: 'Finanzas', titulo: 'Finanzas (la bóveda)', icono: 'candado', color: 'var(--mod-finanzas)', modulos: ['finanzas'],
     resumen: 'Abrir la bóveda, El mes, subir cartola y Excel BANCOS, el libro del banco, grupos de fondos, nombres cortos, clientes, cobranza, flujo por mes y cierre.' }
-], '2026-10-22');
+], '2026-12-09');

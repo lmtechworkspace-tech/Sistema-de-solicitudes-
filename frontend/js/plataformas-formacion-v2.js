@@ -139,7 +139,7 @@
         '<td>' + e.induccion.vistos + ' de ' + e.induccion.total + ' (' + e.induccion.pct + ' %)</td>' +
         '<td>' + e.evaluaciones.rendidas + ' de ' + e.evaluaciones.asignadas + '</td><td>' + e.evaluaciones.certificados + '</td></tr>';
     }).join('');
-    return U.card({ titulo: 'Formación del equipo', icono: 'medalla', cuerpo: '<p class="sx2-tenue" style="margin:0 0 8px">Inducción obligatoria y evaluaciones del material de cada persona del departamento.</p>' +
+    return U.card({ titulo: 'Inducción del equipo', icono: 'medalla', accion: { texto: 'Rutas y sesiones de cada uno', clase: 'js-bb-ir', datos: { vista: 'equipoform' } }, cuerpo: '<p class="sx2-tenue" style="margin:0 0 8px">Inducción obligatoria y evaluaciones del material de cada persona del departamento.</p>' +
       '<table class="bb-tabla"><thead><tr><th>Persona</th><th>Inducción</th><th>Evaluaciones rendidas</th><th>Certificados</th></tr></thead><tbody>' + filas + '</tbody></table>' });
   }
 

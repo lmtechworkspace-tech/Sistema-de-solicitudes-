@@ -38,6 +38,7 @@
     certificados: { titulo: 'Mis capacitaciones', sub: 'Mira el video, rinde su evaluación y descarga tu certificado de Gestión Integral.' },
     evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' },
     // Módulo Plataformas, etapa 1 (2026-12-08, plataformas-clientes-v2.js + backend/logica/plataformas.js).
+    equipoform: { titulo: 'Formación del equipo', sub: 'La ruta de videos de cada integrante (su avance sale solo de la Biblioteca) y sus sesiones de capacitación interna con nota.', migas: 'Plataformas · Formación' },
     hoyplat: { titulo: 'Hoy en Plataformas', sub: 'Lo que toca hoy y esta semana: capacitaciones, consultas pendientes, tareas y cuánto falta para la meta.', migas: 'Plataformas' },
     checklist: { titulo: 'Checklist de módulos', sub: 'Qué módulos probó cada cliente. Arriba, el % de uso de cada módulo; las fallas van a desarrollo.', migas: 'Plataformas · Clientes' },
     reporteplat: { titulo: 'Reporte del mes', sub: 'Por encargado, por plataforma, avance semanal del traspaso y % de uso por módulo.', migas: 'Plataformas · Reportes' },
@@ -50,11 +51,11 @@
   // Vistas que solo ve quien administra la Biblioteca.
   var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
   // Vistas del Departamento de Plataformas: su equipo, quien administra y Gerencia (solo ve).
-  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte', 'hoyplat', 'checklist', 'reporteplat'];
-  var plat_ = null, form_ = null, cap_ = null, sop_ = null, rep_ = {};
+  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte', 'hoyplat', 'checklist', 'reporteplat', 'equipoform'];
+  var plat_ = null, form_ = null, cap_ = null, sop_ = null, rep_ = {}, eq_ = null;
   // Cada vista de Plataformas la pinta su archivo: clientes y cruce (etapa 1) o practicantes (etapa 2).
-  function modPlat(v) { return (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? window.SigsoPlatReportes : v === 'practicantes' ? window.SigsoPlatFormacion : (v === 'capacitaciones' || v === 'soporte') ? window.SigsoPlatTrabajo : window.SigsoPlatClientes; }
-  function datPlat(v) { return (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? (rep_[v] || null) : v === 'practicantes' ? form_ : v === 'capacitaciones' ? cap_ : v === 'soporte' ? sop_ : plat_; }
+  function modPlat(v) { return v === 'equipoform' ? window.SigsoPlatEquipo : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? window.SigsoPlatReportes : v === 'practicantes' ? window.SigsoPlatFormacion : (v === 'capacitaciones' || v === 'soporte') ? window.SigsoPlatTrabajo : window.SigsoPlatClientes; }
+  function datPlat(v) { return v === 'equipoform' ? eq_ : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? (rep_[v] || null) : v === 'practicantes' ? form_ : v === 'capacitaciones' ? cap_ : v === 'soporte' ? sop_ : plat_; }
   function vePlat() { return !!(datos_ && datos_.plataformas && datos_.plataformas.ve); }
   function esPlat(v) { return SOLO_PLAT.indexOf(v) !== -1; }
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
@@ -140,7 +141,7 @@
         { id: 'hoyplat', nombre: 'Hoy', icono: 'calendario', descripcion: 'Lo que toca hoy y esta semana', items: [{ id: 'hoyplat', nombre: 'Hoy' }] },
         { id: 'plataformas', nombre: 'Clientes y plataformas', icono: 'empresa', descripcion: 'Traspaso, capacitaciones y soporte', items: [{ id: 'plataformas', nombre: 'Clientes y plataformas' }, { id: 'capacitaciones', nombre: 'Capacitaciones' }, { id: 'soporte', nombre: 'Soporte' }, { id: 'checklist', nombre: 'Checklist de módulos' }, { id: 'cruce', nombre: 'Cruce de listas' }] },
         { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Videos y cursos del grupo', items: [{ id: 'clientes', nombre: 'Para clientes' }, { id: 'interno', nombre: 'Material interno' }, { id: 'queenvio', nombre: '¿Qué envío?' }, { id: 'envios', nombre: 'Mis envíos' }] },
-        { id: 'formacion', nombre: 'Formación', icono: 'medalla', descripcion: 'Inducción, certificados y práctica', items: [{ id: 'induccion', nombre: 'Mi inducción' }, { id: 'certificados', nombre: 'Mis capacitaciones' }, { id: 'practicantes', nombre: 'Practicantes' }] },
+        { id: 'formacion', nombre: 'Formación', icono: 'medalla', descripcion: 'Inducción, certificados y práctica', items: [{ id: 'induccion', nombre: 'Mi inducción' }, { id: 'certificados', nombre: 'Mis capacitaciones' }, { id: 'equipoform', nombre: 'Formación del equipo' }, { id: 'practicantes', nombre: 'Practicantes' }] },
         { id: 'catalogo', nombre: 'Catálogo', icono: 'ajustes', items: [{ id: 'catalogo', nombre: 'Catálogo' }] },
         { id: 'permisos', nombre: '¿Quién ve qué?', icono: 'candado', items: [{ id: 'permisos', nombre: '¿Quién ve qué?' }] },
         { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'El mes de Plataformas, envíos y evaluaciones', items: [{ id: 'reporteplat', nombre: 'Reporte del mes' }, { id: 'avance', nombre: 'Avance y envíos' }, { id: 'evaluaciones', nombre: 'Evaluaciones' }] }
@@ -169,7 +170,7 @@
     certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}],
     plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}],
     capacitaciones: ['getCapacitacionesPlataformas', {}], soporte: ['getSoportePlataformas', {}],
-    hoyplat: ['getHoyPlataformas', {}], checklist: ['getChecklistPlataformas', {}], reporteplat: ['getReportePlataformas', {}] };
+    equipoform: ['getEquipoFormacionPlataformas', {}], hoyplat: ['getHoyPlataformas', {}], checklist: ['getChecklistPlataformas', {}], reporteplat: ['getReportePlataformas', {}] };
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
@@ -178,6 +179,7 @@
     else if (v === 'practicantes') form_ = d;
     else if (v === 'capacitaciones') cap_ = d;
     else if (v === 'soporte') sop_ = d;
+    else if (v === 'equipoform') eq_ = d;
     else if (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') rep_[v] = d;
     else if (esPlat(v)) { plat_ = d; extraEn_.plataformas = extraEn_.cruce = Date.now(); }
     extraEn_[v] = Date.now();
@@ -1002,6 +1004,14 @@
   function mensaje(m, texto) {
     return (texto || textoMensaje(m)).trim() + '\n' + linkPara(m, 'whatsapp');
   }
+  // A quién se le ha enviado antes + los clientes de Plataformas (si los ve), sin repetir.
+  function destinosSugeridos() {
+    var vistos = {}, salida = [];
+    ((datos_ && datos_.destinatarios) || []).concat(((datos_ && datos_.clientes_plataformas) || []).map(function (c) { return c.nombre; })).forEach(function (n) {
+      var k = String(n || '').toLowerCase(); if (n && !vistos[k]) { vistos[k] = 1; salida.push(n); }
+    });
+    return salida;
+  }
   function registrar(m, canal, destinatario) {
     api('registrarEnvioBiblioteca', { material_id: m.material_id, canal: canal, destinatario: destinatario || '' }).then(function (r) {
       if (r && r.ok && datos_) datos_.mis_envios = (datos_.mis_envios || 0) + 1;
@@ -1065,7 +1075,8 @@
           '<textarea id="bb-texto" class="sx2-input" rows="4" maxlength="600">' + U.esc(textoMensaje(m)) + '</textarea></div>' +
           '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-destino">¿A quién se lo envías? <span class="sx2-tenue">(opcional, queda en el registro)</span></label>' +
           '<input id="bb-destino" class="sx2-input" maxlength="160" list="bb-destinos" placeholder="Ej.: Constructora del Sur, Juan Pérez" value="' + U.esc(destinoInicial || '') + '" />' +
-          '<datalist id="bb-destinos">' + ((datos_ && datos_.destinatarios) || []).map(function (x) { return '<option value="' + U.esc(x) + '"></option>'; }).join('') + '</datalist></div></section>' : ''),
+          '<datalist id="bb-destinos">' + destinosSugeridos().map(function (x) { return '<option value="' + U.esc(x) + '"></option>'; }).join('') + '</datalist>' +
+          (datos_ && (datos_.clientes_plataformas || []).length ? '<span class="sx2-tenue bb-ayuda-cli">Si escribes el nombre de un cliente de Plataformas, el envío queda en su ficha.</span>' : '') + '</div></section>' : ''),
       pie: '<a class="sx2-boton sx2-boton--fantasma" href="' + U.esc(m.link) + '" target="_blank" rel="noopener">' + U.ico('enlace', 16) + '<span>Abrir en Drive</span></a><span style="flex:1"></span>' +
         (m.se_comparte ? U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bb-d-copiar' }) + U.boton({ texto: 'Correo', icono: 'correo', clase: 'js-bb-d-correo' }) + U.boton({ texto: 'Enviar por WhatsApp', icono: 'comentario', variante: 'primario', clase: 'js-bb-d-wsp' }) : '')
     });
@@ -1362,6 +1373,10 @@
   });
   if (window.SigsoPlatTrabajo) SigsoPlatTrabajo.conectar({
     api: api, aviso: aviso, datos: function (v) { return v === 'soporte' ? sop_ : cap_; },
+    pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
+  });
+  if (window.SigsoPlatEquipo) SigsoPlatEquipo.conectar({
+    api: api, aviso: aviso, datos: function () { return eq_; },
     pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
   });
   if (window.SigsoPlatReportes) SigsoPlatReportes.conectar({

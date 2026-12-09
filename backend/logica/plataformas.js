@@ -215,7 +215,22 @@ function getHistorialCliente(db, data, contexto) {
   const id = data && data.cliente_id;
   return { historial: leer_(db, 'PLAT_CLIENTES_HIST').filter((h) => h.cliente_id === id)
     .sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).slice(0, 50)
-    .map((h) => ({ fecha: h.fecha, campo: h.campo, antes: h.antes, despues: h.despues, por: h.usuario_email })) };
+    .map((h) => ({ fecha: h.fecha, campo: h.campo, antes: h.antes, despues: h.despues, por: h.usuario_email })),
+    actividad: actividadCliente_(db, id) };
+}
+// Lo que se hizo con el cliente (etapas 3-4): capacitaciones, consultas y material enviado.
+function actividadCliente_(db, id) {
+  const vivo = (r) => r.activo === undefined || r.activo === null || r.activo === '' || esVerdadero_(r.activo);
+  const caps = leer_(db, 'PLAT_CAPACITACIONES').filter((c) => c.cliente_id === id && vivo(c)).map((c) => ({
+    tipo: 'capacitacion', fecha: c.fecha, titulo: c.tema, plataforma: c.plataforma, estado: c.estado, por: c.capacitador_email || '' }));
+  const sop = leer_(db, 'PLAT_SOPORTE').filter((s) => s.cliente_id === id && vivo(s)).map((s) => ({
+    tipo: 'soporte', fecha: s.fecha, titulo: s.tema, plataforma: s.plataforma, estado: s.estado, ticket: s.ticket || '', por: s.atendido_por || '' }));
+  const env = leer_(db, 'BIBLIOTECA_ENVIOS').filter((e) => e.cliente_id === id).map((e) => ({
+    tipo: 'envio', fecha: String(e.fecha || '').slice(0, 10), titulo: e.codigo, canal: e.canal, por: e.usuario_email || '' }));
+  const chk = leer_(db, 'PLAT_CHECKLIST').filter((c) => c.cliente_id === id);
+  return { items: caps.concat(sop, env).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).slice(0, 80),
+    capacitaciones: caps.filter((c) => c.estado === 'REALIZADA').length, consultas: sop.length, envios: env.length,
+    probados: chk.filter((c) => c.estado === 'PROBADO').length, fallas: chk.filter((c) => c.estado === 'FALLA').length };
 }
 
 // --- Importar listas (cruce) --------------------------------------------------------------

@@ -321,4 +321,4 @@ function cerrarPractica(db, data, contexto) {
   return { ok: true, nota: final.valor, aprobado: final.valor >= NOTA_APRUEBA };
 }
 
-module.exports = { getFormacion, guardarPractica, guardarTarea, cerrarPractica, notaDePct_, notaFinal_, PESOS, CRITERIOS };
+module.exports = { acceso_, getFormacion, guardarPractica, guardarTarea, cerrarPractica, notaDePct_, notaFinal_, PESOS, CRITERIOS };

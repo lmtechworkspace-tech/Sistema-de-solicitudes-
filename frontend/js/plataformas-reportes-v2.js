@@ -17,6 +17,8 @@
   var platChk_ = '', buscaChk_ = '', soloFallas_ = false;
   var TONO_CHK = { SIN_PROBAR: 'neutro', PROBADO: 'ok', FALLA: 'critico', NO_USA: 'info' };
   var CORTO = { SIN_PROBAR: '—', PROBADO: 'Probado', FALLA: 'Falla', NO_USA: 'No usa' };
+  var NOMBRE_PLAT = { GDE: 'GDE', GI: 'Gestión Integral', HPD: 'HomePymes Digital', TASKY: 'Tasky', AZEMI: 'AZEMI', OTRA: 'Otra' };
+  function plat(id) { return NOMBRE_PLAT[id] || id; }
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
   function d(v) { return ctx_ && ctx_.datos ? ctx_.datos(v) : null; }
@@ -53,7 +55,7 @@
         valor: Math.abs(faltan), unidad: faltan < 0 ? 'días de atraso' : faltan === 1 ? 'día' : 'días' }) +
       '</div>';
     var avisos = [];
-    if (x.sin_cerrar.length) avisos.push('<strong>' + x.sin_cerrar.length + (x.sin_cerrar.length === 1 ? ' capacitación ya pasó' : ' capacitaciones ya pasaron') + ' y siguen «programadas».</strong> Ciérralas: marca quién asistió para que el cliente quede como capacitado.');
+    if (x.sin_cerrar.length) avisos.push('<strong>' + x.sin_cerrar.length + (x.sin_cerrar.length === 1 ? ' capacitación ya pasó y sigue «programada».</strong> Ciérrala:' : ' capacitaciones ya pasaron y siguen «programadas».</strong> Ciérralas:') + ' marca quién asistió para que el cliente quede como capacitado.');
     if (t.sin_plataforma) avisos.push('<strong>' + t.sin_plataforma + (t.sin_plataforma === 1 ? ' cliente' : ' clientes') + ' sin plataforma anotada.</strong> Sin eso no entran al checklist ni a los reportes por plataforma.');
     if (x.fallas_abiertas) avisos.push('<strong>' + x.fallas_abiertas + (x.fallas_abiertas === 1 ? ' módulo marcado con falla' : ' módulos marcados con falla') + '</strong> en el checklist de clientes.');
     var caja = avisos.length ? '<div class="pr-avisos sx2-entra" style="--i:2">' + avisos.map(function (a) { return '<p>' + U.ico('alerta', 16) + '<span>' + a + '</span></p>'; }).join('') + '</div>' : '';
@@ -69,10 +71,14 @@
         return '<li><span class="pr-cuando">' + (t2.fecha_limite ? fecha(t2.fecha_limite) : 'sin plazo') + '</span><span class="pr-que"><b>' + U.esc(t2.titulo) + '</b><span class="sx2-tenue">' +
           (t2.mia ? 'Pendiente' : U.esc(t2.practicante) + ' la entregó') + '</span></span></li>';
       }, x.evalua ? 'Nada entregado por revisar.' : 'No tienes tareas pendientes.') + '<p class="pr-pie">' + ir('practicantes', 'Ir a practicantes') + '</p>' }) : '');
+    var sesiones = (x.sesiones || []).length ? U.card({ titulo: 'Sesiones internas del equipo', icono: 'medalla', i: 5, sub: 'próximos 7 días', cuerpo: lista(x.sesiones, function (s) {
+        return '<li' + (s.mia ? ' class="pr-mia"' : '') + '><span class="pr-cuando">' + fecha(s.fecha) + ' ' + U.esc(s.hora || '') + '</span><span class="pr-que"><b>' + U.esc(s.tema) + '</b><span class="sx2-tenue">' +
+          (s.mia ? 'Tu sesión' : 'Para ' + U.esc(s.persona)) + (s.instructor ? ' · la da ' + U.esc(s.instructor) : '') + '</span></span></li>';
+      }, '') + '<p class="pr-pie">' + ir('equipoform', 'Ir a formación del equipo') + '</p>' }) : '';
     var traspaso = U.card({ titulo: 'Traspaso de clientes', icono: 'empresa', i: 6, cuerpo:
       '<div class="pr-traspaso">' + barraPct(pct, pct >= 100 ? 'ok' : 'primario') + '<span><b>' + t.listos + '</b> de ' + t.total + ' capacitados u operando · ' + t.sin_empezar + ' sin empezar</span></div>' +
       '<p class="pr-pie">' + ir('plataformas', 'Ver clientes') + '</p>' });
-    return kpis + caja + '<div class="pr-columnas"><div>' + col1 + '</div><div>' + col2 + traspaso + '</div></div>';
+    return kpis + caja + '<div class="pr-columnas"><div>' + col1 + '</div><div>' + col2 + sesiones + traspaso + '</div></div>';
   }
 
   // --- Checklist -----------------------------------------------------------------------------
@@ -183,7 +189,7 @@
       '<span class="sx2-tenue pr-ayuda">Sale de lo anotado en Capacitaciones, Soporte, el checklist y los envíos de material. Nadie llena un informe.</span></div>';
     var kpis = '<div class="sx2-fila-kpis">' +
       U.kpi({ i: 1, icono: 'calendario', tono: 'primario', etiqueta: 'Capacitaciones', valor: t.capacitaciones || 0, unidad: (t.personas_capacitadas || 0) + ' personas' }) +
-      U.kpi({ i: 2, icono: 'comentario', tono: 'info', etiqueta: 'Consultas atendidas', valor: t.consultas || 0, unidad: (t.consultas_pendientes || 0) + ' siguen pendientes' }) +
+      U.kpi({ i: 2, icono: 'comentario', tono: 'info', etiqueta: 'Consultas atendidas', valor: t.consultas || 0, unidad: (t.consultas_pendientes || 0) + ((t.consultas_pendientes || 0) === 1 ? ' sigue pendiente' : ' siguen pendientes') }) +
       U.kpi({ i: 3, icono: 'check', tono: 'ok', etiqueta: 'Clientes traspasados', valor: t.traspasados || 0, unidad: 'en el mes' }) +
       U.kpi({ i: 4, icono: 'libro', tono: 'neutro', etiqueta: 'Material enviado', valor: t.material_enviado || 0, unidad: 'videos y guías' }) +
       '</div>';
@@ -213,12 +219,21 @@
     var porPlatUso = {};
     (x.uso_modulos || []).forEach(function (u) { (porPlatUso[u.plataforma] = porPlatUso[u.plataforma] || []).push(u); });
     var uso = U.card({ titulo: '% de uso por módulo', icono: 'check', i: 9, sub: 'del checklist, a hoy', cuerpo: Object.keys(porPlatUso).length ? Object.keys(porPlatUso).map(function (p) {
-      return '<h3 class="pr-sub">' + U.esc(p) + '</h3><ul class="pr-uso">' + porPlatUso[p].map(function (u) {
+      return '<h3 class="pr-sub">' + U.esc(plat(p)) + '</h3><ul class="pr-uso">' + porPlatUso[p].map(function (u) {
         return '<li><span>' + U.esc(u.nombre) + (u.fallas ? ' <span class="pr-falla">' + u.fallas + ' falla' + (u.fallas === 1 ? '' : 's') + '</span>' : '') + '</span>' + barraPct(u.pct, u.pct >= 80 ? 'ok' : u.pct >= 40 ? 'primario' : 'alerta') +
           '<b>' + u.pct + ' %</b><span class="sx2-tenue">' + u.probados + '/' + u.cuentan + '</span></li>';
       }).join('') + '</ul>';
     }).join('') + '<p class="pr-pie">' + ir('checklist', 'Ir al checklist') + '</p>' : '<p class="sx2-tenue pr-nada">Todavía no hay clientes con plataforma y módulos.</p>' });
-    return selector + kpis + tablaEnc + '<div class="pr-columnas"><div>' + avance + uso + '</div><div>' + porPlat + masC + '</div></div>';
+    var pcs = x.por_cliente || [];
+    var porCli = '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:10"><div class="sx2-card__cab" style="padding:16px 18px 0"><h2 class="sx2-card__titulo">' + U.ico('empresa', 18) + 'Uso por cliente</h2>' +
+      '<span class="sx2-card__sub">módulos probados a hoy · consultas y material de ' + U.esc(nombreMes(x.mes)) + '</span></div>' +
+      (pcs.length ? '<div class="bb-tabla-caja"><table class="bb-tabla pr-num"><thead><tr><th>Cliente</th><th>Plataformas</th><th>Encargado</th><th>Uso de módulos</th><th>Fallas</th><th>Capacitaciones</th><th>Consultas</th><th>Material</th></tr></thead><tbody>' +
+        pcs.map(function (c) {
+          return '<tr><td><b>' + U.esc(c.nombre) + '</b></td><td style="text-align:left">' + U.esc((c.plataformas || []).map(plat).join(', ') || '—') + '</td><td style="text-align:left">' + U.esc(c.encargado || '—') + '</td>' +
+            '<td><span class="pr-uso-cli">' + (c.modulos ? barraPct(c.pct, c.pct >= 80 ? 'ok' : c.pct >= 40 ? 'primario' : 'alerta') + '<b>' + c.pct + ' %</b>' : '<span class="sx2-tenue">sin módulos</span>') + '</span></td>' +
+            '<td>' + (c.fallas ? '<span class="pr-falla">' + c.fallas + '</span>' : '0') + '</td><td>' + c.capacitaciones + '</td><td>' + c.consultas_mes + '</td><td>' + c.envios_mes + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="sx2-tenue" style="margin:0 18px 18px">Todavía no hay clientes cargados.</p>') + '</section>';
+    return selector + kpis + tablaEnc + '<div class="pr-columnas"><div>' + avance + uso + '</div><div>' + porPlat + masC + '</div></div>' + porCli;
   }
 
   // --- Eventos -------------------------------------------------------------------------------

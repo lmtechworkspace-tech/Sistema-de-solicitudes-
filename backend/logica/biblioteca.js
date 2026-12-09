@@ -230,7 +230,28 @@ function getBiblioteca(db, data, contexto) {
     // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
     puede_api: contexto.super_admin === true || contexto.rol === 'ADM',
     // Módulo Plataformas (plataformas.js): quién ve y quién registra «Clientes y plataformas».
-    plataformas: plataformasAcceso_(db, contexto) };
+    plataformas: plataformasAcceso_(db, contexto),
+    // Clientes de Plataformas para el «¿A quién?» del envío (solo quien ve el módulo).
+    clientes_plataformas: clientesPlat_(db, contexto) };
+}
+function clientesPlat_(db, contexto) {
+  try {
+    const P = require('./plataformas');
+    if (!P.acceso_(db, contexto).ve) return [];
+    return P.clientesPublicos_(db).filter((c) => c.estado !== 'NO_APLICA').map((c) => ({ cliente_id: c.cliente_id, nombre: c.nombre }));
+  } catch (err) { return []; }
+}
+// El destinatario escrito, si calza con un cliente de Plataformas (por id elegido o por nombre).
+function clienteDeEnvio_(db, data) {
+  try {
+    const P = require('./plataformas');
+    const lista = P.clientesPublicos_(db);
+    if (data && data.cliente_id) { const c = lista.find((x) => x.cliente_id === data.cliente_id); if (c) return c.cliente_id; }
+    const n = P.normNombre_(data && data.destinatario);
+    if (!n) return '';
+    const c = lista.find((x) => P.normNombre_(x.nombre) === n);
+    return c ? c.cliente_id : '';
+  } catch (err) { return ''; }
 }
 function plataformasAcceso_(db, contexto) {
   try { const a = require('./plataformas').acceso_(db, contexto); return { ve: a.ve, edita: a.edita }; } catch (err) { return { ve: false, edita: false }; }
@@ -310,7 +331,7 @@ function registrarEnvio(db, data, contexto) {
   agregarFila_(db, 'BIBLIOTECA_ENVIOS', {
     envio_id: crypto.randomUUID(), material_id: m.material_id, codigo: m.codigo, empresa: m.empresa,
     usuario_email: correo_(contexto.email), persona_nombre: texto_(contexto.nombre, 120), canal,
-    destinatario: texto_(data && data.destinatario, 160), fecha: new Date().toISOString()
+    destinatario: texto_(data && data.destinatario, 160), fecha: new Date().toISOString(), cliente_id: clienteDeEnvio_(db, data)
   });
   return { registrado: true };
 }

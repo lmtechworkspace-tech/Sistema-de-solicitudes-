@@ -180,7 +180,8 @@ function getHoy(db, data, contexto) {
     soporte_pendiente: sop, tareas, evalua: ev,
     traspaso: { total: cuentan.length, listos: cuentan.filter((c) => c.estado === 'CAPACITADO' || c.estado === 'OPERANDO').length,
       sin_empezar: cuentan.filter((c) => c.estado === 'PENDIENTE').length, sin_plataforma: cuentan.filter((c) => !(c.plataformas || []).length).length },
-    fallas_abiertas: fallas
+    fallas_abiertas: fallas,
+    sesiones: require('./plataformasEquipo').sesionesProximas_(db, contexto, hoy, semana)
   };
 }
 
@@ -251,11 +252,37 @@ function getReporte(db, data, contexto) {
     .sort((x, y) => y.consultas - x.consultas).slice(0, 10);
   const chk = getChecklist(db, {}, contexto);
   return {
+    por_cliente: porCliente_(db, clientes, chk, sop, mes, eq),
     mes, encargados: filas, total, por_plataforma: porPlataforma, mas_consultas: masConsultas,
     avance: P_().avance_(db, clientes, 12),
     uso_modulos: chk.uso || [],
     meses: mesesDisponibles_(db, mes)
   };
+}
+// Uso por cliente (compromiso 26: «uso por módulo y por cliente»): módulos probados de sus plataformas,
+// fallas, capacitaciones realizadas (a la fecha), consultas y material del mes.
+function porCliente_(db, clientes, chk, sopMes, mes, eq) {
+  const vivos = new Set((chk.modulos || []).map((m) => m.modulo_id));
+  const modPorPlat = {};
+  (chk.modulos || []).forEach((m) => { modPorPlat[m.plataforma] = (modPorPlat[m.plataforma] || 0) + 1; });
+  const marcas = (chk.marcas || []).filter((m) => vivos.has(m.modulo_id));
+  const caps = leer_(db, 'PLAT_CAPACITACIONES').filter(vivo_).filter((c) => c.estado === 'REALIZADA');
+  const delEquipo = new Set(eq.map((e) => correo_(e.usuario_email)));
+  const env = leer_(db, 'BIBLIOTECA_ENVIOS').filter((e) => e.cliente_id && mesCl_(e.fecha) === mes);
+  const nombres = new Map(eq.map((e) => [correo_(e.usuario_email), e.nombre || e.usuario_email]));
+  return clientes.filter((c) => c.estado !== 'NO_APLICA').map((c) => {
+    const mods = (c.plataformas || []).reduce((t, p) => t + (modPorPlat[p] || 0), 0);
+    const suyas = marcas.filter((m) => m.cliente_id === c.cliente_id);
+    const noUsa = suyas.filter((m) => m.estado === 'NO_USA').length;
+    const probados = suyas.filter((m) => m.estado === 'PROBADO').length;
+    const cuentan = Math.max(0, mods - noUsa);
+    return { cliente_id: c.cliente_id, nombre: c.nombre, plataformas: c.plataformas, estado: c.estado,
+      encargado: c.encargado_email ? (nombres.get(correo_(c.encargado_email)) || c.encargado_email) : '',
+      modulos: cuentan, probados, fallas: suyas.filter((m) => m.estado === 'FALLA').length, pct: cuentan ? Math.round(probados * 100 / cuentan) : 0,
+      capacitaciones: caps.filter((x) => x.cliente_id === c.cliente_id).length,
+      consultas_mes: sopMes.filter((s) => s.cliente_id === c.cliente_id).length,
+      envios_mes: env.filter((e) => e.cliente_id === c.cliente_id).length + sopMes.filter((s) => s.cliente_id === c.cliente_id).reduce((t, s) => { try { return t + JSON.parse(s.materiales || '[]').length; } catch (err) { return t; } }, 0) };
+  }).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
 }
 function mesesDisponibles_(db, pedido) {
   const set = new Set([hoyCl_().slice(0, 7), pedido]);

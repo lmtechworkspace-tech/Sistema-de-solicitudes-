@@ -11,7 +11,7 @@ const R = require('../logica/plataformasReportes');
 const { ACCIONES } = require('../server/router');
 
 const TABLAS = ['PLAT_CLIENTES', 'PLAT_CLIENTES_HIST', 'PLAT_EQUIPO', 'PLAT_IMPORTACIONES', 'PLAT_CAPACITACIONES', 'PLAT_ASISTENTES', 'PLAT_SOPORTE',
-  'PLAT_MODULOS', 'PLAT_CHECKLIST', 'PLAT_TAREAS', 'PLAT_PRACTICAS', 'BIBLIOTECA_MATERIAL', 'BIBLIOTECA_CERTIFICADOS', 'BIBLIOTECA_ENVIOS',
+  'PLAT_MODULOS', 'PLAT_CHECKLIST', 'PLAT_TAREAS', 'PLAT_SESIONES', 'PLAT_RUTAS', 'PLAT_PRACTICAS', 'BIBLIOTECA_MATERIAL', 'BIBLIOTECA_CERTIFICADOS', 'BIBLIOTECA_ENVIOS',
   'CAT_CLIENTES', 'CI_MIEMBROS', 'SGC_PERSONAS', 'SGC_ROLES', 'CUENTAS_PORTAL'];
 const ADM = { email: 'admin@homepymes.cl', emails: ['admin@homepymes.cl'], rol: 'ADM' };
 const CONI = { email: 'coni@homepymes.cl', emails: ['coni@homepymes.cl'], rol: 'DEV' };
@@ -137,4 +137,33 @@ test('reporte del mes: por encargado, por plataforma, traspasados y material env
 test('router: las acciones de la etapa 4 existen', () => {
   ['getHoyPlataformas', 'getChecklistPlataformas', 'guardarChecklistPlataformas', 'guardarModulosPlataformas', 'getReportePlataformas']
     .forEach((n) => assert.equal(typeof ACCIONES[n], 'function', n));
+});
+
+test('cierre: envío ligado al cliente, actividad en la ficha y uso por cliente en el reporte', () => {
+  const { db, a, b } = db_();
+  const B = require('../logica/biblioteca');
+  const EQ = require('../logica/plataformasEquipo');
+  // El envío calza con el cliente por nombre (sin forma jurídica ni mayúsculas) o por id.
+  assert.equal(B.registrarEnvio(db, { material_id: 'm1', canal: 'whatsapp', destinatario: 'constructora andes' }, ADM).registrado, true);
+  B.registrarEnvio(db, { material_id: 'm1', canal: 'link', destinatario: 'alguien más', cliente_id: b }, ADM);
+  B.registrarEnvio(db, { material_id: 'm1', canal: 'link', destinatario: 'Nadie conocido' }, ADM);
+  const envs = require('../db/sqliteRepo').leerFilas_(db, 'BIBLIOTECA_ENVIOS', COLUMNAS.BIBLIOTECA_ENVIOS);
+  assert.deepEqual(envs.map((e) => e.cliente_id), [a, b, '']);
+  assert.deepEqual(B.getBiblioteca(db, {}, CONI).clientes_plataformas.map((c) => c.nombre).sort(), ['Agrícola Robles', 'Constructora Andes SpA']);
+  assert.deepEqual(B.getBiblioteca(db, {}, OTRO).clientes_plataformas, [], 'fuera del módulo no ve los clientes');
+  T.guardarCapacitacion(db, { cliente_id: a, fecha: hoy(), plataforma: 'GDE', tema: 'Ingreso', estado: 'REALIZADA', asistentes: [{ nombre: 'Ana' }] }, CONI);
+  T.guardarSoporte(db, { cliente_id: a, plataforma: 'GDE', tema: 'Duda', materiales: ['GDE-R1'] }, CONI);
+  const act = P.getHistorialCliente(db, { cliente_id: a }, CONI).actividad;
+  assert.deepEqual([act.capacitaciones, act.consultas, act.envios], [1, 1, 1]);
+  assert.deepEqual(act.items.map((i) => i.tipo).sort(), ['capacitacion', 'envio', 'soporte']);
+  // Uso por cliente.
+  const chk = R.getChecklist(db, {}, CONI);
+  const gde = chk.modulos.filter((m) => m.plataforma === 'GDE');
+  R.guardarChecklist(db, { cliente_id: a, modulo_id: gde[0].modulo_id, estado: 'PROBADO' }, CONI);
+  R.guardarChecklist(db, { cliente_id: a, modulo_id: gde[1].modulo_id, estado: 'NO_USA' }, CONI);
+  const pc = R.getReporte(db, {}, GER).por_cliente.find((c) => c.cliente_id === a);
+  assert.deepEqual([pc.modulos, pc.probados, pc.capacitaciones, pc.consultas_mes, pc.envios_mes], [gde.length - 1, 1, 1, 1, 2]);
+  // Hoy muestra las sesiones internas de la semana.
+  assert.equal(EQ.guardarSesion(db, { usuario_email: PIA.email, fecha: dias(2), tema: 'GDE: ingreso', plataforma: 'GDE' }, CONI).ok, true);
+  assert.deepEqual(R.getHoy(db, {}, PIA).sesiones.map((s) => [s.tema, s.mia]), [['GDE: ingreso', true]]);
 });

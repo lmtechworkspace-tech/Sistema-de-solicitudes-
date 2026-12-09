@@ -18,6 +18,18 @@
   var filtroEstado_ = '', filtroPlat_ = '', busca_ = '', modoCruce_ = 'faltan_sigso';
   var ctx_ = null; // { api, aviso, recargar, datos() }
 
+  // Capacitaciones, consultas y material enviado al cliente (etapas 3-4 y envíos de la Biblioteca).
+  function n(k, uno, varios) { return k + ' ' + (k === 1 ? uno : varios); }
+  function actividadHtml(a) {
+    if (!a || !a.items || !a.items.length) return 'Todavía no hay capacitaciones, consultas ni envíos anotados.';
+    var ETQ = { capacitacion: 'Capacitación', soporte: 'Consulta', envio: 'Material enviado' };
+    return '<p class="pc-act-res">' + n(a.capacitaciones, 'capacitación realizada', 'capacitaciones realizadas') + ' · ' + n(a.consultas, 'consulta', 'consultas') + ' · ' + n(a.envios, 'envío', 'envíos') +
+      (a.probados || a.fallas ? ' · checklist: ' + a.probados + ' probados' + (a.fallas ? ', ' + a.fallas + ' con falla' : '') : '') + '</p>' +
+      '<ul class="pc-hist__lista">' + a.items.slice(0, 30).map(function (i) {
+        var extra = i.tipo === 'envio' ? (i.canal === 'whatsapp' ? 'WhatsApp' : 'link') : (i.plataforma || '') + (i.ticket ? ' · ticket ' + i.ticket : '') + (i.estado ? ' · ' + i.estado.toLowerCase() : '');
+        return '<li><span>' + fecha(i.fecha) + '</span> <b>' + ETQ[i.tipo] + ':</b> ' + U.esc(i.titulo) + ' <span class="sx2-tenue">· ' + U.esc(extra) + (i.por ? ' · ' + U.esc(i.por.split('@')[0]) : '') + '</span></li>';
+      }).join('') + '</ul>';
+  }
   function d() { return ctx_ && ctx_.datos ? ctx_.datos() : null; }
   function nombreEstado(id) { var e = ((d() || {}).estados || []).filter(function (x) { return x.id === id; })[0]; return e ? e.nombre : id; }
   function nombrePlat(id) { var p = ((d() || {}).plataformas || []).filter(function (x) { return x.id === id; })[0]; return p ? p.nombre : id; }
@@ -210,6 +222,7 @@
       }).join('') + '</select>') +
       U.campo('Encargado', encSel) +
       U.campo('Nota', '<textarea class="sx2-input" name="nota" rows="3" maxlength="1000"' + (edita ? '' : ' disabled') + '>' + U.esc(c.nota || '') + '</textarea>') +
+      (nuevo ? '' : '<div class="pc-hist"><span class="sx2-campo__et">Lo que se ha hecho con este cliente</span><div class="js-pc-act sx2-tenue">Cargando…</div></div>') +
       (nuevo ? '' : '<div class="pc-hist"><span class="sx2-campo__et">Historial</span><div class="js-pc-hist sx2-tenue">Cargando…</div></div>');
     var sub = nuevo ? '' : '<span class="pc-sub">' + (c.rut ? rutBonito(c.rut) + ' · ' : '') + fuentesHtml(c) + '</span>';
     U.formulario({
@@ -221,6 +234,9 @@
           var caja = form.querySelector('.js-pc-hist');
           if (!caja) return;
           var h = r && r.ok ? r.data.historial : [];
+          var act = r && r.ok ? r.data.actividad : null;
+          var cajaAct = form.querySelector('.js-pc-act');
+          if (cajaAct) cajaAct.innerHTML = actividadHtml(act);
           caja.innerHTML = h.length ? '<ul class="pc-hist__lista">' + h.map(function (e) {
             var que = e.campo === 'estado' ? (e.antes ? nombreEstado(e.antes) + ' → ' : '') + nombreEstado(e.despues)
               : 'Plataformas: ' + (JSON.parse(e.despues || '[]').map(nombrePlat).join(', ') || 'ninguna');

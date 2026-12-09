@@ -1,0 +1,173 @@
+/**
+ * Manual del módulo Plataformas (Departamento de Plataformas): Hoy, clientes y traspaso,
+ * cruce de listas, capacitaciones con certificado, soporte, checklist de módulos,
+ * formación del equipo, reporte del mes y cómo dejar el material enviado en la ficha del cliente.
+ * Capturas de la empresa de demostración (clientes y personas ficticios).
+ */
+(function () {
+  'use strict';
+
+  SigsoManual.registrar({
+    id: 'plataformas', titulo: 'Plataformas: clientes, capacitaciones, soporte y reportes del departamento',
+    para: 'El Departamento de Plataformas (encargada, apoyo y practicantes) y quien lo supervisa',
+    resumen: ['Cómo llevar en SIGSO todo el trabajo del departamento: qué plataforma usa cada cliente y en qué va su traspaso, cada capacitación con sus asistentes y certificados, cada consulta atendida con lo que se envió, el checklist de módulos probados, la formación del propio equipo y el reporte del mes, que sale solo de lo anotado.'],
+    antes: ['Plataformas lo ven quienes están en el **Equipo** del departamento (lo arma quien administra la Biblioteca, en **Clientes y plataformas → Equipo**), quien administra y gerencia (gerencia solo mira).',
+      'Todo se anota **contra un cliente**: por eso lo primero es cargar la lista de clientes en **Cruce de listas**.',
+      'Nadie llena un informe aparte: el reporte del mes junta lo que se anota en el día a día.',
+      'En los ejemplos trabajan Daniela (encargada) y Paula (practicante), con clientes inventados (empresa de demostración).'],
+    capitulos: [
+      { id: 'hoy', titulo: 'Hoy: lo que toca', ruta: '#/biblioteca/hoyplat',
+        intro: ['Es la primera pantalla al entrar a **Plataformas**. No guarda nada propio: junta lo que vence en las otras secciones.'],
+        pasos: [
+          { titulo: 'La pantalla Hoy', img: 'hoy',
+            texto: ['Abre **Plataformas** en la barra lateral; parte en **Hoy**.'],
+            marcas: [{ n: 1, t: 'Capacitaciones de hoy, consultas pendientes, avance del traspaso y días que faltan para la meta del **10 de enero**.' },
+              { n: 2, t: 'Avisos: capacitaciones que ya pasaron y siguen «programadas», clientes sin plataforma anotada y módulos con falla.' },
+              { n: 3, t: 'Las capacitaciones de hoy, las que pasaron sin cerrar y las de los próximos 7 días. La raya azul marca **las que das tú**.' },
+              { n: 4, t: 'Consultas de soporte pendientes; las tuyas primero.' },
+              { n: 5, t: 'Tareas de práctica: a la practicante, las suyas; a la encargada, las **entregadas por revisar**.' },
+              { n: 6, t: 'Sesiones de capacitación interna del equipo de esta semana.' },
+              { n: 7, t: 'Cuántos clientes ya están capacitados u operando solos.' }],
+            ojo: ['Una capacitación que ya pasó y sigue «programada» no cuenta en el reporte ni sube al cliente a «Capacitado». Ciérrala el mismo día.'] }
+        ] },
+      { id: 'clientes', titulo: 'Clientes y plataformas', ruta: '#/biblioteca/plataformas',
+        intro: ['La lista de clientes con la plataforma que usa cada uno y en qué va su traspaso: **por traspasar → cargado → capacitado → operando solo**.'],
+        pasos: [
+          { titulo: 'La lista de clientes', img: 'clientes',
+            texto: ['Abre **Clientes y plataformas** en el menú del módulo.'],
+            marcas: [{ n: 1, t: 'Cuántos clientes hay, cuántos ya están listos y cuántos faltan.' },
+              { n: 2, t: 'El avance semanal: cuántos clientes pasaron a capacitado cada semana (para la reunión semanal).' },
+              { n: 3, t: 'Filtra por estado del traspaso o por plataforma.' },
+              { n: 4, t: 'Busca por nombre o RUT.' },
+              { n: 5, t: 'La tabla: toca el nombre de un cliente para abrir su ficha.' },
+              { n: 6, t: '[[Agregar cliente]] si no viene en ninguna lista.' }] },
+          { titulo: 'La ficha del cliente', img: 'cliente-ficha',
+            texto: ['Toca el nombre del cliente. Cambia lo que haga falta y toca [[Guardar]].'],
+            marcas: [{ n: 1, t: '**Plataformas que usa**: marca todas las que tenga. Si es otra, marca «Otra» y escribe su nombre.' },
+              { n: 2, t: '**Estado del traspaso**. Al cerrar una capacitación como realizada, pasa solo a «Capacitado».' },
+              { n: 3, t: '**Encargado**: quién del equipo lo atiende.' },
+              { n: 4, t: '**Lo que se ha hecho con este cliente**: sus capacitaciones, consultas y el material que se le envió, con fecha y quién.' }],
+            consejo: ['Abajo queda el **Historial** de cada cambio de estado y de plataformas, con quién lo hizo.'] }
+        ] },
+      { id: 'cruce', titulo: 'Cruce de listas', ruta: '#/biblioteca/cruce',
+        intro: ['Junta las tres listas de clientes —SIGSO, la planilla de HomePymes y la intranet de RLD— y muestra quién falta en cuál. Cruza por RUT y, si no hay RUT, por nombre (sin «SpA», «Ltda.», etc.).'],
+        pasos: [
+          { titulo: 'Traer y comparar las listas', img: 'cruce',
+            texto: ['Abre **Cruce de listas**.'],
+            marcas: [{ n: 1, t: 'Las tres fuentes: [[Traer de SIGSO]] toma los clientes vigentes; para HomePymes y RLD, sube la planilla (Excel o CSV) con una columna de nombre o razón social y, si se puede, el RUT.' },
+              { n: 2, t: 'Filtra: los que están en todas, los que faltan en alguna, los sin RUT.' },
+              { n: 3, t: 'Cada cliente con una marca por fuente donde aparece.' }],
+            consejo: ['Volver a subir la planilla de una fuente reemplaza sus marcas: no se duplican clientes.'] }
+        ] },
+      { id: 'capacitaciones', titulo: 'Capacitaciones a clientes', ruta: '#/biblioteca/capacitaciones',
+        intro: ['Cada capacitación se anota contra un cliente: quién capacitó, quién asistió, la evaluación y el certificado.'],
+        pasos: [
+          { titulo: 'La lista de capacitaciones', img: 'capacitaciones',
+            texto: ['Abre **Capacitaciones** en el menú del módulo.'],
+            marcas: [{ n: 1, t: '[[Nueva capacitación]] para agendar una.' },
+              { n: 2, t: 'Realizadas este mes, próximas, personas capacitadas y certificados (o las que quedaron sin cerrar).' },
+              { n: 3, t: 'Filtra: próximas, sin cerrar, realizadas o todas.' },
+              { n: 4, t: 'Busca por cliente, tema o asistente, y filtra por plataforma.' },
+              { n: 5, t: 'Toca el tema para abrirla.' }] },
+          { titulo: 'Anotar y cerrar una capacitación', img: 'capacitacion-form',
+            texto: ['Al agendarla basta cliente, fecha, plataforma y tema. **Después de darla**, ábrela, anota a los asistentes, cambia el estado a **Realizada** y toca [[Guardar]].'],
+            marcas: [{ n: 1, t: 'El cliente (de la lista de Clientes y plataformas).' },
+              { n: 2, t: '**Estado**: programada, realizada o cancelada. Realizada pide al menos una persona que asistió.' },
+              { n: 3, t: 'Con esto marcado, el cliente sube solo a «Capacitado» (nunca baja a uno que ya opera solo).' },
+              { n: 4, t: '**Asistentes**: nombre, RUT, cargo, correo, si asistió y su evaluación en % (opcional). [[+ Agregar asistente]] suma filas.' },
+              { n: 5, t: 'El folio del certificado de cada persona: tócalo para descargar el PDF.' },
+              { n: 6, t: '[[Emitir certificados]]: uno para cada persona que asistió (si tiene evaluación, con 80 % o más). No duplica los ya emitidos.' }],
+            consejo: ['El certificado dice «Capacitación realizada», lo firma el Departamento de Plataformas y lleva un código para verificarlo en línea. Lleva el logo de RLD solo si la capacitación fue de Gestión Integral.'] }
+        ] },
+      { id: 'soporte', titulo: 'Soporte: cada consulta atendida', ruta: '#/biblioteca/soporte',
+        intro: ['Cada consulta de un cliente o contratista: por dónde llegó, quién preguntó, qué se respondió, qué material se envió y, si es de Gestión Integral, el n.º de ticket.'],
+        pasos: [
+          { titulo: 'La lista de atenciones', img: 'soporte',
+            texto: ['Abre **Soporte** en el menú del módulo.'],
+            marcas: [{ n: 1, t: '[[Nueva atención]] para anotar una consulta.' },
+              { n: 2, t: 'Atenciones del mes, pendientes, clientes atendidos y cuántas llevaron material.' },
+              { n: 3, t: 'Filtra por estado (pendiente o resuelto).' },
+              { n: 4, t: 'Cada consulta con su canal, ticket, material enviado y quién la atendió.' }] },
+          { titulo: 'Anotar una consulta', img: 'soporte-form',
+            texto: ['Elige el cliente, la plataforma y el canal; escribe el tema y un resumen corto. Toca [[Guardar]].'],
+            marcas: [{ n: 1, t: '**Canal**: WhatsApp, correo, llamada, videollamada, terreno o ticket de la intranet.' },
+              { n: 2, t: '**N.º de ticket**: obligatorio en Gestión Integral; esas consultas ya están en la intranet de RLD, aquí va solo el resumen.' },
+              { n: 3, t: '**Resumen**: qué preguntó y qué se le respondió, en una o dos líneas.' },
+              { n: 4, t: '**Material enviado**: los códigos de la Biblioteca (p. ej. RLD-PV03), separados por coma. Es la «información entregada» del reporte.' },
+              { n: 5, t: '**Estado**: déjala pendiente si falta responder; aparece en Hoy hasta resolverla.' }] }
+        ] },
+      { id: 'envios', titulo: 'Material enviado desde la Biblioteca', ruta: '#/biblioteca/clientes',
+        intro: ['Cuando envías un video desde **Material** (o desde **¿Qué le envío?**), el envío queda en la ficha del cliente si escribes su nombre.'],
+        pasos: [
+          { titulo: 'Enviar un video a un cliente', img: 'envio',
+            texto: ['Abre un video de **Material → Para clientes** y baja hasta **Enviar al cliente**.'],
+            marcas: [{ n: 1, t: 'El mensaje: puedes cambiarlo; el link se agrega solo.' },
+              { n: 2, t: '**¿A quién se lo envías?**: al escribir, sugiere los clientes de Plataformas. Elige uno.' },
+              { n: 3, t: 'Si el nombre es el de un cliente de Plataformas, el envío queda en su ficha y en el reporte del mes.' },
+              { n: 4, t: '[[Enviar por WhatsApp]], [[Correo]] o [[Copiar link]]: cualquiera deja el registro.' }],
+            ojo: ['Si escribes otro nombre (una persona, una empresa que no está en la lista), el envío se guarda igual, pero no queda ligado a ningún cliente.'] }
+        ] },
+      { id: 'checklist', titulo: 'Checklist de módulos', ruta: '#/biblioteca/checklist',
+        intro: ['Qué módulos de cada plataforma probó cada cliente. De aquí sale el **% de uso por módulo** y lo que hay que reportar a desarrollo.'],
+        pasos: [
+          { titulo: 'Marcar lo que probó cada cliente', img: 'checklist',
+            texto: ['Abre **Checklist de módulos** y elige la plataforma.'],
+            marcas: [{ n: 1, t: 'La plataforma: solo aparecen los clientes que la usan.' },
+              { n: 2, t: 'Clientes, módulos, uso promedio y fallas (tócala para ver solo los clientes con falla).' },
+              { n: 3, t: 'Cada módulo con su % de uso. Quien «no lo usa» no cuenta en el %.' },
+              { n: 4, t: 'Elige el estado de cada casilla: **Probado**, **Falla** o **No usa**. «Falla» pide escribir qué pasa; pasa el mouse sobre la casilla para leerlo.' },
+              { n: 5, t: '[[Módulos]]: la lista de módulos de cada plataforma (solo la encargada).' }] },
+          { titulo: 'Ajustar la lista de módulos', img: 'modulos',
+            texto: ['Toca [[Módulos]], elige la plataforma y escribe un módulo por línea, en el orden en que se enseñan. Toca [[Guardar módulos]].'],
+            marcas: [{ n: 1, t: 'La plataforma. GDE y Gestión Integral traen una propuesta sacada de los tutoriales; las demás parten vacías.' },
+              { n: 2, t: 'Un módulo por línea. Lo que saques deja de verse en el checklist; lo ya marcado se guarda.' }] }
+        ] },
+      { id: 'equipo', titulo: 'Formación del equipo', ruta: '#/biblioteca/equipoform',
+        intro: ['La ruta de videos de cada integrante del departamento y sus sesiones de capacitación interna. Cada uno ve lo suyo; la encargada arma y evalúa.'],
+        pasos: [
+          { titulo: 'La ruta y las sesiones de una persona', img: 'equipo',
+            texto: ['Abre **Formación → Formación del equipo**.'],
+            marcas: [{ n: 1, t: 'Elige a la persona (la encargada ve a todo el equipo).' },
+              { n: 2, t: 'Avance de la ruta, evaluaciones aprobadas, sesiones y su nota promedio.' },
+              { n: 3, t: 'La ruta, por plataforma: un ✓ en lo que ya vio en la Biblioteca y su mejor evaluación. **Se completa sola**: nadie lo marca a mano.' },
+              { n: 4, t: '[[Armar ruta]] / [[Editar ruta]].' },
+              { n: 5, t: 'Las sesiones con fecha, quién la da, estado y nota de 1 a 7.' },
+              { n: 6, t: '[[Nueva sesión]] para agendar una.' }] },
+          { titulo: 'Armar la ruta', img: 'ruta-form',
+            texto: ['Marca los videos que le tocan y toca [[Guardar ruta]].'],
+            marcas: [{ n: 1, t: 'Atajos: [[+ Todo GDE]], [[+ Todo Gestión Integral]]… agregan las capacitaciones y cápsulas de esa plataforma (sin los videos comerciales ni de redes).' },
+              { n: 2, t: 'Busca por código o título.' },
+              { n: 3, t: 'Marca o desmarca uno por uno.' }] },
+          { titulo: 'Agendar y evaluar una sesión', img: 'sesion-form',
+            texto: ['Anota fecha, tema, plataforma y quién la da. Después de la sesión, vuelve a abrirla, pon la nota y un comentario.'],
+            marcas: [{ n: 1, t: 'Fecha y hora: aparece en **Hoy** la semana que toca.' },
+              { n: 2, t: '**La da**: alguien del equipo o de fuera (p. ej. quien sabe la parte técnica de Gestión Integral).' },
+              { n: 3, t: '**Nota** de 1,0 a 7,0: al escribirla, la sesión pasa a «Realizada».' },
+              { n: 4, t: 'Qué quedó claro y qué reforzar.' }] }
+        ] },
+      { id: 'reporte', titulo: 'Reporte del mes', ruta: '#/biblioteca/reporteplat',
+        intro: ['El reporte del departamento para gerencia: sale de lo anotado en Capacitaciones, Soporte, el checklist y los envíos.'],
+        pasos: [
+          { titulo: 'Leer el reporte', img: 'reporte',
+            texto: ['Abre **Reportes → Reporte del mes**.'],
+            marcas: [{ n: 1, t: 'Elige el mes.' },
+              { n: 2, t: 'Totales: capacitaciones, consultas, clientes traspasados y material enviado.' },
+              { n: 3, t: '**Por encargado**: lo que hizo cada persona en el mes.' },
+              { n: 4, t: 'Avance semanal del traspaso de las últimas 12 semanas.' },
+              { n: 5, t: '% de uso de cada módulo (del checklist, a hoy).' },
+              { n: 6, t: 'Clientes, capacitaciones y consultas por plataforma.' },
+              { n: 7, t: 'Los clientes que más consultan: dónde reforzar la capacitación.' },
+              { n: 8, t: '**Uso por cliente**: módulos probados, fallas, capacitaciones y lo del mes.' }] }
+        ] }
+    ],
+    preguntas: [
+      { p: '¿Por qué no veo Plataformas en mi barra?', r: ['Hay que estar en el **Equipo** del departamento. Pídeselo a quien administra la Biblioteca: lo agrega en Clientes y plataformas → [[Equipo]].'] },
+      { p: 'Di una capacitación y el cliente sigue «por traspasar», ¿qué pasó?', r: ['La capacitación sigue **programada**. Ábrela, anota quién asistió, cámbiala a **Realizada** y guarda: el cliente pasa a «Capacitado».'] },
+      { p: '¿Por qué una persona no recibió certificado?', r: ['Se emite solo a quien **asistió** y, si se anotó evaluación, con **80 % o más**. Corrige su fila, guarda y toca [[Emitir los que faltan]].'] },
+      { p: 'Una consulta de Gestión Integral no me deja guardar.', r: ['Falta el **n.º de ticket** de la intranet de RLD. Esas consultas se responden allá; aquí va solo el resumen con el ticket.'] },
+      { p: '¿Cómo queda un envío de la Biblioteca en la ficha del cliente?', r: ['Al enviar, en **¿A quién se lo envías?**, elige el nombre del cliente de la lista que aparece al escribir.'] },
+      { p: '¿Quién marca que se vio un video de la ruta?', r: ['Nadie: se marca solo cuando la persona lo abre en la Biblioteca con su cuenta.'] },
+      { p: '¿De dónde sale el % de uso de un módulo?', r: ['De los clientes que usan esa plataforma: cuántos lo tienen **probado**. Los que «no lo usan» no cuentan.'] }
+    ]
+  });
+})();
