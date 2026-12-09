@@ -956,4 +956,4 @@
     verMigracion: function (x) { enlazar(x); ver(x, 'migracion'); }
   };
 })();
-// E1: lo traído por los robots queda en la bóveda hasta importarlo (finanzasTraidos).
+// E1 (09-12-2026): lo traído por los robots queda en la bóveda hasta importarlo (finanzasTraidos).
