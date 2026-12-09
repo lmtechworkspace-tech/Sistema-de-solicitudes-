@@ -43,14 +43,20 @@
   // escondido en «Más». Cada área agrupa lo que va junto y muestra sus pantallas como pestañas arriba (y en la columna
   // de navegación). El mes elegido es uno solo para todas las pantallas (ver contexto(): MES_).
   // Una vista con { oculta: true } existe y se abre desde otra pantalla, pero no tiene pestaña propia.
+  // Finanzas 7 · E2 «Ordenar» (09-12-2026, prototipo aprobado por el dueño): 5 áreas y 11 pantallas a la vista. Lo demás
+  // no se pierde: es una subpantalla ({ de: '<pestaña>' }) que se abre desde la segunda fila de su pestaña. «Traer datos»
+  // deja de ser un área: es el paso 1 de El mes. Aplicar pagos va con Por cobrar; Fondos y Deudas anteriores, con Clientes;
+  // FLUJO, PDF y Descargar, con el Informe del mes; Nombres y reglas, con Catálogos; la Bitácora, con Seguridad.
   var AREAS = [
-    { id: 'mes', texto: 'El mes', icono: 'calendario', vistas: [['elmes', 'Pasos del mes'], ['cierre', 'Cerrar el mes']] },
+    { id: 'mes', texto: 'El mes', icono: 'calendario', vistas: [['elmes', 'Pasos del mes'], ['cargas', 'Traer datos', { de: 'elmes' }], ['cierre', 'Cerrar el mes']] },
     { id: 'banco', texto: 'Banco', icono: 'tabla', vistas: [['planilla', 'Planilla del banco']] },
-    { id: 'clientes', texto: 'Clientes y cobranza', icono: 'equipo', vistas: [['cobros', 'Por cobrar'], ['panorama', 'Clientes'], ['saldos', 'Fondos de clientes'], ['deudas', 'Deudas anteriores'],
-      ['cobranza', 'Aplicar pagos'], ['sii', 'Cuadrar con el SII'], ['clientes', 'Ficha del cliente', { oculta: true }]] },
-    { id: 'informes', texto: 'Informes', icono: 'dona', vistas: [['informe', 'Resumen del mes'], ['flujo', 'FLUJO'], ['presupuesto', 'Presupuesto'], ['tablero', 'Informe en PDF'], ['exportar', 'Descargar']] },
-    { id: 'traer', texto: 'Traer datos', icono: 'subir', vistas: [['cargas', 'Traer datos']] },
-    { id: 'config', texto: 'Configuración', icono: 'ajustes', vistas: [['bancos', 'Cuentas del banco'], ['catalogos', 'Catálogos'], ['reglas', 'Nombres y reglas'], ['inicio', 'Seguridad'], ['bitacora', 'Bitácora']] }
+    { id: 'clientes', texto: 'Cobranza', icono: 'equipo', vistas: [['cobros', 'Por cobrar'], ['cobranza', 'Aplicar pagos', { de: 'cobros' }],
+      ['panorama', 'Clientes'], ['saldos', 'Fondos de clientes', { de: 'panorama' }], ['deudas', 'Deudas anteriores', { de: 'panorama' }], ['clientes', 'Ficha del cliente', { de: 'panorama', oculta: true }],
+      ['sii', 'Cuadrar con el SII']] },
+    { id: 'informes', texto: 'Informes', icono: 'dona', vistas: [['informe', 'Informe del mes'], ['flujo', 'FLUJO', { de: 'informe' }], ['tablero', 'Informe en PDF', { de: 'informe' }], ['exportar', 'Descargar', { de: 'informe' }],
+      ['presupuesto', 'Presupuesto']] },
+    { id: 'config', texto: 'Configuración', icono: 'ajustes', vistas: [['bancos', 'Cuentas del banco'], ['catalogos', 'Catálogos y reglas'], ['reglas', 'Nombres y reglas', { de: 'catalogos' }],
+      ['inicio', 'Seguridad y bitácora'], ['bitacora', 'Bitácora', { de: 'inicio' }]] }
   ];
   var RETIRADAS = { mes: 'elmes', libro: 'planilla', registro: 'planilla', movimientos: 'planilla', conciliacion: 'planilla', pendientes: 'elmes', fondos: 'saldos',
     gastos: 'flujo', prestamos: 'flujo', proyectos: 'flujo', provisiones: 'flujo', proyeccion: 'flujo', migracion: 'cargas' };
@@ -58,7 +64,11 @@
   var AREA_DE_VISTA = { elmes: 'PLANILLA', planilla: 'PLANILLA', cargas: 'PLANILLA', cierre: 'PLANILLA', informe: 'INFORMES', tablero: 'INFORMES', exportar: 'INFORMES',
     flujo: 'FLUJO', presupuesto: 'FLUJO', saldos: 'SALDOS', cobros: 'COBRANZA', panorama: 'COBRANZA', deudas: 'COBRANZA', sii: 'COBRANZA', clientes: 'COBRANZA', cobranza: 'COBRANZA',
     bancos: 'AJUSTES', catalogos: 'AJUSTES', reglas: 'AJUSTES' };
-  function oculta(v) { return !!(v[2] && v[2].oculta); }
+  function oculta(v) { return !!(v[2] && (v[2].oculta || v[2].de)); }
+  /** E2: la pestaña a la que pertenece una pantalla (ella misma si es pestaña). */
+  function padreDe(id) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) { var v = AREAS[i].vistas[j]; if (v[0] === id) return (v[2] && v[2].de) || id; } return id; }
+  /** E2: la segunda fila de una pestaña: ella y sus subpantallas a la vista (sin las que se abren solo desde otra, como la ficha). */
+  function subDe(area, padre) { return area.vistas.filter(function (v) { return v[2] && v[2].de === padre && !v[2].oculta && permitida(v[0]); }); }
   function visiblesDe(a) { return a.vistas.filter(function (v) { return !oculta(v) && permitida(v[0]); }); }
   function permitida(v) { var a = AREA_DE_VISTA[v]; return !a || !cat_ || !cat_.areas || cat_.areas.indexOf(a) !== -1; }
   function primeraPermitida() { for (var i = 0; i < AREAS.length; i++) { var vs = visiblesDe(AREAS[i]); if (vs.length) return vs[0][0]; } return 'inicio'; }
@@ -84,7 +94,7 @@
   function vistaRecordada() { try { var v = sessionStorage.getItem(LLAVE_VISTA) || ''; return vistaValida(v) ? v : ''; } catch (e) { return ''; } }
   function publicar() {
     recordarVista(vista_);
-    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
+    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(padreDe(vista_));
   }
   function areaDe(vista) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === vista) return AREAS[i]; return AREAS[0]; }
   var TITULOS_ = {
@@ -466,16 +476,28 @@
     return cab(tt[0], tt[1], (extra || '') + boveda, area.texto === tt[0] ? '' : area.texto);
   }
   function pestanasHtml(area, vs) {
+    var padre = padreDe(vista_);
     return '<nav class="fin6-pestanas sx2-entra" aria-label="' + txt(area.texto) + '"><div class="fin6-pestanas__riel" role="tablist">' + vs.map(function (v) {
-      var activa = v[0] === vista_ || (vista_ === 'clientes' && v[0] === 'panorama');
-      return '<button type="button" role="tab" class="fin6-pestana js-fin-pestana" data-v="' + txt(v[0]) + '" aria-selected="' + activa + '">' + txt(v[1]) + '</button>';
-    }).join('') + '</div></nav>';
+      return '<button type="button" role="tab" class="fin6-pestana js-fin-pestana" data-v="' + txt(v[0]) + '" aria-selected="' + (v[0] === padre) + '">' + txt(v[1]) + '</button>';
+    }).join('') + '</div></nav>' + subHtml(area, padre);
+  }
+  /** E2: si la pestaña tiene subpantallas, una fila de chips: la pestaña misma y cada subpantalla. */
+  function subHtml(area, padre) {
+    var subs = subDe(area, padre); if (!subs.length) return '';
+    var nombre = ''; area.vistas.forEach(function (v) { if (v[0] === padre) nombre = v[1]; });
+    return '<nav class="fin7-sub" aria-label="En ' + txt(nombre) + '">' + [[padre, nombre]].concat(subs).map(function (v) {
+      return '<button type="button" class="sx2-chip fin7-sub__chip js-fin-pestana" data-v="' + txt(v[0]) + '" aria-current="' + (v[0] === vista_ ? 'page' : 'false') + '">' + txt(v[1]) + '</button>';
+    }).join('') + '</nav>';
   }
   /** La cabecera queda puesta entre pestañas de la misma área: se marca la pestaña y la bajada de la que se abrió. */
   function sincronizarPestanas() {
     if (!raiz_) return;
     var p = raiz_.querySelector('.fin6-pestanas'); if (!p) return;
-    Array.prototype.forEach.call(p.querySelectorAll('.js-fin-pestana'), function (b) { b.setAttribute('aria-selected', String(b.dataset.v === vista_ || (vista_ === 'clientes' && b.dataset.v === 'panorama'))); });
+    var padre = padreDe(vista_);
+    Array.prototype.forEach.call(p.querySelectorAll('.js-fin-pestana'), function (b) { b.setAttribute('aria-selected', String(b.dataset.v === padre)); });
+    // La fila de subpantallas cambia con la pestaña: se rehace (es corta).
+    var sub = raiz_.querySelector('.fin7-sub'), nueva = subHtml(areaDe(vista_), padre);
+    if (sub) sub.outerHTML = nueva || ''; else if (nueva) p.insertAdjacentHTML('afterend', nueva);
     var bajada = raiz_.querySelector('.sx2-cabecera__txt > p'), tt = TITULOS_[vista_];
     if (bajada && tt) bajada.textContent = tt[1];
   }

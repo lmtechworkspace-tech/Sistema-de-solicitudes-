@@ -98,10 +98,10 @@ function cotejoSii_(d, periodo, exc) {
   if (mal.length) {
     paso.obligatorio = true;
     paso.ok = !!(exc && exc.sii);
-    paso.detalle = lista + (exc && exc.sii ? '. Excepción aceptada por ' + exc.sii.por + ': ' + exc.sii.motivo : '. Corrígelo en Clientes y cobranza → Cuadrar con el SII, o acepta la excepción con su motivo.');
+    paso.detalle = lista + (exc && exc.sii ? '. Excepción aceptada por ' + exc.sii.por + ': ' + exc.sii.motivo : '. Corrígelo en Cobranza → Cuadrar con el SII, o acepta la excepción con su motivo.');
   } else if (sin.length) {
     paso.ok = false;
-    paso.detalle = lista + '. Conviene comprobarlas antes de cerrar (Clientes y cobranza → Cuadrar con el SII).';
+    paso.detalle = lista + '. Conviene comprobarlas antes de cerrar (Cobranza → Cuadrar con el SII).';
   } else paso.detalle = lista + '.';
   return paso;
 }

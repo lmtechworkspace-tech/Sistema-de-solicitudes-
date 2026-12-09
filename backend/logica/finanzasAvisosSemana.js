@@ -34,7 +34,7 @@ function avisos_(db, hoy) {
   // 1. Facturas vencidas.
   let vencidas = 0;
   try { vencidas = require('./finanzasHoja').facturas_(db).filter((f) => f.estado === 'Vencida' && f.saldo > 0).length; } catch (e) { vencidas = 0; }
-  if (vencidas) l.push({ id: 'vencidas', n: vencidas, texto: vencidas + (vencidas === 1 ? ' factura vencida' : ' facturas vencidas') + ' sin pagar (Clientes y cobranza → Por cobrar).' });
+  if (vencidas) l.push({ id: 'vencidas', n: vencidas, texto: vencidas + (vencidas === 1 ? ' factura vencida' : ' facturas vencidas') + ' sin pagar (Cobranza → Por cobrar).' });
   // 2. Movimientos del banco sin anotar hace más de 7 días.
   const limite = sumarDias_(hoy, -7);
   let sinAnotar = 0;
@@ -46,13 +46,13 @@ function avisos_(db, hoy) {
   // 3. Cartolas del BCI atrasadas.
   try {
     const f = require('./finanzasRobotFalta').calcular_({ tipo: 'BCI' });
-    if (!f.sin_historial && !f.al_dia && f.desde) l.push({ id: 'cartolas', n: f.faltan_meses || 1, texto: 'Faltan cartolas del BCI desde ' + nombreMes_(f.desde) + ' (Traer datos → Traer lo que falta).' });
+    if (!f.sin_historial && !f.al_dia && f.desde) l.push({ id: 'cartolas', n: f.faltan_meses || 1, texto: 'Faltan cartolas del BCI desde ' + nombreMes_(f.desde) + ' (El mes → Traer datos → Traer lo que falta).' });
   } catch (e) { /* sin cuentas del BCI */ }
   // 4. Ventas del SII del mes pasado sin comprobar o que no cuadran.
   const pasado = mesMas_(hoy.slice(0, 7), -1);
   const empresas = todas_("SELECT DISTINCT empresa FROM FIN_FACTURAS WHERE periodo = ? AND origen = 'rcv'", pasado).map((r) => r.empresa);
   const sinCuadrar = empresas.filter((e) => { const r = todas_('SELECT cuadra FROM FIN_COTEJOS_SII WHERE empresa = ? AND periodo = ? ORDER BY creado_en DESC LIMIT 1', e, pasado)[0]; return !r || !r.cuadra; });
-  if (sinCuadrar.length) l.push({ id: 'sii', n: sinCuadrar.length, texto: 'Las ventas del SII de ' + nombreMes_(pasado) + ' de ' + sinCuadrar.join(', ') + ' no están cuadradas con el SII (Clientes y cobranza → Cuadrar con el SII).' });
+  if (sinCuadrar.length) l.push({ id: 'sii', n: sinCuadrar.length, texto: 'Las ventas del SII de ' + nombreMes_(pasado) + ' de ' + sinCuadrar.join(', ') + ' no están cuadradas con el SII (Cobranza → Cuadrar con el SII).' });
   // 5. El mes pasado sin cerrar después del día 5 (si tiene movimientos).
   if (Number(hoy.slice(8, 10)) > 5 && todas_('SELECT 1 FROM FIN_MOVIMIENTOS WHERE periodo = ? LIMIT 1', pasado).length && !esCerrado_(pasado)) {
     l.push({ id: 'cierre', n: 1, texto: nombreMes_(pasado).replace(/^./, (c) => c.toUpperCase()) + ' sigue sin cerrar (El mes → Cerrar el mes).' });
@@ -63,7 +63,7 @@ function avisos_(db, hoy) {
     if (p.length) {
       const bci = p.filter((x) => x.tipo === 'BCI').length, sii = p.length - bci;
       l.push({ id: 'traidos', n: p.length, texto: (p.length === 1 ? '1 archivo traído' : p.length + ' archivos traídos') + ' por el robot sin importar (' +
-        [bci ? bci + ' cartola' + (bci === 1 ? '' : 's') + ' del BCI' : '', sii ? sii + ' de ventas del SII' : ''].filter(Boolean).join(' y ') + '; Traer datos → «Revisar todos»).' });
+        [bci ? bci + ' cartola' + (bci === 1 ? '' : 's') + ' del BCI' : '', sii ? sii + ' de ventas del SII' : ''].filter(Boolean).join(' y ') + '; El mes → Traer datos → «Revisar todos»).' });
     }
   } catch (e) { /* sin tabla todavía */ }
   // 7. El robot de la oficina sin conectarse.
