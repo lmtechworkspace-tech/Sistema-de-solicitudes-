@@ -460,3 +460,17 @@ button.bb-mini__titulo { cursor: pointer; } button.bb-mini__titulo:hover { color
 .pf-entrega p { margin: 4px 0 0; font-size: .875rem; white-space: pre-wrap; }
 .pf-eliminar { border: 0; background: none; padding: 0; color: #b91c1c; font: 600 .8125rem var(--fuente); cursor: pointer; text-decoration: underline; }
 .pf-nota__hoy { font-size: .75rem; color: #b45309; margin-top: 4px; text-align: right; max-width: 260px; }
+
+/* Plataformas · Capacitaciones y Soporte (etapa 3, plataformas-trabajo-v2.js) */
+.pt-fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pt-mat { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; border-radius: 6px; font: 600 .6875rem var(--fuente); background: var(--sx-superficie-2, #f1f5f9); color: var(--sx-texto-2); }
+.pt-check { display: flex; gap: 8px; align-items: flex-start; font-size: .8125rem; color: var(--sx-texto-2); margin: 4px 0 8px; }
+.pt-asis-caja { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--sx-borde); border-radius: 10px; }
+.pt-asis { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1.3fr .7fr auto auto; gap: 6px; align-items: center; }
+.pt-asis .sx2-input { padding: 6px 8px; font-size: .8125rem; }
+.pt-asistio { display: flex; gap: 4px; align-items: center; font-size: .75rem; white-space: nowrap; }
+.pt-quitar { border: 0; background: none; font-size: 1.125rem; line-height: 1; color: var(--sx-texto-3); cursor: pointer; padding: 0 4px; }
+.pt-quitar:hover { color: #b91c1c; }
+.pt-cert { display: inline-flex; gap: 4px; align-items: center; border: 1px solid rgba(22, 128, 61, .3); background: rgba(22, 128, 61, .08); color: #15803d; border-radius: 6px; padding: 3px 6px; font: 600 .6875rem var(--fuente); cursor: pointer; white-space: nowrap; }
+.pt-acciones-cap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 760px) { .pt-asis { grid-template-columns: 1fr 1fr; } }

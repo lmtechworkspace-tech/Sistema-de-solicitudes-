@@ -558,6 +558,12 @@ const ACCIONES = {
   guardarPracticaPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').guardarPractica(db, data, contexto),
   guardarTareaPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').guardarTarea(db, data, contexto),
   cerrarPracticaPlataformas: (db, data, contexto) => require('../logica/plataformasFormacion').cerrarPractica(db, data, contexto),
+  getCapacitacionesPlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').getCapacitaciones(db, data, contexto),
+  guardarCapacitacionPlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').guardarCapacitacion(db, data, contexto),
+  emitirCertificadosPlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').emitirCertificados(db, data, contexto),
+  descargarCertificadoPlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').descargarCertificado(db, data, contexto),
+  getSoportePlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').getSoporte(db, data, contexto),
+  guardarSoportePlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').guardarSoporte(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),

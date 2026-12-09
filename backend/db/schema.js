@@ -546,6 +546,9 @@ const COLUMNAS = {
   PLAT_EQUIPO: ['equipo_id', 'usuario_email', 'nombre', 'rol', 'activo', 'creado_en', 'creado_por'],
   PLAT_PRACTICAS: ['practica_id', 'usuario_email', 'institucion', 'carrera', 'fecha_inicio', 'fecha_termino', 'tutor_email', 'criterios', 'comentario', 'estado', 'nota_final', 'nota_evaluaciones', 'nota_tareas', 'nota_encargada', 'cerrada_en', 'cerrada_por', 'creado_en', 'actualizado_en', 'actualizado_por'],
   PLAT_TAREAS: ['tarea_id', 'usuario_email', 'titulo', 'detalle', 'fecha_limite', 'estado', 'entrega', 'entregada_en', 'nota', 'comentario', 'revisada_en', 'revisada_por', 'creado_en', 'creado_por', 'activo'],
+  PLAT_CAPACITACIONES: ['capacitacion_id', 'cliente_id', 'fecha', 'hora', 'plataforma', 'tema', 'modalidad', 'capacitador_email', 'estado', 'notas', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
+  PLAT_ASISTENTES: ['asistente_id', 'capacitacion_id', 'nombre', 'rut', 'correo', 'cargo', 'asistio', 'evaluacion', 'certificado_id', 'activo'],
+  PLAT_SOPORTE: ['soporte_id', 'cliente_id', 'fecha', 'plataforma', 'canal', 'consulta_de', 'tema', 'resumen', 'ticket', 'estado', 'materiales', 'atendido_por', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
   PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [

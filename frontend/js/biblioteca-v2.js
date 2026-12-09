@@ -38,6 +38,8 @@
     certificados: { titulo: 'Mis capacitaciones', sub: 'Mira el video, rinde su evaluación y descarga tu certificado de Gestión Integral.' },
     evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' },
     // Módulo Plataformas, etapa 1 (2026-12-08, plataformas-clientes-v2.js + backend/logica/plataformas.js).
+    capacitaciones: { titulo: 'Capacitaciones', sub: 'Cada capacitación a un cliente: quién asistió, evaluación y certificado. Al quedar realizada, el cliente pasa a «Capacitado».', migas: 'Plataformas · Clientes' },
+    soporte: { titulo: 'Soporte', sub: 'Cada consulta atendida: cliente, canal, qué se envió y n.º de ticket (las de RLD ya están en la intranet).', migas: 'Plataformas · Clientes' },
     practicantes: { titulo: 'Practicantes', sub: 'Tareas, evaluaciones y nota de práctica (40 % material · 30 % tareas · 30 % encargada). Y la formación del equipo.', migas: 'Plataformas · Formación' },
     plataformas: { titulo: 'Clientes y plataformas', sub: 'Qué plataforma usa cada cliente y en qué va su traspaso. Meta: todos traspasados el 10 de enero.', migas: 'Plataformas · Clientes' },
     cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Plataformas · Clientes' }
@@ -45,11 +47,11 @@
   // Vistas que solo ve quien administra la Biblioteca.
   var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
   // Vistas del Departamento de Plataformas: su equipo, quien administra y Gerencia (solo ve).
-  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes'];
-  var plat_ = null, form_ = null;
+  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte'];
+  var plat_ = null, form_ = null, cap_ = null, sop_ = null;
   // Cada vista de Plataformas la pinta su archivo: clientes y cruce (etapa 1) o practicantes (etapa 2).
-  function modPlat(v) { return v === 'practicantes' ? window.SigsoPlatFormacion : window.SigsoPlatClientes; }
-  function datPlat(v) { return v === 'practicantes' ? form_ : plat_; }
+  function modPlat(v) { return v === 'practicantes' ? window.SigsoPlatFormacion : (v === 'capacitaciones' || v === 'soporte') ? window.SigsoPlatTrabajo : window.SigsoPlatClientes; }
+  function datPlat(v) { return v === 'practicantes' ? form_ : v === 'capacitaciones' ? cap_ : v === 'soporte' ? sop_ : plat_; }
   function vePlat() { return !!(datos_ && datos_.plataformas && datos_.plataformas.ve); }
   function esPlat(v) { return SOLO_PLAT.indexOf(v) !== -1; }
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
@@ -132,7 +134,7 @@
       // (decisión del dueño): «Clientes y plataformas» arriba y la Biblioteca adentro como «Material».
       nombre: 'Plataformas',
       submodulos: [
-        { id: 'plataformas', nombre: 'Clientes y plataformas', icono: 'empresa', descripcion: 'Traspaso y cruce de listas', items: [{ id: 'plataformas', nombre: 'Clientes y plataformas' }, { id: 'cruce', nombre: 'Cruce de listas' }] },
+        { id: 'plataformas', nombre: 'Clientes y plataformas', icono: 'empresa', descripcion: 'Traspaso, capacitaciones y soporte', items: [{ id: 'plataformas', nombre: 'Clientes y plataformas' }, { id: 'capacitaciones', nombre: 'Capacitaciones' }, { id: 'soporte', nombre: 'Soporte' }, { id: 'cruce', nombre: 'Cruce de listas' }] },
         { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Videos y cursos del grupo', items: [{ id: 'clientes', nombre: 'Para clientes' }, { id: 'interno', nombre: 'Material interno' }, { id: 'queenvio', nombre: '¿Qué envío?' }, { id: 'envios', nombre: 'Mis envíos' }] },
         { id: 'formacion', nombre: 'Formación', icono: 'medalla', descripcion: 'Inducción, certificados y práctica', items: [{ id: 'induccion', nombre: 'Mi inducción' }, { id: 'certificados', nombre: 'Mis capacitaciones' }, { id: 'practicantes', nombre: 'Practicantes' }] },
         { id: 'catalogo', nombre: 'Catálogo', icono: 'ajustes', items: [{ id: 'catalogo', nombre: 'Catálogo' }] },
@@ -161,13 +163,16 @@
   var datosEn_ = 0, extraEn_ = {};
   var EXTRA = { avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
     certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}],
-    plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}] };
+    plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}],
+    capacitaciones: ['getCapacitacionesPlataformas', {}], soporte: ['getSoportePlataformas', {}] };
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
     if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
     else if (v === 'certificados') misCerts_ = d; else if (v === 'evaluaciones') resultados_ = d;
     else if (v === 'practicantes') form_ = d;
+    else if (v === 'capacitaciones') cap_ = d;
+    else if (v === 'soporte') sop_ = d;
     else if (esPlat(v)) { plat_ = d; extraEn_.plataformas = extraEn_.cruce = Date.now(); }
     extraEn_[v] = Date.now();
   }
@@ -1347,6 +1352,10 @@
   registrarArbol();
   if (window.SigsoPlatClientes) SigsoPlatClientes.conectar({
     api: api, aviso: aviso, datos: function () { return plat_; },
+    pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
+  });
+  if (window.SigsoPlatTrabajo) SigsoPlatTrabajo.conectar({
+    api: api, aviso: aviso, datos: function (v) { return v === 'soporte' ? sop_ : cap_; },
     pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
   });
   if (window.SigsoPlatFormacion) SigsoPlatFormacion.conectar({

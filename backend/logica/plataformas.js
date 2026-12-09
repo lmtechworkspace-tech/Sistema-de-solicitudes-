@@ -336,7 +336,19 @@ function guardarEquipo(db, data, contexto) {
   return { equipo: equipo_(db).map((e) => ({ equipo_id: e.equipo_id, usuario_email: e.usuario_email, nombre: e.nombre || '', rol: e.rol })) };
 }
 
+// Para la etapa 3 (plataformasTrabajo.js): la lista de clientes y subir el estado del traspaso.
+function clientesPublicos_(db) { return clientes_(db).map(publico_).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')); }
+// Sube el cliente a «capacitado» si estaba por traspasar o cargado (nunca lo baja), con historial.
+function marcarCapacitado_(db, clienteId, contexto) {
+  const c = clientes_(db).find((x) => x.cliente_id === clienteId);
+  if (!c || ['PENDIENTE', 'CARGADO', ''].indexOf(c.estado || '') === -1) return false;
+  actualizarFilaPorId_(db, 'PLAT_CLIENTES', 'cliente_id', clienteId, { estado: 'CAPACITADO', actualizado_en: ahora_(), actualizado_por: correo_(contexto && contexto.email) });
+  historial_(db, clienteId, 'estado', c.estado || 'PENDIENTE', 'CAPACITADO', contexto);
+  return true;
+}
+
 module.exports = {
+  clientesPublicos_, marcarCapacitado_, PLATAFORMAS_LISTA: PLATAFORMAS,
   getPlataformas, guardarCliente, getHistorialCliente, importarLista, traerSigso, guardarEquipo,
   acceso_, normRut_, normNombre_, leerLista_, lunes_, PLATAFORMAS, ESTADOS, META_TRASPASO
 };

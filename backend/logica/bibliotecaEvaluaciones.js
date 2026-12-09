@@ -192,7 +192,7 @@ function fechaLarga_(iso) {
 // Diseño del certificado (rediseño 2026-12-08): diploma centrado con marco doble, esquinas de
 // marca (azul RLD + verde Gestión Integral), fondo guilloché tenue, sello en roseta y franja de
 // verificación al pie. Todo vectorial (CSS + SVG) para que el PDF quede nítido a cualquier zoom.
-function rosetaSvg_(pct) {
+function rosetaSvg_(pct, arriba, abajo, centro, pie) {
   // Borde festoneado de 36 puntas alrededor del sello.
   const n = 36, R1 = 50, R2 = 45.5, pts = [];
   for (let i = 0; i < n * 2; i++) {
@@ -206,10 +206,10 @@ function rosetaSvg_(pct) {
     '<circle cx="60" cy="60" r="41" fill="none" stroke="#fff" stroke-width="1.2" stroke-dasharray="1.5 2.2"/>' +
     '<circle cx="60" cy="60" r="33" fill="#1B2D43"/>' +
     '<circle cx="60" cy="60" r="30.5" fill="none" stroke="#2BD698" stroke-width=".7"/>' +
-    '<text font-family="GS,Arial" font-size="6.2" font-weight="600" letter-spacing="1.6" fill="#1B2D43"><textPath href="#arcoA" startOffset="50%" text-anchor="middle">GESTIÓN INTEGRAL</textPath></text>' +
-    '<text font-family="GS,Arial" font-size="5.6" font-weight="600" letter-spacing="1.6" fill="#1B2D43"><textPath href="#arcoB" startOffset="50%" text-anchor="middle">★ RLD ★</textPath></text>' +
-    '<text x="60" y="62" text-anchor="middle" font-family="GS,Arial" font-size="17" font-weight="700" fill="#fff">' + esc_(pct) + '%</text>' +
-    '<text x="60" y="73" text-anchor="middle" font-family="GS,Arial" font-size="5.4" font-weight="600" letter-spacing="1.4" fill="#2BD698">APROBADO</text>' +
+    '<text font-family="GS,Arial" font-size="6.2" font-weight="600" letter-spacing="1.6" fill="#1B2D43"><textPath href="#arcoA" startOffset="50%" text-anchor="middle">' + esc_(arriba || 'GESTIÓN INTEGRAL') + '</textPath></text>' +
+    '<text font-family="GS,Arial" font-size="5.6" font-weight="600" letter-spacing="1.6" fill="#1B2D43"><textPath href="#arcoB" startOffset="50%" text-anchor="middle">' + esc_(abajo || '★ RLD ★') + '</textPath></text>' +
+    '<text x="60" y="62" text-anchor="middle" font-family="GS,Arial" font-size="17" font-weight="700" fill="#fff">' + esc_(centro || (pct + '%')) + '</text>' +
+    '<text x="60" y="73" text-anchor="middle" font-family="GS,Arial" font-size="5.4" font-weight="600" letter-spacing="1.4" fill="#2BD698">' + esc_(pie || 'APROBADO') + '</text>' +
     '</svg>';
 }
 // Fondo guilloché: anillos finos concéntricos y desplazados, casi invisibles (marca de agua de seguridad).
@@ -227,9 +227,14 @@ function esquinaSvg_(clase) {
 }
 function certificadoHtml(c) {
   const R = require('./certificadoRecursos');
+  // Capacitación a un cliente (Plataformas, código «PLAT-…»): «realizada», sin nota si no hubo evaluación,
+  // la emite el Departamento de Plataformas y el logo de RLD solo va si fue en Gestión Integral.
+  const plat = String(c.codigo || '').indexOf('PLAT-') === 0;
+  const conNota = c.pct !== '' && c.pct !== null && c.pct !== undefined && !isNaN(Number(c.pct));
+  const logoRld = !plat || c.codigo === 'PLAT-GI';
   const url = URL_PUBLICA + '/v1/certificado/' + c.codigo_verificacion;
   const detalle = [
-    ['Evaluación', esc_(c.pct) + ' %'],
+    conNota ? ['Evaluación', esc_(c.pct) + ' %'] : null,
     c.version ? ['Versión', esc_(String(c.version).split(/\s*[·|]\s*/)[0])] : null,
     c.horas ? ['Duración', esc_(c.horas) + ' h'] : null
   ].filter(Boolean);
@@ -245,7 +250,7 @@ function certificadoHtml(c) {
     '.esq{position:absolute;width:46mm;height:46mm}' +
     '.esq.a{left:8mm;top:8mm}.esq.b{right:8mm;bottom:20.6mm;width:34mm;height:34mm;transform:rotate(180deg)}' +
     '.centro{position:absolute;left:38mm;right:38mm;top:19mm;text-align:center}' +
-    '.logo{height:19mm}' +
+    '.logo{height:19mm}.marca{height:19mm;display:flex;align-items:center;justify-content:center;font-size:11mm;font-weight:700;letter-spacing:-.3mm;color:#1B2D43}' +
     '.kicker{margin-top:6mm;display:flex;align-items:center;justify-content:center;gap:5mm;font-size:3.6mm;font-weight:600;letter-spacing:1.4mm;text-transform:uppercase;color:#0E8A60}' +
     '.kicker i{display:block;width:24mm;height:.35mm;background:linear-gradient(90deg,transparent,#2BD698)}.kicker i.d{background:linear-gradient(90deg,#2BD698,transparent)}' +
     '.titulo{margin-top:2mm;font-size:15mm;font-weight:600;letter-spacing:-.4mm;line-height:1;color:#1B2D43}' +
@@ -268,20 +273,20 @@ function certificadoHtml(c) {
     '</style></head><body><div class="hoja">' +
     guillocheSvg_() + '<div class="marco"></div><div class="marco2"></div><div class="marco3"></div>' + esquinaSvg_('a') + esquinaSvg_('b') +
     '<div class="centro">' +
-      '<img class="logo" src="data:image/png;base64,' + R.LOGO_PNG + '" alt="">' +
+      (logoRld ? '<img class="logo" src="data:image/png;base64,' + R.LOGO_PNG + '" alt="">' : '<div class="marca">' + esc_(c.area || 'Plataformas') + '</div>') +
       '<div class="kicker"><i></i>Certificado de capacitación<i class="d"></i></div>' +
-      '<div class="titulo">Capacitación aprobada</div>' +
+      '<div class="titulo">' + (plat && !conNota ? 'Capacitación realizada' : 'Capacitación aprobada') + '</div>' +
       '<div class="otorga">Se otorga el presente certificado a</div>' +
       '<div class="nombre">' + esc_(c.persona_nombre) + '</div>' +
       ((c.persona_rut || c.cargo) ? '<div class="dato">' + esc_([c.persona_rut ? 'RUT ' + c.persona_rut : '', c.cargo].filter(Boolean).join('  ·  ')) + '</div>' : '') +
-      '<div class="texto">por haber completado y aprobado la capacitación</div>' +
+      '<div class="texto">' + (plat && !conNota ? 'por haber participado en la capacitación' : 'por haber completado y aprobado la capacitación') + '</div>' +
       '<div class="curso">' + esc_(c.titulo) + '</div>' +
       '<div class="area">' + esc_(c.area || 'Gestión Integral') + '</div>' +
     '</div>' +
     '<div class="pie">' +
       '<div class="col"><span class="v">' + esc_(fechaLarga_(c.fecha)) + '</span><span class="l"></span><span class="e">Fecha de emisión</span></div>' +
-      rosetaSvg_(c.pct) +
-      '<div class="col"><span class="v">Departamento de Operaciones</span><span class="l"></span><span class="e">RLD · Gestión Integral</span></div>' +
+      (plat ? rosetaSvg_(c.pct, 'PLATAFORMAS', '★ ' + String(c.area || '').toUpperCase().slice(0, 18) + ' ★', conNota ? '' : '✓', conNota ? '' : 'REALIZADA') : rosetaSvg_(c.pct)) +
+      '<div class="col"><span class="v">' + (plat ? 'Departamento de Plataformas' : 'Departamento de Operaciones') + '</span><span class="l"></span><span class="e">' + esc_(plat ? (c.area || 'Plataformas') : 'RLD · Gestión Integral') + '</span></div>' +
     '</div>' +
     '<div class="franja"><span><b>Folio ' + esc_(c.folio) + '</b>  ·  Código <span class="g">' + esc_(c.codigo_verificacion) + '</span>  ·  Verifica en ' + esc_(url.replace(/^https?:\/\//, '')) + '</span>' +
       '<span class="detalle">' + detalle.map((d) => '<span>' + d[0] + ': <b>' + d[1] + '</b></span>').join('') + '</span></div>' +
@@ -315,7 +320,7 @@ function verificarHtml(db, codigo) {
   const k = String(codigo || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
   const c = k && leerSeguro_(db, 'BIBLIOTECA_CERTIFICADOS').find((x) => esVerdadero_(x.activo) && String(x.codigo_verificacion).toUpperCase() === k);
   const cuerpo = c
-    ? '<div class="ok">✓ Certificado válido</div><h1>' + esc_(c.persona_nombre) + '</h1><p>aprobó la capacitación</p><h2>' + esc_(c.titulo) + '</h2>' +
+    ? '<div class="ok">✓ Certificado válido</div><h1>' + esc_(c.persona_nombre) + '</h1><p>' + (String(c.codigo || '').indexOf('PLAT-') === 0 && (c.pct === '' || c.pct === null || c.pct === undefined) ? 'participó en la capacitación' : 'aprobó la capacitación') + '</p><h2>' + esc_(c.titulo) + '</h2>' +
       '<dl><dt>Fecha</dt><dd>' + esc_(fechaLarga_(c.fecha)) + '</dd><dt>Folio</dt><dd>' + esc_(c.folio) + '</dd><dt>Código</dt><dd>' + esc_(c.codigo_verificacion) + '</dd></dl>'
     : '<div class="no">✗ No encontramos este certificado</div><p>Revisa que el código esté bien escrito (ejemplo: ABCDE-23456).</p>';
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">' +
@@ -324,7 +329,7 @@ function verificarHtml(db, codigo) {
     '.t{background:#fff;border-radius:16px;box-shadow:0 20px 50px -20px rgba(27,45,67,.35);max-width:520px;width:100%;padding:32px;border-top:8px solid #2BD698}' +
     '.ok{color:#0E8A60;font-weight:700}.no{color:#B23535;font-weight:700}h1{margin:12px 0 4px;font-size:28px}h2{margin:4px 0 16px;font-size:20px}p{color:#575756;margin:0}' +
     'dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}dt{color:#575756}dd{margin:0;font-weight:600}.pie{margin-top:20px;font-size:12px;color:#8A96A3}' +
-    '</style></head><body><div class="t">' + cuerpo + '<div class="pie">RLD · Gestión Integral</div></div></body></html>';
+    '</style></head><body><div class="t">' + cuerpo + '<div class="pie">' + (c && String(c.codigo || '').indexOf('PLAT-') === 0 ? 'Departamento de Plataformas · ' + esc_(c.area || '') : 'RLD · Gestión Integral') + '</div></div></body></html>';
 }
 
 /** Resultados de todos (quien administra la Biblioteca). */
@@ -355,4 +360,4 @@ function getResultados(db, data, contexto) {
   return { evaluaciones, personas: [...porPersona.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')), nota_minima: NOTA_MINIMA };
 }
 
-module.exports = { getEvaluacion, responderEvaluacion, getMisCertificados, descargarCertificado, getResultados, verificarHtml, certificadoHtml, resumenPara, BANCO, NOTA_MINIMA };
+module.exports = { codigoVerificacion_, getEvaluacion, responderEvaluacion, getMisCertificados, descargarCertificado, getResultados, verificarHtml, certificadoHtml, resumenPara, BANCO, NOTA_MINIMA };
