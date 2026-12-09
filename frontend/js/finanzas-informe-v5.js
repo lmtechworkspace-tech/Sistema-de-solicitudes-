@@ -94,14 +94,17 @@
   // =====================================================================================
   function pintar() {
     var d = est_.datos, x = x_;
-    var acciones = U.boton({ texto: 'Ir a la planilla', icono: 'tabla', sm: true, variante: 'secundario', clase: 'js-inf-planilla' }) +
-      U.boton({ texto: 'Imprimir o guardar PDF', icono: 'imprimir', sm: true, variante: 'primario', clase: 'js-inf-imprimir' });
+    // E4 (09-12-2026): FLUJO y Descargar dejaron de ser pestañas; el PDF para gerencia es esta misma página impresa.
+    var acciones = U.boton({ texto: 'FLUJO mes a mes', icono: 'tabla', sm: true, variante: 'secundario', clase: 'js-inf-boton', datos: { v: 'flujo' } }) +
+      U.boton({ texto: 'Descargar', icono: 'descargar', sm: true, variante: 'secundario', clase: 'js-inf-boton', datos: { v: 'exportar' } }) +
+      U.boton({ texto: 'PDF para gerencia', icono: 'imprimir', sm: true, variante: 'primario', clase: 'js-inf-imprimir' });
     var interior = barra(d) + calidad(d) + (est_.modo === 'rango' ? vistaRango(d) : vistaMes(d)) + metodo();
     var c = cuerpo();
     if (c) { c.setAttribute('data-quieto', '1'); c.innerHTML = interior; c.classList.remove('fin5-cargando'); }
     else x.pagina(x.cab('informe', acciones) + '<div class="sx2-pagina__cuerpo fin4 fin5 fin5-inf" data-vista="informe">' + interior + '</div>');
     x.aplicarCapacidades(x.raiz());
     crecer(cuerpo());
+    if (est_.modo === 'mes') presupuesto();
   }
   // Las barras crecen al aparecer (y no si se pidió reducir el movimiento).
   function crecer(raiz) {
@@ -136,12 +139,14 @@
   }
 
   function calidad(d) {
-    var q = d.calidad, ok = q.estado === 'COMPLETO';
-    return '<div class="fin5-inf-calidad fin5-inf-calidad--' + (ok ? 'ok' : 'prov') + ' fin5-entra" style="--i:1">' + U.ico(ok ? 'check' : 'info', 16) +
-      '<div><b>' + (ok ? 'Informe completo.' : 'Informe provisorio.') + '</b> ' + (ok ? 'Todo lo anotado está verificado con la cartola y no hay filas por completar.' : 'Las cifras pueden cambiar cuando se complete lo que falta:') +
-      (ok ? '' : '<ul>' + q.razones.slice(0, 6).map(function (r) { return '<li>' + txt(r) + '</li>'; }).join('') + (q.razones.length > 6 ? '<li>y ' + (q.razones.length - 6) + ' más</li>' : '') + '</ul>') + '</div></div>';
+    var q = d.calidad, ok = q.estado === 'COMPLETO', mm = est_.modo === 'mes' ? mesDe(d, d.hasta) : null;
+    var verif = mm && mm.n_filas && mm.verificado !== null && mm.verificado !== undefined ? ' · ' + pct(mm.verificado) + ' verificado con la cartola' : '';
+    // E4: una línea; las razones de «provisorio» quedan plegadas.
+    return '<div class="fin5-inf-calidad fin7-calidad fin5-inf-calidad--' + (ok ? 'ok' : 'prov') + ' fin5-entra" style="--i:1">' + U.ico(ok ? 'check' : 'info', 16) +
+      (ok ? '<span><b>Informe completo</b>' + txt(verif) + '. Todo lo anotado coincide con el banco.</span>'
+        : '<details><summary><b>Informe provisorio</b>' + txt(verif) + ' · las cifras pueden cambiar (' + q.razones.length + ' pendiente' + (q.razones.length === 1 ? '' : 's') + ')</summary><ul>' +
+          q.razones.slice(0, 8).map(function (r) { return '<li>' + txt(r) + '</li>'; }).join('') + (q.razones.length > 8 ? '<li>y ' + (q.razones.length - 8) + ' más</li>' : '') + '</ul></details>') + '</div>';
   }
-
   // ---- piezas comunes ---------------------------------------------------------------------------------------
   function conDatos(m) { return !!(m && (m.honorarios || m.gastos)); }
   function serieDe(d, k, hasta) { return d.meses.filter(function (m) { return m.periodo <= hasta; }).slice(-6).map(function (m) { return conDatos(m) ? m[k] : null; }); }
@@ -214,18 +219,71 @@
       kpi('gastos', m.gastos, { tono: 'critico', delta: av ? variacion(m.gastos, av.gastos) : null, serie: serieDe(d, 'gastos', P), sub: pct(m.gastos ? m.gastos_fijos / m.gastos * 100 : null) + ' fijos' }, 2) +
       kpi('resultado', m.resultado, { tono: 'acento', delta: av ? variacion(m.resultado, av.resultado) : null, serie: serieDe(d, 'resultado', P), sub: 'margen ' + pct(m.margen) }, 3) +
       kpi('caja_libre', m.caja_libre, { tono: m.caja_libre !== null && m.caja_libre < 0 ? 'critico' : 'info', delta: av && av.caja_libre !== null && m.caja_libre !== null ? variacion(m.caja_libre, av.caja_libre) : undefined, sub: m.caja_libre === null ? 'falta la cartola' : (m.meses_caja !== null ? m.meses_caja.toLocaleString('es-CL') + ' meses de gastos' : '') }, 4) +
-      kpi('custodia', m.custodia, { tono: 'neutro', sub: m.n_clientes_deben ? m.n_clientes_deben + ' cliente(s) deben ' + corta(m.clientes_deben) : 'ningún cliente debe' }, 5) +
-      kpi('verificado', m.verificado, { t: 'Verificado', tono: m.verificado === 100 ? 'ok' : 'alerta', fmt: 'pct', sub: (m.verif.falta + m.verif.esperando) ? (m.verif.falta + m.verif.esperando) + ' fila(s) sin verificar' : 'todo coincide con el banco' }, 6) +
     '</section>';
-    html += comentarios(d.comentarios, 7);
-    html += '<div class="fin5-inf-grid">' + cascada(m, 8) + verificacion(m, 9) + '</div>';
+    html += revisar(d.comentarios, 5);
+    var nG = topObj(m.gas_plan).length, nH = topObj(m.hon_cliente).length;
     html += '<div class="fin5-inf-grid">' +
-      seccion('Gastos por plan de cuenta', 'En qué se fue el dinero de la empresa. Toca una barra para ver sus filas.', barrasH(topObj(m.gas_plan, 12).map(function (x) { return conDelta(x, av && av.gas_plan, true); }), m.gastos, function (x) { return { c: ['gas'], pl: x.k }; }, 'critico', { vacio: 'Sin gastos anotados.' }), 10) +
-      seccion('Honorarios por cliente', 'Quién generó los ingresos del mes. ' + concentracion(m), barrasH(topObj(m.hon_cliente, 10), m.honorarios, function (x) { return { c: ['hon', 'hon_grupo'], n: x.k }; }, 'ok', { vacio: 'Sin honorarios anotados.' }), 11) +
+      seccion('En qué se gastó', 'Toca una barra para ver sus filas.', gastosBarras(m, av, 5) + (nG > 5 ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-todos" data-q="gastos">Ver los ' + nG + ' planes</button>' : ''), 6) +
+      seccion('Quién generó los ingresos', concentracion(m), honorariosBarras(m, 5) + (nH > 5 ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-todos" data-q="honorarios">Ver los ' + nH + ' clientes</button>' : ''), 7) +
     '</div>';
-    html += '<div class="fin5-inf-grid">' + fondos(d, m, 12) + cobranza(d, 13) + '</div>';
-    html += '<div class="fin5-inf-grid">' + ventas(d, P, 14) + deudasAnt(d, m, 15) + '</div>';
+    html += '<section class="fin5-card fin5-inf-sec fin7-ppto js-inf-ppto fin5-entra" style="--i:8" aria-busy="true"><header class="fin5-card__cab"><div><h2>Presupuesto del mes</h2><p class="fin5-inf-sub">Cargando…</p></div></header></section>';
+    html += masDetalle(d, m, P);
     return html;
+  }
+  function gastosBarras(m, av, n) { return barrasH(topObj(m.gas_plan, n).map(function (x) { return conDelta(x, av && av.gas_plan, true); }), m.gastos, function (x) { return { c: ['gas'], pl: x.k }; }, 'critico', { vacio: 'Sin gastos anotados.' }); }
+  function honorariosBarras(m, n) { return barrasH(topObj(m.hon_cliente, n), m.honorarios, function (x) { return { c: ['hon', 'hon_grupo'], n: x.k }; }, 'ok', { vacio: 'Sin honorarios anotados.' }); }
+  // E4: lo que hay que revisar, en una línea cada uno (los 3 primeros); el resto, en un cajón.
+  function revisar(lista, i) {
+    var malos = lista.filter(function (c) { return c.nivel === 'critico' || c.nivel === 'alerta'; }), buenos = lista.length - malos.length;
+    var fila = function (c) {
+      var n = NIVEL_[c.nivel] || NIVEL_.info;
+      var acc = c.filtro && (c.filtro.c || c.filtro.b) ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-filas" data-f="' + txt(JSON.stringify(c.filtro)) + '" data-t="' + txt(c.titulo) + '">Ver filas</button>' : '';
+      return '<li class="fin7-rev fin7-rev--' + c.nivel + '"><span class="fin7-rev__nivel">' + n[0] + '</span><span class="fin7-rev__txt"><b>' + txt(c.titulo) + '</b> — ' + txt(c.texto) + '</span>' + acc + '</li>';
+    };
+    return '<section class="fin5-card fin5-inf-sec fin7-revisar fin5-entra" style="--i:' + i + '"><header class="fin5-card__cab"><div><h2>Lo que hay que revisar</h2></div>' +
+      (lista.length ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-todos" data-q="comentarios">Ver los ' + lista.length + ' comentarios</button>' : '') + '</header>' +
+      (malos.length ? '<ul class="fin7-rev-lista">' + malos.slice(0, 3).map(fila).join('') + '</ul>' + (malos.length > 3 ? '<p class="fin5-inf-sub">y ' + (malos.length - 3) + ' más en «Ver los comentarios».</p>' : '')
+        : '<p class="fin5-inf-cuadre">' + U.ico('check', 14) + 'Nada crítico este mes' + (buenos ? ': ' + buenos + ' comentario' + (buenos === 1 ? '' : 's') + ' de que todo va bien.' : '.') + '</p>') + '</section>';
+  }
+  // E4: el detalle que antes ocupaba 3 pantallas, plegado; cada uno con su resumen en una línea.
+  function masDetalle(d, m, P) {
+    var b = m.banco || {}, v = (d.ventas || {})[P], c = d.cobranza || {}, x = d.deudas_anteriores, sinVer = m.verif ? m.verif.falta + m.verif.esperando : 0;
+    var pp = v && v.facturado ? Math.round(v.pagado / v.facturado * 100) : 0;
+    var det = function (id, t, res, html) { return '<details class="fin7-det" data-det="' + id + '"><summary><b>' + txt(t) + '</b><span>' + txt(res) + '</span></summary>' + html + '</details>'; };
+    return '<section class="fin5-card fin7-mas fin5-no-imprimir fin5-entra" style="--i:9" aria-label="Más detalle"><h2>Más detalle <small>se abre el que se necesite</small></h2>' +
+      det('banco', 'Recorrido del banco', b.saldo_final_conocido ? 'saldo inicial ' + corta(b.saldo_inicial) + ' → saldo final ' + corta(b.saldo_final) : 'falta la cartola para conocer el saldo', cascada(m, 0)) +
+      det('verificacion', 'Verificación con la cartola', pct(m.verificado) + ' verificado' + (sinVer ? ' · ' + sinVer + ' fila' + (sinVer === 1 ? '' : 's') + ' sin verificar' : ' · todo coincide'), verificacion(m, 0)) +
+      det('fondos', 'Fondos de clientes', corta(m.custodia) + ' de clientes en la cuenta' + (m.n_clientes_deben ? ' · ' + m.n_clientes_deben + ' deben ' + corta(m.clientes_deben) : ''), fondos(d, m, 0)) +
+      det('cobranza', 'Cobranza', c.por_cobrar ? corta(c.por_cobrar) + ' por cobrar' + (c.vencido ? ' · ' + corta(c.vencido) + ' vencido' : '') : 'nada por cobrar', cobranza(d, 0)) +
+      det('ventas', 'Ventas del SII', v && v.n ? v.n + ' factura' + (v.n === 1 ? '' : 's') + ' por ' + corta(v.facturado) + ' · ' + pp + ' % pagado' : 'sin facturas emitidas en el mes', ventas(d, P, 0)) +
+      det('deudas', 'Deudas anteriores', x && x.saldo ? corta(x.saldo) + ' por cobrar' + (m.deuda_anterior ? ' · cobrado ' + corta(m.deuda_anterior) : '') : 'sin deudas anteriores', deudasAnt(d, m, 0)) +
+    '</section>';
+  }
+  // E4: presupuesto contra lo real del mes, en la base del presupuesto (lo mismo que muestra la pantalla Presupuesto).
+  function presupuesto() {
+    var d = est_.datos, P = d.hasta, sec = function () { var c = cuerpo(); return c && c.querySelector('.js-inf-ppto'); };
+    x_.api('finanzasPresupuesto', { anio: Number(P.slice(0, 4)), empresa: d.empresa || '' }).then(function (r) {
+      var s = sec(); if (!s || est_.datos !== d) return;
+      s.removeAttribute('aria-busy');
+      if (!r || !r.ok) { s.remove(); return; }
+      var p = r.data, i = Number(P.slice(5, 7)) - 1, cab = '<header class="fin5-card__cab"><div><h2>Presupuesto del mes</h2></div><button type="button" class="sx2-enlace fin5-no-imprimir js-inf-boton" data-v="presupuesto">' + (p.cargado ? 'Editar el presupuesto' : 'Cargar el presupuesto') + '</button></header>';
+      if (!p.cargado) { s.innerHTML = cab + '<p class="fin5-inf-cuadre">' + U.ico('info', 14) + 'No hay presupuesto aprobado para ' + p.anio + (d.empresa ? ' en ' + txt(d.empresa) : '') + '.</p>'; return; }
+      if (p.base_no_comparable) { s.innerHTML = cab + '<p class="fin5-inf-cuadre">' + U.ico('info', 14) + txt(p.base_no_comparable) + '</p>'; return; }
+      var suma = function (tipo, k) { return p.filas.filter(function (f) { return f.tipo === tipo && f.comparable !== false; }).reduce(function (a, f) { return a + (Number(f[k][i]) || 0); }, 0); };
+      var L = [['Ingresos', suma('INGRESO', 'ppto'), suma('INGRESO', 'real'), 'sube'], ['Egresos', suma('EGRESO', 'ppto'), suma('EGRESO', 'real'), 'baja']];
+      L.push(['Resultado', L[0][1] - L[1][1], L[0][2] - L[1][2], 'sube']);
+      var dif = function (l) { var df = l[2] - l[1], bien = l[3] === 'sube' ? df >= 0 : df <= 0, pc = l[1] ? Math.round(df / Math.abs(l[1]) * 100) : null;
+        return '<td class="' + (df ? (bien ? 'fin5-inf-ok' : 'fin2-neg') : '') + '">' + (df >= 0 ? '+' : '−') + txt(plata(Math.abs(df))) + (pc !== null && df ? ' (' + (pc >= 0 ? '+' : '') + pc + ' %)' : '') + '</td>'; };
+      s.innerHTML = cab + '<table class="fin7-ppto__tabla"><thead><tr><th></th><th>Presupuestado</th><th>Real</th><th>Diferencia</th></tr></thead><tbody>' +
+        L.map(function (l, k) { return '<tr' + (k === 2 ? ' class="fin7-ppto__total"' : '') + '><th scope="row">' + l[0] + '</th><td>' + txt(plata(l[1])) + '</td><td>' + txt(plata(l[2])) + '</td>' + dif(l) + '</tr>'; }).join('') + '</tbody></table>';
+    });
+  }
+  // E4: «Ver todos» abre la lista completa en un cajón.
+  function verTodos(q) {
+    var d = est_.datos, m = mesDe(d, d.hasta), av = mesDe(d, mesMas(d.hasta, -1));
+    if (q === 'comentarios') abrirCajon('Lo que dicen los datos', mesLargo(d.hasta), comentarios(d.comentarios, 0), d.hasta);
+    else if (q === 'gastos') abrirCajon('En qué se gastó', mesLargo(d.hasta) + ' · ' + plata(m.gastos), gastosBarras(m, conDatos(av) ? av : null, 99), d.hasta);
+    else abrirCajon('Quién generó los ingresos', mesLargo(d.hasta) + ' · ' + plata(m.honorarios), honorariosBarras(m, 99), d.hasta);
   }
   // Ventas del mes: lo facturado (Registro de Ventas del SII) con fecha de emisión en el mes y cuánto ya se pagó.
   function ventas(d, P, i) {
@@ -275,10 +333,9 @@
       if (vh && vh.pct !== null && vg && vg.pct !== null) frases.push('Frente a ' + mesNombre(a.periodo) + ', los honorarios ' + (Math.abs(vh.pct) < 2 ? 'se mantuvieron' : (vh.dif > 0 ? 'subieron ' : 'bajaron ') + Math.abs(Math.round(vh.pct)) + ' %') + ' y los gastos ' + (Math.abs(vg.pct) < 2 ? 'se mantuvieron' : (vg.dif > 0 ? 'subieron ' : 'bajaron ') + Math.abs(Math.round(vg.pct)) + ' %') + '.');
     }
     if (m.banco.saldo_final_conocido) frases.push('En el banco quedaron <b>' + corta(m.banco.saldo_final) + '</b>; de eso, ' + corta(m.custodia) + ' es de clientes y <b>' + corta(m.caja_libre) + '</b> es caja libre de la empresa.');
-    var crit = d.comentarios.filter(function (c) { return c.nivel === 'critico'; });
     return '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('destello', 14) + 'Informe de ' + txt(P) + (d.empresa ? ' · ' + txt(d.empresa) : ' · todo el grupo') + '</span><p>' + frases.join(' ') + '</p></div>' +
       '<div class="fin5-inf-hero__semaforo">' + ['critico', 'alerta', 'ok'].map(function (n) { var k = d.comentarios.filter(function (c) { return c.nivel === n; }).length; return '<span class="fin5-inf-sem fin5-inf-sem--' + n + '"><b>' + k + '</b>' + NIVEL_[n][0].toLowerCase() + (n === 'critico' && k ? '' : '') + '</span>'; }).join('') + '</div>' +
-      (crit.length ? '<p class="fin5-inf-hero__crit">' + U.ico('alerta', 14) + 'Lo primero a revisar: ' + txt(crit[0].titulo) + '.</p>' : '') + '</section>';
+      '</section>'; // E4: «lo primero a revisar» vive en su propia sección, justo debajo de las cifras.
   }
 
   // Cómo se movió el banco: saldo inicial → cada tipo de movimiento → saldo final (y si calza con la cartola).
@@ -510,6 +567,12 @@
   function abrirCajon(titulo, sub, cuerpoHtml, p) {
     var dr = U.drawer({ titulo: titulo, subtitulo: sub ? '<span class="fin2-ayuda">' + sub + '</span>' : '', cuerpo: '<div class="fin4 fin5 fin5-inf-cajon">' + cuerpoHtml + '</div>',
       pie: U.boton({ texto: 'Abrir ' + mesLargo(p) + ' en la planilla', icono: 'tabla', variante: 'secundario', clase: 'js-inf-cajon-planilla' }) });
+    crecer(dr.el);
+    dr.el.addEventListener('click', function (ev) {
+      var t = ev.target.closest('.js-inf-filas, .js-inf-ir'); if (!t) return;
+      if (t.classList.contains('js-inf-filas')) { try { verFilas(JSON.parse(t.dataset.f), t.dataset.t || 'Filas'); } catch (e) { /* filtro inválido */ } return; }
+      dr.cerrar(); if (t.dataset.v === 'cobros' && window.SigsoFinanzasHoja && SigsoFinanzasHoja.elegirCobros) SigsoFinanzasHoja.elegirCobros(t.dataset.sub || 'facturas'); x_.ir(t.dataset.v);
+    });
     var b = dr.el.querySelector('.js-inf-cajon-planilla');
     if (b) b.addEventListener('click', function () { dr.cerrar(); x_.ir('planilla', { periodo_hoja: p }); });
   }
@@ -554,7 +617,7 @@
     if (enlazado_) return; enlazado_ = true;
     var raiz = document.getElementById('modulo-finanzas');
     raiz.addEventListener('click', function (ev) {
-      if (!ev.target.closest('.fin5-inf') && !ev.target.closest('.js-inf-planilla, .js-inf-imprimir')) return;
+      if (!ev.target.closest('.fin5-inf') && !ev.target.closest('.js-inf-planilla, .js-inf-imprimir, .js-inf-boton')) return;
       var b = ev.target.closest('button, td.js-inf-filas'); if (!b) return;
       if (b.classList.contains('js-inf-modo')) { var nm = b.dataset.id; if (nm === est_.modo) return; est_.modo = nm; if (nm === 'rango' && !est_.desde) { est_.hasta = est_.mes || est_.datos.hasta; var dsp = (est_.datos.disponibles || []).filter(function (p) { return p <= est_.hasta; }); est_.desde = dsp.length >= 3 ? dsp[dsp.length - 3] : (dsp[0] || mesMas(est_.hasta, -2)); } if (nm === 'mes') est_.mes = est_.hasta || est_.mes; pedir(); return; }
       if (b.classList.contains('js-inf-mes')) { est_.mes = b.dataset.p; pedir(); return; }
@@ -567,6 +630,8 @@
       if (b.classList.contains('js-inf-ir')) { if (b.dataset.v === 'cobros' && window.SigsoFinanzasHoja && SigsoFinanzasHoja.elegirCobros) SigsoFinanzasHoja.elegirCobros(b.dataset.sub || 'facturas'); x_.ir(b.dataset.v); return; }
       if (b.classList.contains('js-inf-planilla')) { x_.ir('planilla', { periodo_hoja: est_.modo === 'rango' ? est_.hasta : est_.mes }); return; }
       if (b.classList.contains('js-inf-imprimir')) { imprimir(); return; }
+      if (b.classList.contains('js-inf-boton')) { x_.ir(b.dataset.v, { volver_a: 'informe' }); return; }
+      if (b.classList.contains('js-inf-todos')) { verTodos(b.dataset.q); return; }
     });
     raiz.addEventListener('change', function (ev) {
       var t = ev.target; if (!t.closest('.fin5-inf')) return;
@@ -576,10 +641,10 @@
       else if (t.classList.contains('js-inf-empresa')) { est_.empresa = t.value; pedir(); }
     });
   }
-  // Para imprimir se abren los «¿cómo se llegó?» y la metodología: el papel no tiene clics.
+  // E4: el PDF para gerencia es esta misma página, corta (en modo «varios meses» se abren los «¿cómo se llegó?»).
   function imprimir() {
     var c = cuerpo(); if (!c) return;
-    var cerrados = Array.prototype.filter.call(c.querySelectorAll('details'), function (d) { return !d.open; });
+    var cerrados = est_.modo === 'mes' ? [] : Array.prototype.filter.call(c.querySelectorAll('details'), function (d) { return !d.open; });
     cerrados.forEach(function (d) { d.open = true; });
     document.body.classList.add('fin5-imprimiendo');
     setTimeout(function () { window.print(); document.body.classList.remove('fin5-imprimiendo'); cerrados.forEach(function (d) { d.open = false; }); }, 50);

@@ -53,13 +53,15 @@
     { id: 'clientes', texto: 'Cobranza', icono: 'equipo', vistas: [['cobros', 'Por cobrar'], ['cobranza', 'Aplicar pagos', { de: 'cobros' }],
       ['panorama', 'Clientes'], ['saldos', 'Fondos de clientes', { de: 'panorama' }], ['deudas', 'Deudas anteriores', { de: 'panorama' }], ['clientes', 'Ficha del cliente', { de: 'panorama', oculta: true }],
       ['sii', 'Cuadrar con el SII']] },
-    { id: 'informes', texto: 'Informes', icono: 'dona', vistas: [['informe', 'Informe del mes'], ['flujo', 'FLUJO', { de: 'informe' }], ['tablero', 'Informe en PDF', { de: 'informe' }], ['exportar', 'Descargar', { de: 'informe' }],
+    { id: 'informes', texto: 'Informes', icono: 'dona', vistas: [['informe', 'Informe del mes'], ['flujo', 'FLUJO', { de: 'informe', oculta: true }], ['exportar', 'Descargar', { de: 'informe', oculta: true }],
       ['presupuesto', 'Presupuesto']] },
     { id: 'config', texto: 'Configuración', icono: 'ajustes', vistas: [['bancos', 'Cuentas del banco'], ['catalogos', 'Catálogos y reglas'], ['reglas', 'Nombres y reglas', { de: 'catalogos' }],
       ['inicio', 'Seguridad y bitácora'], ['bitacora', 'Bitácora', { de: 'inicio' }]] }
   ];
   var RETIRADAS = { mes: 'elmes', libro: 'planilla', registro: 'planilla', movimientos: 'planilla', conciliacion: 'planilla', pendientes: 'elmes', fondos: 'saldos',
-    gastos: 'flujo', prestamos: 'flujo', proyectos: 'flujo', provisiones: 'flujo', proyeccion: 'flujo', migracion: 'cargas' };
+    gastos: 'flujo', prestamos: 'flujo', proyectos: 'flujo', provisiones: 'flujo', proyeccion: 'flujo', migracion: 'cargas',
+    // E4 (09-12-2026): el «Informe en PDF» largo se retiró; el PDF para gerencia sale del Informe del mes.
+    tablero: 'informe' };
   // v5.9: el apartado (área del servidor) de cada pantalla; quien tiene SIGSO_FINANZAS_AREAS solo ve los suyos.
   var AREA_DE_VISTA = { elmes: 'PLANILLA', planilla: 'PLANILLA', cargas: 'PLANILLA', cierre: 'PLANILLA', informe: 'INFORMES', tablero: 'INFORMES', exportar: 'INFORMES',
     flujo: 'FLUJO', presupuesto: 'FLUJO', saldos: 'SALDOS', cobros: 'COBRANZA', panorama: 'COBRANZA', deudas: 'COBRANZA', sii: 'COBRANZA', clientes: 'COBRANZA', cobranza: 'COBRANZA',
@@ -109,7 +111,7 @@
     panorama: ['Clientes', 'Todos los clientes: activos, sin movimiento y los que se fueron, con cuánto debe cada uno. Toca uno para ver su ficha.'],
     deudas: ['Deudas anteriores', 'Clientes de antes o que se fueron y quedaron debiendo, con su código para cobrarlas desde la planilla.'],
     sii: ['Cuadrar con el SII', 'Comprueba que las ventas de cada mes son exactamente las del Registro de Ventas del SII.'],
-    informe: ['Resumen del mes', 'Lo que dicen los datos de la planilla: el mes en una frase, sus cifras clave explicadas, lo crítico y la verificación con la cartola. O compara un período de meses.'],
+    informe: ['Informe del mes', 'El mes en una frase, sus 4 cifras, lo que hay que revisar, en qué se gastó, quién generó los ingresos y el presupuesto. O compara varios meses.'],
     flujo: ['FLUJO', 'Ingresos y egresos por plan de cuenta, mes a mes, como las hojas FLUJO de SIGECO.'],
     libro: ['Libro del banco', 'La planilla BANCOS dentro de SIGSO: se anota cada movimiento y, al subir la cartola, SIGSO lo comprueba con el banco.'],
     pendientes: ['Pendientes', 'Lo que falta resolver en todo Finanzas; cada fila abre dónde se resuelve.'],
@@ -649,7 +651,7 @@
           guardarToken(r.data.boveda_token);
           inactividadMin_ = r.data.inactividad_min || inactividadMin_;
           // I08.2: la pantalla pedida o la última válida; si no hay, la útil para la tarea (operación → Registro; consulta → Resumen).
-          vista_ = vistaPedida_ || (r.data.solo_lectura ? 'tablero' : 'registro');
+          vista_ = vistaPedida_ || (r.data.solo_lectura ? 'informe' : 'registro');
           vistaPedida_ = '';
           var c = document.querySelector('.fin2-candado__caja');
           if (c) { c.classList.add('fin2-abre'); setTimeout(abrir, 420); } else abrir();

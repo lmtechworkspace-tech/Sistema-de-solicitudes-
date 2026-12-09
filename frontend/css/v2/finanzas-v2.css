@@ -2487,3 +2487,45 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin7-estado .fin4-chip:not(:last-child) { font-size: 0; gap: 0; padding: 4px; background: none; }
 .fin7-estado .fin4-chip:not(:last-child) i { width: 9px; height: 9px; }
 .fin7-barra .fin5-chip { white-space: nowrap; }
+/* ---- E4 «un informe, no cuatro» (09-12-2026): el informe del mes en 2 pantallas ----------------------------- */
+.fin7-calidad { padding: 8px 14px; align-items: center; }
+.fin7-calidad details { flex: 1; }
+.fin7-calidad summary { cursor: pointer; }
+.fin7-calidad ul { margin: 6px 0 0; }
+.fin7-revisar .fin5-card__cab { align-items: baseline; }
+.fin7-rev-lista { list-style: none; margin: 0; padding: 0; }
+.fin7-rev { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--sx-borde-suave, var(--sx-borde)); font-size: .86rem; line-height: 1.45; }
+.fin7-rev__txt { flex: 1; min-width: 0; color: var(--sx-texto-2); }
+.fin7-rev__txt b { color: var(--sx-texto); }
+.fin7-rev__nivel { flex: none; font: 700 .66rem/1 var(--fuente); letter-spacing: .04em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; --t: var(--sx-alerta, #8a4b08); color: var(--t); background: color-mix(in srgb, var(--t) 12%, transparent); }
+.fin7-rev--critico .fin7-rev__nivel { --t: var(--sx-critico, #a12c2c); }
+.fin7-ppto__tabla { width: 100%; border-collapse: collapse; font-size: .86rem; font-variant-numeric: tabular-nums; }
+.fin7-ppto__tabla th, .fin7-ppto__tabla td { padding: 7px 8px; text-align: right; border-top: 1px solid var(--sx-borde-suave, var(--sx-borde)); }
+.fin7-ppto__tabla thead th { border-top: 0; font: 650 .7rem/1 var(--fuente); letter-spacing: .04em; text-transform: uppercase; color: var(--sx-texto-3); }
+.fin7-ppto__tabla th[scope="row"] { text-align: left; font-weight: 500; }
+.fin7-ppto__total th, .fin7-ppto__total td { font-weight: 700; }
+.fin7-mas { padding: 6px 18px 8px; }
+.fin7-mas > h2 { margin: 10px 0 4px; font-size: 1rem; }
+.fin7-mas > h2 small { font-weight: 400; font-size: .78rem; color: var(--sx-texto-3); margin-left: 6px; }
+.fin7-det { border-top: 1px solid var(--sx-borde-suave, var(--sx-borde)); }
+.fin7-det > summary { display: flex; align-items: baseline; gap: 12px; padding: 11px 0; cursor: pointer; list-style: none; font-size: .9rem; }
+.fin7-det > summary::-webkit-details-marker { display: none; }
+.fin7-det > summary::after { content: "▾"; margin-left: auto; color: var(--fin-solido, var(--fin)); }
+.fin7-det[open] > summary::after { content: "▴"; }
+.fin7-det > summary span { color: var(--sx-texto-2); font-size: .84rem; }
+.fin7-det > summary:focus-visible { outline: 2px solid var(--fin); outline-offset: 2px; border-radius: 6px; }
+.fin7-det > .fin5-inf-sec { border: 0; box-shadow: none; background: none; padding: 0 0 14px; margin: 0; animation: none; }
+.fin7-det > .fin5-inf-sec > .fin5-card__cab h2 { display: none; }
+@media print { body.fin5-imprimiendo .fin7-mas, body.fin5-imprimiendo .fin5-inf-metodo { display: none !important; } }
+/* E4: compacto para que el informe del mes quepa en 2 pantallas de portátil. */
+.fin2:has(.fin5-inf[data-vista="informe"]) > .sx2-cabecera .sx2-cabecera__txt > p { display: none; }
+.fin5-inf[data-vista="informe"] .fin5-inf-hero { padding: 16px 20px; gap: 16px; }
+.fin5-inf[data-vista="informe"] .fin5-inf-hero__txt p { font-size: 1rem; line-height: 1.55; margin-top: 6px; }
+.fin7-rev__txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fin7-rev { padding: 6px 0; }
+.fin7-mas { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+.fin7-mas > h2 { grid-column: 1 / -1; }
+.fin7-det[open] { grid-column: 1 / -1; }
+.fin7-det > summary { padding: 9px 0; flex-wrap: wrap; row-gap: 2px; }
+@media (max-width: 900px) { .fin7-mas { grid-template-columns: 1fr; } }
+.fin5-inf-cajon > .fin5-inf-sec > .fin5-card__cab h2 { display: none; }
