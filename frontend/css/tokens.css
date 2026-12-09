@@ -12,7 +12,7 @@
      - --marca (navy #14213D): ESTRUCTURA e identidad -- sidebar, cabeceras,
        logo, sellos. Es el color que "viste" el sistema, casi nunca texto de
        accion.
-     - --primario (azul #2A5FD6): ACCION -- botones, links, foco, seleccion.
+     - --primario (petróleo #0B6478, antes azul #2A5FD6): ACCION -- botones, links, foco, seleccion.
        Aparece solo en lo accionable (regla del 90/10 de siempre).
      - Semanticos SOLO en estados. Se retiro el naranja historico: el acento
        de marca ahora es el propio navy, para una sola identidad coherente
@@ -21,22 +21,22 @@
 :root {
   /* --- Color: marca institucional (navy) ------------------------------ */
   /* Estructura e identidad: sidebar, cabeceras, logo, sellos. */
-  --marca: #14213D;
-  --marca-2: #24344F;            /* hover/borde sobre superficies navy */
+  --marca: #0D262C;
+  --marca-2: #16343B;            /* hover/borde sobre superficies navy */
   --marca-contraste: #FFFFFF;    /* texto sobre navy */
 
   /* --- Color: primario (azul de accion) ------------------------------- */
-  --primario: #2A5FD6;
-  --primario-intenso: #1E4DB8;   /* hover/active */
-  --primario-suave: #E7EEFC;     /* seleccion, fondos informativos */
-  --primario-tinta: #1A3A8A;     /* texto sobre primario-suave (AA) */
+  --primario: #0B6478;
+  --primario-intenso: #084F5F;   /* hover/active */
+  --primario-suave: #E0EEF1;     /* seleccion, fondos informativos */
+  --primario-tinta: #0A4E5D;     /* texto sobre primario-suave (AA) */
 
   /* Acento de marca: ahora el navy institucional (retirado el naranja). */
-  --acento-marca: #14213D;
-  --acento-marca-suave: #DCE3EF;
+  --acento-marca: #0D262C;
+  --acento-marca-suave: #DCE7E9;
 
   /* --- Color: neutros frios (base Linear/Stripe) ----------------------- */
-  --fondo-pagina: #F8FAFC;
+  --fondo-pagina: #F5F7F7;
   --superficie: #FFFFFF;
   --superficie-2: #F1F4F9;       /* zonas hundidas, inputs, hover de fila */
   --borde: #E5E8EF;
@@ -170,17 +170,17 @@
    conmutador manual (F2); el media query cubre el default del sistema. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
-    --marca: #1B2A47;
-    --marca-2: #26395C;
+    --marca: #12292F;
+    --marca-2: #1B3840;
     --marca-contraste: #FFFFFF;
 
-    --primario: #6BA0FF;
-    --primario-intenso: #86B4FF;
-    --primario-suave: rgba(107, 160, 255, 0.16);
-    --primario-tinta: #BCD6FF;
+    --primario: #5FB7C8;
+    --primario-intenso: #7FC9D7;
+    --primario-suave: rgba(95, 183, 200, 0.16);
+    --primario-tinta: #B5E2EA;
 
-    --acento-marca: #6BA0FF;
-    --acento-marca-suave: #24344F;
+    --acento-marca: #5FB7C8;
+    --acento-marca-suave: #1B3840;
 
     --fondo-pagina: #0E1116;
     --superficie: #161B22;
@@ -240,17 +240,17 @@
 /* Conmutador manual (F2): data-tema="oscuro" fuerza oscuro sin importar el
    SO; data-tema="claro" fuerza claro (cubierto por el :not() de arriba). */
 :root[data-tema="oscuro"] {
-  --marca: #1B2A47;
-  --marca-2: #26395C;
+  --marca: #12292F;
+  --marca-2: #1B3840;
   --marca-contraste: #FFFFFF;
 
-  --primario: #6BA0FF;
-  --primario-intenso: #86B4FF;
-  --primario-suave: rgba(107, 160, 255, 0.16);
-  --primario-tinta: #BCD6FF;
+  --primario: #5FB7C8;
+  --primario-intenso: #7FC9D7;
+  --primario-suave: rgba(95, 183, 200, 0.16);
+  --primario-tinta: #B5E2EA;
 
-  --acento-marca: #6BA0FF;
-  --acento-marca-suave: #24344F;
+  --acento-marca: #5FB7C8;
+  --acento-marca-suave: #1B3840;
 
   --fondo-pagina: #0E1116;
   --superficie: #161B22;

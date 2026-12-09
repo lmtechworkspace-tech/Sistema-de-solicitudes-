@@ -17,17 +17,17 @@
       'En los ejemplos trabajan Daniela (encargada) y Paula (practicante), con clientes inventados (empresa de demostración).'],
     capitulos: [
       { id: 'hoy', titulo: 'Resumen: cómo va el traspaso y qué toca hoy', ruta: '#/biblioteca/hoyplat',
-        intro: ['Es la primera pantalla al entrar a **Plataformas**. No guarda nada propio: junta lo que vence en las otras pestañas. **Cada número es un enlace** a la pestaña donde se resuelve.'],
+        intro: ['Es la primera pantalla al entrar a **Plataformas**. No guarda nada propio: junta lo que vence en las otras secciones. **Cada número es un enlace** a la pantalla donde se resuelve.'],
         pasos: [
           { titulo: 'La pantalla Resumen', img: 'hoy',
-            texto: ['Abre **Plataformas** en la barra lateral; parte en **Resumen → Hoy**.'],
-            marcas: [{ n: 1, t: 'Las pestañas del módulo: **Resumen, Clientes, Capacitaciones, Soporte, Material y Equipo**. Cada una recuerda la última vista que abriste.' },
+            texto: ['Abre **Plataformas** en la barra lateral; parte en **Resumen → Hoy**. En la barra, cada sección (Resumen, Clientes, Capacitaciones, Soporte, Material, Equipo) se despliega con sus pantallas.'],
+            marcas: [{ n: 1, t: 'Dónde estás: el módulo y la sección arriba (**Plataformas · Resumen**) y, en grande, la pantalla.' },
               { n: 2, t: 'La frase del día: lo que frena la meta va en rojo. Toca cualquier parte para ir a resolverla.' },
               { n: 3, t: 'Cuántos clientes ya están capacitados u operando solos, cuántos faltan y qué acerca la meta del **10 de enero**.' },
               { n: 4, t: 'Una línea por cliente con el día en que quedó **Cargado**, **Capacitado** u **Opera solo** (solo fechas anotadas, nada inventado). Punteado: su próxima capacitación; triángulo rojo: una que pasó sin cerrar. Toca un cliente para abrir su ficha.' },
               { n: 5, t: '**Para hoy**: primero lo que frena la meta (capacitaciones sin cerrar, con [[Marcar asistentes]]), después las capacitaciones, consultas y tareas del día.' },
               { n: 6, t: '**Esta semana**: capacitaciones con clientes y sesiones del equipo de los próximos 7 días.' },
-              { n: 7, t: 'Una línea por cada otra pestaña (Soporte, Equipo, Módulos de clientes) con su número.' }],
+              { n: 7, t: 'Una línea por cada otra sección (Soporte, Equipo, Módulos de clientes) con su número.' }],
             ojo: ['Una capacitación que ya pasó y sigue «programada» no cuenta en el reporte ni sube al cliente a «Capacitado». Ciérrala el mismo día.'],
             consejo: ['**Ctrl + K** (o el buscador de arriba) encuentra un cliente, un video o una pantalla desde cualquier parte de SIGSO. Escribe el nombre del cliente y elige **Programar capacitación** o **Registrar consulta**: el formulario se abre con el cliente ya elegido.'] }
         ] },
@@ -35,8 +35,8 @@
         intro: ['La lista de clientes con la plataforma que usa cada uno y en qué va su traspaso: **por traspasar → cargado → capacitado → opera solo**.'],
         pasos: [
           { titulo: 'La lista de clientes', img: 'clientes',
-            texto: ['Abre la pestaña **Clientes**; parte en **Traspaso**.'],
-            marcas: [{ n: 1, t: 'Las vistas de Clientes: **Traspaso**, **Módulos** (el checklist) y **Cruce de listas**.' },
+            texto: ['En la barra lateral, despliega **Clientes** y elige **Traspaso**.'],
+            marcas: [{ n: 1, t: 'Dónde estás: **Plataformas · Clientes** y la pantalla. Las otras pantallas de Clientes (**Módulos** y **Cruce de listas**) están en la barra, bajo Clientes.' },
               { n: 2, t: 'La barra de etapas: el ancho es cuántos clientes hay en cada una. Toca una etapa para ver solo esos clientes; tócala de nuevo para quitar el filtro.' },
               { n: 3, t: '**Solo mis clientes**, la plataforma y el buscador (nombre, RUT o encargado).' },
               { n: 4, t: 'Cuántos se ven de cuántos, los filtros puestos (con una ✕ para quitar cada uno) y el % traspasado a la meta.' },
@@ -64,7 +64,7 @@
         intro: ['Cada capacitación se anota contra un cliente: quién capacitó, quién asistió, la evaluación y el certificado.'],
         pasos: [
           { titulo: 'La lista de capacitaciones', img: 'capacitaciones',
-            texto: ['Abre la pestaña **Capacitaciones**.'],
+            texto: ['En la barra lateral, toca **Capacitaciones**.'],
             marcas: [{ n: 1, t: '[[Nueva capacitación]] para agendar una.' },
               { n: 2, t: 'Realizadas este mes, próximas, personas capacitadas y certificados (o las que quedaron sin cerrar).' },
               { n: 3, t: 'Filtra: próximas, sin cerrar, realizadas o todas.' },
@@ -84,7 +84,7 @@
         intro: ['Cada consulta de un cliente o contratista: por dónde llegó, quién preguntó, qué se respondió, qué material se envió y, si es de Gestión Integral, el n.º de ticket.'],
         pasos: [
           { titulo: 'La lista de atenciones', img: 'soporte',
-            texto: ['Abre la pestaña **Soporte**.'],
+            texto: ['En la barra lateral, toca **Soporte**.'],
             marcas: [{ n: 1, t: '[[Nueva atención]] para anotar una consulta.' },
               { n: 2, t: 'Atenciones del mes, pendientes, clientes atendidos y cuántas llevaron material.' },
               { n: 3, t: 'Filtra por estado (pendiente o resuelto).' },
@@ -127,7 +127,7 @@
         intro: ['La ruta de videos de cada integrante del departamento y sus sesiones de capacitación interna. Cada uno ve lo suyo; la encargada arma y evalúa.'],
         pasos: [
           { titulo: 'La ruta y las sesiones de una persona', img: 'equipo',
-            texto: ['Abre la pestaña **Equipo**; parte en **Formación del equipo**.'],
+            texto: ['En la barra lateral, despliega **Equipo** y elige **Formación del equipo**.'],
             marcas: [{ n: 1, t: 'Elige a la persona (la encargada ve a todo el equipo).' },
               { n: 2, t: 'Avance de la ruta, evaluaciones aprobadas, sesiones y su nota promedio.' },
               { n: 3, t: 'La ruta, por plataforma: un ✓ en lo que ya vio en la Biblioteca y su mejor evaluación. **Se completa sola**: nadie lo marca a mano.' },

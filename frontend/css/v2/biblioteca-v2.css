@@ -551,36 +551,9 @@ span.pr-celda { display: inline-block; text-align: center; cursor: default; }
 .pr-mini th, .pr-mini td { padding: 8px 6px; }
 .pr-mini th { white-space: normal; }
 
-/* ---- Mesa de control v3 (2026-12-09): banda, pestañas con lengüeta y vistas ----------
-   La banda es una franja hundida; la pestaña abierta es una lengüeta de la hoja, así se
-   ve de un vistazo dónde se está. Las vistas del área van debajo, siempre en el mismo lugar. */
-.bb3-banda {
-  margin: 0 0 4px; border-radius: var(--sx-radio-lg) var(--sx-radio-lg) 0 0;
-  background: color-mix(in srgb, var(--sx-fondo) 70%, var(--sx-borde) 30%);
-  box-shadow: inset 0 -1px 0 var(--sx-borde), inset 0 1px 0 color-mix(in srgb, #fff 60%, transparent);
-}
-.bb3-banda .sx2-cabecera { padding: 18px 22px 10px; margin: 0; flex-wrap: wrap; row-gap: 10px; }
-.bb3-banda .sx2-cabecera__txt { flex: 1 1 260px; min-width: 0; }
-.bb3-banda--sola { border-radius: var(--sx-radio-lg); padding-bottom: 6px; }
+/* ---- Mesa de control v4 (2026-12-09): las pestañas y vistas viven en la barra lateral;
+   aquí solo queda la descripción bajo el título. */
 .bb3-sub { display: block; margin-top: 4px; font-size: .875rem; line-height: 1.45; color: var(--sx-texto-2); max-width: 72ch; }
-.bb3-tabs { padding: 4px 18px 0; overflow-x: auto; scrollbar-width: none; }
-.bb3-tabs::-webkit-scrollbar { display: none; }
-.bb3-tabs__riel { display: flex; gap: 2px; min-width: max-content; }
-.bb3-tab {
-  border: 0; background: transparent; cursor: pointer; white-space: nowrap;
-  padding: 10px 14px 11px; border-radius: 9px 9px 0 0;
-  font: 500 .9rem/1.1 var(--fuente, inherit); color: var(--sx-texto-2);
-  transition: color var(--sx-dur-rapida, .15s), background-color var(--sx-dur-rapida, .15s);
-}
-.bb3-tab:hover { color: var(--sx-texto); background: color-mix(in srgb, var(--sx-superficie) 45%, transparent); }
-.bb3-tab[aria-current="page"] {
-  color: var(--sx-texto); font-weight: 600; background: var(--sx-fondo);
-  box-shadow: inset 1px 0 0 var(--sx-borde), inset -1px 0 0 var(--sx-borde), inset 0 1px 0 var(--sx-borde);
-}
-.bb3-tab:focus-visible { outline: none; box-shadow: var(--sx-anillo-foco); }
-.bb3-herr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 2px; }
-.bb3-vistas { flex-wrap: wrap; }
-@media (prefers-reduced-motion: reduce) { .bb3-tab { transition: none; } }
 
 /* ---- Clientes › Traspaso v3 (2026-12-09): regla que filtra, cuenta, tabla y ficha al costado ---- */
 .pc3-regla { display: flex; gap: 3px; height: 42px; }

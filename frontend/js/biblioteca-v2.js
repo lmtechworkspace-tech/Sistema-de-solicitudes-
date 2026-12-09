@@ -39,7 +39,7 @@
     evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' },
     // Módulo Plataformas, etapa 1 (2026-12-08, plataformas-clientes-v2.js + backend/logica/plataformas.js).
     equipoform: { titulo: 'Formación del equipo', sub: 'La ruta de videos de cada integrante (su avance sale solo de la Biblioteca) y sus sesiones de capacitación interna con nota.', migas: 'Plataformas · Formación' },
-    hoyplat: { titulo: 'Hoy en Plataformas', sub: 'Cómo va el traspaso y qué toca hoy. Cada número lleva a su pestaña.', migas: 'Plataformas' },
+    hoyplat: { titulo: 'Hoy en Plataformas', sub: 'Cómo va el traspaso y qué toca hoy. Cada número lleva a su pantalla.', migas: 'Plataformas' },
     checklist: { titulo: 'Módulos de clientes', sub: 'Qué módulos probó cada cliente. Arriba, el % de uso de cada módulo; las fallas van a desarrollo.', migas: 'Plataformas · Clientes' },
     reporteplat: { titulo: 'Reporte del mes', sub: 'Por encargado, por plataforma, avance semanal del traspaso y % de uso por módulo.', migas: 'Plataformas · Reportes' },
     capacitaciones: { titulo: 'Capacitaciones', sub: 'Cada capacitación a un cliente: quién asistió, evaluación y certificado. Al quedar realizada, el cliente pasa a «Capacitado».', migas: 'Plataformas · Clientes' },
@@ -167,27 +167,21 @@
   }
 
   // --- Carga ---------------------------------------------------------------------------
-  // La banda: el nombre, qué muestra esta vista, las acciones, las pestañas del área y,
-  // si el área tiene más de una, sus vistas. Igual en todas las pantallas del módulo.
+  // El encabezado: dónde estás (migas), la pantalla, qué muestra y las acciones.
   function cabecera() {
     var v = VISTAS[vista_], area = areaDe(vista_);
     var acciones = U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' });
     if (vista_ === 'catalogo') acciones += U.boton({ texto: 'Importar planilla', icono: 'subir', variante: 'fantasma', clase: 'js-bb-importar' }) +
       U.boton({ texto: 'Agregar material', icono: 'mas', variante: 'primario', clase: 'js-bb-nuevo' });
     if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
-    var titulo = area.propia ? area.nombre : vePlat() ? 'Plataformas' : 'Material';
-    var pestanas = AREAS.filter(function (a) { return !a.propia && vistasDe(a).length; });
-    var tabs = pestanas.length > 1 ? '<nav class="bb3-tabs" aria-label="Pestañas de Plataformas"><div class="bb3-tabs__riel">' + pestanas.map(function (a) {
-      var on = a === area;
-      return '<button type="button" class="bb3-tab js-bb3-area" data-area="' + a.id + '"' + (on ? ' aria-current="page"' : '') + '>' + U.esc(a.nombre) + '</button>';
-    }).join('') + '</div></nav>' : '';
+    // v4 (2026-12-09): las pestañas y vistas viven en la barra lateral (tres niveles);
+    // la página solo dice dónde estás: «Plataformas · Clientes» y el nombre de la pantalla.
+    var modulo = vePlat() ? 'Plataformas' : 'Material';
     var vs = vistasDe(area);
-    var vistas = vs.length > 1 ? '<div class="sx2-segmento bb3-vistas" role="group" aria-label="Vistas de ' + U.esc(area.nombre) + '">' + vs.map(function (x) {
-      return '<button type="button" class="sx2-segmento__op js-bb-ir" data-vista="' + x[0] + '" aria-pressed="' + (x[0] === vista_) + '">' + U.esc(x[1]) + '</button>';
-    }).join('') + '</div>' : '';
-    return '<div class="bb3-banda sx2-entra' + (tabs ? '' : ' bb3-banda--sola') + '"><header class="sx2-cabecera"><div class="sx2-cabecera__txt"><h1>' + U.esc(titulo) + '</h1>' +
-      '<span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>' + tabs + '</div>' +
-      (vistas ? '<div class="bb3-herr">' + vistas + '</div>' : '');
+    var nombre = vs.length > 1 ? (vs.filter(function (x) { return x[0] === vista_; })[0] || [0, v.titulo])[1] : area.nombre;
+    var migas = modulo + (vs.length > 1 && area.nombre !== modulo ? ' · ' + area.nombre : '');
+    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas) + '</span><h1>' + U.esc(nombre) + '</h1>' +
+      '<span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
   }
   // Rapidez (2026-12-02): el servidor está lejos (~0,3 s por viaje). Cambiar de vista ya
   // no vuelve a pedir todo: se pinta al instante con lo que hay y solo se pide al

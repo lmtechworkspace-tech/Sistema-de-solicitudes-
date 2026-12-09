@@ -38,4 +38,4 @@ SigsoManual.indice([
     resumen: 'Resumen del día y del traspaso, clientes y su ficha, módulos, cruce de listas, capacitaciones con certificado, soporte, formación del equipo, reporte del mes y Ctrl + K.' },
   { id: 'finanzas', archivo: 'finanzas', grupo: 'Finanzas', titulo: 'Finanzas (la bóveda)', icono: 'candado', color: 'var(--mod-finanzas)', modulos: ['finanzas'],
     resumen: 'Abrir la bóveda, El mes, subir cartola y Excel BANCOS, el libro del banco, grupos de fondos, nombres cortos, clientes, cobranza, flujo por mes y cierre.' }
-], '2026-12-09b');
+], '2026-12-09c');

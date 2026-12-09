@@ -5,7 +5,7 @@
    nivel 3 = bandeja hundida. La barra es oscura en claro y en oscuro. */
 
 #vista-shell .plataforma-sidebar.sb {
-  --sb-rail-bg: #161a2c;
+  --sb-rail-bg: #0D262C;
   --sb-panel-bg: #1f2438;
   --sb-card-open-bg: #252a46;
   --sb-card-open-border: #323a5c;
@@ -14,15 +14,15 @@
   --sb-tile-bg: #2c3354;
   --sb-hover: rgba(255, 255, 255, 0.06);
   --sb-hover-row: #2a3050;
-  --sb-accent: #4f5bd5;
-  --sb-accent-hover: #3f4bc4;
+  --sb-accent: #0B6478;
+  --sb-accent-hover: #0E7488;
   --sb-text-strong: #ffffff;
   --sb-text-l1: #e3e6f2;
   --sb-text-l2: #b9bfd6;
   --sb-text-l3: #9aa2c0;
-  --sb-text-muted: #8f97b5;
-  --sb-text-faint: #6b7395;
-  --sb-text-rail: #a9b0cc;
+  --sb-text-muted: #86A0A6;
+  --sb-text-faint: #6F878C;
+  --sb-text-rail: #A7BEC3;
   --sb-red: #e5484d; --sb-red-bg: #3a2330; --sb-red-text: #ff9a9d;
   --sb-amber: #f5a524; --sb-amber-bg: #3a3122; --sb-amber-text: #ffc46b;
   --sb-gray-bg: #2c3354; --sb-gray-text: #c3c9e0;
@@ -49,7 +49,7 @@
   position: absolute; left: 0; top: 0; bottom: 0; z-index: 5; width: 68px;
   /* overflow visible: el menú de la cuenta sale hacia la derecha; lo que se anima recorta por su cuenta. */
   display: flex; flex-direction: column; overflow: visible;
-  background: var(--sb-rail-bg); border-right: 1px solid #23283f;
+  background: var(--sb-rail-bg); border-right: 1px solid #16343B;
   transition: width .26s var(--sb-curva), box-shadow .26s var(--sb-curva);
 }
 .sb--riel-abierto .sb-riel { width: 236px; box-shadow: 12px 0 40px rgba(0, 0, 0, 0.35); }
@@ -79,7 +79,7 @@
 .sb-riel__mods::-webkit-scrollbar { display: none; }
 .sb-grupo-r { display: flex; flex-direction: column; gap: 2px; }
 .sb-grupo { position: relative; flex: none; height: 26px; margin: 4px 0 0; display: flex; align-items: center; padding: 0 22px; }
-.sb-grupo__linea { position: absolute; left: 22px; top: 50%; width: 24px; height: 1px; background: #2f3656; transition: opacity .2s; }
+.sb-grupo__linea { position: absolute; left: 22px; top: 50%; width: 24px; height: 1px; background: #23434B; transition: opacity .2s; }
 .sb-grupo .sb-txt { font: 600 11px/1 var(--sb-fuente); letter-spacing: .07em; text-transform: uppercase; color: var(--sb-text-faint); }
 .sb--riel-abierto .sb-grupo__linea { opacity: 0; }
 
@@ -103,7 +103,7 @@
 .sb--riel-abierto .sb-riel .sb-pill.sb-txt { visibility: visible; }
 .sb-rb--act .sb-pill { background: rgba(255, 255, 255, 0.2); color: #fff; }
 
-.sb-riel__pie { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 8px 0 12px; border-top: 1px solid #23283f; }
+.sb-riel__pie { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 8px 0 12px; border-top: 1px solid #16343B; }
 .sb-expandir svg { transition: transform .26s var(--sb-curva); }
 .sb-expandir--mostrar svg { transform: rotate(180deg); }
 .sb-campana { flex: none; height: 44px; margin: 0 10px; padding: 0; display: flex; align-items: center; gap: 0; color: var(--sb-text-rail); font: 500 14px/1 var(--sb-fuente); }
@@ -344,3 +344,119 @@ a.sb-manual { text-decoration: none; }
   #plataforma-sidebar[data-sb-modulo="finanzas"]:not(.plataforma-sidebar--colapsado) .sb-panel-caja,
   #plataforma-sidebar[data-sb-modulo="finanzas"] .sb-panel { width: 244px; }
 }
+
+/* ===================================================================================
+   v4 (2026-12-09, «Petróleo»): riel oscuro = módulo; panel CLARO = submódulo y sus
+   pantallas, como un árbol desplegable. Sin tarjetas: el submódulo es una fila con
+   flecha, sus pantallas cuelgan de una línea guía y la activa lleva barra de acento.
+   =================================================================================== */
+/* Riel: el módulo activo con barra clara a la izquierda (ya no un bloque azul). */
+.sb-rb--act, .sb-rb--act:hover { background: rgba(95, 183, 200, 0.16); color: #fff; }
+.sb-rb--act::before { content: ''; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: #5FB7C8; }
+.sb-rb--act .sb-rb__ico { color: #8FD3E0; }
+.sb-rb--act .sb-punto { box-shadow: 0 0 0 2px var(--sb-rail-bg); }
+.sb-rb--act .sb-pill { background: rgba(255, 255, 255, 0.16); }
+.sb-nueva { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.sb-logo { color: var(--sb-rail-bg); }
+
+/* Panel claro: los mismos nombres de variable, con valores de superficie clara. */
+#vista-shell .plataforma-sidebar.sb { background: var(--sb-p-fondo); }
+.sb-panel-caja {
+  --sb-p-fondo: #F5F7F7; --sb-p-borde: #DCE3E4; --sb-p-acento: #0B6478; --sb-p-suave: #E0EEF1; --sb-p-tinta: #0A4E5D;
+  --sb-panel-bg: var(--sb-p-fondo); --sb-hover: #E9EEEF; --sb-hover-row: #E9EEEF;
+  --sb-card-open-bg: transparent; --sb-card-open-border: var(--sb-p-borde); --sb-tile-bg: #E6ECED;
+  --sb-text-strong: #13232A; --sb-text-l1: #13232A; --sb-text-l2: #3F535A; --sb-text-l3: #556970;
+  --sb-text-muted: #6B7F85; --sb-text-faint: #6B7F85;
+  --sb-red-bg: #FBE9E7; --sb-red-text: #B42318; --sb-amber-bg: #FBF0DE; --sb-amber-text: #8A4B00;
+  --sb-gray-bg: #E4E9EA; --sb-gray-text: #3F535A;
+  background: var(--sb-p-fondo); border-right: 1px solid var(--sb-p-borde); color: var(--sb-text-l2);
+}
+#vista-shell .plataforma-sidebar.sb { --sb-p-fondo: #F5F7F7; }
+.sb-panel-caja :focus-visible { outline-color: var(--sb-p-acento); }
+.sb-panel__tit strong { font: 600 16px/1.25 var(--sb-fuente); color: var(--sb-text-strong); letter-spacing: 0; }
+.sb-panel__tit small { color: var(--sb-text-muted); }
+#vista-shell .sb-panel .plataforma-sidebar__colapsar:hover, .sb-fijar:hover, .sb-quitar:hover, .sb-manual:hover { color: var(--sb-text-strong); }
+.sb-directo b { color: var(--sb-text-strong); }
+.sb-manual { background: #fff; }
+.sb-buscar { background: #fff; border-color: var(--sb-p-borde); }
+.sb-buscar:focus-within { border-color: var(--sb-p-acento); }
+#vista-shell .sb-buscar .sb-buscar__input { color: var(--sb-text-strong); }
+.sb-buscar__input::-webkit-search-cancel-button { filter: none; }
+.sb-buscar .shell-buscar kbd { background: var(--sb-p-fondo); color: var(--sb-text-muted); border: 1px solid var(--sb-p-borde); border-bottom-width: 2px; }
+#vista-shell .sb-buscar .shell-buscar:hover kbd { color: var(--sb-text-strong); }
+.sb-panel__nav { gap: 1px; padding: 2px 10px 16px; scrollbar-color: #C9D3D5 transparent; }
+.sb-titulo { letter-spacing: 0; text-transform: none; font-size: 12px; color: var(--sb-text-muted); margin: 14px 8px 4px; }
+
+/* Nivel 1 (submódulo): fila con ícono, nombre y flecha. */
+.sb-mod, .sb-mod--abierto { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.sb-mod__cab { min-height: 36px; padding: 0 8px 0 10px; gap: 10px; border-radius: 8px; color: var(--sb-text-l1); position: relative; }
+.sb-mod__cab:hover, .sb-mod--abierto > .sb-mod__cab:hover { background: var(--sb-hover-row); }
+.sb-mod__tile { width: 20px; height: 20px; border-radius: 0; background: transparent; color: var(--sb-text-muted); }
+.sb-mod__t b { font: 500 14px/1.25 var(--sb-fuente); color: var(--sb-text-l1); }
+.sb-mod__t small { display: none; }
+.sb-mod__flecha { color: var(--sb-text-muted); }
+.sb-mod--act .sb-mod__tile { background: transparent; color: var(--sb-p-acento); }
+.sb-mod--act .sb-mod__t b { color: var(--sb-text-strong); font-weight: 600; }
+/* Un submódulo de una sola pantalla, abierto: fila marcada. */
+.sb-mod--pagina .sb-mod__cab, .sb-mod--pagina .sb-mod__cab:hover { background: var(--sb-p-suave); }
+.sb-mod--pagina .sb-mod__cab::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--sb-p-acento); }
+.sb-mod--pagina .sb-mod__tile { background: transparent; color: var(--sb-p-acento); }
+.sb-mod--pagina .sb-mod__t b { color: var(--sb-p-tinta); font-weight: 600; }
+.sb-mod--pagina .sb-mod__t small { color: var(--sb-text-muted); }
+.sb-mod--pagina .sb-pill { background: #fff; color: var(--sb-p-tinta); }
+
+/* Nivel 2 (pantallas): cuelgan de una línea guía bajo el ícono del submódulo. */
+.sb-mod__cuerpo { margin: 2px 2px 6px 19px; padding: 0; gap: 0; border-top: 0; border-left: 1px solid var(--sb-p-borde); }
+.sb-n2 {
+  min-height: 32px; margin-left: -1px; padding: 6px 10px 6px 17px; gap: 8px;
+  border-left: 2px solid transparent; border-radius: 0 7px 7px 0; color: var(--sb-text-l2); font: 400 13.5px/1.3 var(--sb-fuente);
+}
+.sb-n2:hover { background: var(--sb-hover-row); color: var(--sb-text-strong); }
+.sb-n2--act, .sb-n2--act:hover { border-left-color: var(--sb-p-acento); background: var(--sb-p-suave); color: var(--sb-p-tinta); font-weight: 600; }
+.sb-n2--padre { color: var(--sb-text-strong); font-weight: 600; }
+.sb-n2--act .sb-pill, .sb-n3--act .sb-pill { background: #fff; color: var(--sb-p-tinta); }
+
+/* Nivel 3: un escalón más, con su propia línea guía. */
+.sb-bandeja { margin: 0 0 4px 17px; padding: 0; gap: 0; border: 0; border-left: 1px solid var(--sb-p-borde); border-radius: 0; background: transparent; }
+.sb-n3 {
+  min-height: 30px; margin-left: -1px; padding: 5px 10px 5px 14px;
+  border-left: 2px solid transparent; border-radius: 0 6px 6px 0; color: var(--sb-text-l3); font: 400 13px/1.3 var(--sb-fuente);
+}
+.sb-n3:hover { background: var(--sb-hover-row); color: var(--sb-text-strong); }
+.sb-vineta { display: none; }
+.sb-n3--act, .sb-n3--act:hover { border-left-color: var(--sb-p-acento); background: var(--sb-p-suave); color: var(--sb-p-tinta); font-weight: 600; }
+
+/* Inicio: las filas con su miniatura de color, legible sobre fondo claro. */
+.sb-n2--ini { padding-left: 10px; }
+.sb-mini { color: color-mix(in srgb, var(--sb-c, #0B6478) 60%, #13232A); background: color-mix(in srgb, var(--sb-c, #8FB3FF) 26%, #fff); }
+.sb-n2--act .sb-mini { background: #fff; color: var(--sb-p-tinta); }
+.sb-quitar { background: var(--sb-p-fondo); }
+
+/* Tableta: el panel flotante, ahora claro, con sombra más suave. */
+.plataforma-sidebar--colapsado.sb--flotante .sb-panel-caja { box-shadow: 14px 0 36px rgba(13, 38, 44, 0.18); }
+
+/* Oscuro: el panel vuelve a ser oscuro, en tonos petróleo. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) #vista-shell .plataforma-sidebar.sb { --sb-p-fondo: #121D20; }
+  :root:not([data-tema="claro"]) .sb-panel-caja {
+    --sb-p-fondo: #121D20; --sb-p-borde: #24363A; --sb-p-acento: #5FB7C8; --sb-p-suave: rgba(95, 183, 200, 0.16); --sb-p-tinta: #B5E2EA;
+    --sb-hover: #1B2A2E; --sb-hover-row: #1B2A2E; --sb-tile-bg: #1B2A2E;
+    --sb-text-strong: #E7EEEF; --sb-text-l1: #DCE5E6; --sb-text-l2: #B3C3C6; --sb-text-l3: #98AAAE; --sb-text-muted: #86999D; --sb-text-faint: #86999D;
+    --sb-red-bg: #3A2427; --sb-red-text: #FF9A9D; --sb-amber-bg: #3A3122; --sb-amber-text: #FFC46B; --sb-gray-bg: #223337; --sb-gray-text: #C3D0D2;
+  }
+  :root:not([data-tema="claro"]) .sb-buscar, :root:not([data-tema="claro"]) .sb-manual { background: #0E1719; }
+  :root:not([data-tema="claro"]) .sb-n2--act .sb-pill, :root:not([data-tema="claro"]) .sb-n3--act .sb-pill, :root:not([data-tema="claro"]) .sb-mod--pagina .sb-pill { background: rgba(255, 255, 255, 0.12); }
+  :root:not([data-tema="claro"]) .sb-mini { color: var(--sb-c, #fff); background: color-mix(in srgb, var(--sb-c, #8FB3FF) 22%, transparent); }
+  :root:not([data-tema="claro"]) .sb-n2--act .sb-mini { background: rgba(255, 255, 255, 0.12); }
+}
+:root[data-tema="oscuro"] #vista-shell .plataforma-sidebar.sb { --sb-p-fondo: #121D20; }
+:root[data-tema="oscuro"] .sb-panel-caja {
+  --sb-p-fondo: #121D20; --sb-p-borde: #24363A; --sb-p-acento: #5FB7C8; --sb-p-suave: rgba(95, 183, 200, 0.16); --sb-p-tinta: #B5E2EA;
+  --sb-hover: #1B2A2E; --sb-hover-row: #1B2A2E; --sb-tile-bg: #1B2A2E;
+  --sb-text-strong: #E7EEEF; --sb-text-l1: #DCE5E6; --sb-text-l2: #B3C3C6; --sb-text-l3: #98AAAE; --sb-text-muted: #86999D; --sb-text-faint: #86999D;
+  --sb-red-bg: #3A2427; --sb-red-text: #FF9A9D; --sb-amber-bg: #3A3122; --sb-amber-text: #FFC46B; --sb-gray-bg: #223337; --sb-gray-text: #C3D0D2;
+}
+:root[data-tema="oscuro"] .sb-buscar, :root[data-tema="oscuro"] .sb-manual { background: #0E1719; }
+:root[data-tema="oscuro"] .sb-n2--act .sb-pill, :root[data-tema="oscuro"] .sb-n3--act .sb-pill, :root[data-tema="oscuro"] .sb-mod--pagina .sb-pill { background: rgba(255, 255, 255, 0.12); }
+:root[data-tema="oscuro"] .sb-mini { color: var(--sb-c, #fff); background: color-mix(in srgb, var(--sb-c, #8FB3FF) 22%, transparent); }
+:root[data-tema="oscuro"] .sb-n2--act .sb-mini { background: rgba(255, 255, 255, 0.12); }
