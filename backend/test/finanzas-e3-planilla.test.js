@@ -23,7 +23,9 @@ test('ningún archivo de Finanzas declara el mismo nombre como función y como v
 });
 
 test('la planilla: una columna «Estado», totales plegables y panel a pedido', () => {
-  const s = fs.readFileSync(path.join(JS, 'finanzas-hoja-v4.js'), 'utf8');
+  // H13: la planilla está en 5 piezas; se revisan juntas.
+  const s = ['base', 'vista', 'tabla', 'reportes'].map((p) => 'finanzas-hoja-' + p + '.js').concat('finanzas-hoja-v4.js')
+    .map((n) => fs.readFileSync(path.join(JS, n), 'utf8')).join('\n');
   assert.match(s, /\['que', 'Estado'\]/);
   assert.doesNotMatch(s, /\['banco', 'Banco'\]\]/, 'la columna «Banco» se juntó con «Estado»');
   assert.doesNotMatch(s, /COLS\.length \+ 4/, 'las filas de aviso deben abarcar COLS + #, Saldo y Estado');
