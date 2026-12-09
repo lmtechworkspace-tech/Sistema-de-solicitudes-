@@ -555,6 +555,13 @@ const COLUMNAS = {
   PLAT_CHECKLIST: ['checklist_id', 'cliente_id', 'modulo_id', 'estado', 'nota', 'actualizado_en', 'actualizado_por'],
   PLAT_RUTAS: ['ruta_id', 'usuario_email', 'codigos', 'actualizado_en', 'actualizado_por'],
   PLAT_SESIONES: ['sesion_id', 'usuario_email', 'fecha', 'hora', 'plataforma', 'tema', 'instructor', 'estado', 'nota', 'comentario', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
+  // Plataformas 2.0, etapa 1 (2026-12-09): pedidos al departamento (backend/logica/plataformasPedidos.js).
+  PLAT_PEDIDOS: ['pedido_id', 'numero', 'tipo', 'titulo', 'detalle', 'campos', 'cliente_id', 'cliente_nombre', 'plataforma', 'enlace',
+    'solicitante_email', 'por_cliente', 'canal', 'contacto', 'registrado_por', 'responsable_email', 'estado', 'pasos',
+    'vence_respuesta', 'vence_cierre', 'reloj_desde', 'primera_respuesta_en', 'resuelto_en', 'resuelto_por', 'revisado', 'cerrado_en',
+    'detenido_desde', 'solicitud_ref', 'pregunta', 'motivo', 'creado_en', 'actualizado_en', 'actualizado_por', 'activo'],
+  PLAT_PEDIDOS_HIST: ['hist_id', 'pedido_id', 'fecha', 'usuario_email', 'accion', 'texto'],
+  PLAT_PEDIDO_TIPOS: ['tipo_id', 'horas_respuesta', 'horas_cierre', 'responsable_email', 'activo', 'actualizado_en', 'actualizado_por'],
   PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [

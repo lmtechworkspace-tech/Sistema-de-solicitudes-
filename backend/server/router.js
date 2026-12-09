@@ -572,6 +572,11 @@ const ACCIONES = {
   guardarChecklistPlataformas: (db, data, contexto) => require('../logica/plataformasReportes').guardarChecklist(db, data, contexto),
   guardarModulosPlataformas: (db, data, contexto) => require('../logica/plataformasReportes').guardarModulos(db, data, contexto),
   getReportePlataformas: (db, data, contexto) => require('../logica/plataformasReportes').getReporte(db, data, contexto),
+  // Plataformas 2.0, etapa 1 (2026-12-09): pedidos al departamento. Cualquier persona pide; el equipo los trabaja.
+  getPedidosPlataformas: (db, data, contexto) => require('../logica/plataformasPedidos').getPedidos(db, data, contexto),
+  crearPedidoPlataformas: (db, data, contexto) => require('../logica/plataformasPedidos').crearPedido(db, data, contexto),
+  accionPedidoPlataformas: (db, data, contexto) => require('../logica/plataformasPedidos').accionPedido(db, data, contexto),
+  guardarTipoPedidoPlataformas: (db, data, contexto) => require('../logica/plataformasPedidos').guardarTipo(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),
