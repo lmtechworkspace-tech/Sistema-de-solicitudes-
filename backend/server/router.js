@@ -564,6 +564,11 @@ const ACCIONES = {
   descargarCertificadoPlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').descargarCertificado(db, data, contexto),
   getSoportePlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').getSoporte(db, data, contexto),
   guardarSoportePlataformas: (db, data, contexto) => require('../logica/plataformasTrabajo').guardarSoporte(db, data, contexto),
+  getHoyPlataformas: (db, data, contexto) => require('../logica/plataformasReportes').getHoy(db, data, contexto),
+  getChecklistPlataformas: (db, data, contexto) => require('../logica/plataformasReportes').getChecklist(db, data, contexto),
+  guardarChecklistPlataformas: (db, data, contexto) => require('../logica/plataformasReportes').guardarChecklist(db, data, contexto),
+  guardarModulosPlataformas: (db, data, contexto) => require('../logica/plataformasReportes').guardarModulos(db, data, contexto),
+  getReportePlataformas: (db, data, contexto) => require('../logica/plataformasReportes').getReporte(db, data, contexto),
   marcarFantasmaOficina: (db, data, contexto) => OficinaVirtual.marcarFantasma(db, data, contexto),
   // Presencia en vivo: posición de quienes mueven su mono (solo en memoria).
   presenciaOficina: (db, data, contexto) => OficinaVirtual.presencia(db, data, contexto),

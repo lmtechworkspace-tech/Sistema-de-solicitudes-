@@ -549,6 +549,8 @@ const COLUMNAS = {
   PLAT_CAPACITACIONES: ['capacitacion_id', 'cliente_id', 'fecha', 'hora', 'plataforma', 'tema', 'modalidad', 'capacitador_email', 'estado', 'notas', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
   PLAT_ASISTENTES: ['asistente_id', 'capacitacion_id', 'nombre', 'rut', 'correo', 'cargo', 'asistio', 'evaluacion', 'certificado_id', 'activo'],
   PLAT_SOPORTE: ['soporte_id', 'cliente_id', 'fecha', 'plataforma', 'canal', 'consulta_de', 'tema', 'resumen', 'ticket', 'estado', 'materiales', 'atendido_por', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'activo'],
+  PLAT_MODULOS: ['modulo_id', 'plataforma', 'nombre', 'orden', 'activo', 'creado_en', 'creado_por'],
+  PLAT_CHECKLIST: ['checklist_id', 'cliente_id', 'modulo_id', 'estado', 'nota', 'actualizado_en', 'actualizado_por'],
   PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [
