@@ -21,7 +21,61 @@
   // Color propio de cada letra de grupo (el mismo en la fila y en el panel).
   function tonoGrupo(letra) { var n = 0; String(letra || '').split('').forEach(function (ch) { n = n * 26 + (ch.charCodeAt(0) - 64); }); return (n * 47) % 360; }
   var est_ = { periodo: '', cuenta: '', datos: null, sel: { r: 0, c: 1 }, editando: null, borrador: {}, filtro: 'todas', busca: '', extras: [], temporales: [], guardados: [], ultimaFecha: '', mensaje: null };
-  document.addEventListener('sigso-fin-cerrada', function () { est_.datos = null; est_.borrador = {}; est_.temporales = []; est_.oferta = null; cerrarAc(); cerrarMeses(); cerrarAyudaCol(); });
+  // 09-12-2026: al cerrarse la bóveda, lo que estaba escrito y sin guardar NO se bota: queda en memoria (nunca en el
+  // navegador) y, al volver a entrar, la planilla ofrece «Recuperar» o «Descartar». Antes se perdía sin aviso.
+  var rescate_ = null;
+  function rescateVacio_() { return { cuenta: est_.cuenta, periodo: est_.periodo, borrador: {}, texto: null, cambios: [], filas: [] }; }
+  function rescateDe_() { if (!rescate_ || rescate_.cuenta !== est_.cuenta || rescate_.periodo !== est_.periodo) rescate_ = rescateVacio_(); return rescate_; }
+  function rescateCuenta_(r) { return r ? Object.keys(r.borrador).length + (r.texto ? 1 : 0) + r.cambios.length + r.filas.length : 0; }
+  function rescatar_() {
+    if (!est_.datos) return;
+    var r = rescate_ && rescate_.cuenta === est_.cuenta && rescate_.periodo === est_.periodo ? rescate_ : rescateVacio_();
+    Object.assign(r.borrador, est_.borrador || {});
+    var e = est_.editando;
+    if (e && e.inp) {
+      var z = lineas()[e.r], campo = COLS[e.c][0], texto = String(e.inp.value || '').trim();
+      if (z && texto !== valorCrudo(z, campo)) {
+        if (z.nueva) r.texto = { campo: campo, texto: texto };
+        else if (z.f && !z.f.temp) r.cambios.push({ id: z.f.id, campo: campo, texto: texto, quien: z.f.nombre || z.f.glosa || '', fecha: z.f.fecha });
+      }
+    }
+    if (rescateCuenta_(r)) rescate_ = r;
+  }
+  document.addEventListener('sigso-fin-cerrada', function () { try { rescatar_(); } catch (e) { /* sin planilla abierta */ } est_.datos = null; est_.borrador = {}; est_.temporales = []; est_.oferta = null; est_.editando = null; cerrarAc(); cerrarMeses(); cerrarAyudaCol(); });
+  function rescateHtml(d) {
+    var r = rescate_; if (!rescateCuenta_(r)) return '';
+    var partes = [];
+    if (r.filas.length) partes.push(r.filas.length + ' fila(s) nuevas que no alcanzaron a guardarse');
+    if (Object.keys(r.borrador).length || r.texto) partes.push('la fila que estabas escribiendo' + (r.borrador.nombre ? ' (' + r.borrador.nombre + ')' : ''));
+    if (r.cambios.length) partes.push(r.cambios.length + ' cambio(s) en filas: ' + r.cambios.slice(0, 3).map(function (c) { return (c.quien || corta(c.fecha)) + ' · ' + c.campo + ' «' + c.texto + '»'; }).join(', '));
+    var otroMes = r.periodo !== d.periodo || r.cuenta !== d.cuenta_ref;
+    return '<div class="fin2-cinta fin2-cinta--alerta sx2-entra js-f4-rescate" role="status">' + U.ico('alerta', 16) + '<span><b>Quedó sin guardar al cerrarse la bóveda' + (otroMes ? ' (en ' + txt(mesLargo(r.periodo)) + ')' : '') + ':</b> ' + txt(partes.join(' · ')) + '.</span>' +
+      U.boton({ texto: otroMes ? 'Ir y recuperar' : 'Recuperar', sm: true, variante: 'primario', clase: 'js-f4-rescate-si', datos: { cap: 'REGISTRAR' } }) +
+      U.boton({ texto: 'Descartar', sm: true, variante: 'fantasma', clase: 'js-f4-rescate-no' }) + '</div>';
+  }
+  function quitarRescateHtml() { var el = x_ && x_.raiz() && x_.raiz().querySelector('.js-f4-rescate'); if (el && el.parentNode) el.parentNode.removeChild(el); }
+  function recuperar() {
+    var r = rescate_; if (!r) return;
+    if (r.periodo !== est_.periodo || r.cuenta !== est_.cuenta) { est_.periodo = r.periodo; est_.cuenta = r.cuenta; est_.aplicarRescate = true; x_.contexto({ periodo_hoja: r.periodo, cuenta_ref: r.cuenta }); ver(x_); return; }
+    rescate_ = null; quitarRescateHtml();
+    // La fila que se estaba escribiendo vuelve a la fila nueva: se revisa y se guarda con Enter, como siempre.
+    est_.borrador = Object.assign({}, r.borrador);
+    if (r.texto) { var v = interpretar(r.texto.campo, r.texto.texto, null); if (v !== null && v !== '') est_.borrador[r.texto.campo] = v; }
+    // Las filas nuevas que estaban guardándose y los cambios en filas existentes se guardan en orden.
+    r.filas.forEach(function (campos) {
+      encolar(function () { return x_.api('finanzasHojaGuardar', { cuenta_ref: r.cuenta, campos: campos }).then(function (res) { if (!res || !res.ok) { r.filas.length = 0; error(res, 'No se pudo anotar una fila recuperada.'); } else est_.guardados.push(res.data.id); }); });
+    });
+    r.cambios.forEach(function (c) {
+      var f = (est_.datos.filas || []).filter(function (x) { return x.id === c.id; })[0];
+      if (!f) { x_.aviso('Una fila cambió de mes o ya no está: no se recuperó «' + c.texto + '».', 'alerta'); return; }
+      var v2 = c.campos ? null : interpretar(c.campo, c.texto, null);
+      var campos = c.campos || {}; if (!c.campos) { if (v2 === null) return; campos[c.campo] = v2; }
+      encolar(function () { return x_.api('finanzasHojaGuardar', { id: f.id, expected_version: f.version, campos: campos }).then(function (res) { if (!res || !res.ok) { error(res, 'No se pudo guardar un cambio recuperado.'); return; } est_.guardados.push(f.id); }); });
+    });
+    repintarHoja();
+    seleccionar(lineas().length - 1, 0, true);
+    x_.aviso('Se recuperó lo que quedó sin guardar. Revisa la fila nueva y guárdala con Enter.', 'exito');
+  }
 
   var COLS = [['fecha', 'Fecha'], ['nombre', 'Nombre'], ['obs', 'OBS'], ['plan', 'Plan de cuenta'], ['monto', 'Monto'], ['grupo', 'Grupo'], ['fact', 'N° factura'], ['glosa', 'Detalle banco']];
   var ATAJO_OBS = { A: 'ABONO', R: 'ABONO RENTA', I: 'IVA', M: 'IMPOSICIONES', S: 'SALDO', P: 'PENDIENTE' };
@@ -160,6 +214,7 @@
       tomar(r.data);
       pintar(true);
       seleccionar(lineas().length - 1, editable() ? 0 : 1, true);
+      if (est_.aplicarRescate) { est_.aplicarRescate = false; if (rescate_ && rescate_.periodo === est_.periodo && rescate_.cuenta === est_.cuenta) recuperar(); return; }
       // v6: «El mes» pide un paso (anotar, completar, grupos, cuadrar): se abre ahí directo, sin el recorrido.
       var paso = x.contexto().paso_hoja;
       if (paso) { x.contexto({ paso_hoja: '' }); setTimeout(function () { if (cuerpoPlanilla()) irPaso(paso); }, 80); return; }
@@ -213,7 +268,7 @@
       U.boton({ texto: 'Subir cartola', icono: 'subir', sm: true, variante: 'primario', clase: 'js-f4-cargar', datos: { cap: 'REGISTRAR' } });
     if (est_.filtro !== 'todas' && !d.filas.some(function (f) { return pasaFiltro(f); })) est_.filtro = 'todas';
     var interior = d.cuentas.length ? miniHtml(d) + barraHtml(d, mesesVisibles(d)) + caminoHtml(d) + kpisHtml(d) +
-        '<div class="fin5-planilla-env' + prefClases() + '"><div class="fin5-planilla"><div class="fin5-principal">' + filtrosHtml(d) + guiaHtml(d) + hojaHtml(d, animar) + '</div>' +
+        '<div class="fin5-planilla-env' + prefClases() + '"><div class="fin5-planilla"><div class="fin5-principal">' + rescateHtml(d) + filtrosHtml(d) + guiaHtml(d) + hojaHtml(d, animar) + '</div>' +
         '<aside class="fin5-lado" aria-label="Banco y grupos">' + bancoHtml(d) + pasoHtml(d) + gruposHtml(d) + atajosHtml() + '</aside></div></div>'
       : vacioHtml('subir', 'Todavía no hay una cuenta del banco', 'Sube la primera cartola del banco: con ella se crea la cuenta y empieza la planilla.', U.boton({ texto: 'Subir cartola', icono: 'subir', variante: 'primario', clase: 'js-f4-cargar' }));
     var c = cuerpoPlanilla();
@@ -243,7 +298,7 @@
   function barraHtml(d, meses) {
     return '<div class="fin5-barra fin5-entra" style="--i:0">' +
       '<div class="fin5-meses-env"><div class="fin5-meses" role="tablist" aria-label="Mes"><span class="fin5-meses__ind" aria-hidden="true"></span>' +
-        meses.map(function (m) { return '<button type="button" role="tab" class="fin5-mes js-f4-mes" data-mes="' + m + '" aria-selected="' + (m === d.periodo) + '"' + ((d.meses || []).indexOf(m) === -1 ? ' data-vacio="1" title="Sin movimientos todavía"' : '') + '>' + txt(mesCorto(m)) + '</button>'; }).join('') + '</div>' +
+        meses.map(function (m) { return '<button type="button" role="tab" class="fin5-mes js-f4-mes" data-mes="' + m + '" aria-selected="' + (m === d.periodo) + '"' + ((d.meses_con_datos || d.meses || []).indexOf(m) === -1 ? ' data-vacio="1" title="Sin movimientos todavía: falta traer la cartola de este mes"' : '') + '>' + txt(mesCorto(m)) + '</button>'; }).join('') + '</div>' +
         '<button type="button" class="fin5-mes-mas js-f5-mes-mas" aria-haspopup="dialog" title="Abrir otro mes"><b>+</b><span>Mes</span></button></div>' +
       (d.cuentas.length > 1 ? '<label class="fin5-select">' + U.ico('empresa', 15) + '<select class="js-f4-cuenta" aria-label="Cuenta del banco">' + d.cuentas.map(function (c) { return '<option value="' + txt(c.id) + '"' + (c.id === d.cuenta_ref ? ' selected' : '') + '>' + txt(c.empresa + ' · ' + c.nombre) + '</option>'; }).join('') + '</select></label>'
         : (d.cuentas[0] ? '<span class="fin5-pildora fin5-pildora--suave">' + U.ico('empresa', 14) + txt(d.cuentas[0].empresa + ' · ' + d.cuentas[0].nombre) + '</span>' : '')) +
@@ -1029,7 +1084,11 @@
     mover(e.r, e.c, hacia);
     encolar(function () {
       return x_.api('finanzasHojaGuardar', { id: f.id, expected_version: f.version, campos: campos }).then(function (r) {
-        if (!r || !r.ok) { Object.keys(previo).forEach(function (k) { f[k] = previo[k]; }); error(r, 'No se pudo guardar.'); return; }
+        if (!r || !r.ok) {
+          Object.keys(previo).forEach(function (k) { f[k] = previo[k]; });
+          if (r && r.boveda_cerrada) { rescateDe_().cambios.push({ id: f.id, campos: campos, campo: Object.keys(campos).join(', '), texto: Object.keys(campos).map(function (k) { return campos[k]; }).join(' · '), quien: f.nombre || f.glosa || '', fecha: f.fecha }); return; }
+          error(r, 'No se pudo guardar.'); return;
+        }
         if (r.data && r.data.version !== undefined) f.version = r.data.version;
         est_.guardados.push(f.id);
       });
@@ -1054,6 +1113,8 @@
       return x_.api('finanzasHojaGuardar', { cuenta_ref: est_.cuenta, campos: campos }).then(function (r) {
         if (!r || !r.ok) {
           est_.temporales = (est_.temporales || []).filter(function (t) { return t !== tmp; });
+          // La bóveda se cerró mientras se guardaba: la fila va al rescate (se ofrece al volver a entrar).
+          if (r && r.boveda_cerrada) { rescateDe_().filas.push(campos); return; }
           if (!Object.keys(est_.borrador).length) est_.borrador = campos;
           error(r, 'No se pudo anotar la fila.'); repintarHoja(); return;
         }
@@ -2066,6 +2127,8 @@
       }
       if (b && b.classList.contains('js-f4-cargar')) { x_.ir('cargas'); return; }
       if (b && b.classList.contains('js-f4-pegar')) { pegarDialogo(); return; }
+      if (b && b.classList.contains('js-f4-rescate-si')) { recuperar(); return; }
+      if (b && b.classList.contains('js-f4-rescate-no')) { rescate_ = null; quitarRescateHtml(); return; }
       if (b && b.classList.contains('js-f4-excel')) { descargarExcel(b); return; }
       if (b && b.classList.contains('js-f5-cobvista')) { if (rep_.cobVista !== b.dataset.id) { rep_.cobVista = b.dataset.id; verCobros(x_); } return; }
       if (b && b.classList.contains('js-f5-deuda-filtro')) { rep_.filtroDeuda = b.dataset.f; Array.prototype.forEach.call(x_.raiz().querySelectorAll('.js-f5-deuda-filtro'), function (c) { c.setAttribute('aria-pressed', String(c.dataset.f === rep_.filtroDeuda)); }); var tbd = x_.raiz().querySelector('.js-f5-deudas'); if (tbd) tbd.innerHTML = cuerpoDeudas(); return; }

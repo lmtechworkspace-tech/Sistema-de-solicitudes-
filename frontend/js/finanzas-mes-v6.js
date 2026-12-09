@@ -153,6 +153,11 @@
     if (!ep || !ep.planillas || !ep.planillas.length) return '';
     var celda = function (n, tono) { return n ? '<span class="fin6-cuenta fin6-cuenta--' + (tono || 'al') + '">' + n + '</span>' : '<span class="fin6-cero">✓</span>'; };
     var filas = ep.planillas.map(function (p) {
+      if (p.sin_datos) {
+        // Mes terminado sin ninguna fila (ni del banco ni anotada): no se borró, falta traer su cartola.
+        return '<tr' + (p.periodo === actual ? ' class="fin6-actual"' : '') + '><td><button type="button" class="sx2-enlace js-fm-mes" data-p="' + p.periodo + '"><b>' + txt(Mayus(mesLargo(p.periodo))) + '</b></button><small>' + txt(p.cuenta) + '</small></td>' +
+          '<td><span class="fin6-fuente fin6-fuente--al">Falta</span></td><td colspan="6"><span class="fin6-falta">Sin datos: todavía no se trae la cartola de este mes ni se anotó nada</span></td></tr>';
+      }
       var cart = !p.cartola ? '<span class="fin6-fuente fin6-fuente--al">Falta</span>' : p.cartola.cortes || !p.cartola.cuadra ? '<span class="fin6-fuente fin6-fuente--mal">No cuadra' + (p.cartola.cortes ? ' · ' + p.cartola.cortes + ' cortes' : '') + '</span>' : '<span class="fin6-fuente fin6-fuente--ok">Cuadra</span>';
       var estado = p.cerrado ? '<span class="fin6-pildora fin6-pildora--neutro">Cerrado</span>' : p.listo ? '<span class="fin6-pildora fin6-pildora--ok">Lista para cerrar</span>'
         : '<span class="fin6-falta" title="' + txt(p.cierre_falta.join(' · ')) + '">' + (p.cierre_falta.length ? txt(p.cierre_falta[0]) + (p.cierre_falta.length > 1 ? ' y ' + (p.cierre_falta.length - 1) + ' más' : '') : 'Faltan pasos') + '</span>';

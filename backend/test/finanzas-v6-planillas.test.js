@@ -37,7 +37,11 @@ test('estado de las planillas: qué falta en cada mes y si se puede cerrar', (t)
   const ago = r.planillas.find((p) => p.periodo === '2026-08'), sep = r.planillas.find((p) => p.periodo === '2026-09');
   assert.deepEqual([ago.falta_anotar, ago.cartola && ago.cartola.cuadra, ago.listo], [1, true, false], JSON.stringify(ago));
   assert.deepEqual([sep.esperan_cartola, sep.cartola, sep.listo], [1, null, false], 'septiembre: anotado, sin cartola');
-  assert.equal(r.planillas[0].periodo, '2026-09', 'el mes más nuevo primero');
+  // 09-12-2026: los meses terminados después de septiembre, sin filas, salen como «sin datos» (antes no aparecían).
+  const conDatos = r.planillas.filter((p) => !p.sin_datos);
+  assert.equal(conDatos[0].periodo, '2026-09', 'el mes más nuevo primero');
+  assert.ok(r.planillas.every((p, i) => !i || r.planillas[i - 1].periodo >= p.periodo), 'del más nuevo al más viejo');
+  assert.ok(r.planillas.some((p) => p.sin_datos && p.periodo > '2026-09'), 'el mes sin cartola se ve');
   assert.ok(Array.isArray(sep.cierre_falta) && sep.cierre_falta.length, 'dice qué requisito del cierre falta');
 });
 

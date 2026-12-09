@@ -547,12 +547,27 @@
   }
 
   // --- Reloj de inactividad -----------------------------------------------------------------
+  // 09-12-2026: escribir, hacer clic o pegar también es usar la bóveda. Antes solo contaba lo que llegaba al servidor:
+  // quien llenaba una fila o revisaba algo largo sin guardar perdía todo a los 15 minutos («se borró de un momento a otro»).
+  // Con actividad real, cada 3 minutos se avisa al servidor («Sigo aquí», sin línea en la bitácora). Sin actividad
+  // (la persona se fue) se cierra igual que antes, con aviso 2 minutos antes.
+  var actividad_ = 0, renovando_ = false, avisoPronto_ = false;
+  function marcarActividad() { if (token()) actividad_ = Date.now(); }
+  ['keydown', 'input', 'pointerdown', 'paste', 'wheel'].forEach(function (ev) { document.addEventListener(ev, marcarActividad, { capture: true, passive: true }); });
+  function renovarSiHayActividad() {
+    if (renovando_ || !token() || actividad_ <= ultimoUso_ || Date.now() - ultimoUso_ < 3 * 60000) return;
+    renovando_ = true;
+    api('finanzasSigoAqui').then(function () { renovando_ = false; });
+  }
   function iniciarReloj() {
     detenerReloj();
     reloj_ = setInterval(function () {
+      renovarSiHayActividad();
       var resta = inactividadMin_ * 60000 - (Date.now() - ultimoUso_);
       var el = document.getElementById('fin-reloj');
       if (resta <= 0) { detenerReloj(); limpiarSesion(); pintarCerrada('La bóveda se cerró por inactividad.'); return; }
+      if (resta <= 120000 && !avisoPronto_) { avisoPronto_ = true; aviso('La bóveda se cierra en 2 minutos por inactividad. Toca la pantalla para seguir; lo que no esté guardado se podrá recuperar al volver a entrar.', 'alerta'); }
+      else if (resta > 120000) avisoPronto_ = false;
       if (el) {
         var m = Math.floor(resta / 60000), s = Math.floor((resta % 60000) / 1000);
         el.textContent = m + ':' + (s < 10 ? '0' : '') + s;

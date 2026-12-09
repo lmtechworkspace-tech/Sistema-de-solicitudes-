@@ -22,14 +22,27 @@ const PEND_ = (f) => !!(f.que && (f.que.k === 'rev' || / · sin /.test(f.que.t))
 function cerrado_(p) { try { return require('./finanzasCierre').mesCerrado_(p); } catch (e) { return false; } }
 function verificar_(p) { try { return require('./finanzasCierre').verificar_(p); } catch (e) { return { pasos: [] }; } }
 
-/** Cada cuenta y mes con filas, con sus filas y sus sugerencias de factura ya calculadas. */
-function recorrer_(db, fn) {
+function mesPasado_() {
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()).slice(0, 7);
+  const [a, m] = hoy.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 7);
+}
+
+/**
+ * Cada cuenta y mes con filas, con sus filas y sus sugerencias de factura ya calculadas. Con vacios, también los meses
+ * terminados sin ninguna fila (después del primer mes con datos de la cuenta), para que un mes sin cartola se vea como
+ * «sin datos» en vez de no aparecer (09-12-2026: noviembre parecía borrado).
+ */
+function recorrer_(db, fn, vacios) {
   const ctx = H.contexto_(db);
-  const meses = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS ORDER BY periodo').all().map((x) => x.periodo);
+  const conDatos = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS ORDER BY periodo').all().map((x) => x.periodo);
+  const meses = vacios ? H.mesesVisibles_(conDatos, [mesPasado_()]) : conDatos;
   for (const cuenta of ctx.cuentas.values()) {
+    let desde = '';
     for (const periodo of meses) {
       const h = H.construir_(db, cuenta, periodo, ctx);
-      if (!h.filas.length) continue;
+      if (h.filas.length && !desde) desde = periodo;
+      if (!h.filas.length && !(vacios && desde && periodo <= mesPasado_())) continue;
       try { H.sugerirFacturas_(db, h, cuenta); } catch (e) { /* sin facturas: sin sugerencias */ }
       fn(cuenta, periodo, h);
     }
@@ -52,8 +65,9 @@ const estado = B.conBoveda('', function (db) {
       cierre_falta: v.pasos.filter((p) => !p.ok && p.obligatorio).map((p) => p.nombre)
     };
     fila.listo = !fila.cerrado && !!c && fila.cartola.cuadra && !fila.cartola.cortes && !fila.falta_anotar && !fila.esperan_cartola && !fila.por_completar && !fila.grupos_abiertos && !fila.cierre_falta.length;
+    if (!f.length) fila.sin_datos = true;
     filas.push(fila);
-  });
+  }, true);
   filas.sort((a, b) => (a.periodo < b.periodo ? 1 : -1));
   return { planillas: filas, facturas_seguras: filas.filter((x) => !x.cerrado).reduce((s, x) => s + x.facturas_seguras, 0) };
 });

@@ -469,6 +469,16 @@ function conBoveda(accion, fn) {
   };
 }
 
+/**
+ * «Sigo aquí» (09-12-2026): la pantalla lo llama cuando la persona está escribiendo o revisando sin guardar todavía.
+ * Antes, escribir en la planilla no contaba como uso: a los 15 minutos la bóveda se cerraba y lo escrito se perdía.
+ * Solo renueva la inactividad de una sesión abierta (conBoveda ya lo hace); no deja línea en la bitácora y no alarga
+ * el máximo de 8 horas. Sin sesión válida responde boveda_cerrada, como cualquier otra acción.
+ */
+const sigo = conBoveda('', function () {
+  return { inactividad_min: INACTIVIDAD_MS / 60000 };
+});
+
 const bitacora = conBoveda('VER_BITACORA', function (db, data) {
   const limite = Math.min(Math.max(Number(data && data.limite) || 200, 1), 1000);
   const filas = dbFin().prepare('SELECT id, ts, cuenta_id, nombre, accion, detalle, ip, equipo FROM FIN_BITACORA ORDER BY id DESC LIMIT ?').all(limite);
@@ -493,7 +503,7 @@ function reiniciarAutenticador_(cuentaId, motivo) {
 module.exports = {
   NO_ENCONTRADO, tieneAcceso, conBoveda, cifrar, descifrar, dbFin, registrarLimpieza_, limpiarCaches_, sesionesAbiertas_,
   memoria_: () => ({ textos_descifrados: claro_.size }),
-  estado, prepararAutenticador, activarAutenticador, entrar, salir, bitacora, resumen,
+  estado, prepararAutenticador, activarAutenticador, entrar, salir, sigo, bitacora, resumen,
   // pruebas / herramientas
   codigoTotp, base32, desdeBase32, contadorActual_, verificarCadena_, reiniciarAutenticador_, reiniciarParaPruebas_,
   // v5.9: el respaldo semanal deja su huella en la bitácora

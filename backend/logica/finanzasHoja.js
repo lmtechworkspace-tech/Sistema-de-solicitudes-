@@ -36,6 +36,28 @@ const DECISIONES = ['PENDIENTE', 'ABONO', 'ABONO RENTA', 'SALDO'];
 
 function asegurar_() { I.db_().exec('CREATE TABLE IF NOT EXISTS FIN_AJUSTES (clave TEXT PRIMARY KEY, datos TEXT NOT NULL, actualizado_en TEXT, actualizado_por TEXT)'); }
 function hoyMes_() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()).slice(0, 7); }
+function mesMas_(p, n) { const [a, m] = p.split('-').map(Number); return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); }
+/**
+ * Los meses que se pueden elegir en la planilla y en «El mes» (09-12-2026). Antes eran solo los meses con movimientos
+ * más el actual: un mes sin cartola (noviembre de 2026) desaparecía apenas empezaba el siguiente y parecía borrado.
+ * Ahora: todos los meses desde el último con datos hasta el actual (y los pedidos), y los huecos de hasta 2 meses entre
+ * meses con datos. Un hueco largo de antes (p. ej. una cartola vieja suelta) no llena la barra de meses vacíos.
+ */
+function mesesVisibles_(conDatos, extras) {
+  const set = new Set(conDatos.filter((p) => PER_.test(p)));
+  const datos = [...set].sort();
+  for (let i = 1; i < datos.length; i++) {
+    let p = mesMas_(datos[i - 1], 1), n = 0;
+    const faltan = [];
+    while (p < datos[i] && n < 3) { faltan.push(p); p = mesMas_(p, 1); n++; }
+    if (p === datos[i] && faltan.length <= 2) faltan.forEach((x) => set.add(x));
+  }
+  const tope = [...(extras || [])].filter((p) => PER_.test(p)).sort().pop();
+  let p = datos.length ? mesMas_(datos[datos.length - 1], 1) : tope;
+  for (let n = 0; p && tope && p <= tope && n < 36; n++) { set.add(p); p = mesMas_(p, 1); }
+  (extras || []).forEach((x) => { if (PER_.test(x)) set.add(x); });
+  return [...set].sort();
+}
 function letras_(n) { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 function piezas_(c) { return c && c.partes ? c.partes : c ? [c] : []; }
 function cerrado_(periodo) { try { return require('./finanzasCierre').mesCerrado_(periodo); } catch (e) { return false; } }
@@ -244,10 +266,9 @@ function planFlujo_(f) {
 const hoja = B.conBoveda('', function (db, data) {
   const ctx = contexto_(db);
   const cuenta = cuentaElegida_(ctx, data && data.cuenta_ref);
-  const meses = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS ORDER BY periodo').all().map((x) => x.periodo);
-  const periodo = PER_.test(txt_(data && data.periodo)) ? data.periodo : (meses[meses.length - 1] || hoyMes_());
-  [hoyMes_(), periodo].forEach((p) => { if (meses.indexOf(p) === -1) meses.push(p); });
-  meses.sort();
+  const conDatos = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS ORDER BY periodo').all().map((x) => x.periodo);
+  const periodo = PER_.test(txt_(data && data.periodo)) ? data.periodo : (conDatos[conDatos.length - 1] || hoyMes_());
+  const meses = mesesVisibles_(conDatos, [hoyMes_(), periodo]);
   const nombres = new Map();
   P.aliasMapa_().forEach((a) => { if (a.destino && a.destino.clase !== 'ignorar') nombres.set(N(a.alias), { n: N(a.alias), quien: a.destino.cliente || a.destino.empresa || a.destino.cuenta || '' }); });
   ctx.clientes.forEach((c) => { if (!nombres.has(c.n)) nombres.set(c.n, { n: c.n, quien: c.rut || '' }); });
@@ -272,7 +293,7 @@ const hoja = B.conBoveda('', function (db, data) {
   h.cuenta_paso = cuentaPaso;
   let revision = null;
   try { revision = require('./finanzasCierre').estadoMes_(periodo); } catch (e) { revision = null; }
-  return Object.assign({ periodo, meses, cuentas, cuenta_ref: cuenta.id, empresa: cuenta.empresa, listas, cerrado: cerrado_(periodo), revision }, h);
+  return Object.assign({ periodo, meses, meses_con_datos: conDatos, cuentas, cuenta_ref: cuenta.id, empresa: cuenta.empresa, listas, cerrado: cerrado_(periodo), revision }, h);
 });
 
 /**
@@ -600,4 +621,4 @@ const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   return { totales: T, facturas: ver, total_facturas: l.length };
 });
 
-module.exports = { sugerirFacturas_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };
+module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };

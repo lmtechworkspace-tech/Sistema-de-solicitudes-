@@ -920,6 +920,7 @@ const ACCIONES = {
   finanzasActivarAutenticador: (db, data, contexto) => FinanzasBoveda.activarAutenticador(db, data, contexto),
   finanzasEntrar: (db, data, contexto) => FinanzasBoveda.entrar(db, data, contexto),
   finanzasSalir: (db, data, contexto) => FinanzasBoveda.salir(db, data, contexto),
+  finanzasSigoAqui: (db, data, contexto) => FinanzasBoveda.sigo(db, data, contexto),
   finanzasResumen: (db, data, contexto) => FinanzasBoveda.resumen(db, data, contexto),
   finanzasBitacora: (db, data, contexto) => FinanzasBoveda.bitacora(db, data, contexto),
   // Etapa 2: bancos y cartolas (finanzasBancos.js), todas dentro de la bóveda.
