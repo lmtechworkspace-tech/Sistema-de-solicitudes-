@@ -11,9 +11,8 @@
  *   - 9 tipos con su plazo de primera respuesta y de cierre, en horario hábil (lun-vie 9-18),
  *     detenido mientras se espera al cliente o la falla está escalada.
  *   - Las fallas se escalan a Solicitudes de SIGSO (se anota el n.º de la solicitud).
- *   - Lo que resuelve quien aún no está habilitado (hoy: el practicante) queda «por revisar»
- *     hasta el visto bueno de la encargada. La habilitación por plataforma viene después:
- *     requiereRevision_ es el único lugar que hay que cambiar.
+ *   - Lo que resuelve quien aún no está habilitado en esa plataforma queda «por revisar» hasta
+ *     el visto bueno de la encargada o de una formadora (09-12: plataformasCursos.js).
  *
  *   PLAT_PEDIDOS        un pedido por fila (número PL-0001…), con sus campos según el tipo,
  *                       sus pasos, plazos y estado.
@@ -151,11 +150,15 @@ function quien_(db, contexto) {
   if (!rol && a.ve) rol = 'GERENCIA';
   return { rol, mios, email: correo_(contexto.email), equipo: rol === 'ENCARGADA' || rol === 'OPERATIVO' || rol === 'PRACTICANTE', encarga: rol === 'ENCARGADA' };
 }
-// Lo que resuelve quien aún no está habilitado queda por revisar. Etapa 1: el practicante.
-// (La habilitación por plataforma, cuando exista, se consulta aquí.)
-function requiereRevision_(db, email /* , plataforma */) {
-  const e = equipo_(db).find((x) => x.usuario_email === correo_(email));
-  return !!(e && e.rol === 'PRACTICANTE');
+// Lo que resuelve quien aún no está habilitado EN ESA PLATAFORMA queda por revisar (09-12,
+// formación por plataforma: decide plataformasCursos.js; el equipo de antes sigue como estaba
+// hasta que la encargada declare su nivel).
+function requiereRevision_(db, email, plataforma) {
+  return require('./plataformasCursos').requiereRevision_(db, email, plataforma);
+}
+// Da el visto bueno: la encargada, o una formadora de esa plataforma (decisión 7).
+function puedeRevisar_(db, email, plataforma) {
+  return require('./plataformasCursos').puedeRevisar_(db, email, plataforma);
 }
 function encargadas_(db) { return equipo_(db).filter((e) => e.rol === 'ENCARGADA').map((e) => e.usuario_email); }
 function nombreDe_(db, email) {
@@ -268,7 +271,25 @@ function getPedidos(db, data, contexto) {
     bandeja = todos.filter((p) => q.mios.has(correo_(p.responsable_email)) || q.mios.has(correo_(p.registrado_por)));
   }
   const mios = todos.filter((p) => q.mios.has(correo_(p.solicitante_email)) && !esVerdadero_(p.por_cliente));
-  const pub = (p) => publico_(db, p, tipos, hist, ahora, nombres);
+  // Qué puede hacer quien mira, por plataforma (habilitada = toma sin asignar; formadora = revisa).
+  const porPlat = new Map();
+  const permisos = (plat) => {
+    const k = plat || '';
+    if (!porPlat.has(k)) {
+      porPlat.set(k, {
+        tomar: q.equipo && (q.encarga || !requiereRevision_(db, q.email, k)),
+        revisar: q.encarga || (q.equipo && puedeRevisar_(db, q.email, k))
+      });
+    }
+    return porPlat.get(k);
+  };
+  const pub = (p) => {
+    const x = publico_(db, p, tipos, hist, ahora, nombres);
+    const pm = permisos(p.plataforma);
+    x.puede_tomar = !!pm.tomar;
+    x.puede_revisar = !!pm.revisar && p.estado === 'POR_REVISAR' && (q.encarga || !q.mios.has(correo_(p.resuelto_por)));
+    return x;
+  };
   const orden = (a, b) => {
     const pa = a.plazo, pb = b.plazo;
     const rango = (x, e) => (ABIERTOS.indexOf(e) === -1 ? 3 : x.vencido ? 0 : DETENIDOS.indexOf(e) !== -1 ? 2 : 1);
@@ -411,7 +432,8 @@ function accionPedido(db, data, contexto) {
   let nota = '';
   switch (accion) {
     case 'tomar':
-      if (!q.equipo || q.rol === 'PRACTICANTE') return prohibido_('Solo el equipo del departamento toma pedidos sin asignar.');
+      if (!q.equipo) return prohibido_('Solo el equipo del departamento toma pedidos sin asignar.');
+      if (!q.encarga && requiereRevision_(db, yo, p.plataforma)) return prohibido_('Para tomar pedidos sin asignar tienes que estar habilitada en esa plataforma. Pídele el pedido a la encargada.');
       if (p.responsable_email) return invalido_('Este pedido ya tiene responsable: ' + nombreDe_(db, p.responsable_email) + '.');
       if (!abierto) return invalido_('Este pedido ya no está abierto.');
       cambios.responsable_email = yo; cambios.estado = 'EN_CURSO'; primera();
@@ -508,7 +530,7 @@ function accionPedido(db, data, contexto) {
       }
       break;
     case 'visto_bueno':
-      if (!q.encarga) return prohibido_('Solo la encargada da el visto bueno.');
+      if (!q.encarga && !(puedeRevisar_(db, yo, p.plataforma) && !q.mios.has(correo_(p.resuelto_por)))) return prohibido_('El visto bueno lo da la encargada o una formadora de esa plataforma.');
       if (p.estado !== 'POR_REVISAR') return invalido_('Este pedido no está por revisar.');
       cambios.estado = 'RESUELTO'; cambios.resuelto_en = ahora_(); cambios.revisado = true;
       avisar_(db, [p.resuelto_por || p.responsable_email], 'Visto bueno en ' + p.numero, p.titulo, contexto);
@@ -516,7 +538,7 @@ function accionPedido(db, data, contexto) {
       nota = 'Dio el visto bueno.' + (motivo ? ' ' + motivo : '');
       break;
     case 'corregir':
-      if (!q.encarga) return prohibido_('Solo la encargada pide correcciones.');
+      if (!q.encarga && !(puedeRevisar_(db, yo, p.plataforma) && !q.mios.has(correo_(p.resuelto_por)))) return prohibido_('Las correcciones las pide la encargada o una formadora de esa plataforma.');
       if (p.estado !== 'POR_REVISAR') return invalido_('Este pedido no está por revisar.');
       if (!motivo) return invalido_('Escribe qué hay que corregir.');
       cambios.estado = 'EN_CURSO';

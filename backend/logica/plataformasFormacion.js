@@ -103,7 +103,11 @@ function formacionDe_(db, email, cache) {
   const oblig = visibles.filter((m) => esVerdadero_(m.obligatorio));
   const vistos = new Set(cache.vistas.filter((v) => mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
   const evaluables = visibles.filter((m) => BANCO[m.codigo]);
-  const detalle = evaluables.map((m) => {
+  // 09-12 (decisión 10): si tiene plataformas asignadas, el 40 % toma las notas de los módulos
+  // obligatorios de esas plataformas (plataformasCursos.js); si no, las de la Biblioteca.
+  let dePlataforma = null;
+  try { dePlataforma = require('./plataformasCursos').notasParaPractica_(db, email); } catch (err) { dePlataforma = null; }
+  const detalle = dePlataforma ? dePlataforma.map((d) => Object.assign({}, d, { nota: d.rendida ? notaDePct_(d.mejor_pct) : null })) : evaluables.map((m) => {
     const suyos = cache.intentos.filter((i) => i.codigo === m.codigo && mios.has(correo_(i.usuario_email)));
     const mejor = suyos.reduce((x, i) => Math.max(x, Number(i.pct) || 0), 0);
     return {

@@ -112,7 +112,7 @@
     return kpisE + '<div class="sx2-grid">' +
       U.card({ i: 4, clase: 'sx2-col-8', titulo: 'Lo tuyo, por orden de plazo', icono: 'tareas', cuerpo: lista(x, mios, 'No tienes pedidos abiertos.') }) +
       (a.rol === 'PRACTICANTE'
-        ? U.card({ i: 5, clase: 'sx2-col-4', titulo: 'Cómo funciona', icono: 'info', cuerpo: '<p class="pd-ayuda">Lo que resuelves queda <b>por revisar</b> hasta que la encargada le da el visto bueno. A medida que apruebes las evaluaciones de cada plataforma, vas a poder cerrar pedidos por tu cuenta.</p>' })
+        ? U.card({ i: 5, clase: 'sx2-col-4', titulo: 'Cómo funciona', icono: 'info', cuerpo: '<p class="pd-ayuda">Lo que resuelves queda <b>por revisar</b> hasta el visto bueno de la encargada. Cuando te habilites en una plataforma (Mi formación › Por plataforma), cierras sus pedidos por tu cuenta.</p>' })
         : U.card({ i: 5, clase: 'sx2-col-4', titulo: 'Sin asignar', icono: 'bandeja', cuerpo: lista(x, sinAsignar.slice(0, 6), 'Nada sin asignar.') })) +
       '</div>';
   }
@@ -291,7 +291,7 @@
     var esSol = soyYo(x, p.solicitante_email) || (p.por_cliente && soyYo(x, p.registrado_por));
     var trabaja = esResp || a.encarga, ab = abierto(p), det = DETENIDOS.indexOf(p.estado) !== -1;
     return {
-      tomar: a.equipo && a.rol !== 'PRACTICANTE' && !p.responsable_email && ab,
+      tomar: (p.puede_tomar !== undefined ? p.puede_tomar : a.equipo && a.rol !== 'PRACTICANTE') && !p.responsable_email && ab,
       asignar: a.encarga && ab,
       iniciar: trabaja && (p.estado === 'RECIBIDO' || p.estado === 'ASIGNADO'),
       pasos: trabaja && ab,
@@ -299,7 +299,7 @@
       escalar: trabaja && ab && !det && p.estado !== 'POR_REVISAR',
       reanudar: trabaja && det,
       resolver: trabaja && ab && p.estado !== 'POR_REVISAR',
-      revisar: a.encarga && p.estado === 'POR_REVISAR',
+      revisar: (p.puede_revisar !== undefined ? p.puede_revisar : a.encarga) && p.estado === 'POR_REVISAR',
       responder: esSol && p.estado === 'ESPERANDO',
       confirmar: (esSol || a.encarga) && p.estado === 'RESUELTO',
       cancelar: (a.encarga && ab) || (esSol && p.estado === 'RECIBIDO'),

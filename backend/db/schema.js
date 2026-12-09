@@ -532,7 +532,9 @@ const COLUMNAS = {
   ],
   BIBLIOTECA_CERTIFICADOS: [
     'certificado_id', 'folio', 'codigo_verificacion', 'codigo', 'material_id', 'titulo', 'area', 'horas',
-    'usuario_email', 'persona_nombre', 'persona_rut', 'cargo', 'fecha', 'pct', 'version', 'activo'
+    'usuario_email', 'persona_nombre', 'persona_rut', 'cargo', 'fecha', 'pct', 'version', 'activo',
+    // 2026-12-09 certificados de nivel por plataforma (código «HAB-<plataforma>»): quién firma y cuál lo reemplazó.
+    'firmado_por', 'reemplazado_por', 'nivel', 'plataforma'
   ],
   BIBLIOTECA_ENVIOS: [
     'envio_id', 'material_id', 'codigo', 'empresa', 'usuario_email', 'persona_nombre', 'canal', 'destinatario', 'fecha',
@@ -562,6 +564,17 @@ const COLUMNAS = {
     'detenido_desde', 'solicitud_ref', 'pregunta', 'motivo', 'creado_en', 'actualizado_en', 'actualizado_por', 'activo'],
   PLAT_PEDIDOS_HIST: ['hist_id', 'pedido_id', 'fecha', 'usuario_email', 'accion', 'texto'],
   PLAT_PEDIDO_TIPOS: ['tipo_id', 'horas_respuesta', 'horas_cierre', 'responsable_email', 'activo', 'actualizado_en', 'actualizado_por'],
+  // Plataformas 2.0 · formación y habilitación por plataforma (2026-12-09, logica/plataformasCursos.js).
+  PLAT_CURSOS: ['curso_id', 'plataforma', 'tipo', 'titulo', 'descripcion', 'orden', 'activo', 'creado_en', 'actualizado_en', 'actualizado_por'],
+  PLAT_CURSO_MODULOS: ['modulo_id', 'curso_id', 'orden', 'titulo', 'descripcion', 'codigos', 'tipo', 'version', 'vigente_desde', 'activo',
+    'creado_en', 'actualizado_en', 'actualizado_por'],
+  PLAT_PREGUNTAS: ['pregunta_id', 'modulo_id', 'texto', 'opciones', 'correcta', 'activa', 'creado_en', 'actualizado_en', 'actualizado_por'],
+  PLAT_CURSO_INTENTOS: ['intento_id', 'modulo_id', 'version', 'usuario_email', 'persona_nombre', 'preguntas', 'estado', 'abierto_en', 'fecha',
+    'correctas', 'total', 'pct', 'aprobado', 'respuestas'],
+  PLAT_HABILITACIONES: ['hab_id', 'usuario_email', 'nombre', 'plataforma', 'nivel', 'declarado', 'asignado_en', 'asignado_por', 'habilitada_en',
+    'formadora_en', 'confirmado_por', 'nota', 'certificado_id', 'activo', 'actualizado_en', 'actualizado_por'],
+  PLAT_PRACTICA_EVAL: ['eval_id', 'usuario_email', 'plataforma', 'criterios', 'comentario', 'fecha', 'evaluado_por'],
+  PLAT_FORMACION_HIST: ['hist_id', 'usuario_email', 'plataforma', 'fecha', 'accion', 'texto', 'por_email', 'por_nombre'],
   PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [

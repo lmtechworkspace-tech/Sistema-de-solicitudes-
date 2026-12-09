@@ -51,22 +51,29 @@
     bandejaped: { titulo: 'Bandeja de pedidos', sub: 'Todo lo que se le pidió al departamento: quién lo tiene, en qué va y cuánto le queda. Toca un pedido para trabajarlo.', migas: 'Plataformas · Pedidos' },
     nuevopedido: { titulo: 'Nuevo pedido', sub: '¿Qué necesitas del Departamento de Plataformas? Elige el tipo: cada uno tiene su plazo y alguien a cargo.', migas: 'Plataformas · Pedidos' },
     mispedidos: { titulo: 'Mis pedidos', sub: 'Lo que le pediste al departamento: en qué va, sus preguntas y confirmar cuando quede listo.', migas: 'Plataformas · Pedidos' },
+    // Formación y habilitación por plataforma (2026-12-09, plataformas-cursos-v2.js + backend/logica/plataformasCursos.js).
+    formplat: { titulo: 'Mi formación por plataforma', sub: 'Tus cursos de cada plataforma, lo que te falta para habilitarte y tus inducciones internas.', migas: 'Plataformas · Mi formación' },
+    matrizform: { titulo: 'Formación por plataforma', sub: 'El nivel de cada persona en cada plataforma, lo que está listo para confirmar y lo que necesita atención.', migas: 'Plataformas · Equipo' },
+    cursosplat: { titulo: 'Cursos', sub: 'Los cursos de cada plataforma: módulos, videos y banco de preguntas. Se habilita con 85 % (70 % evaluaciones + 30 % práctica) y 10 pedidos con visto bueno.', migas: 'Plataformas · Configuración' },
     tipospedido: { titulo: 'Tipos y plazos', sub: 'Los 9 tipos de pedido, su plazo de primera respuesta y de cierre, y quién los recibe.', migas: 'Plataformas · Configuración' },
     cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Plataformas · Clientes' }
   };
   // Vistas que solo ve quien administra la Biblioteca.
   var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
   // Vistas del Departamento de Plataformas: su equipo, quien administra y Gerencia (solo ve).
-  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte', 'hoyplat', 'checklist', 'reporteplat', 'equipoform', 'midia', 'bandejaped', 'nuevopedido', 'mispedidos', 'tipospedido'];
+  var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte', 'hoyplat', 'checklist', 'reporteplat', 'equipoform', 'midia', 'bandejaped', 'nuevopedido', 'mispedidos', 'tipospedido', 'formplat', 'matrizform', 'cursosplat'];
   // Pedidos: cualquier persona de SIGSO pide y sigue lo suyo; lo demás es del departamento.
   var PEDIDOS = ['midia', 'bandejaped', 'nuevopedido', 'mispedidos', 'tipospedido'], PARA_TODOS = ['nuevopedido', 'mispedidos'];
   function esPed(v) { return PEDIDOS.indexOf(v) !== -1; }
   function soloEquipo(v) { return esPlat(v) && PARA_TODOS.indexOf(v) === -1; }
   var ped_ = null;
+  // Formación por plataforma: cada vista con sus datos.
+  var CURSOS_V = ['formplat', 'matrizform', 'cursosplat'], cur_ = {};
+  function esCur(v) { return CURSOS_V.indexOf(v) !== -1; }
   var plat_ = null, form_ = null, cap_ = null, sop_ = null, rep_ = {}, eq_ = null;
   // Cada vista de Plataformas la pinta su archivo: clientes y cruce (etapa 1) o practicantes (etapa 2).
-  function modPlat(v) { return esPed(v) ? window.SigsoPlatPedidos : v === 'equipoform' ? window.SigsoPlatEquipo : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? window.SigsoPlatReportes : v === 'practicantes' ? window.SigsoPlatFormacion : (v === 'capacitaciones' || v === 'soporte') ? window.SigsoPlatTrabajo : window.SigsoPlatClientes; }
-  function datPlat(v) { return esPed(v) ? ped_ : v === 'equipoform' ? eq_ : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? (rep_[v] || null) : v === 'practicantes' ? form_ : v === 'capacitaciones' ? cap_ : v === 'soporte' ? sop_ : plat_; }
+  function modPlat(v) { return esCur(v) ? window.SigsoPlatCursos : esPed(v) ? window.SigsoPlatPedidos : v === 'equipoform' ? window.SigsoPlatEquipo : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? window.SigsoPlatReportes : v === 'practicantes' ? window.SigsoPlatFormacion : (v === 'capacitaciones' || v === 'soporte') ? window.SigsoPlatTrabajo : window.SigsoPlatClientes; }
+  function datPlat(v) { return esCur(v) ? (cur_[v] || null) : esPed(v) ? ped_ : v === 'equipoform' ? eq_ : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? (rep_[v] || null) : v === 'practicantes' ? form_ : v === 'capacitaciones' ? cap_ : v === 'soporte' ? sop_ : plat_; }
   function vePlat() { return !!(datos_ && datos_.plataformas && datos_.plataformas.ve); }
   function esPlat(v) { return SOLO_PLAT.indexOf(v) !== -1; }
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
@@ -152,9 +159,9 @@
     { id: 'capacitaciones', nombre: 'Capacitaciones', icono: 'equipo', descripcion: 'Qué capacitaciones hay y quién asistió', vistas: [['capacitaciones', 'Capacitaciones']] },
     { id: 'soporte', nombre: 'Soporte', icono: 'comentario', descripcion: 'Qué consultas faltan por responder', vistas: [['soporte', 'Soporte']] },
     { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Qué le envío a este cliente', vistas: [['clientes', 'Para clientes'], ['interno', 'Material interno'], ['queenvio', '¿Qué envío?'], ['envios', 'Mis envíos']] },
-    { id: 'equipo', nombre: 'Equipo', icono: 'medalla', descripcion: 'Cómo va la formación del equipo', vistas: [['equipoform', 'Formación del equipo'], ['practicantes', 'Practicantes'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones']] },
-    { id: 'miformacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción y tus certificados', propia: true, vistas: [['induccion', 'Mi inducción'], ['certificados', 'Mis capacitaciones']] },
-    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['tipospedido', 'Tipos y plazos'], ['catalogo', 'Catálogo'], ['permisos', '¿Quién ve qué?']] }
+    { id: 'equipo', nombre: 'Equipo', icono: 'medalla', descripcion: 'Cómo va la formación del equipo', vistas: [['matrizform', 'Por plataforma'], ['equipoform', 'Formación del equipo'], ['practicantes', 'Practicantes'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones']] },
+    { id: 'miformacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción y tus certificados', propia: true, vistas: [['induccion', 'Mi inducción'], ['formplat', 'Por plataforma'], ['certificados', 'Mis capacitaciones']] },
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['tipospedido', 'Tipos y plazos'], ['cursosplat', 'Cursos'], ['catalogo', 'Catálogo'], ['permisos', '¿Quién ve qué?']] }
   ];
   function vistaVisible(llave) { return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
   function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
@@ -210,6 +217,7 @@
     plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}],
     capacitaciones: ['getCapacitacionesPlataformas', {}], soporte: ['getSoportePlataformas', {}],
     equipoform: ['getEquipoFormacionPlataformas', {}],
+    formplat: ['getMiFormacionPlat', {}], matrizform: ['getMatrizFormacionPlat', {}], cursosplat: ['getCursosPlat', {}],
     midia: ['getPedidosPlataformas', {}], bandejaped: ['getPedidosPlataformas', {}], nuevopedido: ['getPedidosPlataformas', {}], mispedidos: ['getPedidosPlataformas', {}], tipospedido: ['getPedidosPlataformas', {}], hoyplat: ['getHoyPlataformas', {}], checklist: ['getChecklistPlataformas', {}], reporteplat: ['getReportePlataformas', {}] };
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
@@ -217,6 +225,7 @@
     if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
     else if (v === 'certificados') misCerts_ = d; else if (v === 'evaluaciones') resultados_ = d;
     else if (esPed(v)) { guardarPed(d); return; }
+    else if (esCur(v)) cur_[v] = d;
     else if (v === 'practicantes') form_ = d;
     else if (v === 'capacitaciones') cap_ = d;
     else if (v === 'soporte') sop_ = d;
@@ -1504,6 +1513,14 @@
   if (window.SigsoPlatReportes) SigsoPlatReportes.conectar({
     api: api, aviso: aviso, datos: function (v) { return rep_[v]; }, guardar: function (v, d) { rep_[v] = d; extraEn_[v] = Date.now(); },
     pintar: function () { pintar(true); }, recargar: function () { cargar(true); }
+  });
+  if (window.SigsoPlatCursos) SigsoPlatCursos.conectar({
+    api: api, aviso: aviso, datos: function (v) { return cur_[v || vista_] || null; }, pintar: function () { pintar(true); },
+    vista: function () { return vista_; }, descargarPdf: descargarPdf,
+    // Trae de nuevo los datos de una vista (y repinta si es la que está abierta).
+    recargar: function (v, despues) {
+      api(EXTRA[v][0], EXTRA[v][1]).then(function (r) { guardarExtra(v, r); if (vista_ === v) pintar(true); if (despues) despues(); });
+    }
   });
   if (window.SigsoPlatFormacion) SigsoPlatFormacion.conectar({
     api: api, aviso: aviso, datos: function () { return form_; },
