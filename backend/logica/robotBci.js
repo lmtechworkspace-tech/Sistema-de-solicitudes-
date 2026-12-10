@@ -157,6 +157,40 @@ function filasCartola_() {
   });
   return out;
 }
+/**
+ * El botón «página siguiente» de la lista de cartolas (10-12-2026: el BCI real muestra 10 por página, «‹ 1 de 3 ›», y
+ * enero estaba en la página 3). Busca por su nombre (aria-label/título), por el ícono («chevron_right», «›») o, si son
+ * dibujos sin texto, el primer botón que viene DESPUÉS del «de N» de la paginación. Nunca «última» («»»). Si está
+ * deshabilitado (ya es la última página), no lo devuelve.
+ */
+function paginaSiguiente_() {
+  const todos = (s) => { const o = []; const w = (r) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) w(e.shadowRoot); }); }; w(document); return o; };
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const apagado = (el) => {
+    for (let n = el, k = 0; n && n.nodeType === 1 && k < 3; n = n.parentElement, k++) {
+      if (n.disabled || n.getAttribute('aria-disabled') === 'true' || /(^|[\s_-])disabled\b|deshabilitad/i.test(String(n.className && n.className.baseVal !== undefined ? n.className.baseVal : n.className || ''))) return true;
+      const st = getComputedStyle(n);
+      if (st.pointerEvents === 'none' || Number(st.opacity) < 0.5) return true;
+    }
+    return false;
+  };
+  const clic = 'button,a,[role=button],[onclick],li';
+  const nombre = (e) => String(e.getAttribute('aria-label') || e.title || '').trim();
+  const txt = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const l = todos(clic).filter(vis);
+  let el = l.find((e) => /siguiente|next|pr[oó]xim/i.test(nombre(e)) && !/[uú]ltim|last|final/i.test(nombre(e)));
+  if (!el) el = l.find((e) => /^(›|>|chevron_right|navigate_next|keyboard_arrow_right|arrow_forward_ios)$/i.test(txt(e)));
+  if (!el) {
+    const de = todos('span,div,p,label,li,td').filter(vis).find((e) => /^de\s*\d{1,3}$/i.test(txt(e)));
+    if (de) {
+      let caja = de.parentElement;
+      for (let k = 0; caja && k < 4 && caja.querySelectorAll(clic).length < 2; k++) caja = caja.parentElement;
+      if (caja) el = Array.from(caja.querySelectorAll(clic)).filter(vis).find((b) => de.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !b.contains(de));
+    }
+  }
+  if (!el) return null;
+  return apagado(el) ? null : el;
+}
 /** La flecha («Ver Cartola») de la fila de esa cartola. */
 function flechaDe_(numero, fecha) {
   const todos = (s) => { const o = []; const w = (r) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) w(e.shadowRoot); }); }; w(document); return o; };
@@ -582,7 +616,52 @@ async function irACartolas_(S, receta, alPaso) {
       if (e.estado !== 'SIN_RESPUESTA') throw e;
       throw new Detencion('PAGINA_DISTINTA', 'Se entró al banco, pero no se encontró «Cuentas › Cartola Histórica» (la página es ' + ruta_(S.page.url()) + '). En «Para ajustar el robot» están sus botones y el recorrido.');
     });
-  return hasta_(async () => { await adoptar_(S); return enAlguno_(S.page, filasCartola_); }, receta.esperaMs, 'lista de cartolas');
+  const filas = await hasta_(async () => { await adoptar_(S); return enAlguno_(S.page, filasCartola_); }, receta.esperaMs, 'lista de cartolas');
+  S.pagina = 1;
+  return filas.map((f) => Object.assign({ pagina: 1 }, f));
+}
+
+/** Pasa a la página siguiente de la lista y espera a que cambien las filas. Devuelve las filas nuevas o null (no hay más). */
+async function siguientePagina_(S, receta, antes) {
+  const firma = (l) => (l || []).map((f) => f.numero + '|' + f.fecha).join(',');
+  const previa = firma(antes);
+  if (!(await clic_(S.page, paginaSiguiente_))) return null;
+  const nuevas = await hasta_(async () => {
+    await adoptar_(S);
+    const l = await enAlguno_(S.page, filasCartola_);
+    return l && firma(l) !== previa ? l : null;
+  }, 15000, 'página siguiente de cartolas').catch(() => null);
+  if (!nuevas) return null;
+  S.pagina = (S.pagina || 1) + 1;
+  return nuevas.map((f) => Object.assign({ pagina: S.pagina }, f));
+}
+
+/**
+ * Lee más páginas de la lista mientras no aparezca una cartola anterior al mes pedido (10-12-2026: el BCI muestra 10
+ * por página y lo más antiguo queda en las últimas). Hasta 12 páginas.
+ */
+async function masPaginas_(S, receta, filas, periodo, registro) {
+  let todas = filas.slice(), pagina = filas;
+  for (let k = 0; k < 12; k++) {
+    const vieja = todas.map((f) => f.fecha).sort()[0];
+    if (!vieja || vieja.slice(0, 7) < periodo) break;
+    const nuevas = await siguientePagina_(S, receta, pagina);
+    if (!nuevas) { if (k === 0 && todas.length >= 10) registro('lista de cartolas: no se encontró «página siguiente» (o ya es la última)'); break; }
+    registro('lista de cartolas: página ' + S.pagina + ' (' + nuevas.length + ' más)');
+    todas = todas.concat(nuevas); pagina = nuevas;
+  }
+  return todas;
+}
+/** Deja a la vista la página de la lista donde está esa cartola (volviendo a la primera si hace falta). */
+async function irAPagina_(S, receta, c) {
+  const destino = c.pagina || 1;
+  if ((S.pagina || 1) > destino) await irACartolas_(S, receta, () => {});
+  let actual = await enAlguno_(S.page, filasCartola_);
+  while ((S.pagina || 1) < destino) {
+    const n = await siguientePagina_(S, receta, actual);
+    if (!n) throw new Detencion('PAGINA_DISTINTA', 'No se pudo pasar a la página ' + destino + ' de la lista de cartolas.');
+    actual = n;
+  }
 }
 
 /**
@@ -831,7 +910,9 @@ async function traerCartolas(datos, opciones) {
 
     await ingresar_(S, receta, rut, clave, paso, dialogo, info);
     clave = ''; // ya se usó: no se vuelve a necesitar
-    const filas = await irACartolas_(S, receta, paso);
+    const primera = await irACartolas_(S, receta, paso);
+    // 10-12-2026: lo más antiguo queda en las páginas siguientes de la lista (10 por página).
+    const filas = await masPaginas_(S, receta, primera, periodo, registro);
     page = S.page;
     const disponibles = filas.slice(0, 60);
     info.filas = filas;
@@ -892,6 +973,7 @@ async function traerCartolas(datos, opciones) {
         // «atrás» del navegador no volvía a la lista de forma confiable). La sesión sigue abierta.
         await irACartolas_(S, receta, () => {});
       }
+      await irAPagina_(S, receta, c);
       const pagLista = S.page;
       // «Ver detalles» con paciencia (04-11-2026: el robot apretó en el mismo segundo en que apareció la lista, aún
       // cargando, y se rindió al primer intento). Cada 3 s vuelve a apretar, alternando clic del mouse y clic directo,
