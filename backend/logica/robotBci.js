@@ -158,38 +158,64 @@ function filasCartola_() {
   return out;
 }
 /**
- * El botón «página siguiente» de la lista de cartolas (10-12-2026: el BCI real muestra 10 por página, «‹ 1 de 3 ›», y
- * enero estaba en la página 3). Busca por su nombre (aria-label/título), por el ícono («chevron_right», «›») o, si son
- * dibujos sin texto, el primer botón que viene DESPUÉS del «de N» de la paginación. Nunca «última» («»»). Si está
- * deshabilitado (ya es la última página), no lo devuelve.
+ * El botón «página siguiente» de la lista de cartolas (10-12-2026: el BCI real muestra 10 por página, «« ‹ 1 de 3 › »»,
+ * y enero estaba en la página 3). El paginador del BCI es un componente con sombra (shadow DOM) y sus flechas son
+ * dibujos sin texto, así que se busca por POSICIÓN: el texto «de N» en pantalla y el primer elemento apretable que
+ * está a su derecha en la misma línea (la «›»; la «»» viene después y nunca se toca). Solo si no hay «de N» se busca
+ * por nombre («Siguiente», «next») o ícono. Si el botón está deshabilitado (última página), no lo devuelve.
+ * Con `describir`, en vez del botón devuelve un texto con lo que hay en esa línea (para el recorrido).
  */
-function paginaSiguiente_() {
-  const todos = (s) => { const o = []; const w = (r) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) w(e.shadowRoot); }); }; w(document); return o; };
+function paginaSiguiente_(describir) {
+  const raices = []; const w = (r) => { raices.push(r); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) w(e.shadowRoot); }); }; w(document);
+  const todos = (s) => { const o = []; raices.forEach((r) => r.querySelectorAll(s).forEach((e) => o.push(e))); return o; };
   const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const txt = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const nombre = (e) => String(e.getAttribute('aria-label') || e.getAttribute('title') || '').trim();
+  const clase = (n) => String(n.className && n.className.baseVal !== undefined ? n.className.baseVal : n.className || '');
+  const padre = (n) => n.parentElement || (n.parentNode && n.parentNode.host) || null;
   const apagado = (el) => {
-    for (let n = el, k = 0; n && n.nodeType === 1 && k < 3; n = n.parentElement, k++) {
-      if (n.disabled || n.getAttribute('aria-disabled') === 'true' || /(^|[\s_-])disabled\b|deshabilitad/i.test(String(n.className && n.className.baseVal !== undefined ? n.className.baseVal : n.className || ''))) return true;
-      const st = getComputedStyle(n);
-      if (st.pointerEvents === 'none' || Number(st.opacity) < 0.5) return true;
+    for (let n = el, k = 0; n && n.nodeType === 1 && k < 3; n = padre(n), k++) {
+      if (n.disabled || n.getAttribute('aria-disabled') === 'true' || n.hasAttribute('disabled') || /(^|[\s_-])(disabled|inactive)\b|deshabilitad/i.test(clase(n))) return true;
+      if (getComputedStyle(n).pointerEvents === 'none') return true;
     }
     return false;
   };
-  const clic = 'button,a,[role=button],[onclick],li';
-  const nombre = (e) => String(e.getAttribute('aria-label') || e.title || '').trim();
-  const txt = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
-  const l = todos(clic).filter(vis);
-  let el = l.find((e) => /siguiente|next|pr[oó]xim/i.test(nombre(e)) && !/[uú]ltim|last|final/i.test(nombre(e)));
-  if (!el) el = l.find((e) => /^(›|>|chevron_right|navigate_next|keyboard_arrow_right|arrow_forward_ios)$/i.test(txt(e)));
-  if (!el) {
-    const de = todos('span,div,p,label,li,td').filter(vis).find((e) => /^de\s*\d{1,3}$/i.test(txt(e)));
-    if (de) {
-      let caja = de.parentElement;
-      for (let k = 0; caja && k < 4 && caja.querySelectorAll(clic).length < 2; k++) caja = caja.parentElement;
-      if (caja) el = Array.from(caja.querySelectorAll(clic)).filter(vis).find((b) => de.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !b.contains(de));
+  const apretable = (e) => /^(BUTTON|A)$/.test(e.tagName) || /^(button|link)$/.test(e.getAttribute('role') || '') || e.hasAttribute('onclick') || e.hasAttribute('tabindex') || getComputedStyle(e).cursor === 'pointer';
+  const arriba = (e) => { let b = e; for (let n = e, k = 0; n && n.nodeType === 1 && k < 4; n = padre(n), k++) if (/^(BUTTON|A)$/.test(n.tagName) || /^(button|link)$/.test(n.getAttribute('role') || '')) { b = n; break; } return b; };
+  // 1) El «de N» de la paginación, por su texto en pantalla (también dentro de componentes).
+  let ancla = null;
+  for (const r of raices) {
+    const tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      const s = String(t.nodeValue || '').replace(/\s+/g, ' ').trim();
+      if (!/^(\d{1,3}\s*)?de\s*\d{1,3}$/i.test(s)) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t); const b = rg.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) { ancla = b; break; }
     }
+    if (ancla) break;
   }
-  if (!el) return null;
-  return apagado(el) ? null : el;
+  if (ancla) {
+    const medio = ancla.top + ancla.height / 2;
+    const fila = todos('*').filter((e) => {
+      if (!vis(e)) return false;
+      const b = e.getBoundingClientRect();
+      return b.left >= ancla.right - 2 && b.width < 90 && b.height < 90 && Math.abs(b.top + b.height / 2 - medio) <= Math.max(16, ancla.height);
+    });
+    if (describir) {
+      return 'junto a «de N»: ' + fila.filter((e) => apretable(e) || e.tagName === 'svg').slice(0, 8).map((e) => e.tagName.toLowerCase() + (clase(e) ? '.' + clase(e).trim().split(/\s+/).slice(0, 2).join('.') : '') +
+        (nombre(e) ? ' «' + nombre(e).slice(0, 20) + '»' : '') + (txt(e) ? ' «' + txt(e).slice(0, 20) + '»' : '') + ' x' + Math.round(e.getBoundingClientRect().left) + (apagado(e) ? ' (apagado)' : '')).join(' · ');
+    }
+    const cand = fila.filter(apretable).map(arriba).filter((e, i, l) => l.indexOf(e) === i)
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    const el = cand.find((e) => !/[uú]ltim|last|final/i.test(nombre(e)));
+    return el && !apagado(el) ? el : null;
+  }
+  if (describir) return 'no se vio el «de N» de la paginación';
+  // 2) Sin «de N»: por nombre o ícono.
+  const l = todos('button,a,[role=button],[onclick]').filter(vis);
+  const el = l.find((e) => /siguiente|next|pr[oó]xim/i.test(nombre(e)) && !/[uú]ltim|last|final/i.test(nombre(e))) ||
+    l.find((e) => /^(›|>|chevron_right|navigate_next|keyboard_arrow_right|arrow_forward_ios)$/i.test(txt(e)));
+  return el && !apagado(el) ? el : null;
 }
 /** La flecha («Ver Cartola») de la fila de esa cartola. */
 function flechaDe_(numero, fecha) {
@@ -625,13 +651,16 @@ async function irACartolas_(S, receta, alPaso) {
 async function siguientePagina_(S, receta, antes) {
   const firma = (l) => (l || []).map((f) => f.numero + '|' + f.fecha).join(',');
   const previa = firma(antes);
-  if (!(await clic_(S.page, paginaSiguiente_))) return null;
+  if (!(await clic_(S.page, paginaSiguiente_))) {
+    S.registro('lista de cartolas: no se encontró «página siguiente» · ' + ((await enAlguno_(S.page, paginaSiguiente_, true).catch(() => null)) || 'sin detalle'));
+    return null;
+  }
   const nuevas = await hasta_(async () => {
     await adoptar_(S);
     const l = await enAlguno_(S.page, filasCartola_);
     return l && firma(l) !== previa ? l : null;
   }, 15000, 'página siguiente de cartolas').catch(() => null);
-  if (!nuevas) return null;
+  if (!nuevas) { S.registro('lista de cartolas: se apretó «página siguiente» pero la lista no cambió · ' + ((await enAlguno_(S.page, paginaSiguiente_, true).catch(() => null)) || '')); return null; }
   S.pagina = (S.pagina || 1) + 1;
   return nuevas.map((f) => Object.assign({ pagina: S.pagina }, f));
 }
@@ -646,7 +675,7 @@ async function masPaginas_(S, receta, filas, periodo, registro) {
     const vieja = todas.map((f) => f.fecha).sort()[0];
     if (!vieja || vieja.slice(0, 7) < periodo) break;
     const nuevas = await siguientePagina_(S, receta, pagina);
-    if (!nuevas) { if (k === 0 && todas.length >= 10) registro('lista de cartolas: no se encontró «página siguiente» (o ya es la última)'); break; }
+    if (!nuevas) break;
     registro('lista de cartolas: página ' + S.pagina + ' (' + nuevas.length + ' más)');
     todas = todas.concat(nuevas); pagina = nuevas;
   }

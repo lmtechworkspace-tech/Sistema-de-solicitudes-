@@ -217,13 +217,17 @@ function sitio() {
       const svg = (d) => '<svg width="16" height="16" viewBox="0 0 16 16"><path d="' + d + '"/></svg>';
       return html(res, menuReal + '<h2>Cartola Histórica</h2><table><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr>' +
         CARTOLAS.map((c, i) => '<tr class="fila" data-p="' + (Math.floor(i / POR) + 1) + '"><td>' + c[0] + '</td><td>' + c[1] + '</td><td>' + c[2] + '</td><td class="ver" data-n="' + c[2] + '"><i>arrow_forward</i> Ver detalles</td></tr>').join('') + '</table>' +
-        '<div class="paginador">Filas por página <select><option>' + POR + '</option></select>' +
-        '<button id="pri">' + svg('M2 2') + '</button><button id="ant">' + svg('M4 4') + '</button><span id="num">1</span><span>de ' + total + '</span>' +
-        '<button id="sig">' + svg('M6 6') + '</button><button id="ult" onclick="window.__ult=1">' + svg('M8 8') + '</button></div>' +
-        '<script>var p = 1; function ver() { document.querySelectorAll(".fila").forEach(function (tr) { tr.style.display = +tr.dataset.p === p ? "" : "none"; }); document.getElementById("num").textContent = p;' +
-        ' document.getElementById("sig").disabled = p >= ' + total + '; document.getElementById("ant").disabled = p <= 1; }' +
-        ' document.getElementById("sig").onclick = function () { if (p < ' + total + ') { p++; ver(); } }; document.getElementById("ant").onclick = function () { if (p > 1) { p--; ver(); } };' +
-        ' document.getElementById("ult").onclick = function () { fetch("/ultima-pagina"); p = ' + total + '; ver(); }; ver();' +
+        // El paginador va DENTRO de un componente con sombra (como el BCI) y hay un «Siguiente» de un carrusel que no
+        // pagina la lista (trampa: no se debe apretar).
+        '<div class="banner"><button aria-label="Siguiente" onclick="fetch(\'/carrusel\')">' + svg('M1 1') + '</button></div>' +
+        '<div class="paginador">Filas por página <select><option>' + POR + '</option></select><bci-paginador></bci-paginador></div>' +
+        '<script>var p = 1, R = document.querySelector("bci-paginador").attachShadow({ mode: "open" });' +
+        ' R.innerHTML = \'<button id="pri">' + svg('M2 2') + '</button><button id="ant">' + svg('M4 4') + '</button><span id="num">1</span><span> de ' + total + ' </span>' +
+        '<button id="sig">' + svg('M6 6') + '</button><button id="ult">' + svg('M8 8') + '</button>\';' +
+        ' function ver() { document.querySelectorAll(".fila").forEach(function (tr) { tr.style.display = +tr.dataset.p === p ? "" : "none"; }); R.getElementById("num").textContent = p;' +
+        ' R.getElementById("sig").disabled = p >= ' + total + '; R.getElementById("ant").disabled = p <= 1; }' +
+        ' R.getElementById("sig").onclick = function () { if (p < ' + total + ') { p++; ver(); } }; R.getElementById("ant").onclick = function () { if (p > 1) { p--; ver(); } };' +
+        ' R.getElementById("ult").onclick = function () { fetch("/ultima-pagina"); p = ' + total + '; ver(); }; ver();' +
         ' setTimeout(function () { document.querySelectorAll(".ver").forEach(function (td) { td.onclick = function () { location.href = "/detalle-bci?n=" + td.dataset.n; }; }); }, 2500);</script>');
     }
     if (u.pathname === '/detalle-bci') {
@@ -261,6 +265,7 @@ function sitio() {
       return res.end('PK-falso-' + u.searchParams.get('n'));
     }
     if (u.pathname === '/login-captcha') return html(res, '<iframe src="/recaptcha/api2/anchor?size=normal" style="width:304px;height:78px"></iframe>');
+    if (u.pathname === '/carrusel') { visto.carrusel = (visto.carrusel || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/ultima-pagina') { visto.ultima = (visto.ultima || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/salir') { visto.salir++; return html(res, '<h1>Sesión cerrada</h1>'); }
     res.writeHead(404); res.end();
@@ -397,6 +402,7 @@ test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas d
     assert.deepEqual(r.meses.map((m) => m.periodo + ':' + m.estado + ':' + m.numeros.join('/')), ['2026-08:OK:018', '2026-09:OK:019/020/021']);
     assert.deepEqual(meses, ['2026-08:OK:018', '2026-09:OK:019/020/021'], 'agosto se avisa apenas se pasa a septiembre');
     assert.ok(!visto.ultima, 'pasa de página con «›», nunca salta a la última («»»)');
+    assert.ok(!visto.carrusel, 'no aprieta un «Siguiente» que no es de la lista');
     assert.deepEqual([visto.intentos, visto.salir], [1, 1], 'un ingreso y una salida para todo el rango');
     assert.match(r.mensaje, /4 cartolas descargadas de 2026-08 a 2026-09/);
   } finally { S.close(); }
