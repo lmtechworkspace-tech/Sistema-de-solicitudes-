@@ -76,7 +76,26 @@ function log(m) {
     fs.appendFileSync(RUTA_LOG, linea + '\n');
   } catch (e) { /* sin registro no se detiene el robot */ }
 }
-function vivo(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+function existe_(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+/**
+ * ¿El número del candado es de verdad un robot corriendo? (10-12-2026) Antes bastaba con que existiera un proceso con
+ * ese número. Tras reiniciar el PC, Windows le dio el mismo número (17020) al propio lanzador del robot (cmd.exe):
+ * el robot creyó que ya había otro, se cerró «para siempre» y la tarjeta quedó «sin conexión». Ahora solo cuenta un
+ * node que corre agente.js; si no se puede averiguar, se mantiene lo de antes (no arrancar dos robots).
+ */
+function vivo(pid) {
+  if (!existe_(pid)) return false;
+  if (process.platform !== 'win32') return true;
+  try {
+    const cmd = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      '$p = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $env:SIGSO_PID); if ($p) { $p.Name + "|" + $p.CommandLine }'],
+    { encoding: 'utf8', timeout: 15000, windowsHide: true, env: Object.assign({}, process.env, { SIGSO_PID: String(Number(pid)) }) }).trim();
+    if (!cmd) return false;
+    return esRobot_(cmd);
+  } catch (e) { return true; }
+}
+/** «nombre|línea de comando» de un proceso → ¿es este robot? */
+function esRobot_(txt) { const [nombre, ...resto] = String(txt).split('|'); return /^node(\.exe)?$/i.test(nombre.trim()) && /agente\.js/i.test(resto.join('|')); }
 /** Un solo robot por PC: si ya hay uno corriendo (a mano o con Windows), este no parte. */
 function tomarCandado() {
   fs.mkdirSync(CARPETA, { recursive: true });
