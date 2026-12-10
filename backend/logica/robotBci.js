@@ -161,8 +161,7 @@ function filasCartola_() {
  * El botón «página siguiente» de la lista de cartolas (10-12-2026: el BCI real muestra 10 por página, «« ‹ 1 de 3 › »»,
  * y enero estaba en la página 3). El paginador del BCI es un componente con sombra (shadow DOM) y sus flechas son
  * dibujos sin texto, así que se busca por POSICIÓN: el texto «de N» en pantalla y el primer elemento apretable que
- * está a su derecha en la misma línea (la «›»; la «»» viene después y nunca se toca). Solo si no hay «de N» se busca
- * por nombre («Siguiente», «next») o ícono. Si el botón está deshabilitado (última página), no lo devuelve.
+ * está a su derecha en la misma línea (la «›»; la «»» viene después y nunca se toca). Sin «de N» no devuelve nada. Si el botón está deshabilitado (última página), no lo devuelve.
  * Con `describir`, en vez del botón devuelve un texto con lo que hay en esa línea (para el recorrido).
  */
 function paginaSiguiente_(describir) {
@@ -210,12 +209,9 @@ function paginaSiguiente_(describir) {
     const el = cand.find((e) => !/[uú]ltim|last|final/i.test(nombre(e)));
     return el && !apagado(el) ? el : null;
   }
-  if (describir) return 'no se vio el «de N» de la paginación';
-  // 2) Sin «de N»: por nombre o ícono.
-  const l = todos('button,a,[role=button],[onclick]').filter(vis);
-  const el = l.find((e) => /siguiente|next|pr[oó]xim/i.test(nombre(e)) && !/[uú]ltim|last|final/i.test(nombre(e))) ||
-    l.find((e) => /^(›|>|chevron_right|navigate_next|keyboard_arrow_right|arrow_forward_ios)$/i.test(txt(e)));
-  return el && !apagado(el) ? el : null;
+  // Sin «de N» visible desde la página (componente cerrado) no se adivina por nombre: un «Siguiente» de otra parte
+  // (un carrusel) no pagina la lista. Lo resuelve siguientePorChrome_.
+  return describir ? 'no se vio el «de N» de la paginación' : null;
 }
 /** La flecha («Ver Cartola») de la fila de esa cartola. */
 function flechaDe_(numero, fecha) {
@@ -642,26 +638,181 @@ async function irACartolas_(S, receta, alPaso) {
       if (e.estado !== 'SIN_RESPUESTA') throw e;
       throw new Detencion('PAGINA_DISTINTA', 'Se entró al banco, pero no se encontró «Cuentas › Cartola Histórica» (la página es ' + ruta_(S.page.url()) + '). En «Para ajustar el robot» están sus botones y el recorrido.');
     });
-  const filas = await hasta_(async () => { await adoptar_(S); return enAlguno_(S.page, filasCartola_); }, receta.esperaMs, 'lista de cartolas');
+  let filas = await hasta_(async () => { await adoptar_(S); return enAlguno_(S.page, filasCartola_); }, receta.esperaMs, 'lista de cartolas');
+  // 10-12-2026: «Filas por página» al máximo (100): todo el historial en una página. Si no resulta, se pagina.
+  const r = await filasAlMaximo_(S.page);
+  if (r.ok) {
+    const antes = filas.length;
+    const mas = await hasta_(async () => { await adoptar_(S); const l = await enAlguno_(S.page, filasCartola_); return l && l.length > antes ? l : null; }, 10000, 'lista con más filas').catch(() => null);
+    if (mas) filas = mas;
+    S.registro('lista de cartolas: ' + r.detalle + (mas ? ' (' + antes + ' → ' + mas.length + ' filas)' : ' (la lista no creció)'));
+  } else if (filas.length >= 10) S.registro('lista de cartolas: ' + r.detalle);
   S.pagina = 1;
   return filas.map((f) => Object.assign({ pagina: 1 }, f));
 }
 
+/** El árbol completo de la página según Chrome (componentes cerrados y recuadros incluidos), en orden. */
+async function arbolChrome_(c) {
+  const { root } = await c.send('DOM.getDocument', { depth: -1, pierce: true });
+  const orden = [];
+  const w = (n) => { orden.push(n); (n.children || []).forEach(w); (n.shadowRoots || []).forEach(w); if (n.contentDocument) w(n.contentDocument); };
+  w(root);
+  return orden;
+}
+async function cajaChrome_(c, n) {
+  try {
+    const { quads } = await c.send('DOM.getContentQuads', { backendNodeId: n.backendNodeId }); const q = quads && quads[0]; if (!q) return null;
+    const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+    const b = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    return b.w > 0 && b.h > 0 ? b : null;
+  } catch (e) { return null; }
+}
+const textoChrome_ = (n) => String(n.nodeValue || '').replace(/\s+/g, ' ').trim();
+
+/**
+ * «Filas por página» al máximo (10-12-2026, idea de la oficina: el BCI deja elegir 10/20/30/50/100; con 100 se ve todo
+ * el historial en una sola página y no hay que paginar). Por el protocolo de Chrome, porque el BCI arma estas piezas
+ * como componentes cerrados: si es un <select> común se elige su opción mayor; si es una lista propia, se abre con
+ * un clic en el número que está a la derecha de «Filas por página» y se aprieta la opción mayor que aparezca.
+ * Devuelve { ok, detalle }; si no hay nada mayor que lo que ya está, no toca nada.
+ */
+async function filasAlMaximo_(page) {
+  let c;
+  try {
+    c = await page.createCDPSession();
+    let orden = await arbolChrome_(c);
+    const f = orden.findIndex((n) => n.nodeType === 3 && /^filas por p[aá]gina:?$/i.test(textoChrome_(n)));
+    if (f < 0) return { ok: false, detalle: 'no hay «Filas por página»' };
+    const ancla = await cajaChrome_(c, orden[f]) || await cajaChrome_(c, orden[f - 1]);
+    if (!ancla) return { ok: false, detalle: '«Filas por página» sin posición' };
+    const tras = orden.slice(f + 1, f + 80);
+    const sel = tras.find((n) => n.nodeName === 'SELECT');
+    if (sel) {
+      const { object } = await c.send('DOM.resolveNode', { backendNodeId: sel.backendNodeId });
+      const { result } = await c.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration:
+        'function () { var o = Array.prototype.map.call(this.options, function (x) { return x.value; }).filter(function (v) { return /^\\d+$/.test(v); });' +
+        ' var m = o.sort(function (a, b) { return b - a; })[0]; if (!m || +m <= +this.value) return ""; this.value = m;' +
+        ' this.dispatchEvent(new Event("input", { bubbles: true })); this.dispatchEvent(new Event("change", { bubbles: true })); return m; }' });
+      return result.value ? { ok: true, detalle: 'Filas por página: ' + result.value } : { ok: false, detalle: 'Filas por página ya está al máximo' };
+    }
+    // Lista propia: el número a la derecha, en la misma línea.
+    const medio = ancla.y + ancla.h / 2;
+    let actual = null;
+    for (const n of tras) {
+      if (n.nodeType !== 3 || !/^\d{1,3}$/.test(textoChrome_(n))) continue;
+      const b = await cajaChrome_(c, n);
+      if (b && b.x >= ancla.x + ancla.w - 2 && Math.abs(b.y + b.h / 2 - medio) <= Math.max(20, ancla.h)) { actual = { n, b, v: +textoChrome_(n) }; break; }
+    }
+    if (!actual) return { ok: false, detalle: 'no se vio el número de «Filas por página»' };
+    await page.mouse.click(actual.b.x + actual.b.w / 2, actual.b.y + actual.b.h / 2);
+    await espera_(900);
+    orden = await arbolChrome_(c);
+    const opciones = [];
+    for (const n of orden) {
+      if (n.nodeType !== 3 || !/^\d{2,3}$/.test(textoChrome_(n)) || n.backendNodeId === actual.n.backendNodeId) continue;
+      const v = +textoChrome_(n);
+      if (v <= actual.v || v > 500) continue;
+      const b = await cajaChrome_(c, n);
+      // Las opciones se despliegan cerca del número (arriba o abajo), no en la tabla.
+      if (b && Math.abs(b.x - actual.b.x) < 120 && Math.abs(b.y - actual.b.y) < 400) opciones.push({ v, b });
+    }
+    if (!opciones.length) { await page.keyboard.press('Escape').catch(() => null); return { ok: false, detalle: 'se abrió «Filas por página» pero no hubo una opción mayor a ' + actual.v }; }
+    const m = opciones.sort((a, b) => b.v - a.v)[0];
+    await page.mouse.click(m.b.x + m.b.w / 2, m.b.y + m.b.h / 2);
+    return { ok: true, detalle: 'Filas por página: ' + actual.v + ' → ' + m.v };
+  } catch (e) {
+    return { ok: false, detalle: 'Chrome no pudo leer «Filas por página» (' + String(e && e.message || e).slice(0, 80) + ')' };
+  } finally { if (c) c.detach().catch(() => null); }
+}
+
+/**
+ * «Página siguiente» por el protocolo de Chrome (10-12-2026). En el BCI real la búsqueda dentro de la página no vio ni
+ * el «de 3» de la paginación: el componente está CERRADO (shadow DOM cerrado), y desde la página no se puede mirar
+ * adentro. Chrome sí lo ve (DOM.getDocument con pierce: componentes cerrados y recuadros incluidos). Se busca el texto
+ * «de N», el primer botón a su derecha en la misma línea (la «›») y se aprieta con el mouse en su centro.
+ * Devuelve { ok, detalle } — `detalle` dice qué se vio, para el recorrido.
+ */
+// Con `atras`, la «‹»: el primer botón a la IZQUIERDA del número de página (nunca la «««).
+async function siguientePorChrome_(page, atras) {
+  let c;
+  try {
+    c = await page.createCDPSession();
+    const { root } = await c.send('DOM.getDocument', { depth: -1, pierce: true });
+    const orden = []; let cerrados = 0;
+    const w = (n) => {
+      orden.push(n);
+      (n.children || []).forEach(w);
+      (n.shadowRoots || []).forEach((s) => { if (s.shadowRootType === 'closed') cerrados++; w(s); });
+      if (n.contentDocument) w(n.contentDocument);
+    };
+    w(root);
+    const attrs = (n) => { const o = {}; const a = n.attributes || []; for (let i = 0; i < a.length; i += 2) o[a[i]] = a[i + 1]; return o; };
+    const texto = (n) => String(n.nodeValue || '').replace(/\s+/g, ' ').trim();
+    const i = orden.findIndex((n) => n.nodeType === 3 && /^(\d{1,3}\s*)?de\s*\d{1,3}$/i.test(texto(n)));
+    if (i < 0) {
+      const f = orden.findIndex((n) => n.nodeType === 3 && /filas por p/i.test(texto(n)));
+      const despues = f < 0 ? [] : orden.slice(f + 1, f + 200).filter((n) => n.nodeType === 3 && texto(n) && texto(n).length <= 15).slice(0, 12).map(texto);
+      return { ok: false, detalle: 'Chrome no vio «de N» (componentes cerrados: ' + cerrados + (f < 0 ? '; tampoco «Filas por página»' : '; después de «Filas por página»: ' + (despues.join(' | ') || 'nada')) + ')' };
+    }
+    const caja = async (n) => {
+      try { const { quads } = await c.send('DOM.getContentQuads', { backendNodeId: n.backendNodeId }); const q = quads && quads[0]; if (!q) return null;
+        const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+        return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      } catch (e) { return null; }
+    };
+    const ancla = await caja(orden[i]) || await caja(orden[i - 1]);
+    if (!ancla) return { ok: false, detalle: 'Chrome vio «' + texto(orden[i]) + '» pero sin posición en pantalla' };
+    const medio = ancla.y + ancla.h / 2;
+    const cand = [];
+    const digitos = (k) => orden.slice(k + 1, k + 4).some((x) => x.nodeType === 3 && /^\d{1,3}$/.test(textoChrome_(x)));
+    const rango = atras ? orden.slice(Math.max(0, i - 120), i) : orden.slice(i + 1, i + 120);
+    for (const n of rango) {
+      if (n.nodeType !== 1) continue;
+      const a = attrs(n), tag = String(n.nodeName || '').toLowerCase();
+      if (!(tag === 'button' || tag === 'a' || /^(button|link)$/.test(a.role || '') || 'tabindex' in a || 'onclick' in a)) continue;
+      const b = await caja(n);
+      if (atras && digitos(orden.indexOf(n))) continue;     // el cuadro del número de página no es la «‹»
+      if (!b || b.w <= 0 || b.w > 90 || (atras ? b.x + b.w > ancla.x + 2 : b.x < ancla.x + ancla.w - 2) || Math.abs(b.y + b.h / 2 - medio) > Math.max(16, ancla.h)) continue;
+      cand.push({ n, a, b, tag });
+    }
+    cand.sort((p, q) => (atras ? q.b.x - p.b.x : p.b.x - q.b.x));
+    const el = cand.find((k) => !/[uú]ltim|last|final|primer|first/i.test(k.a['aria-label'] || k.a.title || ''));
+    const resumen = cand.slice(0, 4).map((k) => k.tag + (k.a.class ? '.' + k.a.class.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' x' + Math.round(k.b.x)).join(' · ');
+    if (!el) return { ok: false, detalle: 'Chrome vio «' + texto(orden[i]) + '» pero ningún botón a su derecha' };
+    const apagado = 'disabled' in el.a || el.a['aria-disabled'] === 'true' || /(^|[\s_-])(disabled|inactive)\b|deshabilitad/i.test(el.a.class || '');
+    if (apagado) return { ok: false, detalle: 'la «›» está apagada (última página) · ' + resumen };
+    await c.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: el.n.backendNodeId }).catch(() => null);
+    const b = await caja(el.n) || el.b;
+    await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2);
+    return { ok: true, detalle: 'por Chrome: ' + resumen };
+  } catch (e) {
+    return { ok: false, detalle: 'Chrome no pudo leer la página (' + String(e && e.message || e).slice(0, 80) + ')' };
+  } finally { if (c) c.detach().catch(() => null); }
+}
+
 /** Pasa a la página siguiente de la lista y espera a que cambien las filas. Devuelve las filas nuevas o null (no hay más). */
-async function siguientePagina_(S, receta, antes) {
+async function siguientePagina_(S, receta, antes, atras) {
   const firma = (l) => (l || []).map((f) => f.numero + '|' + f.fecha).join(',');
   const previa = firma(antes);
-  if (!(await clic_(S.page, paginaSiguiente_))) {
-    S.registro('lista de cartolas: no se encontró «página siguiente» · ' + ((await enAlguno_(S.page, paginaSiguiente_, true).catch(() => null)) || 'sin detalle'));
-    return null;
+  // Hasta 10 s: la paginación puede aparecer un momento después de las filas. Primero desde la página; si no se ve
+  // (componente cerrado), por el protocolo de Chrome.
+  let ok = false, detalle = '';
+  for (const t0 = Date.now(); !ok && Date.now() - t0 < 10000;) {
+    if (!atras && await clic_(S.page, paginaSiguiente_)) { ok = true; break; }
+    const r = await siguientePorChrome_(S.page, atras);
+    detalle = r.detalle; ok = r.ok;
+    if (ok) { S.registro('lista de cartolas: «página siguiente» ' + detalle); break; }
+    if (/apagada/.test(detalle)) break;
+    await espera_(1500);
   }
+  if (!ok) { S.registro('lista de cartolas: ' + (/apagada/.test(detalle) ? 'ya es la última página' : 'no se encontró «página siguiente» · ' + detalle)); return null; }
   const nuevas = await hasta_(async () => {
     await adoptar_(S);
     const l = await enAlguno_(S.page, filasCartola_);
     return l && firma(l) !== previa ? l : null;
   }, 15000, 'página siguiente de cartolas').catch(() => null);
-  if (!nuevas) { S.registro('lista de cartolas: se apretó «página siguiente» pero la lista no cambió · ' + ((await enAlguno_(S.page, paginaSiguiente_, true).catch(() => null)) || '')); return null; }
-  S.pagina = (S.pagina || 1) + 1;
+  if (!nuevas) { S.registro('lista de cartolas: se apretó «página siguiente» pero la lista no cambió' + (detalle ? ' · ' + detalle : '')); return null; }
+  S.pagina = Math.max(1, (S.pagina || 1) + (atras ? -1 : 1));
   return nuevas.map((f) => Object.assign({ pagina: S.pagina }, f));
 }
 
@@ -684,11 +835,22 @@ async function masPaginas_(S, receta, filas, periodo, registro) {
 /** Deja a la vista la página de la lista donde está esa cartola (volviendo a la primera si hace falta). */
 async function irAPagina_(S, receta, c) {
   const destino = c.pagina || 1;
-  if ((S.pagina || 1) > destino) await irACartolas_(S, receta, () => {});
   let actual = await enAlguno_(S.page, filasCartola_);
+  // Hacia atrás con la «‹» (10-12-2026: volver por el menú estando ya en la lista no siempre recarga la lista).
+  while ((S.pagina || 1) > destino) {
+    const n = await siguientePagina_(S, receta, actual, true);
+    if (!n) { await irACartolas_(S, receta, () => {}); actual = await enAlguno_(S.page, filasCartola_); break; }
+    actual = n;
+  }
   while ((S.pagina || 1) < destino) {
     const n = await siguientePagina_(S, receta, actual);
     if (!n) throw new Detencion('PAGINA_DISTINTA', 'No se pudo pasar a la página ' + destino + ' de la lista de cartolas.');
+    actual = n;
+  }  // Si al volver la lista quedó con otro largo (p. ej. «Filas por página» no se pudo cambiar esta vez), se busca la
+  // cartola avanzando de página.
+  for (let k = 0; k < 12 && !(actual || []).some((f) => f.numero === c.numero && f.fecha === c.fecha); k++) {
+    const n = await siguientePagina_(S, receta, actual);
+    if (!n) break;
     actual = n;
   }
 }

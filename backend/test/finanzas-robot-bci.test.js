@@ -210,25 +210,34 @@ function sitio() {
     if (u.pathname === '/portal-bci') return html(res, menuReal + '<h2>Resumen</h2>');
     if (u.pathname === '/cartolas-bci') {
       // Como el BCI real (04-11-2026): la lista se ve antes de que «Ver detalles» funcione; un clic inmediato no hace nada.
-      // 10-12-2026, como el BCI real: la lista va por páginas («Filas por página 10 · « ‹ 1 de 3 › »»), con flechas que
-      // son dibujos sin texto; lo más antiguo queda en las últimas páginas. Aquí, 4 por página. Al volver por el menú,
-      // la lista parte otra vez en la página 1.
-      const POR = 4, total = Math.ceil(CARTOLAS.length / POR);
+      // 10-12-2026, como el BCI real: la lista va por páginas («Filas por página 10 · « ‹ 1 de 3 › »») y SOLO dibuja la
+      // página actual; lo más antiguo queda en las últimas. Aquí, 4 por página. El paginador va dentro de un componente
+      // CERRADO (shadow DOM cerrado) con flechas que son dibujos sin texto, y hay un «Siguiente» de un carrusel que no
+      // pagina la lista (trampa). Con `visto.conFilas`, «Filas por página» es una lista propia (también cerrada) con
+      // 4/20/100. Al volver por el menú, la lista parte otra vez en la página 1 y con 4 filas.
       const svg = (d) => '<svg width="16" height="16" viewBox="0 0 16 16"><path d="' + d + '"/></svg>';
-      return html(res, menuReal + '<h2>Cartola Histórica</h2><table><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr>' +
-        CARTOLAS.map((c, i) => '<tr class="fila" data-p="' + (Math.floor(i / POR) + 1) + '"><td>' + c[0] + '</td><td>' + c[1] + '</td><td>' + c[2] + '</td><td class="ver" data-n="' + c[2] + '"><i>arrow_forward</i> Ver detalles</td></tr>').join('') + '</table>' +
-        // El paginador va DENTRO de un componente con sombra (como el BCI) y hay un «Siguiente» de un carrusel que no
-        // pagina la lista (trampa: no se debe apretar).
+      const filas = visto.conFilas
+        ? '<bci-filas></bci-filas>'
+        : '<select><option>4</option></select>';
+      return html(res, menuReal + '<h2>Cartola Histórica</h2><table><thead><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr></thead><tbody id="cuerpo"></tbody></table>' +
         '<div class="banner"><button aria-label="Siguiente" onclick="fetch(\'/carrusel\')">' + svg('M1 1') + '</button></div>' +
-        '<div class="paginador">Filas por página <select><option>' + POR + '</option></select><bci-paginador></bci-paginador></div>' +
-        '<script>var p = 1, R = document.querySelector("bci-paginador").attachShadow({ mode: "open" });' +
-        ' R.innerHTML = \'<button id="pri">' + svg('M2 2') + '</button><button id="ant">' + svg('M4 4') + '</button><span id="num">1</span><span> de ' + total + ' </span>' +
-        '<button id="sig">' + svg('M6 6') + '</button><button id="ult">' + svg('M8 8') + '</button>\';' +
-        ' function ver() { document.querySelectorAll(".fila").forEach(function (tr) { tr.style.display = +tr.dataset.p === p ? "" : "none"; }); R.getElementById("num").textContent = p;' +
-        ' R.getElementById("sig").disabled = p >= ' + total + '; R.getElementById("ant").disabled = p <= 1; }' +
-        ' R.getElementById("sig").onclick = function () { if (p < ' + total + ') { p++; ver(); } }; R.getElementById("ant").onclick = function () { if (p > 1) { p--; ver(); } };' +
-        ' R.getElementById("ult").onclick = function () { fetch("/ultima-pagina"); p = ' + total + '; ver(); }; ver();' +
-        ' setTimeout(function () { document.querySelectorAll(".ver").forEach(function (td) { td.onclick = function () { location.href = "/detalle-bci?n=" + td.dataset.n; }; }); }, 2500);</script>');
+        '<div class="paginador" style="display:flex;align-items:center;gap:8px">Filas por página ' + filas + '<bci-paginador></bci-paginador></div>' +
+        '<script>var C = ' + JSON.stringify(CARTOLAS) + ', p = 1, por = 4, listos = false;' +
+        ' var R = document.querySelector("bci-paginador").attachShadow({ mode: "closed" });' +
+        ' R.innerHTML = \'<span style="display:inline-flex;align-items:center;gap:6px"><button id="pri">' + svg('M2 2') + '</button><button id="ant">' + svg('M4 4') + '</button><span id="num">1</span><span id="de">de 1</span>' +
+        '<button id="sig">' + svg('M6 6') + '</button><button id="ult">' + svg('M8 8') + '</button></span>\';' +
+        ' function total() { return Math.ceil(C.length / por); }' +
+        ' function enlazar() { document.querySelectorAll(".ver").forEach(function (td) { td.onclick = function () { location.href = "/detalle-bci?n=" + td.dataset.n; }; }); }' +
+        ' function ver() { document.getElementById("cuerpo").innerHTML = C.slice((p - 1) * por, p * por).map(function (c) { return "<tr><td>" + c[0] + "</td><td>" + c[1] + "</td><td>" + c[2] + "</td><td class=\\"ver\\" data-n=\\"" + c[2] + "\\"><i>arrow_forward</i> Ver detalles</td></tr>"; }).join("");' +
+        ' R.getElementById("num").textContent = p; R.getElementById("de").textContent = "de " + total(); R.getElementById("sig").disabled = p >= total(); R.getElementById("ant").disabled = p <= 1; if (listos) enlazar(); }' +
+        ' R.getElementById("sig").onclick = function () { if (p < total()) { p++; ver(); } }; R.getElementById("ant").onclick = function () { if (p > 1) { p--; ver(); } };' +
+        ' R.getElementById("ult").onclick = function () { fetch("/ultima-pagina"); p = total(); ver(); };' +
+        ' var F = document.querySelector("bci-filas"); if (F) { var Q = F.attachShadow({ mode: "closed" });' +
+        '  Q.innerHTML = \'<span style="position:relative;display:inline-block"><span id="val" style="cursor:pointer;padding:4px 10px;border:1px solid #888">4</span>' +
+        '<div id="ops" style="display:none;position:absolute;bottom:28px;left:0;background:#fff;border:1px solid #888"><div style="cursor:pointer;padding:4px 10px">4</div><div style="cursor:pointer;padding:4px 10px">20</div><div style="cursor:pointer;padding:4px 10px">100</div></div></span>\';' +
+        '  Q.getElementById("val").onclick = function () { Q.getElementById("ops").style.display = "block"; };' +
+        '  Q.querySelectorAll("#ops div").forEach(function (d) { d.onclick = function () { por = +d.textContent; Q.getElementById("val").textContent = d.textContent; Q.getElementById("ops").style.display = "none"; p = 1; fetch("/filas?n=" + por); ver(); }; }); }' +
+        ' ver(); setTimeout(function () { listos = true; enlazar(); }, 2500);</script>');
     }
     if (u.pathname === '/detalle-bci') {
       return html(res, menuReal + '<h2>Detalle Cartola Histórica</h2><div onclick="document.getElementById(\'m\').style.display=\'block\'">Exportar <i>keyboard_arrow_down</i></div>' +
@@ -265,6 +274,7 @@ function sitio() {
       return res.end('PK-falso-' + u.searchParams.get('n'));
     }
     if (u.pathname === '/login-captcha') return html(res, '<iframe src="/recaptcha/api2/anchor?size=normal" style="width:304px;height:78px"></iframe>');
+    if (u.pathname === '/filas') { visto.filas = u.searchParams.get('n'); res.writeHead(204); return res.end(); }
     if (u.pathname === '/carrusel') { visto.carrusel = (visto.carrusel || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/ultima-pagina') { visto.ultima = (visto.ultima || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/salir') { visto.salir++; return html(res, '<h1>Sesión cerrada</h1>'); }
@@ -389,13 +399,13 @@ test('revisión 04-11: portal en otra pestaña, menú dentro de un componente y 
   } finally { S.close(); }
 });
 
-test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas del rango, cada una entregada al bajar', { skip: sinNavegador, timeout: 240000 }, async () => {
+test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas del rango, cada una entregada al bajar', { skip: sinNavegador, timeout: 420000 }, async () => {
   const { S, visto, url } = await sitio();
   try {
     const receta = { inicio: url, esperaMs: 15000, descargaMs: 15000 };
-    const llegaron = [], meses = [];
+    const llegaron = [], meses = [], lineas = [];
     const r = await Bci.traerCartolas({ rut: '12.345.678-5', clave: CLAVE, periodo: '2026-08', hasta: '2026-09', rutEmpresa: '78194394-0' },
-      { receta, oculto: true, alArchivo: (a) => llegaron.push(a.numero), alMes: (m) => meses.push(m.periodo + ':' + m.estado + ':' + m.numeros.join('/')) });
+      { receta, oculto: true, registro: (x) => lineas.push(x), alArchivo: (a) => llegaron.push(a.numero), alMes: (m) => meses.push(m.periodo + ':' + m.estado + ':' + m.numeros.join('/')) });
     assert.equal(r.estado, 'OK', r.mensaje + ' ' + JSON.stringify(r.diagnostico));
     assert.deepEqual(r.archivos.filter((a) => a.numero).map((a) => a.numero), ['018', '019', '020', '021'], 'agosto, septiembre y la primera de octubre (cierre de septiembre)');
     assert.deepEqual(llegaron.filter(Boolean), ['018', '019', '020', '021']);
@@ -403,7 +413,18 @@ test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas d
     assert.deepEqual(meses, ['2026-08:OK:018', '2026-09:OK:019/020/021'], 'agosto se avisa apenas se pasa a septiembre');
     assert.ok(!visto.ultima, 'pasa de página con «›», nunca salta a la última («»»)');
     assert.ok(!visto.carrusel, 'no aprieta un «Siguiente» que no es de la lista');
+    assert.ok(lineas.some((x) => /«página siguiente» por Chrome/.test(x)), 'el paginador cerrado se aprieta por el protocolo de Chrome: ' + lineas.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.deepEqual([visto.intentos, visto.salir], [1, 1], 'un ingreso y una salida para todo el rango');
+
+    // 10-12-2026, idea de la oficina: «Filas por página» en 100 → todo en una página, sin paginar.
+    visto.conFilas = true;
+    const l2 = [];
+    const cien = await Bci.traerCartolas({ rut: '12.345.678-5', clave: CLAVE, periodo: '2026-08', rutEmpresa: '78194394-0', documentos: false }, { receta, oculto: true, registro: (x) => l2.push(x) });
+    assert.equal(cien.estado, 'OK', cien.mensaje + ' ' + l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
+    assert.deepEqual(cien.archivos.map((x) => x.numero), ['018', '019']);
+    assert.equal(visto.filas, '100');
+    assert.ok(l2.some((x) => /Filas por página: 4 → 100 \(4 → 5 filas\)/.test(x)), l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
+    assert.ok(!l2.some((x) => /página siguiente|se apretó/.test(x)) && l2.some((x) => /ya es la última página/.test(x)), 'con 100 filas no pagina: ' + l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.match(r.mensaje, /4 cartolas descargadas de 2026-08 a 2026-09/);
   } finally { S.close(); }
 });
