@@ -1258,3 +1258,28 @@ button.p4-mat__parte:hover { border-color: var(--sx-primario); }
   .p4-cambio__op span { overflow: hidden; text-overflow: ellipsis; }
   .p4-mat__plat { grid-template-columns: minmax(0, 110px) minmax(0, 1fr) 28px; }
 }
+
+/* === Plataformas 3.0 · Capacitaciones (2026-12-09) ===============================================
+   Reusa las tarjetas de Material (p4-mat*) y la lista de la Bandeja (p4-tabs, p4-tabla). */
+.pt-vista--capacitaciones { display: flex; flex-direction: column; gap: 16px; }
+.p4-mat__parte--er, .p4-mat__parte--er b { color: #A12B22; font-weight: 600; }
+.p4-mat__plat--fijo { cursor: default; grid-template-columns: minmax(0, 1.3fr) minmax(48px, 1fr) 28px; }
+.p4-mat__plat--fijo:hover { background: none; }
+.p4-mat__plat--fijo .p4-resp { min-width: 0; }
+.p4-mat__plat--fijo .p4-resp > span:not(.sx2-avatar) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p4-resp > span:not(.sx2-avatar) { display: flex; flex-direction: column; min-width: 0; }
+.p4-resp__sub { font-size: .75rem; color: var(--sx-texto-3); }
+.p4-td-asis { white-space: nowrap; }
+.p4-asis { display: inline-flex; flex-direction: column; gap: 4px; min-width: 70px; }
+.p4-asis b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.p4-asis small { font-size: .75rem; color: var(--sx-texto-3); }
+.p4-asis__barra { display: block; height: 6px; border-radius: 999px; background: var(--sx-superficie-2, #EEF1F4); overflow: hidden; }
+.p4-asis__barra > span { display: block; height: 100%; border-radius: inherit; background: #0B6478; }
+[data-tema="oscuro"] .p4-mat__parte--er, [data-tema="oscuro"] .p4-mat__parte--er b { color: #F4A79E; }
+[data-tema="oscuro"] .p4-asis__barra > span { background: #5FB7C8; }
+@media (max-width: 760px) {
+  .p4-tabla .p4-td-asis { grid-column: 1 / -1; }
+  .p4-tabla .p4-td-asis--vacio { display: none; }
+  .p4-asis { flex-direction: row; align-items: center; gap: 8px; font-size: .8125rem; }
+  .p4-asis__barra { width: 80px; }
+}

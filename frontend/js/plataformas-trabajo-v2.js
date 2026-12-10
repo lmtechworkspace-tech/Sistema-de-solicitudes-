@@ -54,29 +54,99 @@
   }
   function texto(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 
-  // --- Capacitaciones ------------------------------------------------------------------------
+  // --- Capacitaciones (plantilla 3.0, 2026-12-09) -------------------------------------------
+  // Cabecera con frase; tres tarjetas cuyas partes suman (programadas, este mes, quién capacitó);
+  // pestañas con su número y una tabla donde la primera columna dice cuándo y en qué está.
+  var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+  var MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  function sumarDias(iso, n) { var x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
+  function diaCorto(iso) { var x = new Date(iso + 'T12:00:00'); return isNaN(x) ? '—' : DIAS[x.getDay()] + ' ' + x.getDate() + ' ' + MESES[x.getMonth()]; }
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function pill(tono, txt) { return '<span class="p4-pill p4-pill--' + tono + '">' + U.esc(txt) + '</span>'; }
+  // Las programadas en cuatro grupos que no se pisan: suman el total de programadas.
+  function grupoCap(c, h) {
+    if (c.estado !== 'PROGRAMADA') return '';
+    return c.fecha < h ? 'atrasadas' : c.fecha === h ? 'hoy' : c.fecha <= sumarDias(h, 7) ? 'semana' : 'despues';
+  }
+  function cuandoCap(c, h) {
+    var g = grupoCap(c, h), hora = c.hora ? ' · ' + c.hora : '';
+    if (c.estado === 'REALIZADA') return pill('ok', 'Realizada · ' + diaCorto(c.fecha));
+    if (c.estado === 'CANCELADA') return pill('gr', 'Cancelada · ' + diaCorto(c.fecha));
+    if (g === 'atrasadas') return pill('er', 'Sin cerrar · ' + diaCorto(c.fecha));
+    if (g === 'hoy') return pill('am', 'Hoy' + hora);
+    return pill('pr', diaCorto(c.fecha) + hora);
+  }
+  function tituloCaps(x) {
+    if (!x || x.error || !x.capacitaciones) return null;
+    var todas = x.capacitaciones, h = hoy(), m = mes();
+    var atrasadas = todas.filter(function (c) { return grupoCap(c, h) === 'atrasadas'; });
+    var prox = todas.filter(function (c) { return c.estado === 'PROGRAMADA' && c.fecha >= h; })
+      .sort(function (a, b) { return (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')); });
+    var realizadas = todas.filter(function (c) { return c.estado === 'REALIZADA' && c.fecha.slice(0, 7) === m; });
+    var nMes = MESES_LARGO[Number(m.slice(5, 7)) - 1];
+    var partes = [];
+    if (realizadas.length) partes.push(plural(realizadas.length, 'realizada', 'realizadas') + ' en ' + nMes);
+    if (prox.length) partes.push('la próxima es ' + (prox[0].fecha === h ? 'hoy' : 'el ' + diaCorto(prox[0].fecha)) + (prox[0].hora ? ' a las ' + prox[0].hora : '') + ' con ' + prox[0].cliente);
+    var sub = partes.length ? partes.join('; ').replace(/\.$/, '') + '.' : 'Todavía no hay capacitaciones este mes.';
+    if (atrasadas.length) return { titulo: plural(atrasadas.length, 'capacitación pasó sin cerrar', 'capacitaciones pasaron sin cerrar'), sub: 'Ciérralas con su asistencia para que el cliente pase a «Capacitado». ' + sub.charAt(0).toUpperCase() + sub.slice(1) };
+    return { titulo: prox.length ? plural(prox.length, 'capacitación programada', 'capacitaciones programadas') : 'Sin capacitaciones programadas', sub: sub.charAt(0).toUpperCase() + sub.slice(1) };
+  }
+  function barraP4(partes, total) {
+    return '<span class="p4-barra p4-barra--alta" aria-hidden="true">' + (total ? partes.filter(function (p) { return p.n; }).map(function (p) {
+      return '<span style="width:' + (100 * p.n / total).toFixed(1) + '%;background:' + p.color + '"></span>';
+    }).join('') : '') + '</span>';
+  }
+  function parteP4(p, activo) {
+    var tag = p.v ? 'button type="button" class="p4-mat__parte js-pt-capf' + (activo ? ' es-activo' : '') + (p.alerta && p.n ? ' p4-mat__parte--er' : '') + '" data-v="' + p.v + '" aria-pressed="' + !!activo + '"' : 'div class="p4-mat__parte"';
+    return '<' + tag + '><i style="background:' + p.color + '"></i><span>' + U.esc(p.txt) + (p.ayuda ? '<small>' + U.esc(p.ayuda) + '</small>' : '') + '</span><b>' + p.n + '</b></' + (p.v ? 'button' : 'div') + '>';
+  }
   function vistaCaps(x) {
     var todas = x.capacitaciones || [];
     var h = hoy(), m = mes();
+    var n = { atrasadas: 0, hoy: 0, semana: 0, despues: 0 };
+    todas.forEach(function (c) { var g = grupoCap(c, h); if (g) n[g]++; });
+    var programadas = n.atrasadas + n.hoy + n.semana + n.despues;
     var realizadasMes = todas.filter(function (c) { return c.estado === 'REALIZADA' && c.fecha.slice(0, 7) === m; });
-    var proximas = todas.filter(function (c) { return c.estado === 'PROGRAMADA' && c.fecha >= h; });
-    var atrasadas = todas.filter(function (c) { return c.estado === 'PROGRAMADA' && c.fecha < h; });
-    var personasMes = realizadasMes.reduce(function (s, c) { return s + c.asistieron; }, 0);
-    var certs = todas.reduce(function (s, c) { return s + c.asistentes.filter(function (a) { return a.certificado; }).length; }, 0);
-    var kpis = '<div class="sx2-fila-kpis">' +
-      U.kpi({ i: 0, icono: 'check', tono: 'ok', etiqueta: 'Realizadas este mes', valor: realizadasMes.length, unidad: 'capacitaciones' }) +
-      U.kpi({ i: 1, icono: 'calendario', tono: 'info', etiqueta: 'Próximas', valor: proximas.length, unidad: 'programadas', filtro: 'proximas', activo: filtroCap_ === 'proximas' }) +
-      U.kpi({ i: 2, icono: 'equipo', tono: 'primario', etiqueta: 'Personas capacitadas', valor: personasMes, unidad: 'este mes' }) +
-      U.kpi({ i: 3, icono: atrasadas.length ? 'alerta' : 'medalla', tono: atrasadas.length ? 'alerta' : 'neutro', etiqueta: atrasadas.length ? 'Sin cerrar' : 'Certificados',
-        valor: atrasadas.length || certs, unidad: atrasadas.length ? 'programadas que ya pasaron' : 'emitidos', filtro: atrasadas.length ? 'atrasadas' : null, activo: filtroCap_ === 'atrasadas' }) +
-      '</div>';
+    var inscritos = realizadasMes.reduce(function (s, c) { return s + c.asistentes.length; }, 0);
+    var asistieron = realizadasMes.reduce(function (s, c) { return s + c.asistieron; }, 0);
+    var certsMes = realizadasMes.reduce(function (s, c) { return s + c.asistentes.filter(function (a) { return a.certificado; }).length; }, 0);
     var vacio = sinClientes(x);
-    if (vacio) return kpis + vacio;
-    var FILTROS = [['proximas', 'Próximas', proximas.length], ['atrasadas', 'Sin cerrar', atrasadas.length], ['realizadas', 'Realizadas', todas.filter(function (c) { return c.estado === 'REALIZADA'; }).length], ['todas', 'Todas', todas.length]];
-    var chips = '<div class="pc-filtros sx2-entra" style="--i:2">' + FILTROS.map(function (f) {
-      return U.chip({ texto: f[1], n: f[2], activo: filtroCap_ === f[0], tono: f[0] === 'atrasadas' && f[2] ? 'alerta' : null, clase: 'js-pt-capf', datos: { v: f[0] } });
+    // 1. Programadas: sin cerrar + hoy + próximos 7 días + más adelante.
+    var partesProg = [{ txt: 'Sin cerrar', ayuda: 'ya pasaron', n: n.atrasadas, color: '#C2362B', v: 'atrasadas', alerta: true },
+      { txt: 'Hoy', n: n.hoy, color: '#E0952F', v: 'proximas' }, { txt: 'Próximos 7 días', n: n.semana, color: '#0B6478', v: 'proximas' },
+      { txt: 'Más adelante', n: n.despues, color: '#9DB8BE', v: 'proximas' }];
+    var prog = '<section class="p4-card p4-mat sx2-entra" style="--i:1" aria-labelledby="pt-c-prog"><h2 id="pt-c-prog">Programadas</h2>' +
+      '<div class="p4-mat__n"><b>' + programadas + '</b><span>' + (programadas === 1 ? 'capacitación' : 'capacitaciones') + '</span></div>' + barraP4(partesProg, programadas) +
+      '<div class="p4-mat__partes">' + partesProg.map(function (p) { return parteP4(p, filtroCap_ === p.v); }).join('') + '</div></section>';
+    // 2. Este mes: personas que asistieron + las que no, suman las inscritas.
+    var nMes = MESES_LARGO[Number(m.slice(5, 7)) - 1];
+    var partesMes = [{ txt: 'Asistieron', n: asistieron, color: '#0B6478' }, { txt: 'No asistieron', n: inscritos - asistieron, color: '#D5DCE1' }];
+    var esteMes = '<section class="p4-card p4-mat sx2-entra" style="--i:2" aria-labelledby="pt-c-mes"><div class="p4-card__cab"><h2 id="pt-c-mes">Realizadas en ' + nMes + '</h2>' +
+      (realizadasMes.length ? '<button type="button" class="sx2-enlace p4-mat__todas js-pt-capf" data-v="realizadas">Ver realizadas</button>' : '') + '</div>' +
+      '<div class="p4-mat__n"><b>' + realizadasMes.length + '</b><span>' + (realizadasMes.length === 1 ? 'capacitación' : 'capacitaciones') + (inscritos ? ' · ' + plural(inscritos, 'persona inscrita', 'personas inscritas') : '') + '</span></div>' +
+      (inscritos ? barraP4(partesMes, inscritos) + '<div class="p4-mat__partes">' + partesMes.map(function (p) { return parteP4(p); }).join('') + '</div>' : '') +
+      '<p class="p4-mat__nota">' + (realizadasMes.length ? U.ico('medalla', 14) + ' ' + plural(certsMes, 'certificado emitido', 'certificados emitidos') + ' este mes.' : 'Cuando cierres una capacitación con su asistencia, aparece aquí.') + '</p></section>';
+    // 3. Quién capacitó este mes: una barra por persona; suman las realizadas.
+    var porQuien = {};
+    realizadasMes.forEach(function (c) { porQuien[c.capacitador_email] = (porQuien[c.capacitador_email] || 0) + 1; });
+    var gente = Object.keys(porQuien).map(function (e) { return { e: e, n: porQuien[e] }; }).sort(function (a, b) { return b.n - a.n; });
+    var maxG = Math.max.apply(null, gente.map(function (g) { return g.n; }).concat([1]));
+    var quien = '<section class="p4-card p4-mat sx2-entra" style="--i:3" aria-labelledby="pt-c-quien"><h2 id="pt-c-quien">Quién capacitó en ' + nMes + '</h2>' +
+      (gente.length ? '<div class="p4-mat__plats">' + gente.map(function (g) {
+        return '<div class="p4-mat__plat p4-mat__plat--fijo"><span class="p4-resp">' + U.avatar({ nombre: persona(x, g.e), email: g.e }, 'sm') + '<span>' + U.esc(persona(x, g.e)) + '</span></span>' +
+          '<span class="p4-mat__pista"><span style="width:' + (100 * g.n / maxG).toFixed(1) + '%"></span></span><b>' + g.n + '</b></div>';
+      }).join('') + '</div><p class="p4-mat__nota">Suman ' + realizadasMes.length + '.</p>' : '<p class="p4-mat__nota">Nadie todavía este mes.</p>') + '</section>';
+    var cifras = '<div class="p4-mats">' + prog + esteMes + quien + '</div>';
+    if (vacio) return cifras + vacio;
+    // Lista: pestañas con su número, búsqueda y tabla.
+    var FILTROS = [['proximas', 'Próximas', n.hoy + n.semana + n.despues], ['atrasadas', 'Sin cerrar', n.atrasadas],
+      ['realizadas', 'Realizadas', todas.filter(function (c) { return c.estado === 'REALIZADA'; }).length], ['todas', 'Todas', todas.length]];
+    var pestanas = '<div class="p4-tabs" role="tablist">' + FILTROS.map(function (f) {
+      var activo = filtroCap_ === f[0];
+      return '<button type="button" role="tab" class="p4-tab js-pt-capf' + (activo ? ' es-activo' : '') + (f[0] === 'atrasadas' && f[2] ? ' p4-tab--er' : '') + '" data-v="' + f[0] + '" aria-selected="' + activo + '">' + U.esc(f[1]) + ' <b>' + f[2] + '</b></button>';
     }).join('') + '</div>';
-    var barra = '<div class="pc-barra sx2-entra" style="--i:3"><input type="search" class="sx2-input js-pt-busca" data-vista="capacitaciones" id="pt-busca" placeholder="Buscar cliente, tema o asistente…" value="' + U.esc(buscaCap_) + '" />' +
+    var barra = '<div class="pc-barra"><input type="search" class="sx2-input js-pt-busca" data-vista="capacitaciones" id="pt-busca" placeholder="Buscar cliente, tema o asistente…" value="' + U.esc(buscaCap_) + '" />' +
       '<select class="sx2-input js-pt-plat" data-vista="capacitaciones" aria-label="Plataforma">' + opciones(x.plataformas, platCap_, 'Todas las plataformas') + '</select></div>';
     var q = texto(buscaCap_);
     var lista = todas.filter(function (c) {
@@ -89,18 +159,21 @@
     });
     if (filtroCap_ === 'proximas') lista.reverse(); // la más cercana primero
     var filas = lista.map(function (c) {
-      var atrasada = c.estado === 'PROGRAMADA' && c.fecha < h;
-      return '<tr data-cap="' + U.esc(c.capacitacion_id) + '"><td class="pt-fecha' + (atrasada ? ' pf-vencida' : '') + '">' + fecha(c.fecha) + (c.hora ? '<span class="sx2-tenue"> ' + c.hora + '</span>' : '') + '</td>' +
-        '<td><button type="button" class="pc-nombre js-pt-cap">' + U.esc(c.tema) + '</button><span class="pc-rut">' + U.esc(c.cliente) + '</span></td>' +
-        '<td><span class="pc-plat pc-plat--' + c.plataforma.toLowerCase() + '">' + U.esc(nombreDe(x.plataformas, c.plataforma)) + '</span></td>' +
-        '<td>' + U.esc(persona(x, c.capacitador_email)) + '<span class="pc-rut">' + U.esc(nombreDe(x.modalidades, c.modalidad)) + '</span></td>' +
-        '<td>' + (c.asistentes.length ? c.asistieron + ' de ' + c.asistentes.length : '<span class="sx2-tenue">—</span>') + '</td>' +
-        '<td>' + U.badge(atrasada ? 'Sin cerrar' : nombreDe(x.estados, c.estado), atrasada ? 'alerta' : TONO_CAP[c.estado]) + '</td></tr>';
+      var atrasada = grupoCap(c, h) === 'atrasadas';
+      var pct = c.asistentes.length ? Math.round(100 * c.asistieron / c.asistentes.length) : 0;
+      return '<tr class="pd-fila js-pt-cap' + (atrasada ? ' pd-fila--venc' : '') + '" data-cap="' + U.esc(c.capacitacion_id) + '">' +
+        '<td class="p4-td-plazo">' + cuandoCap(c, h) + '</td>' +
+        '<td class="p4-td-ped"><button type="button" class="p4-ped"><b>' + U.esc(c.tema) + '</b><small>' + U.esc(c.cliente) + '</small></button></td>' +
+        '<td class="p4-td-cli"><span class="p4-plat">' + U.esc(nombreDe(x.plataformas, c.plataforma)) + '</span></td>' +
+        '<td class="p4-td-resp"><span class="p4-resp">' + U.avatar({ nombre: persona(x, c.capacitador_email), email: c.capacitador_email }, 'sm') + '<span>' + U.esc(persona(x, c.capacitador_email)) +
+          '<small class="p4-resp__sub">' + U.esc(nombreDe(x.modalidades, c.modalidad)) + '</small></span></span></td>' +
+        '<td class="p4-td-asis' + (c.asistentes.length ? '' : ' p4-td-asis--vacio') + '">' + (c.asistentes.length ? '<span class="p4-asis"><b>' + c.asistieron + ' de ' + c.asistentes.length + '</b>' +
+          (c.estado === 'REALIZADA' ? '<span class="p4-asis__barra"><span style="width:' + pct + '%"></span></span>' : '<small>inscritos</small>') + '</span>' : '<span class="p4-nada">—</span>') + '</td></tr>';
     }).join('');
-    return kpis + chips + barra + '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:4"><div class="bb-tabla-caja"><table class="bb-tabla pc-tabla"><thead><tr>' +
-      '<th>Fecha</th><th>Capacitación</th><th>Plataforma</th><th>Quién capacitó</th><th>Asistieron</th><th>Estado</th></tr></thead><tbody>' +
-      (filas || '<tr><td colspan="6" class="sx2-tenue" style="text-align:center;padding:28px">' + (todas.length ? 'Nada con esos filtros.' : 'Todavía no hay capacitaciones. Usa «Nueva capacitación».') + '</td></tr>') +
-      '</tbody></table></div><p class="pc-pie sx2-tenue">' + lista.length + ' de ' + todas.length + ' capacitaciones</p></section>';
+    var tabla = filas ? '<div class="pd-tabla-envoltura"><table class="p4-tabla"><thead><tr><th>Cuándo</th><th>Capacitación</th><th class="p4-td-cli">Plataforma</th><th class="p4-td-resp">Quién capacita</th><th class="p4-td-asis">Asistieron</th></tr></thead><tbody>' +
+        filas + '</tbody></table></div><p class="p4-pie">' + lista.length + ' de ' + plural(todas.length, 'capacitación', 'capacitaciones') + '</p>'
+      : U.vacio({ icono: 'equipo', titulo: todas.length ? 'Nada con esos filtros' : 'Todavía no hay capacitaciones', texto: todas.length ? 'Prueba con otra pestaña o borra la búsqueda.' : 'Usa «Nueva capacitación» para programar la primera.' });
+    return cifras + '<section class="p4-card p4-lista sx2-entra" style="--i:4">' + pestanas + barra + tabla + '</section>';
   }
 
   function filaAsistente(a) {
@@ -339,6 +412,8 @@
 
   window.SigsoPlatTrabajo = {
     conectar: function (ctx) { ctx_ = ctx; },
+    // Plantilla 3.0: Capacitaciones da su frase de cabecera.
+    titulo: function (vista, x) { return vista === 'capacitaciones' ? tituloCaps(x) : null; },
     acciones: function (vista, x) {
       if (!x || x.error || !x.acceso || !x.acceso.edita) return '';
       return vista === 'soporte' ? U.boton({ texto: 'Nueva atención', icono: 'mas', variante: 'primario', clase: 'js-pt-sop-nueva' })
