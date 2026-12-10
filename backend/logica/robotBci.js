@@ -81,7 +81,8 @@ const RECETA = {
   menuInicio: '^(inicio|home)$',
   exportarDoc: '^(exportar|descargar|exportar a excel|descargar excel|excel)(\\s+(expand_more|expand_less|keyboard_arrow_(down|up)|file_download|download|▲|▼))?$',
   excelDoc: '^(descargar excel|exportar a excel|excel|descargar en excel)$',
-  extrasMs: 2 * 60 * 1000
+  extrasMs: 2 * 60 * 1000,
+  clicMs: 12 * 1000                                      // plazo de un clic (antes quedaba colgado hasta 90 s)
 };
 const PASO_MS = 700;
 const MAX_CARTOLAS = 6;                    // por mes
@@ -467,6 +468,33 @@ async function adoptar_(S) {
   return true;
 }
 
+/**
+ * Aprieta «Ingresar» (10-12-2026). En el BCI real, un pedido hecho 30 s después de otro encontró el botón pero el clic
+ * quedó colgado 90 s (el tope de Chrome) y el robot se rindió con «No se encontró el botón». Ahora:
+ *  - cada clic tiene su propio plazo (`clicMs`), para no quedar colgado;
+ *  - si el clic no terminó, primero se mira si el banco igual avanzó (otra página o un aviso): entonces NO se repite;
+ *  - solo si la página sigue igual, con el botón y la clave escritos, se envía UNA vez más con Enter en la clave.
+ * Nunca más de dos envíos (el BCI bloquea la clave tras varios intentos fallidos).
+ */
+async function apretarIngresar_(S, receta, info) {
+  const page = S.page;
+  const conPlazo = (p) => Promise.race([p.then((x) => !!x, () => false), espera_(receta.clicMs).then(() => null)]);
+  const avanzo = async () => ruta_(S.page.url()) !== ruta_(receta.inicio) || page.isClosed() || !!(await enAlguno_(page, avisoVisible_).catch(() => null));
+  if (!(await hayTexto_(page, receta.ingresar).catch(() => false))) throw new Detencion('PAGINA_DISTINTA', 'No se encontró el botón «Ingresar» del banco.');
+  const r = await conPlazo(clicTexto_(page, receta.ingresar));
+  if (r) return;
+  S.registro('«Ingresar» ' + (r === null ? 'no respondió en ' + Math.round(receta.clicMs / 1000) + ' s' : 'no se pudo apretar') + ': se mira si el banco avanzó');
+  await espera_(receta.clicMs);
+  await adoptar_(S).catch(() => null);
+  if (await avanzo()) { S.registro('el banco sí avanzó: no se vuelve a enviar'); return; }
+  const lista = await page.$eval(receta.clave, (e) => String(e.value || '').length).catch(() => 0);
+  if (!lista) throw new Detencion('PAGINA_DISTINTA', '«Ingresar» del banco no respondió y la clave ya no está escrita: no se reintentó.');
+  S.registro('se envía con Enter en la clave (segundo y último envío)');
+  const ok = await conPlazo((async () => { await page.focus(receta.clave); await page.keyboard.press('Enter'); return true; })());
+  if (ok === null) S.registro('el Enter tampoco respondió a tiempo');
+  info.reenvio = true;
+}
+
 async function ingresar_(S, receta, rut, clave, alPaso, dialogo, info) {
   const page = S.page;
   alPaso('Abriendo el Banco en Línea Pyme');
@@ -515,7 +543,7 @@ async function ingresar_(S, receta, rut, clave, alPaso, dialogo, info) {
     return String((l && l.innerText) || e.getAttribute('aria-label') || e.placeholder || e.name || e.id || 'sin nombre').replace(/\s+/g, ' ').trim().slice(0, 40);
   }, receta.rut, receta.clave).catch(() => '');
   if (otro) throw new Detencion('NO_INGRESADO', 'El formulario del banco pide otro dato que el robot no conoce («' + otro + '»). No se apretó «Ingresar»: no se gastó ningún intento.');
-  if (!(await clicTexto_(page, receta.ingresar))) throw new Detencion('PAGINA_DISTINTA', 'No se encontró el botón «Ingresar» del banco.');
+  await apretarIngresar_(S, receta, info);
   alPaso('Entrando al banco');
   await hasta_(async () => {
     await adoptar_(S);
@@ -811,7 +839,12 @@ async function traerCartolas(datos, opciones) {
     if (!elegidas.length) {
       const meses = resumenMeses_(lista, [], [], filas);
       meses.forEach((m) => { try { alMes(m); } catch (e) { /* */ } });
-      return { estado: 'SIN_CARTOLAS', mensaje: 'El banco no tiene cartolas de ' + nombreRango + ' (la última es la N° ' + (filas[0] ? filas[0].numero + ' del ' + filas[0].fecha : '—') + '). Si el mes no ha cerrado, sus movimientos aún no están en una cartola.', archivos: [], disponibles, meses };
+      // 10-12-2026: también la más antigua que muestra (el BCI no lista todo el historial): así se sabe hasta dónde pedir.
+      const vieja = filas.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))[0];
+      const antes = vieja && periodo < String(vieja.fecha).slice(0, 7);
+      return { estado: 'SIN_CARTOLAS', mensaje: 'El banco no tiene cartolas de ' + nombreRango + ' (la última es la N° ' + (filas[0] ? filas[0].numero + ' del ' + filas[0].fecha : '—') +
+        (vieja ? '; la más antigua que muestra es la N° ' + vieja.numero + ' del ' + vieja.fecha : '') + ').' +
+        (antes ? ' Las anteriores hay que pedirlas al banco o traerlas del Excel BANCOS.' : ' Si el mes no ha cerrado, sus movimientos aún no están en una cartola.'), archivos: [], disponibles, meses };
     }
     const archivos = bajadas;
     const faltaron = info.faltaron = [];

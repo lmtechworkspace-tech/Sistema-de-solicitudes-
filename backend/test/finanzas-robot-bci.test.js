@@ -143,6 +143,12 @@ function sitio() {
     if (variante) {
       return html(res, '<form method="post" action="/entrar?d=' + variante[1] + '"' + (variante[1] === 'pestana' ? ' target="_blank"' : '') + '><input id="rut_aux" name="rut"><input id="clave" name="clave" type="password"><button type="submit">INGRESAR</button></form>');
     }
+    // 10-12-2026, BCI real: el clic en «INGRESAR» quedó colgado (la página ocupada) y el robot se rindió. Aquí el primer
+    // clic deja la página ocupada 6 s y no envía; el formulario sigue con la clave escrita.
+    if (u.pathname === '/login-lenta') {
+      return html(res, '<form method="post" action="/entrar"><input id="rut_aux" name="rut"><input id="clave" name="clave" type="password">' +
+        '<button type="submit" onclick="if (!window.__ya) { window.__ya = 1; var t = Date.now(); while (Date.now() - t < 6000) {} return false; } return true;">INGRESAR</button></form>');
+    }
     if (u.pathname === '/destino-sombra') {
       return html(res, '<script>customElements.define("bci-menu", class extends HTMLElement { constructor() { super(); const r = this.attachShadow({ mode: "open" });' +
         ' r.innerHTML = \'<nav><a href="#" id="cu">Cuentas</a><ul id="sub" style="display:none"><li><a href="/cartolas">Cartola Histórica</a></li></ul><a href="/salir">Salir</a></nav>\';' +
@@ -283,6 +289,19 @@ test('de punta a punta: entra, abre Cartola Histórica, descarga las del mes y s
     const sinMes = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-12', rutEmpresa: '781943940' }, { receta, oculto: true });
     assert.equal(sinMes.estado, 'SIN_CARTOLAS');
     assert.match(sinMes.mensaje, /N° 022 del 2026-10-30/);
+    // 10-12-2026: un mes anterior a lo que lista el banco: dice desde cuándo hay (el BCI real no muestra todo el historial).
+    const viejo = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-01', rutEmpresa: '781943940', documentos: false }, { receta, oculto: true });
+    assert.equal(viejo.estado, 'SIN_CARTOLAS');
+    assert.match(viejo.mensaje, /la más antigua que muestra es la N° 018 del 2026-08-31\)\. Las anteriores hay que pedirlas al banco/);
+
+    // «INGRESAR» que no responde: espera, ve que no avanzó y envía UNA vez más (con Enter). Un solo ingreso al banco.
+    visto.intentos = 0;
+    const lineasLenta = [];
+    const lenta =await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-09', rutEmpresa: '78194394-0', documentos: false },
+      { receta: Object.assign({}, receta, { inicio: url.replace('/login', '/login-lenta'), clicMs: 3000 }), oculto: true, registro: (x) => lineasLenta.push(x) });
+    assert.equal(lenta.estado, 'OK', lenta.mensaje + ' ' + JSON.stringify(lenta.diagnostico));
+    assert.equal(visto.intentos, 1, 'llegó un solo envío al banco');
+    assert.ok(lineasLenta.some((x) => /«Ingresar» no (respondió|se pudo apretar)/.test(x)) && lineasLenta.some((x) => /Enter en la clave/.test(x)), lineasLenta.join(' | '));
 
     visto.intentos = 0;
     const t0 = Date.now();
