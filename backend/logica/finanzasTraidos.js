@@ -51,7 +51,9 @@ function guardar_(tipo, email, f) {
     const huella = crypto.createHash('sha256').update(f.base64).digest('hex');
     const previo = d.prepare('SELECT id FROM FIN_TRAIDOS WHERE tipo = ? AND huella = ?').get(t, huella);
     if (previo) return previo.id;
-    const periodo = t === 'BCI' ? String(f.fecha || '').slice(0, 7) : String(f.periodo || '');
+    // Los documentos del BCI que no son cartolas (transferencias, pagos de cuentas; 10-12-2026) no tienen fecha: el mes
+    // va en su nombre («Transferencias BCI 2026-11.xlsx»).
+    const periodo = t === 'BCI' ? (String(f.fecha || '').slice(0, 7) || (/(\d{4}-\d{2})/.exec(String(f.nombre || '')) || ['', ''])[1]) : String(f.periodo || '');
     const id = crypto.randomUUID();
     d.prepare('INSERT INTO FIN_TRAIDOS (id, tipo, nombre, periodo, huella, datos, estado, traido_en, traido_por) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(id, t, String(f.nombre || '').slice(0, 120), /^\d{4}-\d{2}$/.test(periodo) ? periodo : '', huella,

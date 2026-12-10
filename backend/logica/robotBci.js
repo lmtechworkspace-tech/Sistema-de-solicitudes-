@@ -69,7 +69,19 @@ const RECETA = {
   // Desde «Ingresar» hasta ver Cuentas: incluye «dispositivo de confianza» y «Convenios» (más lento que una página).
   entradaMs: 2 * 60 * 1000,
   ingresoManualMs: 4 * 60 * 1000,
-  descargaMs: 60 * 1000
+  descargaMs: 60 * 1000,
+  // Documentos que completan la cartola (10-12-2026; Finanzas los lee con finanzasDocBanco.js). El tablero real del
+  // 09-12-2026 tiene el acceso «Consulta de Transferencias arrow_forward» (al lado de «Transferir», que NUNCA calza:
+  // todas van ancladas). El historial de pagos de cuentas no se ha visto todavía: se busca por menú y se anota lo que hay.
+  consultaTransferencias: '^consulta de transferencias(\\s+(arrow_forward(_ios)?|chevron_right|navigate_next|keyboard_arrow_right|›|>))?$',
+  menuTransferencias: '^transferencias(\\s+(expand_more|keyboard_arrow_(right|down)|chevron_right|›|>))?$',
+  recibidas: '^(transferencias\\s+)?recibidas$',
+  menuPagos: '^pagos(\\s+(expand_more|keyboard_arrow_(right|down)|chevron_right|›|>))?$',
+  historialPagos: '^(historial de pagos( de cuentas)?|pagos realizados|consulta de pagos|mis pagos|historial)(\\s+(arrow_forward(_ios)?|chevron_right|navigate_next|›|>))?$',
+  menuInicio: '^(inicio|home)$',
+  exportarDoc: '^(exportar|descargar|exportar a excel|descargar excel|excel)(\\s+(expand_more|expand_less|keyboard_arrow_(down|up)|file_download|download|▲|▼))?$',
+  excelDoc: '^(descargar excel|exportar a excel|excel|descargar en excel)$',
+  extrasMs: 2 * 60 * 1000
 };
 const PASO_MS = 700;
 const MAX_CARTOLAS = 6;                    // por mes
@@ -602,6 +614,92 @@ async function descarga_(dir, antes, ms) {
   }, ms, 'descarga del Excel').catch((e) => { if (e.estado === 'SIN_RESPUESTA') throw new Detencion('SIN_DESCARGA', 'El banco no entregó el Excel de la cartola.'); throw e; });
 }
 
+/**
+ * Cómo es la página (en la página): títulos, pestañas, botones, columnas y campos, sin dígitos de más de 2 cifras
+ * (nada de montos, números de cuenta ni RUT). Sirve para ajustar la receta sin entrar al banco.
+ */
+function estructura_() {
+  const todos = (s) => { const o = []; const w = (r) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) w(e.shadowRoot); }); }; w(document); return o; };
+  const vis = (el) => { const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const st = getComputedStyle(el); return st.visibility !== 'hidden' && st.display !== 'none'; };
+  const t = (e) => String(e.innerText || e.getAttribute('aria-label') || e.value || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+  const out = [];
+  const add = (que, sel) => {
+    const l = [...new Set(todos(sel).filter(vis).map(t).filter((x) => x && !/\d{3}/.test(x)))].slice(0, 15);
+    if (l.length) out.push(que + ': ' + l.join(' · '));
+  };
+  add('títulos', 'h1,h2,h3,h4,legend');
+  add('pestañas', '[role=tab],.nav-tabs a,.tab,.tabs a');
+  add('botones', 'button,[role=button],input[type=button],input[type=submit]');
+  // Solo los enlaces de menús (no los de una tabla, que pueden ser nombres de personas).
+  add('menú', 'nav a,nav li,[role=menuitem],[id^=li-item],[id^=li-subitem],[class*=menu] a,[class*=menu] li');
+  add('columnas', 'th');
+  const campos = todos('input,select').filter(vis).filter((e) => !/^(hidden|password)$/i.test(e.type || ''))
+    .map((e) => e.tagName.toLowerCase() + (e.type ? '[' + e.type + ']' : '') + (e.id ? '#' + e.id.replace(/\d{3,}/g, '#') : '') + (e.placeholder ? ' «' + e.placeholder.replace(/\d/g, '#').slice(0, 30) + '»' : '')).slice(0, 12);
+  if (campos.length) out.push('campos: ' + campos.join(' · '));
+  return out;
+}
+async function verPagina_(page) {
+  const out = [];
+  for (const f of page.frames()) {
+    try { const l = await f.evaluate(estructura_); if (l.length) out.push(...(f === page.mainFrame() ? l : l.map((x) => '[' + ruta_(f.url()) + '] ' + x))); } catch (e) { /* recuadro que se fue */ }
+  }
+  return out.slice(0, 20);
+}
+
+/**
+ * Después de las cartolas (10-12-2026): «Consulta de Transferencias» y el historial de pagos de cuentas, los dos
+ * documentos que dicen quién pagó o a quién se pagó (la cartola solo dice «PAGO CUENTAS VIA INTERNET»). SOLO MIRA Y
+ * DESCARGA: los textos de la receta van anclados («Consulta de Transferencias», nunca «Transferir» ni «Pagar»). Lo que
+ * ve queda en el recorrido (sin montos) para ajustar la receta; si algo no está o falla, no afecta a las cartolas.
+ * Devuelve los Excel bajados: [{ nombre, base64 }].
+ */
+async function extras_(S, receta, paso, registro, dir, rango, alArchivo) {
+  const fin = Date.now() + receta.extrasMs;
+  const out = [];
+  const ver = async (que) => { await espera_(2500); (await verPagina_(S.page)).forEach((l) => registro(que + ' · ' + l)); };
+  const ir = async (directo, menu) => {
+    for (let i = 0; i < 3 && Date.now() < fin; i++) {
+      await adoptar_(S);
+      if (await clicTexto_(S.page, directo)) { await espera_(1500); await adoptar_(S); return true; }
+      if (menu && await clicTexto_(S.page, menu)) { await espera_(1200); if (await clicTexto_(S.page, directo)) { await espera_(1500); await adoptar_(S); return true; } }
+      if (i === 0 && await clicTexto_(S.page, receta.menuInicio)) { await espera_(3000); continue; }
+      await espera_(1500);
+    }
+    return false;
+  };
+  const bajar = async (que, nombre) => {
+    const antes = new Set(fs.readdirSync(dir));
+    if (!(await clicTexto_(S.page, receta.exportarDoc))) { registro(que + ': no se vio un botón para exportar'); return; }
+    await espera_(1200);
+    await clicTexto_(S.page, receta.excelDoc);
+    let p;
+    try { p = await descarga_(dir, antes, 20000); } catch (e) { registro(que + ': no bajó ningún archivo'); return; }
+    const ext = (/\.(\w+)$/.exec(p) || ['', 'sin extensión'])[1].toLowerCase();
+    if (!/^xlsx?$/.test(ext)) { registro(que + ': el banco entregó un archivo .' + ext + ' (no un Excel)'); try { fs.unlinkSync(p); } catch (e) { /* */ } return; }
+    const buf = fs.readFileSync(p);
+    try { fs.unlinkSync(p); } catch (e) { /* */ }
+    if (buf.length > MAX_BYTES) { registro(que + ': el archivo es demasiado grande'); return; }
+    const a = { nombre: nombre + ' ' + rango + '.' + ext, base64: buf.toString('base64') };
+    out.push(a);
+    registro(que + ': descargado (' + Math.max(1, Math.round(buf.length / 1024)) + ' KB)');
+    try { await alArchivo(a); } catch (e) { /* se entrega al final */ }
+  };
+  try {
+    paso('Consulta de Transferencias (solo mirar y descargar)');
+    if (await ir(receta.consultaTransferencias, receta.menuTransferencias)) {
+      await ver('transferencias');
+      if (await clicTexto_(S.page, receta.recibidas)) await ver('transferencias recibidas');
+      await bajar('transferencias', 'Transferencias BCI');
+    } else { registro('transferencias: no se encontró «Consulta de Transferencias»'); await ver('donde quedó'); }
+    if (Date.now() < fin) {
+      paso('Historial de pagos de cuentas (solo mirar y descargar)');
+      if (await ir(receta.historialPagos, receta.menuPagos)) { await ver('pagos'); await bajar('pagos', 'Pagos de cuentas BCI'); }
+      else { registro('pagos: no se encontró el historial de pagos'); await ver('menú'); }
+    }
+  } catch (e) { registro('documentos del banco: ' + ((e && e.estado) || 'error') + ' (las cartolas no se afectan)'); }
+  return out;
+}
+
 async function diagnostico_(page, info) {
   // Solo la dirección, los nombres de botones y títulos y cómo es el formulario de ingreso: nada de montos, ni
   // movimientos, ni lo escrito (de los campos solo cuántos caracteres tienen).
@@ -746,10 +844,13 @@ async function traerCartolas(datos, opciones) {
     }
     const meses = resumenMeses_(lista, archivos, faltaron, filas);
     meses.filter((m) => !avisados.has(m.periodo)).forEach((m) => { try { alMes(m); } catch (e) { /* */ } });
+    // 10-12-2026: con la sesión abierta, los documentos que dicen quién pagó (aparte de las cartolas: no tienen N°).
+    const docs = datos.documentos === false ? [] : await extras_(S, receta, paso, registro, dir, nombreRango, alArchivo);
     paso('Cerrando la sesión del banco');
     if (await clicTexto_(S.page, receta.salir)) await espera_(2500);
     const n = archivos.length;
-    return { estado: 'OK', mensaje: n + (n === 1 ? ' cartola descargada' : ' cartolas descargadas') + (lista.length > 1 ? ' de ' + nombreRango : '') + (faltaron.length ? '; no se pudo bajar la N° ' + faltaron.map((f) => f.numero).join(', ') : '') + '.', archivos, disponibles, meses };
+    return { estado: 'OK', mensaje: n + (n === 1 ? ' cartola descargada' : ' cartolas descargadas') + (lista.length > 1 ? ' de ' + nombreRango : '') + (faltaron.length ? '; no se pudo bajar la N° ' + faltaron.map((f) => f.numero).join(', ') : '') +
+      (docs.length ? ' y ' + docs.map((d) => d.nombre.replace(/ BCI .*$/, '').toLowerCase()).join(' y ') : '') + '.', archivos: archivos.concat(docs), disponibles, meses };
 
     /** Abre una cartola de la lista y baja su Excel. `volver`: primero regresa a la lista por el menú. */
     async function bajarUna_(c, volver) {

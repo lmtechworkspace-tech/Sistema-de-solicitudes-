@@ -113,7 +113,10 @@
       resumenClave: 'Entrar con la clave desde aquí (si no, alguien entra a mano en el PC de la oficina)',
       asistido: 'En el PC de la oficina se abrió el banco: entra con el RUT y la clave de siempre; el robot sigue solo.',
       tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      etiqueta: function (a) { return 'Cartola N° ' + a.numero; }, detalle: function (a) { return 'del ' + fechaCl(a.fecha); }, mesDe: function (a) { return String(a.fecha || '').slice(0, 7); },
+      // 10-12-2026: además de las cartolas, «Transferencias BCI …» y «Pagos de cuentas BCI …» (sin N°: dicen quién pagó).
+      etiqueta: function (a) { return a.numero ? 'Cartola N° ' + a.numero : String(a.nombre || '').replace(/\.xlsx?$/i, ''); },
+      detalle: function (a) { return a.numero ? 'del ' + fechaCl(a.fecha) : 'dice quién pagó o a quién se pagó'; },
+      mesDe: function (a) { return a.fecha ? String(a.fecha).slice(0, 7) : a.periodo || (/(\d{4}-\d{2})/.exec(String(a.nombre || '')) || ['', ''])[1]; },
       ayudaDetencion: function (res) {
         return res.estado === 'CLAVE_INVALIDA'
           ? '<div class="fin2-ayuda fin2-p"><b>Qué revisar antes de volver a probar</b> (cada intento fallido acerca el bloqueo de la clave):<ol style="margin:4px 0 0 18px;padding:0">' +
@@ -511,6 +514,9 @@
         f.filas = (hojas[0] && hojas[0].filas) || [];
         return x_.api('finanzasRevisarCartola', { filas: f.filas });
       }).then(function (r) {
+        // Transferencias o pagos de cuentas del BCI (10-12-2026): se reconocen con su lector y se importan DESPUÉS de las
+        // cartolas (van al final de la lista), porque se unen con los movimientos de la cartola.
+        if ((!r || !r.ok) && !f.a.numero) return revisarDoc(f, r);
         if (!r || !r.ok) { f.estado = 'error'; f.texto = (r && r.message) || 'No se reconoce como cartola.'; return; }
         var v = f.v = r.data;
         f.empresa = v.cuenta_conocida ? v.cuenta_conocida.empresa : '';
@@ -519,6 +525,20 @@
         if (v.cuadra && !v.nuevas) resolverGuardado(k, f.a, 'IMPORTADO', 'nada nuevo');
         f.texto = !v.cuadra ? 'Los saldos NO cuadran: revísala a mano' : !v.nuevas ? 'Ya estaba importada' : f.empresa ? 'Cuenta de ' + f.empresa : 'Cuenta que SIGSO no conoce: revísala a mano';
       });
+    });
+  }
+  function revisarDoc(f, rc) {
+    return x_.api('finanzasImportarDocBanco', { filas: f.filas, nombre_archivo: f.a.nombre, revisar: true }).then(function (r) {
+      if (!r || !r.ok) {
+        f.estado = r && r.fields && r.fields[0] && r.fields[0].campo === 'cuenta' ? 'mano' : 'error';
+        f.texto = f.estado === 'mano' ? 'Hay varias cuentas: elige a cuál va, a mano' : (r && r.message) || (rc && rc.message) || 'No se reconoce el archivo.';
+        return;
+      }
+      var v = f.v = r.data;
+      f.doc = true;
+      f.resumen = (v.tipo === 'PAGOS_CUENTAS' ? 'Pagos de cuentas' : 'Transferencias recibidas') + ' · ' + v.filas + ' fila(s)' + (v.con_cliente ? ' · ' + v.con_cliente + ' con cliente reconocido' : '');
+      f.estado = v.filas ? 'listo' : 'repetido';
+      f.texto = v.filas ? 'Se une con la cartola al importar' : 'No trae filas';
     });
   }
   var TONO_LOTE = { espera: 'neutro', revisando: 'info', listo: 'ok', repetido: 'neutro', mano: 'alerta', error: 'critico', importando: 'info', importado: 'ok' };
@@ -543,10 +563,19 @@
     var S = rb_[k], L = S.lote; if (!L || L.importando) return;
     var filas = L.filas.filter(function (f) { return f.estado === 'listo'; });
     if (!filas.length) return;
+    // Primero las cartolas; después los documentos del banco, que se unen con sus movimientos.
+    filas = filas.filter(function (f) { return !f.doc; }).concat(filas.filter(function (f) { return f.doc; }));
     L.importando = true;
     filas.reduce(function (p, f) {
       return p.then(function () {
         f.estado = 'importando'; pintarRevision(k);
+        if (f.doc) {
+          return x_.api('finanzasImportarDocBanco', { filas: f.filas, nombre_archivo: f.a.nombre }).then(function (r) {
+            if (!r || !r.ok) { f.estado = 'error'; f.texto = (r && r.message) || 'No se pudo importar.'; return; }
+            f.estado = 'importado';
+            f.texto = r.data.emparejados + ' movimiento(s) de la cartola ahora dicen ' + (r.data.tipo === 'PAGOS_CUENTAS' ? 'qué se pagó y por quién' : 'quién transfirió');
+          });
+        }
         var q = k === 'bci' ? x_.api('finanzasImportarCartola', { filas: f.filas, empresa: f.empresa, nombre_archivo: f.a.nombre })
           : x_.api('finanzasImportarVentas', { texto: f.texto_csv, nombre: f.a.nombre, empresa: f.empresa });
         return q.then(function (r) {

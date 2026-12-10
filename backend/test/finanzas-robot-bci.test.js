@@ -194,7 +194,12 @@ function sitio() {
     if (u.pathname === '/elegir') { visto.empresa = u.searchParams.get('r'); res.writeHead(302, { Location: '/portal-marco' }); return res.end(); }
     if (u.pathname === '/portal-marco') return html(res, '<h1>Bci Pyme</h1><input id="btn-continuar-navegando-oculto" type="button" style="display:none"><iframe src="/portal-bci" style="width:1200px;height:800px;border:0"></iframe>');
     const menuReal = '<ul><li id="li-item-title2" onclick="document.getElementById(\'sub2\').style.display=\'block\'"><i>account_balance_wallet</i><span>Cuentas</span></li>' +
-      '<ul id="sub2" style="display:none"><li id="li-subitem-title21" onclick="location.href=\'/portal-bci\'">Mis Movimientos</li><li id="li-subitem-title22" onclick="location.href=\'/cartolas-bci\'">Cartola Histórica</li></ul></ul>' +
+      '<ul id="sub2" style="display:none"><li id="li-subitem-title21" onclick="location.href=\'/portal-bci\'">Mis Movimientos</li><li id="li-subitem-title22" onclick="location.href=\'/cartolas-bci\'">Cartola Histórica</li></ul>' +
+      // 10-12-2026: Transferencias y Pagos, con las opciones que el robot NUNCA debe tocar («Transferir», «Pagar cuentas»).
+      '<li id="li-item-title3" onclick="document.getElementById(\'sub3\').style.display=\'block\'"><i>sync_alt</i><span>Transferencias</span></li>' +
+      '<ul id="sub3" style="display:none"><li onclick="location.href=\'/transferir\'">Transferir</li><li onclick="location.href=\'/consulta-transf\'">Consulta de Transferencias</li></ul>' +
+      '<li id="li-item-title4" onclick="document.getElementById(\'sub4\').style.display=\'block\'"><i>payments</i><span>Pagos</span></li>' +
+      '<ul id="sub4" style="display:none"><li onclick="location.href=\'/pagar\'">Pagar cuentas</li><li onclick="location.href=\'/historial-pagos\'">Historial de pagos</li></ul></ul>' +
       '<button id="boton-close-session" onclick="top.location.href=\'/salir\'">Cerrar Sesión</button>';
     if (u.pathname === '/portal-bci') return html(res, menuReal + '<h2>Resumen</h2>');
     if (u.pathname === '/cartolas-bci') {
@@ -206,6 +211,21 @@ function sitio() {
     if (u.pathname === '/detalle-bci') {
       return html(res, menuReal + '<h2>Detalle Cartola Histórica</h2><div onclick="document.getElementById(\'m\').style.display=\'block\'">Exportar <i>keyboard_arrow_down</i></div>' +
         '<div id="m" style="display:none"><span>Imprimir Pantalla</span><span onclick="location.href=\'/excel?n=' + u.searchParams.get('n') + '\'">Descargar Excel</span></div>');
+    }
+    if (u.pathname === '/consulta-transf') {
+      return html(res, menuReal + '<h2>Consulta de Transferencias</h2><div role="tab" onclick="location.href=\'/consulta-transf?r=1\'">Recibidas</div><div role="tab">Enviadas</div>' +
+        '<table><tr><th>Fecha</th><th>Nombre Origen</th><th>Rut Origen</th><th>Monto</th></tr><tr><td>02/09/2026</td><td>PERSONA PRIVADA</td><td>11.111.111-1</td><td>$357.000</td></tr></table>' +
+        '<button onclick="location.href=\'/doc?t=' + (u.searchParams.get('r') ? 'recibidas' : 'enviadas') + '\'">Exportar</button>');
+    }
+    if (u.pathname === '/historial-pagos') {
+      return html(res, menuReal + '<h2>Historial de Pagos de Cuentas</h2><table><tr><th>Fecha de Pago</th><th>Empresa</th><th>Identificador</th><th>Monto</th></tr></table>' +
+        '<div onclick="document.getElementById(\'mx\').style.display=\'block\'">Descargar <i>expand_more</i></div><div id="mx" style="display:none"><span>PDF</span><span onclick="location.href=\'/doc?t=pagos\'">Excel</span></div>');
+    }
+    if (u.pathname === '/pagar') { visto.pagar = (visto.pagar || 0) + 1; return html(res, '<h1>Pagar cuentas</h1>'); }
+    if (u.pathname === '/doc') {
+      visto.docs = (visto.docs || []).concat(u.searchParams.get('t'));
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="doc_' + u.searchParams.get('t') + '.xlsx"' });
+      return res.end('PK-doc-' + u.searchParams.get('t'));
     }
     if (u.pathname === '/registrar') { visto.registrar++; return html(res, '<h1>Registro de dispositivo</h1>'); }
     if (u.pathname === '/portal') return html(res, menu + '<h1>Inicio</h1>');
@@ -236,8 +256,14 @@ test('de punta a punta: entra, abre Cartola Histórica, descarga las del mes y s
     const pasos = [];
     const r = await Bci.traerCartolas({ rut: '12.345.678-5', clave: CLAVE, periodo: '2026-09', rutEmpresa: '78194394-0' }, { receta, oculto: true, alPaso: (p) => pasos.push(p) });
     assert.equal(r.estado, 'OK', r.mensaje + ' ' + JSON.stringify(r.diagnostico));
-    assert.deepEqual(r.archivos.map((a) => [a.numero, a.fecha, Buffer.from(a.base64, 'base64').toString()]),
+    assert.deepEqual(r.archivos.filter((a) => a.numero).map((a) => [a.numero, a.fecha, Buffer.from(a.base64, 'base64').toString()]),
       [['019', '2026-09-16', 'PK-falso-019'], ['020', '2026-09-30', 'PK-falso-020'], ['021', '2026-10-19', 'PK-falso-021']]);
+    // 10-12-2026: después de las cartolas, las transferencias RECIBIDAS y el historial de pagos, sin tocar «Transferir» ni «Pagar».
+    assert.deepEqual(r.archivos.filter((a) => !a.numero).map((a) => [a.nombre, Buffer.from(a.base64, 'base64').toString()]),
+      [['Transferencias BCI 2026-09.xlsx', 'PK-doc-recibidas'], ['Pagos de cuentas BCI 2026-09.xlsx', 'PK-doc-pagos']]);
+    assert.deepEqual([visto.transferir || 0, visto.pagar || 0], [0, 0], 'nunca entra a transferir ni a pagar');
+    assert.match(r.mensaje, /3 cartolas descargadas y transferencias y pagos de cuentas\./);
+    assert.ok(pasos.some((p) => /Consulta de Transferencias \(solo mirar/.test(p)));
     assert.match(r.archivos[0].nombre, /^Cartola BCI N° 019 del 2026-09-16\.xlsx$/);
     assert.deepEqual([visto.intentos, visto.salir], [1, 1], 'un ingreso y cierra la sesión');
     assert.deepEqual([visto.omitir, visto.registrar], [1, 0], '«Registra tu Dispositivo de confianza»: omite, nunca registra');
@@ -299,19 +325,19 @@ test('revisión 04-11: portal en otra pestaña, menú dentro de un componente y 
     const con = (v) => Object.assign({}, receta, { inicio: url.replace('/login', '/login-' + v) });
     // 1) El banco abre el portal en otra pestaña: el robot la sigue (antes esperaba en la de ingreso hasta agotar el plazo).
     const lineas = [];
-    const pes = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10' }, { receta: con('pestana'), oculto: true, registro: (m) => lineas.push(m) });
+    const pes = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10', documentos: false }, { receta: con('pestana'), oculto: true, registro: (m) => lineas.push(m) });
     assert.equal(pes.estado, 'OK', pes.mensaje + ' ' + JSON.stringify(pes.diagnostico));
     assert.deepEqual(pes.archivos.map((a) => a.numero), ['021', '022']);
     assert.ok(lineas.some((l) => /otra pestaña/.test(l)), 'queda anotado en el recorrido: ' + lineas.join(' | '));
     assert.ok(lineas.some((l) => /^clic: .*«Cartola Histórica»/.test(l)), 'los clics quedan grabados');
     assert.ok(!lineas.join(' ').includes(CLAVE) && !lineas.join(' ').includes('12345678'), 'el recorrido no lleva la clave ni el RUT');
     // 2) El menú está dentro de un componente (shadow DOM): igual lo encuentra.
-    const som = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10' }, { receta: con('sombra'), oculto: true });
+    const som = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10', documentos: false }, { receta: con('sombra'), oculto: true });
     assert.equal(som.estado, 'OK', som.mensaje + ' ' + JSON.stringify(som.diagnostico));
     // 2b) 09-12-2026: el tablero nuevo, sin menú Cuentas, con el acceso «Cartola Histórica arrow_forward». Nunca «Transferir».
     const tab = await Bci.traerCartolas({ rut: '12345678-5', clave: CLAVE, periodo: '2026-10' }, { receta: con('tablero'), oculto: true });
     assert.equal(tab.estado, 'OK', tab.mensaje + ' ' + JSON.stringify(tab.diagnostico));
-    assert.deepEqual(tab.archivos.map((a) => a.numero), ['021', '022']);
+    assert.deepEqual(tab.archivos.filter((a) => a.numero).map((a) => a.numero), ['021', '022']);
     assert.ok(!visto.transferir, 'nunca entra a Transferir');
     // 3) Una página que no conoce: dice dónde quedó (no «el banco no respondió»), con sus botones y el recorrido.
     visto.intentos = 0;
@@ -334,8 +360,8 @@ test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas d
     const r = await Bci.traerCartolas({ rut: '12.345.678-5', clave: CLAVE, periodo: '2026-08', hasta: '2026-09', rutEmpresa: '78194394-0' },
       { receta, oculto: true, alArchivo: (a) => llegaron.push(a.numero), alMes: (m) => meses.push(m.periodo + ':' + m.estado + ':' + m.numeros.join('/')) });
     assert.equal(r.estado, 'OK', r.mensaje + ' ' + JSON.stringify(r.diagnostico));
-    assert.deepEqual(r.archivos.map((a) => a.numero), ['018', '019', '020', '021'], 'agosto, septiembre y la primera de octubre (cierre de septiembre)');
-    assert.deepEqual(llegaron, ['018', '019', '020', '021']);
+    assert.deepEqual(r.archivos.filter((a) => a.numero).map((a) => a.numero), ['018', '019', '020', '021'], 'agosto, septiembre y la primera de octubre (cierre de septiembre)');
+    assert.deepEqual(llegaron.filter(Boolean), ['018', '019', '020', '021']);
     assert.deepEqual(r.meses.map((m) => m.periodo + ':' + m.estado + ':' + m.numeros.join('/')), ['2026-08:OK:018', '2026-09:OK:019/020/021']);
     assert.deepEqual(meses, ['2026-08:OK:018', '2026-09:OK:019/020/021'], 'agosto se avisa apenas se pasa a septiembre');
     assert.deepEqual([visto.intentos, visto.salir], [1, 1], 'un ingreso y una salida para todo el rango');
