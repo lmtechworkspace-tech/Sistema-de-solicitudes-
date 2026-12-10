@@ -52,7 +52,7 @@
       return H.x_.api('finanzasAceptarSugerenciasDoc', { ids: ids, cuenta_ref: H.est_.cuenta, periodo: H.est_.periodo }).then(function (r) {
         if (!r || !r.ok) { H.error(r, 'No se pudo anotar.'); return; }
         H.est_.guardados = H.est_.guardados.concat(ids);
-        mensaje(r.data.anotadas + ' fila(s) anotada(s) con el respaldo del banco' + (r.data.errores.length ? ' · ' + r.data.errores.length + ' no se pudieron' : ''));
+        mensaje(r.data.anotadas + ' fila(s) anotada(s) con lo sugerido' + (r.data.errores.length ? ' · ' + r.data.errores.length + ' no se pudieron' : ''));
       });
     });
   }
@@ -515,7 +515,7 @@
     // Si lo filtrado ya no tiene filas (se completó lo último), se vuelve a ver todo en vez de una tabla vacía.
     if (H.est_.filtro !== 'todas' && !d.filas.some(function (f) { return H.pasaFiltro(f); })) { H.est_.filtro = 'todas'; H.est_.sel.r = 0; }
     c.setAttribute('data-quieto', '1');
-    [['.fin5-mini-env', H.miniHtml(d)], ['.fin5-camino', H.caminoHtml(d)], ['.fin5-guia', H.guiaHtml(d)], ['.fin5-kpis', H.kpisHtml(d)], ['.fin5-chips', chipsHtml(d)], ['.fin5-banco', H.bancoHtml(d)], ['.fin5-paso-env', pasoHtml(d)], ['.fin5-grupos', gruposHtml(d)]].forEach(function (x) { reemplazarEn(c, x[0], x[1]); });
+    [['.fin7-resumen', H.resumenHtml(d)], ['.fin5-mini-env', H.miniHtml(d)], ['.fin5-camino', H.caminoHtml(d)], ['.fin5-guia', H.guiaHtml(d)], ['.fin5-kpis', H.kpisHtml(d)], ['.fin5-chips', chipsHtml(d)], ['.fin5-banco', H.bancoHtml(d)], ['.fin5-paso-env', pasoHtml(d)], ['.fin5-grupos', gruposHtml(d)]].forEach(function (x) { reemplazarEn(c, x[0], x[1]); });
     var bm = c.querySelector('.js-f5-barra-mes'); if (bm) bm.textContent = H.mesLargo(d.periodo) + ' · ' + d.filas.length + ' fila(s)';
     var tb = c.querySelector('.fin4-hoja tbody');
     if (tb) {

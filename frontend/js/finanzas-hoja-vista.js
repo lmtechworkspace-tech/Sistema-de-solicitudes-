@@ -130,6 +130,8 @@
     '</div>';
   }
   // E3: una línea con lo esencial del mes; «Ver totales y pasos» despliega las tarjetas y el camino de 6 pasos.
+  // Filas sin anotar con una sugerencia segura (documento del banco o lo anotado antes con ese texto del banco).
+  function seguras(d) { return d.filas.filter(function (x) { return x.banco === 'falta' && x.sug_doc && x.sug_doc.nombre && x.sug_doc.certeza === 'alta'; }).length; }
   function resumenHtml(d) {
     var t = d.totales || {}, e = d.estado || {}, c = d.cartola, cuadra = !!c && !e.falta && !e.esperando;
     var comp = d.filas.filter(function (f) { return pasaFiltro(f, 'completar'); }).length, ga = gruposAbiertos(d).length;
@@ -139,6 +141,7 @@
       '<span>ABONO <b>' + H.txt(H.plata(t.ABONO)) + '</b></span><span>ABONO RENTA <b>' + H.txt(H.plata(t['ABONO RENTA'])) + '</b></span><span>TOTAL <b>' + H.txt(H.plata(t.TOTAL)) + '</b></span>' +
       '<span class="fin7-resumen__' + (cuadra ? 'ok' : c ? 'alerta' : 'neutro') + '">' + U.ico(cuadra ? 'check' : 'alerta', 13) + (cuadra ? 'Cuadra con la cartola' : c ? 'No cuadra todavía' : 'Falta la cartola') + '</span>' +
       (pend ? '<span class="fin7-resumen__alerta">' + H.txt(pend) + '</span>' : '') +
+      (seguras(d) && editable() ? '<button type="button" class="fin5-mini fin5-mini--acento js-f5-doc-todas" title="Anota de una vez las filas que SIGSO reconoce con certeza: por el historial del banco o por cómo se anotó ese mismo texto del banco los meses anteriores">' + U.ico('check', 13) + 'Completar lo seguro (' + seguras(d) + ')</button>' : '') +
       '<span class="fin7-resumen__der"><button type="button" class="fin7-resumen__ver js-f7-totales-btn" aria-expanded="' + !!H.PREF_.totales + '"' + (act ? ' title="Ahora: ' + H.txt(act.t) + '"' : '') + '>' + (H.PREF_.totales ? 'Ocultar totales y pasos ▴' : 'Ver totales y pasos ▾') + '</button>' +
       '<button type="button" class="fin7-lado-btn js-f7-lado" aria-controls="fin7-lado" aria-expanded="' + !!H.PREF_.lado + '">' + U.ico('panel', 14) + 'Banco y grupos' + (ga ? ' <span class="fin7-lado-btn__n" aria-label="' + ga + ' por decidir">' + ga + '</span>' : '') + '</button></span></div>';
   }
@@ -248,8 +251,8 @@
     } else if (f === 'falta') {
       var cd = d.filas.filter(function (x) { return x.banco === 'falta' && x.sug_doc && x.sug_doc.nombre; }), seg = cd.filter(function (x) { return x.sug_doc.certeza === 'alta'; }).length;
       h = '<h3>Movimientos del banco sin anotar</h3><p>Están en la cartola y nadie los escribió en la planilla. La fecha y el monto ya vienen del banco: completa <b>quién es</b> y la <b>OBS</b>. Si el nombre aparece sugerido, Enter lo acepta.</p>' +
-        (cd.length ? '<p><b>' + cd.length + ' tienen respaldo del banco</b> (historial de pagos de cuentas o transferencias recibidas): en «Qué es» se ve de quién son. Tócalo para aceptarlo' + (seg ? ', o acepta de una vez las ' + seg + ' seguras (cliente reconocido por su RUT).' : '.') + '</p>' +
-          (seg && editable() ? '<p><button type="button" class="sx2-boton sx2-boton--primario sx2-boton--sm js-f5-doc-todas">' + U.ico('check', 14) + 'Aceptar las ' + seg + ' sugerencias seguras</button></p>' : '') : '');
+        (cd.length ? '<p><b>' + cd.length + ' tienen sugerencia</b> (del historial de pagos o transferencias del BCI, o de cómo se anotó ese mismo texto del banco los meses anteriores): en «Qué es» se ve de quién son. Tócala para aceptarla' + (seg ? ', o completa de una vez las ' + seg + ' seguras.' : '.') + ' Las que digan «por confirmar» revísalas una a una.</p>' +
+          (seg && editable() ? '<p><button type="button" class="sx2-boton sx2-boton--primario sx2-boton--sm js-f5-doc-todas">' + U.ico('check', 14) + 'Completar las ' + seg + ' seguras</button></p>' : '') : '');
     }
     else if (f === 'factura') {
       var segs = d.filas.filter(function (x) { return x.sug_fact && !x.fact && x.sug_fact.certeza === 'alta'; }).length, med = d.filas.filter(function (x) { return x.sug_fact && !x.fact && x.sug_fact.certeza !== 'alta'; }).length;
@@ -551,6 +554,7 @@
   H.guiaHtml = guiaHtml;
   H.irPaso = irPaso;
   H.kpisHtml = kpisHtml;
+  H.resumenHtml = resumenHtml;
   H.lineas = lineas;
   H.miniHtml = miniHtml;
   H.observarResumen = observarResumen;

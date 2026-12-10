@@ -263,6 +263,73 @@ function planFlujo_(f) {
 // ---------------------------------------------------------------- acciones
 
 /** La hoja del mes de una cuenta. data: { periodo, cuenta_ref } */
+/**
+ * «Completar lo seguro» (10-12-2026): sugerencia para las filas del banco sin anotar que la cartola trae con un nombre
+ * («TRANSFER DE <nombre>», «ABONO TERCEROS <RUT> <nombre>») y que no tienen documento del banco.
+ * Se mira cómo se anotó ESE MISMO texto del banco antes (en esta cuenta, el último año):
+ *   - el nombre, si siempre (≥ 90 %) se anotó igual: seguro con 2 o más veces, por confirmar con 1;
+ *   - la OBS y el plan, solo si casi siempre (≥ 85 % de 3 o más) fueron los mismos: un cliente manda a veces IVA, a veces
+ *     imposiciones y a veces el honorario, y eso lo decide la persona;
+ *   - si el cliente tiene una factura del SII por cobrar por el mismo monto, esa factura y OBS ABONO (paga el honorario).
+ * Los textos sin nombre («PAGO CUENTAS VIA INTERNET», «TRASPASO FONDOS OTRO BANCO») no se adivinan: para esos está el
+ * historial de pagos de cuentas del BCI. Queda como sug_doc: se acepta igual que las del banco (una o todas las seguras).
+ */
+const CON_NOMBRE_ = /(?:TRANSFER(?:ENCIA)?\s+(?:RECIBIDA\s+)?DE|ENVIADA\s+A|ABONO\s+TERCEROS\s+[\dK.\-]+)\s+\S/;
+function claveGlosa_(g) { return N(g).replace(/\s+/g, ' ').trim(); }
+function historialGlosas_(cuenta, periodo, sinIds) {
+  const hist = new Map();
+  I.db_().prepare('SELECT id, fecha, datos FROM FIN_MOVIMIENTOS WHERE cuenta_ref = ? AND fecha BETWEEN ? AND ?')
+    .all(cuenta.id, Base.sumarDias_(periodo + '-01', -400), ultimoDia_(periodo)).forEach((r) => {
+      if (sinIds.has(r.id)) return;
+      const m = I.des_(r.datos), p = m.planilla;
+      if (!p || !p.alias || m.sin_cartola || !m.glosa) return;
+      const monto = (m.abono || 0) - (m.cargo || 0);
+      const k = claveGlosa_(m.glosa) + '|' + (monto < 0 ? -1 : 1);
+      const h = hist.get(k) || { t: 0, nombres: new Map(), obs: new Map() };
+      h.t++;
+      h.nombres.set(p.alias, (h.nombres.get(p.alias) || 0) + 1);
+      if (p.obs) { const o = p.obs + '|' + (p.plan || ''); h.obs.set(o, (h.obs.get(o) || 0) + 1); }
+      hist.set(k, h);
+    });
+  return hist;
+}
+function mayor_(mapa) { return [...mapa.entries()].sort((a, b) => b[1] - a[1])[0] || null; }
+function sugerirPorHistorial_(db, h, cuenta, periodo, ctx) {
+  const cand = h.filas.filter((f) => f.banco === 'falta' && !f.nombre && !f.sug_doc && CON_NOMBRE_.test(N(f.glosa)));
+  if (!cand.length) return;
+  const hist = historialGlosas_(cuenta, periodo, new Set(h.filas.map((f) => f.id)));
+  let abiertas = null;
+  const facturasDe = (clienteId) => {
+    if (!abiertas) { try { abiertas = facturas_(db, null).filter((x) => x.saldo > 0 && x.estado !== 'Incobrable'); } catch (e) { abiertas = []; } }
+    return abiertas.filter((x) => x.cliente_id === clienteId);
+  };
+  const usadas = new Set(); h.filas.forEach((f) => folios_(f.fact).forEach((fo) => usadas.add(fo)));
+  cand.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach((f) => {
+    const x = hist.get(claveGlosa_(f.glosa) + '|' + (f.monto < 0 ? -1 : 1));
+    if (!x) return;
+    const [nombre, vecesN] = mayor_(x.nombres);
+    if (vecesN / x.t < 0.9) return;
+    const s = { nombre, obs: '', plan: '', certeza: x.t >= 2 ? 'alta' : 'media', fuente: 'Lo anotado antes',
+      motivo: 'El banco dice «' + txt_(f.glosa) + '»: ' + (x.t === 1 ? 'la única vez anterior' : 'las ' + x.t + ' veces anteriores') + ' se anotó como ' + nombre };
+    const o = mayor_(x.obs);
+    if (o && x.t >= 3 && o[1] / x.t >= 0.85) { const [obs, plan] = o[0].split('|'); s.obs = obs; s.plan = plan; s.motivo += ', con OBS ' + obs + (plan ? ' y plan ' + plan : ''); }
+    else s.motivo += '. La OBS ha variado (o hay pocas veces): elígela tú';
+    if (f.monto > 0) {
+      const q = Lb.interno.resolverAlias_(nombre, f.glosa, ctx);
+      if (q && q.clase === 'cliente' && q.cliente_id) {
+        s.cliente_id = q.cliente_id;
+        const fa = facturasDe(q.cliente_id).filter((z) => z.saldo === f.monto && !usadas.has(N(z.folio))).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+        if (fa.length) {
+          usadas.add(N(fa[0].folio));
+          s.fact = String(fa[0].folio); s.obs = 'ABONO'; s.plan = '';
+          s.motivo += '. Paga la factura ' + fa[0].folio + ' del SII (' + Base.plata_(fa[0].saldo) + '), así que va como ABONO';
+        }
+      }
+    }
+    f.sug_doc = s;
+  });
+}
+
 const hoja = B.conBoveda('', function (db, data) {
   const ctx = contexto_(db);
   const cuenta = cuentaElegida_(ctx, data && data.cuenta_ref);
@@ -288,6 +355,7 @@ const hoja = B.conBoveda('', function (db, data) {
   const h = construir_(db, cuenta, periodo, ctx);
   try { sugerirFacturas_(db, h, cuenta); } catch (e) { /* sin facturas: sin sugerencias */ }
   try { require('./finanzasDocBanco').sugerir_(db, h.filas, listas, cuenta.empresa); } catch (e) { /* sin documentos del banco */ }
+  try { sugerirPorHistorial_(db, h, cuenta, periodo, ctx); } catch (e) { /* sin historial: sin sugerencias */ }
   let cuentaPaso = null;
   try { cuentaPaso = require('./finanzasCuentaPaso').control_(db, cuenta, periodo, ctx); } catch (e) { cuentaPaso = null; }
   h.cuenta_paso = cuentaPaso;

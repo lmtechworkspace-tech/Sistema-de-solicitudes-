@@ -48,7 +48,7 @@
       if (b && b.classList.contains('js-f5-doc-ok')) { H.aceptarDoc([b.dataset.id]); return; }
       if (b && b.classList.contains('js-f5-doc-todas')) {
         var ids = H.est_.datos.filas.filter(function (f) { return f.banco === 'falta' && f.sug_doc && f.sug_doc.nombre && f.sug_doc.certeza === 'alta'; }).map(function (f) { return f.id; });
-        U.confirmar({ titulo: '¿Aceptar ' + ids.length + ' sugerencia(s)?', texto: 'Cada fila queda anotada con el cliente y la OBS que dice el banco (por su RUT). Se puede corregir después como cualquier fila.', boton: 'Aceptar' }).then(function (si) { if (si) H.aceptarDoc(ids); });
+        U.confirmar({ titulo: '¿Completar ' + ids.length + ' fila(s)?', texto: 'Cada fila queda anotada con quién es y, cuando es seguro, la OBS, el plan y la factura del SII. Las que queden sin OBS aparecen en «Falta OBS» para que la elijas. Todo se puede corregir después como cualquier fila.', boton: 'Completar' }).then(function (si) { if (si) H.aceptarDoc(ids); });
         return;
       }
       if (b && b.classList.contains('js-f5-arriba')) { var bar = H.x_.raiz().querySelector('.fin5-barra'); if (bar) bar.scrollIntoView({ block: 'start', behavior: H.reducido() ? 'auto' : 'smooth' }); return; }
