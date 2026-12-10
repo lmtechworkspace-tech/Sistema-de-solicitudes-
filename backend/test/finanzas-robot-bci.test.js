@@ -122,10 +122,17 @@ test('en Finanzas: bóveda y REGISTRAR para pedir; la bitácora no guarda la cla
 // --- De punta a punta, con el navegador real y un sitio que imita el BCI Pyme -------------------------
 const RUTA = PdfChromium.rutaChrome();
 const sinNavegador = !RUTA || process.env.CI ? 'sin navegador local (o en CI)' : false;
+// 10-12-2026: Cartola Histórica muestra UN año a la vez («2026 ⌄»); 2025 tiene sus propias cartolas.
+const CARTOLAS_2025 = [['diciembre', '30/12/2025', '093'], ['diciembre', '15/12/2025', '092'], ['noviembre', '28/11/2025', '091']];
 const CARTOLAS = [['octubre', '30/10/2026', '022'], ['octubre', '19/10/2026', '021'], ['septiembre', '30/09/2026', '020'], ['septiembre', '16/09/2026', '019'], ['agosto', '31/08/2026', '018']];
 
 function sitio() {
   const visto = { intentos: 0, salir: 0, excel: [], omitir: 0, registrar: 0 };
+  // 10-12-2026, BCI real: la burbuja «Live chat» es otra página dentro de la del banco; abierta, dejaba al robot esperando
+  // 90 s en cada búsqueda. Esta se cuelga del todo (un ciclo sin fin) y vive en otro sitio, como el chat real.
+  const chat = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end('<html><body>Live chat: Hola ¿Necesitas ayuda?<script>setTimeout(function () { for (;;) {} }, 1500);</script></body></html>'); });
+  chat.listen(0, '127.0.0.2');
+  chat.unref();
   // Como el BCI real: reCAPTCHA invisible en todas las páginas (no pide nada; no es un CAPTCHA que detenga al robot).
   const invisible = '<div class="grecaptcha-badge" style="width:256px;height:60px"><iframe src="/recaptcha/api2/anchor?size=invisible" style="width:256px;height:60px"></iframe></div>';
   const html = (res, cuerpo) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><body>' + cuerpo + invisible + '</body>'); };
@@ -219,10 +226,16 @@ function sitio() {
       const filas = visto.conFilas
         ? '<bci-filas></bci-filas>'
         : '<select><option>4</option></select>';
-      return html(res, menuReal + '<h2>Cartola Histórica</h2><table><thead><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr></thead><tbody id="cuerpo"></tbody></table>' +
+      const anio = '<div class="cuenta">Cuenta Corriente N° 00000000 <bci-anio></bci-anio></div>';
+      const conChat = visto.conChat ? '<iframe src="http://127.0.0.2:' + chat.address().port + '/" style="position:fixed;right:8px;bottom:8px;width:120px;height:60px"></iframe>' : '';
+      return html(res, menuReal + '<h2>Cartola Histórica</h2>' + anio + conChat + '<table><thead><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr></thead><tbody id="cuerpo"></tbody></table>' +
         '<div class="banner"><button aria-label="Siguiente" onclick="fetch(\'/carrusel\')">' + svg('M1 1') + '</button></div>' +
         '<div class="paginador" style="display:flex;align-items:center;gap:8px">Filas por página ' + filas + '<bci-paginador></bci-paginador></div>' +
-        '<script>var C = ' + JSON.stringify(CARTOLAS) + ', p = 1, por = 4, listos = false;' +
+        '<script>var DATOS = { 2026: ' + JSON.stringify(CARTOLAS) + ', 2025: ' + JSON.stringify(CARTOLAS_2025) + ' }, C = DATOS[2026], p = 1, por = 4, listos = false;' +
+        ' var A = document.querySelector("bci-anio").attachShadow({ mode: "closed" });' +
+        ' A.innerHTML = \'<span style="position:relative;display:inline-block"><span id="val" style="cursor:pointer;padding:4px 10px">2026</span><div id="ops" style="display:none;position:absolute;top:24px;left:0;background:#fff"><div style="cursor:pointer">2026</div><div style="cursor:pointer">2025</div></div></span>\';' +
+        ' A.getElementById("val").onclick = function () { A.getElementById("ops").style.display = "block"; };' +
+        ' A.querySelectorAll("#ops div").forEach(function (d) { d.onclick = function () { C = DATOS[d.textContent]; A.getElementById("val").textContent = d.textContent; A.getElementById("ops").style.display = "none"; p = 1; fetch("/anio?a=" + d.textContent); ver(); }; });' +
         ' var R = document.querySelector("bci-paginador").attachShadow({ mode: "closed" });' +
         ' R.innerHTML = \'<span style="display:inline-flex;align-items:center;gap:6px"><button id="pri">' + svg('M2 2') + '</button><button id="ant">' + svg('M4 4') + '</button><span id="num">1</span><span id="de">de 1</span>' +
         '<button id="sig">' + svg('M6 6') + '</button><button id="ult">' + svg('M8 8') + '</button></span>\';' +
@@ -274,12 +287,14 @@ function sitio() {
       return res.end('PK-falso-' + u.searchParams.get('n'));
     }
     if (u.pathname === '/login-captcha') return html(res, '<iframe src="/recaptcha/api2/anchor?size=normal" style="width:304px;height:78px"></iframe>');
+    if (u.pathname === '/anio') { visto.anios = (visto.anios || []).concat(u.searchParams.get('a')); res.writeHead(204); return res.end(); }
     if (u.pathname === '/filas') { visto.filas = u.searchParams.get('n'); res.writeHead(204); return res.end(); }
     if (u.pathname === '/carrusel') { visto.carrusel = (visto.carrusel || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/ultima-pagina') { visto.ultima = (visto.ultima || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/salir') { visto.salir++; return html(res, '<h1>Sesión cerrada</h1>'); }
     res.writeHead(404); res.end();
   });
+  S.on('close', () => chat.close());
   return new Promise((ok) => S.listen(0, '127.0.0.1', () => ok({ S, visto, url: 'http://127.0.0.1:' + S.address().port + '/login' })));
 }
 
@@ -399,7 +414,7 @@ test('revisión 04-11: portal en otra pestaña, menú dentro de un componente y 
   } finally { S.close(); }
 });
 
-test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas del rango, cada una entregada al bajar', { skip: sinNavegador, timeout: 420000 }, async () => {
+test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas del rango, cada una entregada al bajar', { skip: sinNavegador, timeout: 600000 }, async () => {
   const { S, visto, url } = await sitio();
   try {
     const receta = { inicio: url, esperaMs: 15000, descargaMs: 15000 };
@@ -426,5 +441,20 @@ test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas d
     assert.ok(l2.some((x) => /Filas por página: 4 → 100 \(4 → 5 filas\)/.test(x)), l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.ok(!l2.some((x) => /página siguiente|se apretó/.test(x)) && l2.some((x) => /ya es la última página/.test(x)), 'con 100 filas no pagina: ' + l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.match(r.mensaje, /4 cartolas descargadas de 2026-08 a 2026-09/);
+
+    // 10-12-2026, video de la oficina + lo que pasó en el BCI real: la lista es de UN año («2026 ⌄») y el chat del banco,
+    // abierto, dejaba al robot esperando. Diciembre de 2025 con el chat colgado en pantalla: elige 2025, baja sus dos
+    // cartolas, pasa a 2026 por la primera del mes siguiente, y ningún paso queda esperando al chat.
+    visto.conChat = true; visto.anios = [];
+    const l3 = [];
+    const t0 = Date.now();
+    const dic = await Bci.traerCartolas({ rut: '12.345.678-5', clave: CLAVE, periodo: '2025-12', rutEmpresa: '78194394-0', documentos: false }, { receta, oculto: true, registro: (x) => l3.push(x) });
+    const lineas3 = l3.filter((x) => /lista de cartolas|cartola N°/.test(x)).join(' | ');
+    assert.equal(dic.estado, 'OK', dic.mensaje + ' ' + lineas3);
+    assert.deepEqual(dic.archivos.map((x) => x.numero), ['092', '093', '018'], 'diciembre de 2025 y la primera cartola posterior (en la lista de 2026)');
+    // Al volver a la lista por el menú, el banco la muestra otra vez en 2026 (el año actual): se vuelve a elegir 2025.
+    assert.ok(visto.anios.length >= 1 && visto.anios.every((x) => x === '2025'), 'eligió los años: ' + visto.anios.join(','));
+    assert.ok(l3.some((x) => /año 2026 → 2025/.test(x)), lineas3);
+    assert.ok(Date.now() - t0 < 150000, 'el chat colgado no hizo esperar: ' + Math.round((Date.now() - t0) / 1000) + ' s');
   } finally { S.close(); }
 });
