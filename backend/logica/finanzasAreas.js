@@ -30,7 +30,7 @@ const SIEMPRE = new Set(['finanzasEstado', 'finanzasPrepararAutenticador', 'fina
 const POR_AREA = {
   PLANILLA: ['finanzasAvisosSemana', 'finanzasFuentesEstado', 'finanzasEstadoPlanillas', 'finanzasFacturasSeguras', 'finanzasHoja',
     'finanzasHojaGuardar', 'finanzasHojaBorrar', 'finanzasHojaGrupo', 'finanzasHojaMoverMes', 'finanzasHojaRevision', 'finanzasRevisarCartola',
-    'finanzasImportarCartola', 'finanzasImportarDocBanco', 'finanzasAceptarSugerenciasDoc', 'finanzasGuardarCuentaPaso', 'finanzasMovimientos',
+    'finanzasImportarCartola', 'finanzasCuadrarConCartolas', 'finanzasImportarDocBanco', 'finanzasAceptarSugerenciasDoc', 'finanzasGuardarCuentaPaso', 'finanzasMovimientos',
     'finanzasClasificar', 'finanzasAprenderPlanilla', 'finanzasResumenBancos', 'finanzasImportarDetalle', 'finanzasRevisarExcelBancos',
     'finanzasGuardarNombres', 'finanzasAprenderExcelBancos', 'finanzasRevisarPegado', 'finanzasPublicarPegado', 'finanzasLlevarMesBancos',
     'finanzasRegistroAnotar', 'finanzasCargarLibro', 'finanzasFuentes', 'finanzasFuente', 'finanzasPublicarHoja', 'finanzasCorregirFilaCarga',

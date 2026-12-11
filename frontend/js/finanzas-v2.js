@@ -142,7 +142,7 @@
     AUTENTICADOR_REINICIADO: ['Autenticador reiniciado en el servidor', 'alerta'],
     VER_TABLERO: ['Vio el resumen', 'info'], DESCARGAR_INFORME: ['Descargó el informe en PDF', 'alerta'],
     VER_MOVIMIENTOS: ['Vio los movimientos', 'info'], CUENTA_NUEVA: ['Agregó una cuenta bancaria', 'info'],
-    IMPORTAR_CARTOLA: ['Subió una cartola', 'ok'], CLASIFICAR: ['Clasificó movimientos', 'ok'], APRENDER_PLANILLA: ['Aprendió de la planilla SIGECO', 'ok'],
+    IMPORTAR_CARTOLA: ['Subió una cartola', 'ok'], CUADRAR_CARTOLA: ['Cuadró un tramo con las cartolas del banco', 'ok'], CLASIFICAR: ['Clasificó movimientos', 'ok'], APRENDER_PLANILLA: ['Aprendió de la planilla SIGECO', 'ok'],
     VER_COBRANZA: ['Vio la cobranza', 'info'], VER_FICHA_CLIENTE: ['Vio la cobranza de un cliente', 'info'], VER_CLIENTE: ['Vio la ficha de un cliente', 'info'],
     IMPORTAR_VENTAS_SII: ['Subió ventas del SII', 'ok'], IMPORTAR_FACTURAS_PLANILLA: ['Trajo facturas de la planilla', 'ok'],
     FACTURA_ANULADA: ['Anuló una factura', 'alerta'], FACTURA_INCOBRABLE: ['Marcó una factura incobrable', 'alerta'], FACTURA_VIGENTE: ['Reactivó una factura', 'info'], FACTURA_EDITAR: ['Editó una factura', 'info'],

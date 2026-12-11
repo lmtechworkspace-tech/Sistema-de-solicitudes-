@@ -529,9 +529,130 @@ const importarCartola = B.conBoveda('', function (db, data, contexto, x) {
   } catch (e) { d.exec('ROLLBACK'); throw e; }
   // Lo anotado antes en el registro (o llevado del Excel sin cartola) se une con su movimiento del banco.
   const unidas = nuevas ? require('./finanzasRegistro').unirConCartola_(cuenta.id, c.desde, c.hasta) : 0;
+  // Lo que ya estaba (repetido) toma el saldo del banco: un saldo traído de otra parte (el Excel) no debe quedarse.
+  const saldos = c.saldo_relativo ? 0 : saldosDelBanco_(cuenta.id, [c], x.nombre).corregidos;
   require('./finanzasTraidos').marcarPorNombre_('BCI', data && data.nombre_archivo, x.nombre, nuevas + ' nuevos');
-  x.registrar('IMPORTAR_CARTOLA', c.banco + ' ···' + c.numero.slice(-4) + ' ' + c.desde + ' a ' + c.hasta + ': ' + nuevas + ' nuevos de ' + c.movimientos.length + (unidas ? ' · ' + unidas + ' unidos con lo anotado' : ''));
-  return { cuenta: { empresa: cuenta.empresa, banco: cuenta.banco, ultimos4: cuenta.ultimos4 }, nuevas, repetidas: c.movimientos.length - nuevas, unidas, periodo: c.desde.slice(0, 7) };
+  x.registrar('IMPORTAR_CARTOLA', c.banco + ' ···' + c.numero.slice(-4) + ' ' + c.desde + ' a ' + c.hasta + ': ' + nuevas + ' nuevos de ' + c.movimientos.length + (unidas ? ' · ' + unidas + ' unidos con lo anotado' : '') + (saldos ? ' · ' + saldos + ' saldos corregidos' : ''));
+  return { cuenta: { empresa: cuenta.empresa, banco: cuenta.banco, ultimos4: cuenta.ultimos4 }, nuevas, repetidas: c.movimientos.length - nuevas, unidas, saldos_corregidos: saldos, periodo: c.desde.slice(0, 7) };
+});
+
+// ---------------------------------------------------------------- cuadrar un mes con sus cartolas
+
+const claveBanco_ = (fecha, doc, cargo, abono) => [fecha, texto_(doc), Math.abs(cargo || 0), Math.abs(abono || 0)].join('|');
+
+/**
+ * Empareja los movimientos de las cartolas con los que SIGSO ya tiene (misma fecha, N° de documento, cargo y abono;
+ * se respeta cuántas veces se repite cada uno). Lo «sin cartola» (anotado esperando al banco) no entra.
+ */
+function parear_(cuentaId, cartolas) {
+  const desde = cartolas.map((c) => c.desde).sort()[0], hasta = cartolas.map((c) => c.hasta).sort().pop();
+  const filas = db_().prepare('SELECT * FROM FIN_MOVIMIENTOS WHERE cuenta_ref = ? AND fecha BETWEEN ? AND ? ORDER BY fecha, orden').all(cuentaId, desde, hasta)
+    .map((r) => ({ r, d: des_(r.datos) })).filter((x) => !x.d.sin_cartola);
+  const libres = new Map();
+  filas.forEach((x) => { const k = claveBanco_(x.r.fecha, x.d.doc, x.d.cargo, x.d.abono); (libres.get(k) || libres.set(k, []).get(k)).push(x); });
+  const pares = [], faltan = [], vistos = new Set();
+  cartolas.forEach((c) => c.movimientos.forEach((m) => {
+    const l = libres.get(claveBanco_(m.fecha, m.doc, m.cargo, m.abono));
+    const x = l && l.find((y) => !vistos.has(y.r.id));
+    if (x) { vistos.add(x.r.id); pares.push({ m, x }); } else faltan.push(m);
+  }));
+  // Dos cartolas que se traslapan traen el mismo día en ambas: lo que sobra en la segunda no es «faltante».
+  return { desde, hasta, pares, faltan, sobran: filas.filter((x) => !vistos.has(x.r.id)) };
+}
+
+/** El saldo (y la glosa y el documento) de cada movimiento emparejado pasa a ser el del banco. */
+function saldosDelBanco_(cuentaId, cartolas, quien, p) {
+  p = p || parear_(cuentaId, cartolas);
+  const cambiar = p.pares.filter(({ m, x }) => x.d.saldo !== m.saldo || texto_(x.d.glosa) !== texto_(m.glosa));
+  if (!cambiar.length) return { corregidos: 0 };
+  const d = db_(), ahora = new Date().toISOString();
+  const upd = d.prepare('UPDATE FIN_MOVIMIENTOS SET datos = ?, version = COALESCE(version, 0) + 1, actualizado_en = ?, actualizado_por = ? WHERE id = ?');
+  d.exec('BEGIN');
+  try {
+    cambiar.forEach(({ m, x }) => {
+      const datos = Object.assign({}, x.d, { saldo: m.saldo, glosa: m.glosa });
+      if (x.d.saldo !== m.saldo) datos.saldo_previo = x.d.saldo === undefined ? null : x.d.saldo;
+      upd.run(cif_(datos), ahora, quien, x.r.id);
+    });
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+  return { corregidos: cambiar.length };
+}
+
+/**
+ * Pone un tramo en línea con las cartolas del banco (las mismas que ya se importaron, traídas de nuevo).
+ *  1. Cada movimiento que SIGSO ya tenía toma el saldo y la glosa del banco.
+ *  2. Lo que SIGSO tiene en esas fechas y el banco no (venía de otra fuente, p. ej. el Excel BANCOS):
+ *     - si es el mismo movimiento que el banco pasó hasta 5 días después (mismo monto y N° de documento, todavía sin
+ *       anotar), lo anotado se lleva a ese movimiento y la copia se quita (como al unir con la cartola);
+ *     - si no, queda «sin cartola» (espera al banco) con lo anotado intacto. No se borra nada anotado.
+ * data: { cartolas: [filas, …], aplicar?: true }. Sin «aplicar» solo informa lo que haría.
+ * Las cartolas deben ser seguidas (el saldo anterior de cada una es el final de la anterior) y de la misma cuenta.
+ */
+const cuadrarConCartolas = B.conBoveda('', function (db, data, contexto, x) {
+  { const e_ = Base.exigir_(contexto, 'REGISTRAR'); if (e_) return e_; }
+  const entrada = Array.isArray(data && data.cartolas) ? data.cartolas.slice(0, 12) : [];
+  if (!entrada.length) return errorValidacion('cartolas', 'Faltan las cartolas.');
+  const cs = [];
+  for (let i = 0; i < entrada.length; i++) {
+    const c = leerCartola(entrada[i]);
+    if (c.error) return errorValidacion('cartolas', 'Cartola ' + (i + 1) + ': ' + c.error);
+    if (!c.cuadra) return errorValidacion('cartolas', 'Cartola ' + (i + 1) + ' no cuadra: ' + c.errores[0]);
+    if (c.saldo_relativo) return errorValidacion('cartolas', 'Cartola ' + (i + 1) + ' no trae el saldo anterior: sin él no se puede cuadrar.');
+    cs.push(c);
+  }
+  if (new Set(cs.map((c) => c.numero)).size > 1) return errorValidacion('cartolas', 'Las cartolas son de cuentas distintas.');
+  const cuenta = cuentaPorNumero_(cs[0].numero);
+  if (!cuenta) return errorValidacion('cartolas', 'Esa cuenta no está en SIGSO: importa primero la cartola.');
+  cs.sort((a, b) => a.desde.localeCompare(b.desde) || a.hasta.localeCompare(b.hasta));
+  for (let i = 1; i < cs.length; i++) {
+    if (cs[i].saldo_anterior !== cs[i - 1].saldo_final) return errorValidacion('cartolas', 'Las cartolas no son seguidas: entre ' + cs[i - 1].hasta + ' y ' + cs[i].desde + ' el saldo no sigue (falta una cartola).');
+  }
+  const p = parear_(cuenta.id, cs);
+  const cerrados = [...new Set(p.sobran.concat(p.pares.map((y) => y.x)).map((y) => y.r.periodo).filter(mesCerrado_))];
+  if (cerrados.length) return errorValidacion('cartolas', 'El mes ' + cerrados.join(', ') + ' está cerrado. Reábrelo en «Cierre» para cuadrarlo.');
+  // El primer día de la primera cartola es del cierre anterior (su saldo anterior ya lo incluye): no se toca.
+  const sobran = p.sobran.filter((y) => y.r.fecha > p.desde);
+  const despues = db_().prepare('SELECT * FROM FIN_MOVIMIENTOS WHERE cuenta_ref = ? AND fecha > ? AND fecha <= ? ORDER BY fecha, orden')
+    .all(cuenta.id, p.hasta, Base.sumarDias_(p.hasta, 5)).map((r) => ({ r, d: des_(r.datos) }));
+  const usados = new Set(), mover = [], esperar = [];
+  sobran.forEach((y) => {
+    const b = despues.find((z) => !usados.has(z.r.id) && !z.d.sin_cartola && !z.d.planilla && !z.d.clasif && z.r.estado === 'PENDIENTE'
+      && z.d.cargo === y.d.cargo && z.d.abono === y.d.abono && texto_(z.d.doc) && texto_(z.d.doc) === texto_(y.d.doc) && !mesCerrado_(z.r.periodo));
+    if (b) { usados.add(b.r.id); mover.push({ y, b }); } else esperar.push(y);
+  });
+  const monto = (y) => (y.d.abono || 0) - (y.d.cargo || 0);
+  const ver = (y) => ({ id: y.r.id, fecha: y.r.fecha, monto: monto(y), glosa: texto_(y.d.glosa).slice(0, 60), anotada: !!y.d.planilla });
+  const resumen = {
+    cuenta: { banco: cuenta.banco, ultimos4: cuenta.ultimos4 }, desde: p.desde, hasta: p.hasta, saldo_anterior: cs[0].saldo_anterior, saldo_final: cs[cs.length - 1].saldo_final,
+    en_cartola: p.pares.length + p.faltan.length, en_sigso: p.pares.length,
+    saldos_a_corregir: p.pares.filter(({ m, x: y }) => y.d.saldo !== m.saldo).length,
+    faltan: p.faltan.map((m) => ({ fecha: m.fecha, monto: (m.abono || 0) - (m.cargo || 0), glosa: texto_(m.glosa).slice(0, 60) })),
+    se_mueven: mover.map(({ y, b }) => Object.assign(ver(y), { al: b.r.fecha })), quedan_sin_cartola: esperar.map(ver),
+    aplicado: false
+  };
+  if (!(data && data.aplicar === true)) return resumen;
+  if (p.faltan.length) return errorValidacion('cartolas', 'Faltan ' + p.faltan.length + ' movimiento(s) de la cartola en SIGSO: impórtala primero.');
+  const s = saldosDelBanco_(cuenta.id, cs, x.nombre, p);
+  const d = db_(), ahora = new Date().toISOString();
+  d.exec('BEGIN');
+  try {
+    mover.forEach(({ y, b }) => {
+      // Igual que al unir lo anotado con su cartola: queda el id anotado, con la fecha, el saldo y la huella del banco.
+      const datos = Object.assign({}, y.d, { glosa: b.d.glosa, doc: b.d.doc, saldo: b.d.saldo, detalle: b.d.detalle || y.d.detalle || null, sin_cartola: false,
+        unida: { en: ahora, fecha_anotada: y.r.fecha, fuente: 'cuadre con cartola' } });
+      d.prepare('DELETE FROM FIN_MOVIMIENTOS WHERE id = ?').run(b.r.id);
+      d.prepare('UPDATE FIN_MOVIMIENTOS SET fecha = ?, periodo = ?, orden = ?, huella = ?, importacion_id = ?, datos = ?, version = COALESCE(version, 0) + 1, actualizado_en = ?, actualizado_por = ? WHERE id = ?')
+        .run(b.r.fecha, b.r.periodo, b.r.orden, b.r.huella, b.r.importacion_id, cif_(datos), ahora, x.nombre, y.r.id);
+    });
+    esperar.forEach((y) => {
+      const datos = Object.assign({}, y.d, { sin_cartola: true, saldo: null, fuera_de_cartola: { en: ahora, por: x.nombre, saldo: y.d.saldo === undefined ? null : y.d.saldo, doc: y.d.doc || '' } });
+      d.prepare('UPDATE FIN_MOVIMIENTOS SET datos = ?, version = COALESCE(version, 0) + 1, actualizado_en = ?, actualizado_por = ? WHERE id = ?').run(cif_(datos), ahora, x.nombre, y.r.id);
+    });
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+  x.registrar('CUADRAR_CARTOLA', cuenta.banco + ' ···' + cuenta.ultimos4 + ' ' + p.desde + ' a ' + p.hasta + ': ' + s.corregidos + ' saldos corregidos · ' + mover.length + ' llevados al día del banco · ' + esperar.length + ' sin cartola');
+  return Object.assign(resumen, { aplicado: true, saldos_corregidos: s.corregidos });
 });
 
 function movimientoPublico_(r, cuentas) {
@@ -964,7 +1085,7 @@ const resumenBancos = B.conBoveda('', function () {
 
 module.exports = {
   reglaAplica_,
-  catalogo, revisarCartola, importarCartola, movimientos, clasificar, confirmarSugeridas, aprenderPlanilla, resumenBancos,
+  catalogo, revisarCartola, importarCartola, cuadrarConCartolas, movimientos, clasificar, confirmarSugeridas, aprenderPlanilla, resumenBancos,
   // pruebas
   leerCartola, sugerir_, esGenerica_, monto_, EMPRESAS, TIPOS, resugerirPendientes_, completa_, CUENTAS_EGRESO: CUENTAS.EGRESO,
   empresaEnTexto_: (t) => empresaEnGlosa_(t),

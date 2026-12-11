@@ -946,6 +946,7 @@ const ACCIONES = {
   finanzasCatalogo: (db, data, contexto) => FinanzasBancos.catalogo(db, data, contexto),
   finanzasRevisarCartola: (db, data, contexto) => FinanzasBancos.revisarCartola(db, data, contexto),
   finanzasImportarCartola: (db, data, contexto) => FinanzasBancos.importarCartola(db, data, contexto),
+  finanzasCuadrarConCartolas: (db, data, contexto) => FinanzasBancos.cuadrarConCartolas(db, data, contexto),
   finanzasMovimientos: (db, data, contexto) => FinanzasBancos.movimientos(db, data, contexto),
   finanzasClasificar: (db, data, contexto) => FinanzasBancos.clasificar(db, data, contexto),
   finanzasAprenderPlanilla: (db, data, contexto) => FinanzasBancos.aprenderPlanilla(db, data, contexto),
