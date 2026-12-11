@@ -241,6 +241,8 @@
 .mn2-cierre { margin-top: 16px; border-left: 4px solid var(--mut); background: var(--sf); border-radius: 0 10px 10px 0; padding: 10px 16px; break-inside: avoid; }
 .mn2-cierre__k { display: block; font: 700 .625rem/1 var(--fuente); letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin-bottom: 4px; }
 .mn2-cierre p { margin: 2px 0; }
+.mn2-cierre__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.mn2-cierre__cab .mn2-cierre__k { margin-bottom: 0; }
 /* Área del compromiso */
 .mn2-area { display: inline-block; font: 700 .5938rem/1.5 var(--fuente); letter-spacing: .06em; text-transform: uppercase; color: var(--nv); background: var(--sf2); border-radius: 4px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
 .mn2-fila--hecho .mn2-area { opacity: .6; }

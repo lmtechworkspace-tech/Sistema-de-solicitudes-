@@ -267,7 +267,7 @@
           (t.intro ? '<p class="mn2-tema__intro">' + linea(t.intro) + '</p>' : '') + '<div class="mn2-tema__cuerpo">' + rico(t.cuerpo) + '</div></div>';
       });
     });
-    if (S.cierre) html += '<div class="mn2-cierre"><span class="mn2-cierre__k">Cierre</span>' + rico(S.cierre) + '</div>';
+    if (S.cierre) html += '<div class="mn2-cierre"><div class="mn2-cierre__cab"><span class="mn2-cierre__k">Cierre</span>' + (puede() ? '<span class="mn2-tema__editar js-no-pdf js-mn2-secciones" role="button" tabindex="0">Editar</span>' : '') + '</div>' + rico(S.cierre) + '</div>';
 
     // Acuerdos (checklist)
     html += '<div class="mn2-h2"><h2>Acuerdos y responsables</h2><span>Con tarea en Mi trabajo se marca solo; sin cuenta, se marca a mano</span></div>';
