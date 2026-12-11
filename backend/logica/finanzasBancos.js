@@ -560,23 +560,29 @@ function parear_(cuentaId, cartolas) {
   return { desde, hasta, pares, faltan, sobran: filas.filter((x) => !vistos.has(x.r.id)) };
 }
 
-/** El saldo (y la glosa y el documento) de cada movimiento emparejado pasa a ser el del banco. */
+/**
+ * El saldo (y la glosa) de cada movimiento emparejado pasa a ser el del banco, y dentro del día quedan en el orden de
+ * la cartola (lo cargado antes desde otra fuente traía su propio orden y la cadena de saldos se veía cortada). El orden
+ * se reparte entre los mismos movimientos: no se mueve nada respecto del resto.
+ */
 function saldosDelBanco_(cuentaId, cartolas, quien, p) {
   p = p || parear_(cuentaId, cartolas);
-  const cambiar = p.pares.filter(({ m, x }) => x.d.saldo !== m.saldo || texto_(x.d.glosa) !== texto_(m.glosa));
-  if (!cambiar.length) return { corregidos: 0 };
+  const ordenes = p.pares.map(({ x }) => x.r.orden || 0).sort((a, b) => a - b);
+  const pares = p.pares.map((y, i) => Object.assign({ orden: ordenes[i] }, y));
+  const cambiar = pares.filter(({ m, x, orden }) => x.d.saldo !== m.saldo || texto_(x.d.glosa) !== texto_(m.glosa) || (x.r.orden || 0) !== orden);
+  if (!cambiar.length) return { corregidos: 0, ordenados: 0 };
   const d = db_(), ahora = new Date().toISOString();
-  const upd = d.prepare('UPDATE FIN_MOVIMIENTOS SET datos = ?, version = COALESCE(version, 0) + 1, actualizado_en = ?, actualizado_por = ? WHERE id = ?');
+  const upd = d.prepare('UPDATE FIN_MOVIMIENTOS SET datos = ?, orden = ?, version = COALESCE(version, 0) + 1, actualizado_en = ?, actualizado_por = ? WHERE id = ?');
   d.exec('BEGIN');
   try {
-    cambiar.forEach(({ m, x }) => {
+    cambiar.forEach(({ m, x, orden }) => {
       const datos = Object.assign({}, x.d, { saldo: m.saldo, glosa: m.glosa });
       if (x.d.saldo !== m.saldo) datos.saldo_previo = x.d.saldo === undefined ? null : x.d.saldo;
-      upd.run(cif_(datos), ahora, quien, x.r.id);
+      upd.run(cif_(datos), orden, ahora, quien, x.r.id);
     });
     d.exec('COMMIT');
   } catch (e) { d.exec('ROLLBACK'); throw e; }
-  return { corregidos: cambiar.length };
+  return { corregidos: cambiar.filter(({ m, x }) => x.d.saldo !== m.saldo).length, ordenados: cambiar.filter(({ x, orden }) => (x.r.orden || 0) !== orden).length };
 }
 
 /**
@@ -651,8 +657,8 @@ const cuadrarConCartolas = B.conBoveda('', function (db, data, contexto, x) {
     });
     d.exec('COMMIT');
   } catch (e) { d.exec('ROLLBACK'); throw e; }
-  x.registrar('CUADRAR_CARTOLA', cuenta.banco + ' ···' + cuenta.ultimos4 + ' ' + p.desde + ' a ' + p.hasta + ': ' + s.corregidos + ' saldos corregidos · ' + mover.length + ' llevados al día del banco · ' + esperar.length + ' sin cartola');
-  return Object.assign(resumen, { aplicado: true, saldos_corregidos: s.corregidos });
+  x.registrar('CUADRAR_CARTOLA', cuenta.banco + ' ···' + cuenta.ultimos4 + ' ' + p.desde + ' a ' + p.hasta + ': ' + s.corregidos + ' saldos corregidos · ' + s.ordenados + ' en el orden del banco · ' + mover.length + ' llevados al día del banco · ' + esperar.length + ' sin cartola');
+  return Object.assign(resumen, { aplicado: true, saldos_corregidos: s.corregidos, ordenados: s.ordenados });
 });
 
 function movimientoPublico_(r, cuentas) {

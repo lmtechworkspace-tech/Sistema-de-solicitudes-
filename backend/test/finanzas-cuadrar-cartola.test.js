@@ -17,7 +17,7 @@ const B = require('../logica/finanzasBoveda');
 
 const I = F.interno;
 const SEP1 = [['02/09/2026', 'TRANSFER DE ANDES MONTAJE', 0, 500000, '11'], ['10/09/2026', 'PAGO PREVIRED', 200000, 0, '12']];
-const SEP2 = [['20/09/2026', 'TRANSFER DE OSSES', 0, 80000, '13'], ['30/09/2026', 'PAGO CUENTAS VIA INTERNET', 30000, 0, '801']];
+const SEP2 = [['20/09/2026', 'TRANSFER DE OSSES', 0, 80000, '13'], ['20/09/2026', 'PAGO CUENTAS VIA INTERNET', 10000, 0, '801'], ['30/09/2026', 'PAGO CUENTAS VIA INTERNET', 20000, 0, '801']];
 const OCT = [['01/10/2026', 'TRASPASO FONDOS OTRO BANCO', 150000, 0, '77']];
 
 function fila_(cuenta, fecha, datos) {
@@ -38,9 +38,10 @@ function escenario(t) {
   F.importarCartola(p.db, p.D({ filas: c3 }), p.ctx);
   const cuenta = B.dbFin().prepare('SELECT id FROM FIN_CUENTAS').get().id;
   // Saldos «del Excel» en lo que ya estaba (como quedó septiembre en producción).
-  B.dbFin().prepare("SELECT id, datos FROM FIN_MOVIMIENTOS WHERE periodo = '2026-09'").all().forEach((r, i) => {
+  // …y en otro orden que el del banco (el 30-09 trae dos movimientos: el del Excel los puso al revés).
+  B.dbFin().prepare("SELECT id, datos, orden FROM FIN_MOVIMIENTOS WHERE periodo = '2026-09' ORDER BY orden").all().forEach((r, i, l) => {
     const d = I.des_(r.datos); d.saldo = -5000 * (i + 1); d.planilla = { alias: 'X' + i, obs: 'GASTOS' };
-    B.dbFin().prepare('UPDATE FIN_MOVIMIENTOS SET datos = ? WHERE id = ?').run(I.cif_(d), r.id);
+    B.dbFin().prepare('UPDATE FIN_MOVIMIENTOS SET datos = ?, orden = ? WHERE id = ?').run(I.cif_(d), l[l.length - 1 - i].orden + 1000, r.id);
   });
   // Lo que el banco no tiene: una anotada el 30-09 que el banco pasó el 01-10 (mismo documento) y otra que no existe.
   const corrida = fila_(cuenta, '2026-09-30', { glosa: 'TRASPASO FONDOS OTRO BANCO', doc: '77', cargo: 150000, abono: 0, saldo: -999, planilla: { alias: 'ARRIENDO', obs: 'GASTOS' }, clasif: null });
@@ -55,7 +56,7 @@ test('cuadrar con cartolas · sin «aplicar» solo informa y no cambia nada', (t
   const r = F.cuadrarConCartolas(e.db, e.D({ cartolas: [e.c2, e.c1] }), e.ctx);
   assert.ok(!r._validationError, r.message);
   assert.equal(r.aplicado, false);
-  assert.deepEqual([r.en_cartola, r.en_sigso, r.saldos_a_corregir, r.faltan.length], [4, 4, 4, 0]);
+  assert.deepEqual([r.en_cartola, r.en_sigso, r.saldos_a_corregir, r.faltan.length], [5, 5, 5, 0]);
   assert.deepEqual(r.se_mueven.map((x) => [x.fecha, x.al, x.monto]), [['2026-09-30', '2026-10-01', -150000]]);
   assert.deepEqual(r.quedan_sin_cartola.map((x) => [x.fecha, x.monto, x.anotada]), [['2026-09-22', -100000, true]]);
   assert.equal(datosDe_(e.fantasma).saldo, -888, 'nada cambió');
@@ -66,13 +67,14 @@ test('cuadrar con cartolas · corrige saldos, lleva lo anotado al día del banco
   const r = F.cuadrarConCartolas(e.db, e.D({ cartolas: [e.c1, e.c2], aplicar: true }), e.ctx);
   assert.ok(!r._validationError, r.message);
   assert.equal(r.aplicado, true);
-  assert.equal(r.saldos_corregidos, 4);
+  assert.equal(r.saldos_corregidos, 5);
+  assert.ok(r.ordenados > 0, 'quedaron en el orden del banco');
   const sep = H.hoja(e.db, e.D({ periodo: '2026-09', cuenta_ref: e.cuenta }), e.ctx);
   assert.equal(sep.cartola.cuadra, true, 'septiembre cuadra');
   assert.equal(sep.cartola.n_cortes, 0);
   assert.deepEqual([sep.cartola.saldo_inicial, sep.cartola.saldo_final], [1000000, 1350000]);
   // Las 4 del banco + la que espera al banco + la anotada el 30-09 que el banco pasó el 01-10 (se ve en su mes anotado).
-  assert.equal(sep.filas.length, 6, 'nada anotado se borró');
+  assert.equal(sep.filas.length, 7, 'nada anotado se borró');
   const f = datosDe_(e.fantasma);
   assert.equal(f.sin_cartola, true);
   assert.equal(f.planilla.alias, 'LUZ', 'lo anotado sigue');
@@ -87,7 +89,7 @@ test('cuadrar con cartolas · corrige saldos, lleva lo anotado al día del banco
   assert.equal(o.cartola.cuadra, true, 'octubre sigue cuadrando');
   // Hacerlo otra vez no cambia nada.
   const r2 = F.cuadrarConCartolas(e.db, e.D({ cartolas: [e.c1, e.c2], aplicar: true }), e.ctx);
-  assert.deepEqual([r2.saldos_corregidos, r2.se_mueven.length, r2.quedan_sin_cartola.length], [0, 0, 0]);
+  assert.deepEqual([r2.saldos_corregidos, r2.ordenados, r2.se_mueven.length, r2.quedan_sin_cartola.length], [0, 0, 0, 0]);
 });
 
 test('cuadrar con cartolas · cartolas no seguidas o de un mes cerrado no se aplican', (t) => {
