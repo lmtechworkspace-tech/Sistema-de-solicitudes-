@@ -57,19 +57,47 @@
     return 'mn2-c' + (h % 8);
   }
   function corto(nombre) { var p = String(nombre || '').trim().split(/\s+/); return p.length > 1 && /^[A-ZÁÉÍÓÚÑ]/.test(p[1]) ? p[0] + ' ' + p[1].charAt(0) + '.' : p[0]; }
-  // Texto con «- » viñetas, «## » subtítulos y «**negrita**».
+  // Texto en línea: **negrita**, *cursiva* y las marcas «(dudoso)», «(sugerido)»
+  // o «(no queda claro…)» en gris, para que se lean como advertencia.
+  function linea(s) {
+    return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
+      .replace(/\(([^()]*?(dudos[oa]s?|sugerid[oa]|no queda claro|por confirmar)[^()]*)\)/gi, '<span class="mn2-duda">($1)</span>');
+  }
+  // Texto del desarrollo: «- » viñetas (con sangría de 2 espacios, sub-viñeta),
+  // «## » subtítulos, «| a | b |» tablas (la 1.ª fila es el encabezado).
   function rico(txt) {
-    var html = '', lista = false;
+    var html = '', nivel = 0, tabla = [];
+    function cerrarLista() { while (nivel > 0) { html += '</li></ul>'; nivel--; } }
+    function celdas(l) { return l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
+    function cerrarTabla() {
+      if (!tabla.length) return;
+      var filas = tabla.map(celdas).filter(function (f) { return !f.every(function (c) { return /^:?-{2,}:?$/.test(c); }); });
+      tabla = [];
+      if (!filas.length) return;
+      html += '<div class="mn2-tabla"><table><thead><tr>' + filas[0].map(function (c) { return '<th>' + linea(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        filas.slice(1).map(function (f) { return '<tr>' + f.map(function (c) { return '<td>' + linea(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    }
     String(txt || '').split(/\r?\n/).forEach(function (l) {
       var t = l.trim();
-      var b = function (s) { return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'); };
-      if (/^[-•]\s+/.test(t)) { if (!lista) { html += '<ul>'; lista = true; } html += '<li>' + b(t.replace(/^[-•]\s+/, '')) + '</li>'; return; }
-      if (lista) { html += '</ul>'; lista = false; }
+      if (/^\|/.test(t)) { cerrarLista(); tabla.push(t); return; }
+      cerrarTabla();
+      if (/^[-•]\s+/.test(t)) {
+        var sangria = l.replace(/\t/g, '  ').match(/^ */)[0].length;
+        var meta = Math.min(3, Math.floor(sangria / 2)) + 1;
+        var item = linea(t.replace(/^[-•]\s+/, ''));
+        if (nivel === 0) { html += '<ul><li>' + item; nivel = 1; }
+        else if (meta > nivel) { while (nivel < meta) { html += '<ul>'; nivel++; html += '<li>'; } html += item; }
+        else { while (nivel > meta) { html += '</li></ul>'; nivel--; } html += '</li><li>' + item; }
+        return;
+      }
+      cerrarLista();
       if (!t) return;
-      if (/^##\s+/.test(t)) html += '<h4>' + b(t.replace(/^##\s+/, '')) + '</h4>';
-      else html += '<p>' + b(t) + '</p>';
+      if (/^##\s+/.test(t)) html += '<h4>' + linea(t.replace(/^##\s+/, '')) + '</h4>';
+      else html += '<p>' + linea(t) + '</p>';
     });
-    return html + (lista ? '</ul>' : '');
+    cerrarLista(); cerrarTabla();
+    return html;
   }
 
   function cabecera(acciones, sub) {
@@ -167,7 +195,9 @@
     if (!c.fecha) return '<div class="mn2-plazo"><b>' + esc(c.plazo_texto || 'Por definir') + '</b><span>sin fecha</span></div>';
     var d = dias(hoy, c.fecha);
     var cuando = d < 0 ? 'hace ' + plural(-d, 'día', 'días') : d === 0 ? 'vence hoy' : 'en ' + plural(d, 'día', 'días');
-    return '<div class="mn2-plazo' + (c.vencido ? ' mn2-plazo--tarde' : '') + '"><b>' + esc(f3(c.fecha) + (c.plazo_texto && !/\d|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|fin|definir/i.test(c.plazo_texto) ?' · ' + c.plazo_texto : '')) + '</b><span>' + esc(cuando) + '</span></div>';
+    // El plazo en palabras (p. ej. «Próxima reunión semanal») va en su propia línea, debajo de la fecha.
+    var extra = c.plazo_texto && !/^\s*(\d{1,2}[-/]\d{1,2}([-/]\d{2,4})?|por definir)\s*$/i.test(c.plazo_texto) ? c.plazo_texto : '';
+    return '<div class="mn2-plazo' + (c.vencido ? ' mn2-plazo--tarde' : '') + '"><b>' + esc(f3(c.fecha)) + '</b><span>' + esc(cuando) + '</span>' + (extra ? '<small>' + linea(extra) + '</small>' : '') + '</div>';
   }
   function fila(c, hoy) {
     var manual = puede() && !c.actividad_id && c.estado !== 'CANCELADO';
@@ -185,7 +215,7 @@
       '" data-id="' + esc(c.compromiso_id) + '"' + (puede() ? ' role="button" tabindex="0"' : '') + '>' +
       '<div class="mn2-check' + (manual ? ' mn2-check--manual js-mn2-marcar' : '') + (c.actividad_id ? ' mn2-check--tarea' : '') + '"' + (tituloCheck ? ' title="' + esc(tituloCheck) + '"' : '') + '>' + CHECK + '</div>' +
       '<span class="mn2-num">' + c.numero + '</span>' +
-      '<div class="mn2-txt">' + esc(c.texto) + etiquetas + (c.nota ? '<small>' + esc(c.nota) + '</small>' : '') + '</div>' +
+      '<div class="mn2-txt">' + (c.tema ? '<span class="mn2-area">' + esc(c.tema) + '</span>' : '') + linea(c.texto) + etiquetas + (c.nota ? '<small>' + linea(c.nota) + '</small>' : '') + '</div>' +
       '<div class="mn2-ppl">' + ppl + '</div>' + plazo(c, hoy) + '</div>';
   }
 
@@ -211,9 +241,36 @@
         '<div><span class="mn2-meta__k">Participantes</span>' + parts + '</div>' +
         '<div><span class="mn2-meta__k">Objetivo</span><b>' + esc(d.objetivo || '—') + '</b></div></div>' +
       (d.resumen ? '<div class="mn2-llamado">' + rico(d.resumen) + '</div>' : '');
+    var S = d.secciones || {};
+    if ((S.ficha || []).length) {
+      html += '<div class="mn2-ficha">' + S.ficha.map(function (x) { return '<div class="mn2-ficha__f"><span>' + esc(x.k) + '</span><b>' + linea(x.v) + '</b></div>'; }).join('') + '</div>';
+    }
+    // Índice: los temas tratados, numerados como en el desarrollo.
+    var todos = [];
+    ses.forEach(function (s) { (d.temas || []).forEach(function (t) { if (t.sesion_id === s.sesion_id) todos.push(t); }); });
+    if (todos.length > 1) {
+      html += '<div class="mn2-indice"><span class="mn2-indice__k">Temas tratados</span><ol>' +
+        todos.map(function (t) { return '<li><a href="#mn2-t-' + esc(t.tema_id) + '" class="js-mn2-ir">' + esc(t.titulo) + '</a></li>'; }).join('') + '</ol></div>';
+    }
 
-    // Checklist
-    html += '<div class="mn2-h2"><h2>Checklist de compromisos</h2><span>Con tarea en Mi trabajo se marca solo; sin cuenta, se marca a mano</span></div>';
+    // Desarrollo
+    html += '<div class="mn2-h2"><h2>Desarrollo por tema</h2><span>' + plural(todos.length, 'tema', 'temas') + (ses.length > 1 ? ' · ' + plural(ses.length, 'sesión', 'sesiones') : '') + '</span></div>';
+    var n = 0;
+    ses.forEach(function (s, k) {
+      var temas = (d.temas || []).filter(function (t) { return t.sesion_id === s.sesion_id; });
+      if (ses.length > 1 || !temas.length) html += '<div class="mn2-sep' + (k ? ' mn2-sep--seg' : '') + '">' + esc((s.titulo || (k ? 'Seguimiento' : 'Reunión')) + ' · ' + fLarga(s.fecha)) + '</div>';
+      if (!temas.length) html += '<div class="mn2-vacio-doc">Sin temas anotados en esta sesión.</div>';
+      temas.forEach(function (t) {
+        n++;
+        html += '<div class="mn2-tema' + (k ? ' mn2-tema--seg' : '') + '" id="mn2-t-' + esc(t.tema_id) + '"><div class="mn2-tema__cab"><span class="mn2-tema__n">' + n + '</span><h3>' + esc(t.titulo) + '</h3>' +
+          (puede() ? '<span class="mn2-tema__editar js-no-pdf js-mn2-tema" data-id="' + esc(t.tema_id) + '" role="button" tabindex="0">Editar</span>' : '') + '</div>' +
+          (t.intro ? '<p class="mn2-tema__intro">' + linea(t.intro) + '</p>' : '') + '<div class="mn2-tema__cuerpo">' + rico(t.cuerpo) + '</div></div>';
+      });
+    });
+    if (S.cierre) html += '<div class="mn2-cierre"><span class="mn2-cierre__k">Cierre</span>' + rico(S.cierre) + '</div>';
+
+    // Acuerdos (checklist)
+    html += '<div class="mn2-h2"><h2>Acuerdos y responsables</h2><span>Con tarea en Mi trabajo se marca solo; sin cuenta, se marca a mano</span></div>';
     html += '<div class="mn2-tablero">' + anilloDoc(a.pct) +
       '<div class="mn2-kpis"><div class="mn2-kpi"><span>Compromisos</span><b>' + a.total + '</b></div>' +
         '<div class="mn2-kpi mn2-kpi--ok"><span>Cumplidos</span><b>' + a.hechos + '</b></div>' +
@@ -234,22 +291,50 @@
         '</div>' + g.items.map(function (c) { return fila(c, hoy); }).join('') + '</div>';
     });
 
-    // Desarrollo
-    html += '<div class="mn2-h2"><h2>Desarrollo de la reunión</h2><span>' + plural(ses.length, 'sesión', 'sesiones') + '</span></div>';
-    var n = 0;
-    ses.forEach(function (s, k) {
-      var temas = (d.temas || []).filter(function (t) { return t.sesion_id === s.sesion_id; });
-      html += '<div class="mn2-sep' + (k ? ' mn2-sep--seg' : '') + '">' + esc((s.titulo || (k ? 'Seguimiento' : 'Reunión')) + ' · ' + fLarga(s.fecha)) + '</div>';
-      if (!temas.length) html += '<div class="mn2-vacio-doc">Sin temas anotados en esta sesión.</div>';
-      temas.forEach(function (t) {
-        n++;
-        html += '<div class="mn2-tema' + (k ? ' mn2-tema--seg' : '') + '"><div class="mn2-tema__cab"><span class="mn2-tema__n">' + n + '</span><h3>' + esc(t.titulo) + '</h3>' +
-          (puede() ? '<span class="mn2-tema__editar js-no-pdf js-mn2-tema" data-id="' + esc(t.tema_id) + '" role="button" tabindex="0">Editar</span>' : '') + '</div>' +
-          (t.intro ? '<p class="mn2-tema__intro">' + esc(t.intro) + '</p>' : '') + rico(t.cuerpo) + '</div>';
-      });
-    });
+    html += seccionesFinales(S);
     html += '<div class="mn2-pie"><span>' + esc(d.correlativo + ' · ' + d.titulo) + '</span><span>Generado por SIGSO · ' + esc(f3(hoy) + ' ' + hoy.slice(0, 4)) + '</span></div>';
     return '<div class="mn2-doc sx2-entra" style="--i:2">' + html + '</div>';
+  }
+
+  // Fechas mencionadas, pendientes, dudas abiertas y avance respecto de la
+  // reunión anterior (secciones del formato «como el Word»).
+  function tonoAvance(estado) {
+    var e = String(estado || '').toLowerCase();
+    if (/^(se hizo|se cumpli|cumplid|hecho|listo)/.test(e)) return 'ok';
+    if (/^(parcial|sigue|en curso|avanz)/.test(e)) return 'wa';
+    if (/^(no se trat|no se mencion|pendiente|no se hizo)/.test(e)) return 'mu';
+    return 'nv';
+  }
+  function seccionesFinales(S) {
+    var h = '', fechas = S.fechas || [], pend = S.pendientes || [], dudas = S.dudas || [], av = S.avance || {};
+    var editar = puede() ? '<span class="mn2-tema__editar js-no-pdf js-mn2-secciones" role="button" tabindex="0">Editar</span>' : '';
+    if (fechas.length || pend.length || dudas.length) {
+      h += '<div class="mn2-h2"><h2>Fechas, pendientes y dudas abiertas</h2>' + editar + '</div>';
+      if (fechas.length) {
+        h += '<div class="mn2-bloque"><h3 class="mn2-bloque__t">' + U.ico('calendario', 16) + 'Fechas mencionadas</h3><ol class="mn2-linea">' +
+          fechas.map(function (x) { return '<li><span class="mn2-linea__f">' + linea(x.cuando) + '</span><span class="mn2-linea__q">' + linea(x.que) + '</span></li>'; }).join('') + '</ol></div>';
+      }
+      if (pend.length || dudas.length) {
+        h += '<div class="mn2-dos">';
+        if (pend.length) {
+          h += '<div class="mn2-bloque"><h3 class="mn2-bloque__t">' + U.ico('check', 16) + 'Pendientes <small>' + pend.filter(function (p) { return p.hecho; }).length + '/' + pend.length + '</small></h3><ul class="mn2-pend">' +
+            pend.map(function (p) { return '<li class="' + (p.hecho ? 'mn2-pend--hecho' : '') + '"><span class="mn2-check">' + CHECK + '</span><span>' + linea(p.texto) + '</span></li>'; }).join('') + '</ul></div>';
+        }
+        if (dudas.length) {
+          h += '<div class="mn2-bloque mn2-bloque--duda"><h3 class="mn2-bloque__t">' + U.ico('info', 16) + 'Dudas abiertas</h3><ul class="mn2-dudas">' +
+            dudas.map(function (x) { return '<li>' + linea(x) + '</li>'; }).join('') + '</ul></div>';
+        }
+        h += '</div>';
+      }
+    }
+    if ((av.filas || []).length) {
+      h += '<div class="mn2-h2"><h2>' + esc(av.titulo || 'Avance respecto de la reunión anterior') + '</h2>' + (fechas.length || pend.length || dudas.length ? '' : editar) + '</div>' +
+        (av.intro ? '<p class="mn2-av__intro">' + linea(av.intro) + '</p>' : '') +
+        '<div class="mn2-av">' + av.filas.map(function (x) {
+          return '<div class="mn2-av__f mn2-av--' + tonoAvance(x.estado) + '"><span class="mn2-av__a">' + linea(x.acuerdo) + '</span><span class="mn2-av__e">' + linea(x.estado) + '</span></div>';
+        }).join('') + '</div>';
+    }
+    return h;
   }
 
   function pintarMinuta(silencioso) {
@@ -262,6 +347,7 @@
         : U.boton({ texto: 'Agregar compromiso', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-mn2-comp-nuevo' })) +
       U.boton({ texto: 'Agregar tema', icono: 'comentario', sm: true, clase: 'js-mn2-tema-nuevo' }) +
       U.boton({ texto: 'Nueva sesión o seguimiento', icono: 'calendario', sm: true, clase: 'js-mn2-sesion' }) +
+      U.boton({ texto: 'Fechas, pendientes y más', icono: 'tareas', sm: true, clase: 'js-mn2-secciones' }) +
       U.boton({ texto: inc ? 'Datos de las notas' : 'Datos de la minuta', icono: 'editar', sm: true, clase: 'js-mn2-datos' }) +
       (d.derivacion ? '' : U.boton({ texto: 'Derivación a comercial', icono: 'derivar', sm: true, clase: 'js-mn2-dv-crear' })) +
       '<span class="mn2-espacio"></span>' + U.boton({ texto: 'Eliminar', icono: 'basura', variante: 'fantasma', sm: true, clase: 'js-mn2-eliminar' }) + '</div>' : '';
@@ -354,6 +440,42 @@
     });
   }
 
+  // Las secciones se escriben una por línea; las de dos columnas con « | ».
+  function dosCol(lista, a, b) { return (lista || []).map(function (x) { return x[a] + ' | ' + x[b]; }).join('\n'); }
+  function leerDosCol(txt, a, b) {
+    return String(txt || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var i = l.indexOf('|'), o = {};
+      o[a] = (i === -1 ? l : l.slice(0, i)).trim(); o[b] = (i === -1 ? '' : l.slice(i + 1)).trim();
+      return o;
+    });
+  }
+  function formSecciones() {
+    var S = st_.datos.secciones || {}, av = S.avance || {};
+    var area = function (n, v, filas, ph) { return '<textarea class="sx2-input" name="' + n + '" rows="' + filas + '" placeholder="' + esc(ph) + '">' + esc(v) + '</textarea>'; };
+    U.formulario({
+      titulo: 'Fechas, pendientes y más', boton: 'Guardar', ancho: true,
+      campos: '<p class="mn2-ayuda">Una entrada por línea. En las de dos columnas, separa con « | ». Lo que quede vacío no se muestra en la minuta.</p>' +
+        U.campo('Datos de la reunión', area('ficha', dosCol(S.ficha, 'k', 'v'), 4, 'Reunión | «Reuniones semanales», Google Meet\nAntecedente | Reunión del 07-12-2026'), 'Se muestran como ficha bajo el resumen.') +
+        U.campo('Fechas mencionadas', area('fechas', dosCol(S.fechas, 'cuando', 'que'), 6, '16-12-2026 | Parte la migración de los clientes a GDE')) +
+        U.campo('Pendientes', area('pendientes', (S.pendientes || []).map(function (p) { return (p.hecho ? '[x] ' : '') + p.texto; }).join('\n'), 5, 'Confirmar la hora de la reunión (Luis)'), 'Empieza la línea con «[x] » para marcarlo como hecho.') +
+        U.campo('Dudas abiertas', area('dudas', (S.dudas || []).join('\n'), 4, 'Si se contrata a una persona fija…')) +
+        U.campo('Título del avance', '<input class="sx2-input" name="av_titulo" maxlength="160" value="' + esc(av.titulo || '') + '" placeholder="Avance respecto de la reunión del 07-12">') +
+        U.campo('Introducción del avance', '<input class="sx2-input" name="av_intro" maxlength="600" value="' + esc(av.intro || '') + '">') +
+        U.campo('Avance: acuerdo anterior | estado', area('av_filas', dosCol(av.filas, 'acuerdo', 'estado'), 5, 'Reunión semanal a las 12:00 | Se hizo, por Meet'), 'El estado se colorea solo: «Se hizo…» verde, «Parcial…» o «Sigue…» ámbar, «No se trató…» gris.') +
+        U.campo('Cierre de la reunión', area('cierre', S.cierre || '', 3, 'La reunión terminó a las 13:03…')),
+      enviar: function (x) {
+        return api('guardarMinuta', { minuta_id: st_.datos.minuta_id, secciones: {
+          ficha: leerDosCol(x.ficha, 'k', 'v'), fechas: leerDosCol(x.fechas, 'cuando', 'que'),
+          pendientes: String(x.pendientes || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { var h = /^\[x\]\s*/i.test(l); return { texto: l.replace(/^\[[x ]?\]\s*/i, ''), hecho: h }; }),
+          dudas: String(x.dudas || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean),
+          avance: { titulo: x.av_titulo, intro: x.av_intro, filas: leerDosCol(x.av_filas, 'acuerdo', 'estado') },
+          cierre: x.cierre || ''
+        } });
+      },
+      aviso: 'Guardado.', listo: function () { cargar(true); }
+    });
+  }
+
   function formCompromiso(c) {
     var nuevo = !c;
     c = c || {};
@@ -374,6 +496,7 @@
         U.campo('Junto con', '<input class="sx2-input" name="otros" value="' + esc(otros) + '" placeholder="Otros nombres, separados por coma (con o sin cuenta)">') +
         U.campo('Fecha límite', '<input class="sx2-input" type="date" name="fecha_limite" value="' + esc(conTarea ? c.fecha : (c.fecha_limite || '')) + '"' + (conTarea ? ' disabled' : '') + '>',
           conTarea ? 'La fecha se reprograma desde la tarea (queda la historia).' : 'Sin fecha queda «por definir» y la tarea se crea cuando se le ponga plazo.') +
+        U.campo('Tema o área', '<input class="sx2-input" name="tema" maxlength="60" value="' + esc(c.tema || '') + '" placeholder="Ej.: GDE, Plataformas, Imagen">') +
         U.campo('Plazo en palabras', '<input class="sx2-input" name="plazo_texto" maxlength="60" value="' + esc(c.plazo_texto || '') + '" placeholder="Ej.: Esta semana, Antes de feriados, Por definir">') +
         (ses.length > 1 ? U.campo('Sesión', '<select class="sx2-select" name="sesion_id">' + opcionesSesion(c.sesion_id || ses[ses.length - 1].sesion_id) + '</select>') : '') +
         U.campo('Nota', '<input class="sx2-input" name="nota" maxlength="600" value="' + esc(c.nota || '') + '" placeholder="Opcional">') +
@@ -389,7 +512,7 @@
           if (p && p.email === em) return;
           lista.push(p ? { email: p.email, nombre: p.nombre } : { nombre: n });
         });
-        var datos = { minuta_id: d.minuta_id, compromiso_id: c.compromiso_id || '', texto: x.texto, responsables: lista, plazo_texto: x.plazo_texto, nota: x.nota, en_curso: !!x.en_curso };
+        var datos = { minuta_id: d.minuta_id, compromiso_id: c.compromiso_id || '', texto: x.texto, responsables: lista, plazo_texto: x.plazo_texto, nota: x.nota, tema: x.tema || '', en_curso: !!x.en_curso };
         if (!conTarea) datos.fecha_limite = x.fecha_limite || '';
         if (x.sesion_id) datos.sesion_id = x.sesion_id;
         return api('guardarCompromisoMinuta', datos);
@@ -713,6 +836,8 @@
       return;
     }
     if (t.closest('.js-mn2-sesion')) { formSesion(); return; }
+    if (t.closest('.js-mn2-secciones')) { formSecciones(); return; }
+    if ((b = t.closest('.js-mn2-ir'))) { ev.preventDefault(); var dest = document.getElementById(b.getAttribute('href').slice(1)); if (dest) dest.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (t.closest('.js-mn2-tema-nuevo')) { formTema(null); return; }
     if ((b = t.closest('.js-mn2-tema'))) { formTema((st_.datos.temas || []).filter(function (x) { return x.tema_id === b.getAttribute('data-id'); })[0]); return; }
     if (t.closest('.js-mn2-comp-nuevo')) { formCompromiso(null); return; }
@@ -754,7 +879,7 @@
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     var el = ev.target;
     if (!el.closest || !el.closest('#calidad-v2[data-vista="' + VISTA + '"], #podcast-mn2[data-vista="' + VISTA + '"]')) return;
-    if (el.classList.contains('js-mn2-comp') || el.classList.contains('js-mn2-tema')) { ev.preventDefault(); el.click(); }
+    if (el.classList.contains('js-mn2-comp') || el.classList.contains('js-mn2-tema') || el.classList.contains('js-mn2-secciones')) { ev.preventDefault(); el.click(); }
   });
 
   window.SigsoCalidadMinutasV2 = {

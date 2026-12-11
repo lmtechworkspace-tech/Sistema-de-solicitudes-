@@ -88,7 +88,7 @@
 .mn2-g-cancelado .mn2-grupo__cab { background: linear-gradient(90deg, #6B7280, #9CA3AF); }
 
 /* Filas */
-.mn2-fila { display: grid; grid-template-columns: 22px 26px minmax(0, 1fr) minmax(120px, 200px) 112px; gap: 10px; align-items: center; padding: 8px 16px;
+.mn2-fila { display: grid; grid-template-columns: 22px 26px minmax(0, 1fr) minmax(120px, 190px) 150px; gap: 10px; align-items: center; padding: 8px 16px;
   border-top: 1px solid #EDF1F6; break-inside: avoid; font-size: .8125rem; transition: background .15s; }
 .mn2-fila:first-of-type { border-top: 0; }
 .mn2-fila:nth-child(even) { background: #FBFCFE; }
@@ -116,6 +116,7 @@
 .mn2-plazo b { font: 600 .75rem/1.2 var(--fuente); color: var(--ink); }
 .mn2-plazo span { font-size: .6875rem; color: var(--mut); }
 .mn2-plazo--tarde b, .mn2-plazo--tarde span { color: var(--ma); }
+.mn2-plazo small { white-space: normal; font-size: .65625rem; line-height: 1.3; color: var(--mut); max-width: 150px; }
 .mn2-fila--hecho { background: #F2FAF5 !important; }
 .mn2-fila--hecho .mn2-check { background: var(--ok); border-color: var(--ok); }
 .mn2-fila--hecho .mn2-check svg { opacity: 1; }
@@ -202,6 +203,87 @@
 .mn2-dvf__ops { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 6px 8px; align-items: center; }
 .mn2-dvf__linea { font: 600 .875rem/1.3 var(--fuente); color: var(--sx-texto); }
 .mn2-dvf__paso { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 var(--sx-e-3); }
+
+/* ---------- Formato «como el Word» (2026-12-11) ---------- */
+/* Marcas de duda: «(dudoso)», «(sugerido)», «(no queda claro…)». */
+.mn2-duda { color: #8A6D3B; background: #FBF3E2; border-radius: 4px; padding: 0 4px; font-size: .92em; font-style: italic; }
+.mn2-doc em { font-style: italic; }
+/* Ficha de datos de la reunión */
+.mn2-ficha { margin-top: 12px; border: 1px solid var(--ln); border-radius: 10px; overflow: hidden; break-inside: avoid; }
+.mn2-ficha__f { display: grid; grid-template-columns: 170px minmax(0, 1fr); border-top: 1px solid var(--ln); }
+.mn2-ficha__f:first-child { border-top: 0; }
+.mn2-ficha__f span { background: var(--sf); padding: 8px 14px; font: 700 .6875rem/1.4 var(--fuente); letter-spacing: .08em; text-transform: uppercase; color: var(--mut); display: flex; align-items: center; }
+.mn2-ficha__f b { padding: 8px 14px; font: 500 .8438rem/1.45 var(--fuente); color: var(--ink); }
+/* Índice de temas */
+.mn2-indice { margin-top: 14px; border: 1px solid var(--ln); border-radius: 10px; padding: 12px 16px 10px; background: #fff; break-inside: avoid; }
+.mn2-indice__k { display: block; font: 700 .625rem/1 var(--fuente); letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin-bottom: 8px; }
+.mn2-indice ol { margin: 0; padding: 0; list-style: none; counter-reset: ind; columns: 2; column-gap: 28px; }
+.mn2-indice li { counter-increment: ind; display: flex; gap: 8px; align-items: baseline; padding: 3px 0; break-inside: avoid; font-size: .8438rem; }
+.mn2-indice li::before { content: counter(ind); flex: none; width: 20px; height: 20px; border-radius: 5px; background: var(--sf2); color: var(--nv); font: 700 .6875rem/20px var(--fuente); text-align: center; }
+.mn2-indice a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.mn2-indice a:hover { color: var(--bl); text-decoration: underline; }
+/* Tema: tarjeta con su número y cuerpo con sangría */
+.mn2-tema { border: 1px solid var(--ln); border-radius: 12px; padding: 14px 18px 12px; background: #fff; scroll-margin-top: 90px; }
+.mn2-tema__intro { background: var(--sf); border-radius: 8px; padding: 8px 12px; color: var(--ink); line-height: 1.5; }
+.mn2-tema__cuerpo { padding-left: 2px; }
+.mn2-tema ul ul { margin: 2px 0 4px; padding-left: 18px; }
+.mn2-tema ul ul li::marker { color: #9AA8BA; content: "– "; }
+.mn2-tema h4 { border-top: 1px dashed var(--ln); padding-top: 10px; }
+.mn2-tema__cuerpo > h4:first-child { border-top: 0; padding-top: 0; margin-top: 6px; }
+/* Tablas dentro del desarrollo */
+.mn2-tabla { margin: 8px 0 10px; border: 1px solid var(--ln); border-radius: 9px; overflow: hidden; break-inside: avoid; }
+.mn2-tabla table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.mn2-tabla th { background: var(--nv); color: #fff; text-align: left; font: 700 .6875rem/1.3 var(--fuente); letter-spacing: .06em; text-transform: uppercase; padding: 7px 12px; }
+.mn2-tabla td { padding: 7px 12px; border-top: 1px solid #EDF1F6; vertical-align: top; }
+.mn2-tabla tr:nth-child(even) td { background: #FBFCFE; }
+.mn2-tabla td:first-child { font-weight: 600; }
+/* Cierre */
+.mn2-cierre { margin-top: 16px; border-left: 4px solid var(--mut); background: var(--sf); border-radius: 0 10px 10px 0; padding: 10px 16px; break-inside: avoid; }
+.mn2-cierre__k { display: block; font: 700 .625rem/1 var(--fuente); letter-spacing: .12em; text-transform: uppercase; color: var(--mut); margin-bottom: 4px; }
+.mn2-cierre p { margin: 2px 0; }
+/* Área del compromiso */
+.mn2-area { display: inline-block; font: 700 .5938rem/1.5 var(--fuente); letter-spacing: .06em; text-transform: uppercase; color: var(--nv); background: var(--sf2); border-radius: 4px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
+.mn2-fila--hecho .mn2-area { opacity: .6; }
+/* Fechas, pendientes y dudas */
+.mn2-h2 .mn2-tema__editar { margin-bottom: -2px; }
+.mn2-bloque { border: 1px solid var(--ln); border-radius: 12px; padding: 12px 16px; background: #fff; margin-top: 12px; break-inside: avoid; }
+.mn2-bloque__t { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 700 .9375rem/1.2 var(--fuente); color: var(--nv); }
+.mn2-bloque__t .sigso-ico, .mn2-bloque__t svg { color: var(--bl); }
+.mn2-bloque__t small { margin-left: auto; font: 700 .75rem/1 var(--fuente); color: var(--mut); }
+.mn2-linea { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+.mn2-linea::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--sf2); }
+.mn2-linea li { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; padding: 5px 0 5px 24px; position: relative; font-size: .8438rem; break-inside: avoid; }
+.mn2-linea li::before { content: ""; position: absolute; left: 1px; top: 10px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--bl); }
+.mn2-linea__f { font-weight: 700; color: var(--nv); }
+.mn2-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mn2-dos .mn2-bloque { margin-top: 12px; }
+.mn2-pend, .mn2-dudas { list-style: none; margin: 0; padding: 0; }
+.mn2-pend li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; border-top: 1px solid #EDF1F6; font-size: .8438rem; }
+.mn2-pend li:first-child { border-top: 0; }
+.mn2-pend .mn2-check { flex: none; margin-top: 1px; }
+.mn2-pend--hecho .mn2-check { background: var(--ok); border-color: var(--ok); }
+.mn2-pend--hecho .mn2-check svg { opacity: 1; }
+.mn2-pend--hecho > span:last-child { color: #7C8A99; text-decoration: line-through; }
+.mn2-bloque--duda { background: #FFFCF5; border-color: #F0E2C2; }
+.mn2-bloque--duda .mn2-bloque__t, .mn2-bloque--duda .mn2-bloque__t svg { color: #8A6D3B; }
+.mn2-dudas li { position: relative; padding: 5px 0 5px 20px; font-size: .8438rem; border-top: 1px solid #F3E9D2; }
+.mn2-dudas li:first-child { border-top: 0; }
+.mn2-dudas li::before { content: "?"; position: absolute; left: 0; top: 6px; width: 14px; height: 14px; border-radius: 50%; background: #F0E2C2; color: #8A6D3B; font: 800 .625rem/14px var(--fuente); text-align: center; }
+/* Avance respecto de la reunión anterior */
+.mn2-av__intro { margin: 0 0 8px; color: var(--mut); }
+.mn2-av { border: 1px solid var(--ln); border-radius: 10px; overflow: hidden; }
+.mn2-av__f { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid #EDF1F6; break-inside: avoid; }
+.mn2-av__f:first-child { border-top: 0; }
+.mn2-av__a { padding: 8px 14px; font-weight: 600; font-size: .8438rem; border-left: 4px solid var(--c, var(--nv)); }
+.mn2-av__e { padding: 8px 14px; font-size: .8438rem; background: var(--fondo, #fff); }
+.mn2-av--ok { --c: var(--ok); --fondo: #F2FAF5; } .mn2-av--wa { --c: var(--wa); --fondo: #FFFBF2; }
+.mn2-av--mu { --c: #9AA8BA; --fondo: #F7F8FA; } .mn2-av--nv { --c: var(--bl); --fondo: #fff; }
+@media screen and (max-width: 860px) {
+  .mn2-ficha__f, .mn2-linea li, .mn2-av__f { grid-template-columns: 1fr; }
+  .mn2-dos { grid-template-columns: 1fr; }
+  .mn2-indice ol { columns: 1; }
+  .mn2-tema { padding: 12px 12px 10px; }
+}
 
 /* En papel: la hoja sin marco (el PDF ya es la hoja) y siempre el diseño ancho. */
 @media print {

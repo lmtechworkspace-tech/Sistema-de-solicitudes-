@@ -120,7 +120,7 @@ function vistaCompromiso_(c, tareas, nombres, hoy) {
   return {
     compromiso_id: c.compromiso_id, numero: Number(c.numero) || 0, sesion_id: c.sesion_id || '', texto: c.texto,
     responsables, plazo_texto: c.plazo_texto || '', fecha_limite: fecha_(c.fecha_limite), en_curso: verdadero_(c.en_curso),
-    nota: c.nota || '', actividad_id: c.actividad_id || '', hecho_por: c.hecho_por || '',
+    nota: c.nota || '', tema: c.tema || '', actividad_id: c.actividad_id || '', hecho_por: c.hecho_por || '',
     estado: e.estado, hecho_en: e.hecho_en, fecha: e.fecha, vencido: e.vencido, tarea: e.tarea
   };
 }
@@ -174,7 +174,7 @@ function vistaMinuta_(db, m, contexto, p, opts) {
   return {
     minuta_id: m.minuta_id, correlativo: m.correlativo, titulo: m.titulo, subtitulo: m.subtitulo || '', fecha: fecha_(m.fecha),
     objetivo: m.objetivo || '', resumen: m.resumen || '', participantes,
-    sesiones: arreglo_(m.sesiones), temas: arreglo_(m.temas), estado: m.estado || 'ABIERTA',
+    sesiones: arreglo_(m.sesiones), temas: arreglo_(m.temas), secciones: limpiarSecciones_(m.secciones), estado: m.estado || 'ABIERTA',
     creado_por: m.creado_por, actualizado_en: m.actualizado_en || m.fecha_creacion || '',
     compromisos, avance: resumen_(compromisos), hoy,
     sin_cuenta: Object.keys(libres).sort().map((n) => ({ nombre: n, sugerido: sugerirCuenta_(n, nombres) })),
@@ -243,6 +243,28 @@ function limpiarTemas_(lista, sesiones) {
     titulo: texto_(x && x.titulo, 200), intro: texto_(x && x.intro, 1500), cuerpo: texto_(x && x.cuerpo, 12000) }))
     .filter((x) => x.titulo).slice(0, 80);
 }
+// Las secciones del formato «como el Word» (2026-12-11): ficha de datos,
+// fechas mencionadas, pendientes, dudas abiertas, avance respecto de la
+// reunión anterior y cierre. Todas opcionales.
+function objeto_(v) {
+  if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  if (typeof v === 'string' && v.trim().charAt(0) === '{') { try { const x = JSON.parse(v); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch (e) { return {}; } }
+  return {};
+}
+function limpiarSecciones_(v) {
+  const s = objeto_(v);
+  const av = objeto_(s.avance);
+  return {
+    ficha: arreglo_(s.ficha).map((x) => ({ k: texto_(x && x.k, 80), v: texto_(x && x.v, 600) })).filter((x) => x.k && x.v).slice(0, 20),
+    fechas: arreglo_(s.fechas).map((x) => ({ cuando: texto_(x && x.cuando, 120), que: texto_(x && x.que, 400) })).filter((x) => x.cuando || x.que).slice(0, 60),
+    pendientes: arreglo_(s.pendientes).map((x) => (typeof x === 'string' ? { texto: texto_(x, 400), hecho: false } : { texto: texto_(x && x.texto, 400), hecho: verdadero_(x && x.hecho) }))
+      .filter((x) => x.texto).slice(0, 60),
+    dudas: arreglo_(s.dudas).map((x) => texto_(typeof x === 'string' ? x : x && x.texto, 400)).filter(Boolean).slice(0, 60),
+    avance: { titulo: texto_(av.titulo, 160), intro: texto_(av.intro, 600),
+      filas: arreglo_(av.filas).map((x) => ({ acuerdo: texto_(x && x.acuerdo, 300), estado: texto_(x && x.estado, 600) })).filter((x) => x.acuerdo).slice(0, 60) },
+    cierre: texto_(s.cierre, 2000)
+  };
+}
 function limpiarResponsables_(lista) {
   return arreglo_(lista).map((r) => (typeof r === 'string' ? { email: r.indexOf('@') !== -1 ? norm_(r) : '', nombre: r.indexOf('@') !== -1 ? '' : texto_(r, 120) }
     : { email: norm_(r && r.email), nombre: texto_(r && r.nombre, 120) })).filter((r) => r.email || r.nombre).slice(0, 8);
@@ -260,7 +282,7 @@ function crear(db, data, contexto) {
   const m = {
     minuta_id: uuid_(), correlativo: 'MIN-' + anio + '-' + String(n).padStart(2, '0'), titulo, subtitulo: texto_(d.subtitulo, 300), fecha,
     objetivo: texto_(d.objetivo, 600), resumen: texto_(d.resumen, 3000), participantes: limpiarParticipantes_(d.participantes),
-    sesiones, temas: limpiarTemas_(d.temas, sesiones), estado: 'ABIERTA', creado_por: norm_(contexto.email), fecha_creacion: ahora_(),
+    sesiones, temas: limpiarTemas_(d.temas, sesiones), secciones: limpiarSecciones_(d.secciones), estado: 'ABIERTA', creado_por: norm_(contexto.email), fecha_creacion: ahora_(),
     actualizado_por: norm_(contexto.email), actualizado_en: ahora_(), activa: true
   };
   agregarFila_(db, 'MINUTAS', m);
@@ -278,6 +300,8 @@ function guardar(db, data, contexto) {
   if (d.objetivo !== undefined) cambios.objetivo = texto_(d.objetivo, 600);
   if (d.resumen !== undefined) cambios.resumen = texto_(d.resumen, 3000);
   if (d.participantes !== undefined) cambios.participantes = limpiarParticipantes_(d.participantes);
+  // Las secciones se guardan por partes: lo que no viene se conserva.
+  if (d.secciones !== undefined) cambios.secciones = limpiarSecciones_(Object.assign({}, limpiarSecciones_(ok.m.secciones), objeto_(d.secciones)));
   const sesiones = d.sesiones !== undefined ? limpiarSesiones_(d.sesiones, cambios.fecha || fecha_(ok.m.fecha)) : arreglo_(ok.m.sesiones);
   if (d.sesiones !== undefined) cambios.sesiones = sesiones;
   if (d.temas !== undefined || d.sesiones !== undefined) cambios.temas = limpiarTemas_(d.temas !== undefined ? d.temas : ok.m.temas, sesiones);
@@ -331,6 +355,7 @@ async function guardarCompromiso(db, data, contexto) {
     fecha_limite: d.fecha_limite !== undefined ? fecha_(d.fecha_limite) : fecha_(previo && previo.fecha_limite),
     en_curso: d.en_curso !== undefined ? verdadero_(d.en_curso) : verdadero_(previo && previo.en_curso),
     nota: d.nota !== undefined ? texto_(d.nota, 600) : ((previo && previo.nota) || ''),
+    tema: d.tema !== undefined ? texto_(d.tema, 60) : ((previo && previo.tema) || ''),
     sesion_id: sesiones.some((s) => s.sesion_id === d.sesion_id) ? d.sesion_id : ((previo && previo.sesion_id) || (sesiones.length ? sesiones[sesiones.length - 1].sesion_id : ''))
   };
   if (d.fecha_limite && !fila.fecha_limite) return errorValidacion_('fecha_limite', 'La fecha no es válida.');
@@ -491,5 +516,5 @@ async function crearDesdePlantilla(db, data, contexto) {
 module.exports = {
   listar, obtener, crear, guardar, guardarCompromiso, marcarCompromiso, eliminarCompromiso, vincularPersonas, eliminar, importar,
   plantillas, crearDesdePlantilla,
-  estadoCompromiso_, sugerirCuenta_, vistaMinuta_, permisos_, permisosMinuta_, involucrado_, ESTADO, ORIGEN_TAREA
+  estadoCompromiso_, sugerirCuenta_, vistaMinuta_, limpiarSecciones_, permisos_, permisosMinuta_, involucrado_, ESTADO, ORIGEN_TAREA
 };

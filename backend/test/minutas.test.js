@@ -231,3 +231,29 @@ test('plantilla: un paso cuya fecha ya pasó queda para hoy', () => {
   assert.equal(a.compromisos[0].plazo_texto, 'G−21');
   assert.equal(a.compromisos.find((c) => c.plazo_texto === 'Día de grabación').fecha_limite, '2026-12-10');
 });
+
+test('secciones como el Word (ficha, fechas, pendientes, dudas, avance, cierre) y tema del compromiso', async () => {
+  const db = crearDb();
+  const r = await M.importar(db, {
+    minuta: { titulo: 'Reunión semanal', fecha: '2026-12-11',
+      secciones: { ficha: [{ k: 'Reunión', v: 'Google Meet' }, { k: '', v: 'sin clave se descarta' }],
+        fechas: [{ cuando: '16-12-2026', que: 'Parte la migración' }],
+        pendientes: ['Confirmar la hora', { texto: 'Cerrar la lista', hecho: true }],
+        dudas: ['¿Persona fija?'], avance: { titulo: 'Avance del 07-12', filas: [{ acuerdo: 'Reunión semanal', estado: 'Se hizo' }] }, cierre: 'Terminó a las 13:03.' } },
+    compromisos: [{ texto: 'Revisar precios', responsables: [{ nombre: 'Camila' }], tema: 'Comercial' }]
+  }, SGC);
+  let v = M.obtener(db, { minuta_id: r.minuta_id }, SGC);
+  assert.deepEqual(v.secciones.ficha, [{ k: 'Reunión', v: 'Google Meet' }]);
+  assert.equal(v.secciones.pendientes[1].hecho, true);
+  assert.equal(v.secciones.avance.filas[0].estado, 'Se hizo');
+  assert.equal(v.secciones.cierre, 'Terminó a las 13:03.');
+  assert.equal(v.compromisos[0].tema, 'Comercial');
+  // Guardar solo una parte conserva el resto.
+  M.guardar(db, { minuta_id: r.minuta_id, secciones: { dudas: ['Otra duda'] } }, SGC);
+  v = M.obtener(db, { minuta_id: r.minuta_id }, SGC);
+  assert.deepEqual(v.secciones.dudas, ['Otra duda']);
+  assert.equal(v.secciones.fechas.length, 1);
+  // Una minuta antigua (sin secciones) sigue funcionando.
+  const vieja = M.crear(db, { titulo: 'Vieja', fecha: '2026-12-01' }, SGC);
+  assert.deepEqual(M.obtener(db, { minuta_id: vieja.minuta_id }, SGC).secciones.fechas, []);
+});

@@ -928,17 +928,22 @@ const COLUMNAS = {
   // `participantes` = [{ email, nombre, cargo }] (email vacío = sin cuenta).
   // `sesiones` = [{ sesion_id, fecha, titulo }] (la reunión y sus seguimientos).
   // `temas` = [{ tema_id, sesion_id, titulo, intro, cuerpo }] (cuerpo en texto
-  // con viñetas «- », subtítulos «## » y negritas «**x**»).
+  // con viñetas «- » (con sangría, sub-viñeta), subtítulos «## », tablas
+  // «| a | b |», negritas «**x**» y cursivas «*x*»).
+  // `secciones` (2026-12-11, formato como el Word de la minuta) = { ficha:
+  // [{ k, v }], fechas: [{ cuando, que }], pendientes: [{ texto, hecho }],
+  // dudas: [texto], avance: { titulo, intro, filas: [{ acuerdo, estado }] },
+  // cierre: texto }. Un compromiso puede llevar `tema` (área: GDE, Imagen…).
   MINUTAS: [
     'minuta_id', 'correlativo', 'titulo', 'subtitulo', 'fecha', 'objetivo', 'resumen', 'participantes', 'sesiones', 'temas',
-    'estado', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
+    'secciones', 'estado', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'
   ],
   // Un compromiso de la minuta. `responsables` = [{ email, nombre }]: el
   // primero con cuenta recibe la TAREA (actividad_id) cuando hay fecha; desde
   // ahí el estado lo manda la tarea. Sin tarea, se marca a mano (hecho_en).
   MINUTA_COMPROMISOS: [
     'compromiso_id', 'minuta_id', 'numero', 'sesion_id', 'texto', 'responsables', 'plazo_texto', 'fecha_limite',
-    'en_curso', 'actividad_id', 'hecho_en', 'hecho_por', 'nota', 'creado_por', 'fecha_creacion', 'activa'
+    'en_curso', 'actividad_id', 'hecho_en', 'hecho_por', 'nota', 'tema', 'creado_por', 'fecha_creacion', 'activa'
   ],
   // DERIVACIÓN A COMERCIAL de una minuta (2026-12-05, podcast): lo que el
   // entrevistador anotó para comercial (invitado, acuerdos, contactos,
