@@ -258,7 +258,7 @@
     var r = rango(k), g = rb_[k].g || {}, max = g.meses_max || 12;
     n.className = 'fin2-ayuda js-rb-nota';
     if (!r.n) { n.textContent = '«Hasta» no puede ser antes de «Desde».'; n.classList.add('fin2-robot__nota--mal'); return; }
-    if (r.n > max) { n.textContent = max === 1 ? 'El programa del PC todavía no sabe traer varios meses (se actualiza solo en unos minutos): pide un mes.' : 'Hasta ' + max + ' meses por pedido (elegiste ' + r.n + ').'; n.classList.add('fin2-robot__nota--mal'); return; }
+    if (r.n > max) { n.textContent = max === 1 ? (g.conectado === false ? 'El robot del PC de la oficina no está conectado: enciende el programa en ese PC y vuelve a abrir esta pantalla.' : 'El programa del PC todavía no sabe traer varios meses (se actualiza solo en unos minutos): pide un mes.') : 'Hasta ' + max + ' meses por pedido (elegiste ' + r.n + ').'; n.classList.add('fin2-robot__nota--mal'); return; }
     n.textContent = r.n === 1 ? nombreMes(r.desde) + ' · un mes' : r.n + ' meses (' + nombreMes(r.desde) + ' a ' + nombreMes(r.hasta) + ') · una sola entrada ' + ROBOTS[k].sitio;
   }
   function atajo(k, n) {
@@ -286,7 +286,7 @@
     var r = rango(k), max = (S.g && S.g.meses_max) || 12;
     var rut = c.querySelector('.js-rb-rut'), clave = c.querySelector('.js-rb-clave'), empresa = c.querySelector('.js-rb-empresa').value.trim();
     if (!r.n) { x_.aviso('Revisa el rango de meses: «Hasta» no puede ser antes de «Desde».', 'error'); return; }
-    if (r.n > max) { x_.aviso(max === 1 ? 'El programa del PC todavía no sabe traer varios meses: pide un mes.' : 'Hasta ' + max + ' meses por pedido.', 'error'); return; }
+    if (r.n > max) { x_.aviso(max === 1 ? (S.g && S.g.conectado === false ? 'El robot del PC de la oficina no está conectado: enciende el programa en ese PC.' : 'El programa del PC todavía no sabe traer varios meses: pide un mes.') : 'Hasta ' + max + ' meses por pedido.', 'error'); return; }
     if (k === 'sii' && clave.value && !empresa) { x_.aviso('Escribe el RUT de la empresa con que se entra al SII.', 'error'); return; }
     if (k === 'bci' && clave.value && rutEmpresa(rut.value) && !robotIniciar.confirmado) {
       U.confirmar({ titulo: 'Ese RUT parece de una empresa', boton: 'Sí, entrar con ese RUT',

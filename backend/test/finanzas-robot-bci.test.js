@@ -228,7 +228,11 @@ function sitio() {
         : '<select><option>4</option></select>';
       const anio = '<div class="cuenta">Cuenta Corriente N° 00000000 <bci-anio></bci-anio></div>';
       const conChat = visto.conChat ? '<iframe src="http://127.0.0.2:' + chat.address().port + '/" style="position:fixed;right:8px;bottom:8px;width:120px;height:60px"></iframe>' : '';
-      return html(res, menuReal + '<h2>Cartola Histórica</h2>' + anio + conChat + '<table><thead><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr></thead><tbody id="cuerpo"></tbody></table>' +
+      // 10-12-2026, BCI real: hay una SEGUNDA paginación escondida muy a la izquierda (x = −49073), antes de la de verdad;
+      // apretarla no cambia la lista.
+      const fantasma = '<div style="position:absolute;left:-49000px;top:0;width:400px">Filas por página <span>4</span> <span>de 2</span>' +
+        '<div class="table-paginator-next" style="display:inline-block;width:20px;cursor:pointer" onclick="fetch(\'/fantasma\')">›</div></div>';
+      return html(res, menuReal + '<h2>Cartola Histórica</h2>' + anio + conChat + fantasma + '<table><thead><tr><th>Mes</th><th>Fecha</th><th>Nº de cartola</th><th>Ver Cartola</th></tr></thead><tbody id="cuerpo"></tbody></table>' +
         '<div class="banner"><button aria-label="Siguiente" onclick="fetch(\'/carrusel\')">' + svg('M1 1') + '</button></div>' +
         '<div class="paginador" style="display:flex;align-items:center;gap:8px">Filas por página ' + filas + '<bci-paginador></bci-paginador></div>' +
         '<script>var DATOS = { 2026: ' + JSON.stringify(CARTOLAS) + ', 2025: ' + JSON.stringify(CARTOLAS_2025) + ' }, C = DATOS[2026], p = 1, por = 4, listos = false;' +
@@ -242,14 +246,17 @@ function sitio() {
         ' function total() { return Math.ceil(C.length / por); }' +
         ' function enlazar() { document.querySelectorAll(".ver").forEach(function (td) { td.onclick = function () { location.href = "/detalle-bci?n=" + td.dataset.n; }; }); }' +
         ' function ver() { document.getElementById("cuerpo").innerHTML = C.slice((p - 1) * por, p * por).map(function (c) { return "<tr><td>" + c[0] + "</td><td>" + c[1] + "</td><td>" + c[2] + "</td><td class=\\"ver\\" data-n=\\"" + c[2] + "\\"><i>arrow_forward</i> Ver detalles</td></tr>"; }).join("");' +
-        ' R.getElementById("num").textContent = p; R.getElementById("de").textContent = "de " + total(); R.getElementById("sig").disabled = p >= total(); R.getElementById("ant").disabled = p <= 1; if (listos) enlazar(); }' +
+        ' R.getElementById("num").textContent = p; R.getElementById("de").textContent = "de " + total(); R.getElementById("sig").className = p >= total() ? "table-paginator-next disable" : "table-paginator-next"; R.getElementById("ant").disabled = p <= 1; if (listos) enlazar(); }' +
         ' R.getElementById("sig").onclick = function () { if (p < total()) { p++; ver(); } }; R.getElementById("ant").onclick = function () { if (p > 1) { p--; ver(); } };' +
         ' R.getElementById("ult").onclick = function () { fetch("/ultima-pagina"); p = total(); ver(); };' +
-        ' var F = document.querySelector("bci-filas"); if (F) { var Q = F.attachShadow({ mode: "closed" });' +
+        // Como el BCI real al volver por el menú: «Filas por página» se vuelve a dibujar un momento después (la pieza
+        // que se leyó primero deja de existir).
+        ' function montarFilas() { var F0 = document.querySelector("bci-filas"); if (!F0) return; var F = document.createElement("bci-filas"); F0.replaceWith(F); var Q = F.attachShadow({ mode: "closed" });' +
         '  Q.innerHTML = \'<span style="position:relative;display:inline-block"><span id="val" style="cursor:pointer;padding:4px 10px;border:1px solid #888">4</span>' +
         '<div id="ops" style="display:none;position:absolute;bottom:28px;left:0;background:#fff;border:1px solid #888"><div style="cursor:pointer;padding:4px 10px">4</div><div style="cursor:pointer;padding:4px 10px">20</div><div style="cursor:pointer;padding:4px 10px">100</div></div></span>\';' +
         '  Q.getElementById("val").onclick = function () { Q.getElementById("ops").style.display = "block"; };' +
         '  Q.querySelectorAll("#ops div").forEach(function (d) { d.onclick = function () { por = +d.textContent; Q.getElementById("val").textContent = d.textContent; Q.getElementById("ops").style.display = "none"; p = 1; fetch("/filas?n=" + por); ver(); }; }); }' +
+        ' montarFilas(); setTimeout(montarFilas, 700);' +
         ' ver(); setTimeout(function () { listos = true; enlazar(); }, 2500);</script>');
     }
     if (u.pathname === '/detalle-bci') {
@@ -287,6 +294,7 @@ function sitio() {
       return res.end('PK-falso-' + u.searchParams.get('n'));
     }
     if (u.pathname === '/login-captcha') return html(res, '<iframe src="/recaptcha/api2/anchor?size=normal" style="width:304px;height:78px"></iframe>');
+    if (u.pathname === '/fantasma') { visto.fantasma = (visto.fantasma || 0) + 1; res.writeHead(204); return res.end(); }
     if (u.pathname === '/anio') { visto.anios = (visto.anios || []).concat(u.searchParams.get('a')); res.writeHead(204); return res.end(); }
     if (u.pathname === '/filas') { visto.filas = u.searchParams.get('n'); res.writeHead(204); return res.end(); }
     if (u.pathname === '/carrusel') { visto.carrusel = (visto.carrusel || 0) + 1; res.writeHead(204); return res.end(); }
@@ -438,6 +446,8 @@ test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas d
     assert.equal(cien.estado, 'OK', cien.mensaje + ' ' + l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.deepEqual(cien.archivos.map((x) => x.numero), ['018', '019']);
     assert.equal(visto.filas, '100');
+    // Al volver a la lista por el menú (vuelve a 4 filas y se redibuja), «Filas por página» se pone otra vez en 100.
+    assert.ok(l2.filter((x) => /Filas por página: 4 → 100/.test(x)).length >= 2, l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.ok(l2.some((x) => /Filas por página: 4 → 100 \(4 → 5 filas\)/.test(x)), l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.ok(!l2.some((x) => /página siguiente|se apretó/.test(x)) && l2.some((x) => /ya es la última página/.test(x)), 'con 100 filas no pagina: ' + l2.filter((x) => /lista de cartolas/.test(x)).join(' | '));
     assert.match(r.mensaje, /4 cartolas descargadas de 2026-08 a 2026-09/);
@@ -456,5 +466,6 @@ test('varios meses (12-11-2026): una sola entrada al banco, todas las cartolas d
     assert.ok(visto.anios.length >= 1 && visto.anios.every((x) => x === '2025'), 'eligió los años: ' + visto.anios.join(','));
     assert.ok(l3.some((x) => /año 2026 → 2025/.test(x)), lineas3);
     assert.ok(Date.now() - t0 < 150000, 'el chat colgado no hizo esperar: ' + Math.round((Date.now() - t0) / 1000) + ' s');
+    assert.ok(!visto.fantasma, 'nunca aprieta la paginación escondida fuera de la pantalla');
   } finally { S.close(); }
 });

@@ -174,7 +174,7 @@ function paginaSiguiente_(describir) {
   const padre = (n) => n.parentElement || (n.parentNode && n.parentNode.host) || null;
   const apagado = (el) => {
     for (let n = el, k = 0; n && n.nodeType === 1 && k < 3; n = padre(n), k++) {
-      if (n.disabled || n.getAttribute('aria-disabled') === 'true' || n.hasAttribute('disabled') || /(^|[\s_-])(disabled|inactive)\b|deshabilitad/i.test(clase(n))) return true;
+      if (n.disabled || n.getAttribute('aria-disabled') === 'true' || n.hasAttribute('disabled') || /(^|[\s_-])(disabled?|inactive)\b|deshabilitad/i.test(clase(n))) return true;
       if (getComputedStyle(n).pointerEvents === 'none') return true;
     }
     return false;
@@ -665,7 +665,10 @@ function anioDe_(filas) {
 /** Con la lista a la vista: «Filas por página» al máximo (100) y se anotan su año y su página. */
 async function prepararLista_(S, receta, filas) {
   // 10-12-2026, idea de la oficina: con 100 filas el año entero queda en una página. Si no resulta, se pagina.
-  const r = await filasAlMaximo_(S.page);
+  let r = await filasAlMaximo_(S.page);
+  // 10-12-2026, BCI real: al volver por el menú el banco redibuja la lista en ese mismo momento (la pieza leída deja de
+  // existir, o la paginación aún no aparece). Se reintenta unas veces antes de seguir con 10 filas.
+  for (let k = 0; k < 4 && !r.ok && /no hay|no pudo leer|no se vio|no está/i.test(r.detalle); k++) { await espera_(1500); r = await filasAlMaximo_(S.page); }
   if (r.ok) {
     const antes = filas.length;
     const mas = await hasta_(async () => { await adoptar_(S); const l = await enAlguno_(S.page, filasCartola_); return l && l.length > antes ? l : null; }, 10000, 'lista con más filas').catch(() => null);
@@ -683,7 +686,8 @@ async function prepararLista_(S, receta, filas) {
  */
 async function cambiarAnio_(S, receta, anio, periodo) {
   anio = String(anio);
-  const r = await anioLista_(S.page, anio);
+  let r = await anioLista_(S.page, anio);
+  for (let k = 0; k < 3 && !r.ok && /no se vio|no pudo leer/i.test(r.detalle); k++) { await espera_(1500); r = await anioLista_(S.page, anio); }
   S.registro('lista de cartolas: ' + r.detalle);
   if (!r.ok) { S.avisosAnio = (S.avisosAnio || []).concat(r.detalle); return null; }
   const filas = await hasta_(async () => {
@@ -721,6 +725,19 @@ async function cajaChrome_(c, n) {
   } catch (e) { return null; }
 }
 const textoChrome_ = (n) => String(n.nodeValue || '').replace(/\s+/g, ' ').trim();
+/**
+ * El primer texto que calce con `re` y que esté de verdad en pantalla (10-12-2026: el BCI real tiene una segunda
+ * paginación escondida muy a la izquierda, x = −49073; apretar esa no cambia la lista). Devuelve { i, b } o null.
+ */
+async function anclaVisible_(c, orden, re) {
+  for (let i = 0; i < orden.length; i++) {
+    const n = orden[i];
+    if (n.nodeType !== 3 || !re.test(textoChrome_(n))) continue;
+    const b = await cajaChrome_(c, n) || (i > 0 ? await cajaChrome_(c, orden[i - 1]) : null);
+    if (b && b.x >= -2 && b.x < 20000 && b.y > -20000) return { i, b };
+  }
+  return null;
+}
 /**
  * Clic DIRECTO en un nodo (10-12-2026): sin coordenadas del mouse. Antes el robot apretaba en un punto de la pantalla y,
  * si el elemento estaba bajo el borde (el menú de «Filas por página» se abre hacia abajo), el clic caía en lo que
@@ -782,10 +799,9 @@ async function filasAlMaximo_(page) {
   try {
     c = await page.createCDPSession();
     const orden = await arbolChrome_(c);
-    const f = orden.findIndex((n) => n.nodeType === 3 && /^filas por p[aá]gina:?$/i.test(textoChrome_(n)));
-    if (f < 0) return { ok: false, detalle: 'no hay «Filas por página»' };
-    const ancla = await cajaChrome_(c, orden[f]) || await cajaChrome_(c, orden[f - 1]);
-    if (!ancla) return { ok: false, detalle: '«Filas por página» no está a la vista' };
+    const hallado = await anclaVisible_(c, orden, /^filas por p[aá]gina:?$/i);
+    if (!hallado) return { ok: false, detalle: 'no hay «Filas por página» a la vista' };
+    const f = hallado.i, ancla = hallado.b;
     const tras = orden.slice(f + 1, f + 80);
     const sel = tras.find((n) => n.nodeName === 'SELECT');
     if (sel) {
@@ -829,7 +845,7 @@ async function anioLista_(page, anio) {
       const n = orden[i];
       if (n.nodeType !== 3 || !/^20\d{2}$/.test(textoChrome_(n))) continue;
       const b = await cajaChrome_(c, n);
-      if (b) { cuadro = { n, b, v: textoChrome_(n) }; break; }
+      if (b && b.x >= -2 && b.x < 20000 && b.y > -20000) { cuadro = { n, b, v: textoChrome_(n) }; break; }
     }
     if (!cuadro) return { ok: false, actual: null, detalle: 'no se vio el cuadro del año' };
     if (!anio || cuadro.v === String(anio)) return { ok: true, actual: cuadro.v, detalle: 'año ' + cuadro.v };
@@ -863,7 +879,8 @@ async function siguientePorChrome_(page, atras) {
     w(root);
     const attrs = (n) => { const o = {}; const a = n.attributes || []; for (let i = 0; i < a.length; i += 2) o[a[i]] = a[i + 1]; return o; };
     const texto = (n) => String(n.nodeValue || '').replace(/\s+/g, ' ').trim();
-    const i = orden.findIndex((n) => n.nodeType === 3 && /^(\d{1,3}\s*)?de\s*\d{1,3}$/i.test(texto(n)));
+    const hallado = await anclaVisible_(c, orden, /^(\d{1,3}\s*)?de\s*\d{1,3}$/i);
+    const i = hallado ? hallado.i : -1;
     if (i < 0) {
       const f = orden.findIndex((n) => n.nodeType === 3 && /filas por p/i.test(texto(n)));
       const despues = f < 0 ? [] : orden.slice(f + 1, f + 200).filter((n) => n.nodeType === 3 && texto(n) && texto(n).length <= 15).slice(0, 12).map(texto);
@@ -875,7 +892,7 @@ async function siguientePorChrome_(page, atras) {
         return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       } catch (e) { return null; }
     };
-    const ancla = await caja(orden[i]) || await caja(orden[i - 1]);
+    const ancla = hallado.b;
     if (!ancla) return { ok: false, detalle: 'Chrome vio «' + texto(orden[i]) + '» pero sin posición en pantalla' };
     const medio = ancla.y + ancla.h / 2;
     const cand = [];
@@ -894,7 +911,7 @@ async function siguientePorChrome_(page, atras) {
     const el = cand.find((k) => !/[uú]ltim|last|final|primer|first/i.test(k.a['aria-label'] || k.a.title || ''));
     const resumen = cand.slice(0, 4).map((k) => k.tag + (k.a.class ? '.' + k.a.class.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' x' + Math.round(k.b.x)).join(' · ');
     if (!el) return { ok: false, detalle: 'Chrome vio «' + texto(orden[i]) + '» pero ningún botón a su derecha' };
-    const apagado = 'disabled' in el.a || el.a['aria-disabled'] === 'true' || /(^|[\s_-])(disabled|inactive)\b|deshabilitad/i.test(el.a.class || '');
+    const apagado = 'disabled' in el.a || el.a['aria-disabled'] === 'true' || /(^|[\s_-])(disabled?|inactive)\b|deshabilitad/i.test(el.a.class || '');
     if (apagado) return { ok: false, detalle: 'la «›» está apagada (última página) · ' + resumen };
     await clicNodoChrome_(c, el.n, false);   // clic directo, sin coordenadas (10-12-2026)
     return { ok: true, detalle: 'por Chrome: ' + resumen };
