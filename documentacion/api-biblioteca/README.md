@@ -22,8 +22,9 @@ navegador: la clave no debe quedar visible en el código de una página.
 | Ruta | Qué devuelve |
 |---|---|
 | `GET /v1/biblioteca/videos` | Todos los videos disponibles |
-| `GET /v1/biblioteca/videos?empresa=RLD` | Filtrar por empresa: `GDE`, `RLD`, `HomePymes Digital`, `AyB`, `Vida de Contratistas` |
-| `GET /v1/biblioteca/videos?tipo=capacitacion` | Filtrar por tipo: `comercial`, `capacitacion`, `soporte`, `redes`, `curso` |
+| `GET /v1/biblioteca/videos?empresa=RLD` | Filtrar por empresa: `GDE`, `RLD`, `HomePymes Digital`, `AyB`, `Vida de Contratistas` (incluye el material interno de esa marca, si la clave lo recibe) |
+| `GET /v1/biblioteca/videos?tipo=capacitacion` | Filtrar por tipo: `comercial`, `capacitacion`, `soporte`, `redes`, `curso`, `interno` |
+| `GET /v1/biblioteca/videos?uso=interno` | Solo material interno (`uso=clientes`: solo el de clientes) |
 | `GET /v1/biblioteca/videos?desde=2026-12-01` | Solo los actualizados desde esa fecha (ISO) |
 | `GET /v1/biblioteca/videos/GDE-13` | Un video por su código |
 
@@ -40,6 +41,8 @@ Los filtros se pueden combinar.
     "no_disponibles": ["GDE-01", "GDE-02", "..."],
     "videos": [
       {
+        "uso": "clientes",
+        "marca": "GDE",
         "codigo": "GDE-13",
         "titulo": "Presentación para mandantes (v2)",
         "empresa": "GDE",
@@ -85,9 +88,19 @@ Los filtros se pueden combinar.
 
 ## Qué sale y qué no
 
-Sale lo mismo que el equipo puede enviar a un cliente: material **vigente**, con link,
-para todo el personal. **Nunca** salen los videos internos, los retirados, los que están
-en revisión ni los restringidos a ciertas áreas.
+Depende de la clave (lo decide un administrador en SIGSO):
+
+- **Solo clientes** (lo normal): lo que el equipo puede enviar a un cliente — material
+  **vigente**, con link, para todo el personal.
+- **Clientes + interno**: además, los videos **internos** del grupo (procesos, cómo
+  capacitar, etc.; códigos `INT-…`). Solo para plataformas internas, que no ven clientes.
+
+Cada video trae `uso`: `clientes` o `interno`. **Muéstrale a clientes solo los de
+`uso: "clientes"`.** En lo interno, `empresa` es `Interno` y la marca a la que pertenece
+viene en `marca` (por ejemplo `RLD`). `data.incluye_interno` dice qué recibe tu clave.
+
+**Nunca** salen los retirados, los que están en revisión ni los restringidos a ciertas
+personas o áreas.
 
 ## Estable y rápido
 

@@ -89,6 +89,34 @@ test('también salen los videos de YouTube (podcast) y los cursos web, sin desca
   assert.equal(web.ver, 'https://gde.ctrly.cl/curso');
 });
 
+test('lo interno sale solo a claves que lo tienen permitido, y nunca lo restringido a mano', () => {
+  const db = db_();
+  agregarFila_(db, 'BIBLIOTECA_MATERIAL', mat('INT-07', { empresa: 'Interno', tipo: 'interno', estado: 'INTERNO', grupo: 'Procesos internos RLD', publico: 'Equipo de Operaciones RLD' }));
+  agregarFila_(db, 'BIBLIOTECA_MATERIAL', mat('INT-02', { empresa: 'Interno', tipo: 'interno', estado: 'INTERNO', acceso_modo: 'restringido', acceso_areas: '["GERENCIA"]' }));
+  agregarFila_(db, 'BIBLIOTECA_MATERIAL', mat('INT-03', { empresa: 'Interno', tipo: 'interno', estado: 'RETIRADO' }));
+  // Clave solo de clientes: igual que antes.
+  const soloClientes = Api.listar(db, {});
+  assert.equal(soloClientes.data.incluye_interno, false);
+  assert.ok(!soloClientes.data.videos.some((v) => v.uso === 'interno'));
+  assert.ok(!soloClientes.data.no_disponibles.some((c) => /^INT/.test(c)));
+  assert.equal(Api.uno(db, 'INT-07').status, 404);
+  // Clave con lo interno: INT-01 (sin decisión) e INT-07 salen; INT-02 (restringido a Gerencia) e INT-03 (retirado) no.
+  const r = Api.listar(db, {}, { interno: true }).data;
+  assert.deepEqual(r.videos.filter((v) => v.uso === 'interno').map((v) => v.codigo).sort(), ['INT-01', 'INT-07']);
+  assert.ok(r.no_disponibles.includes('INT-02') && r.no_disponibles.includes('INT-03'));
+  const int7 = Api.uno(db, 'INT-07', { interno: true }).data;
+  assert.equal(int7.marca, 'RLD');
+  assert.equal(int7.tipo_nombre, 'Interno');
+  assert.ok(Api.listar(db, { empresa: 'RLD' }, { interno: true }).data.videos.some((v) => v.codigo === 'INT-07'), 'filtrar por RLD trae también lo interno de RLD');
+  assert.deepEqual(Api.listar(db, { uso: 'interno' }, { interno: true }).data.videos.map((v) => v.codigo).sort(), ['INT-01', 'INT-07']);
+  // Gestión del alcance: solo administración; se crea con o sin interno y se puede cambiar.
+  const c = Api.crearClave(db, { nombre: 'Intranet RLD', incluye_interno: 'true' }, ADM);
+  assert.equal(c.incluye_interno, true);
+  assert.equal(Api.cambiarAlcance(db, { clave_id: c.clave_id, incluye_interno: false }, DEV)._forbidden, true);
+  assert.equal(Api.cambiarAlcance(db, { clave_id: c.clave_id, incluye_interno: false }, ADM).incluye_interno, false);
+  assert.ok(typeof ACCIONES.alcanceClaveApiBiblioteca === 'function');
+});
+
 function pedir(puerto, ruta, cabeceras) {
   return fetch('http://127.0.0.1:' + puerto + ruta, { headers: cabeceras || {} }).then(async (r) => ({ status: r.status, etag: r.headers.get('etag'), cuerpo: r.status === 304 ? null : await r.json() }));
 }
@@ -111,6 +139,11 @@ test('HTTP: sin clave 401, con clave 200, ETag 304, revocada 401', async () => {
     const uno = await pedir(p, '/v1/biblioteca/videos/RLD-01', { Authorization: 'Bearer ' + clave });
     assert.equal(uno.cuerpo.data.codigo, 'RLD-01');
     assert.equal((await pedir(p, '/v1/biblioteca/videos/INT-01', { Authorization: 'Bearer ' + clave })).status, 404);
+    // Con permiso para lo interno, el mismo pedido trae INT-01 (cambia el ETag: no es 304).
+    Api.cambiarAlcance(db, { clave_id, incluye_interno: true }, ADM);
+    const conInt = await pedir(p, '/v1/biblioteca/videos', { Authorization: 'Bearer ' + clave, 'If-None-Match': r.etag });
+    assert.equal(conInt.status, 200);
+    assert.ok(conInt.cuerpo.data.videos.some((v) => v.codigo === 'INT-01'));
     Api.revocarClave(db, { clave_id }, ADM);
     assert.equal((await pedir(p, '/v1/biblioteca/videos', { Authorization: 'Bearer ' + clave })).status, 401);
   } finally {

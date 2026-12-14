@@ -900,14 +900,18 @@
       '<div class="bb-api-clave"><code>' + U.esc(claveNueva_.clave) + '</code>' + U.boton({ texto: 'Copiar', icono: 'enlace', sm: true, clase: 'js-bb-api-copiar' }) + '</div></div>' : '';
     return '<section class="sx2-card sx2-entra" style="--i:3"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Acceso por API (otros sistemas)</h2>' +
       U.boton({ texto: 'Crear clave', icono: 'mas', variante: 'fantasma', sm: true, clase: 'js-bb-api-crear' }) + '</div>' +
-      '<p class="sx2-tenue" style="margin:0 0 10px">Otro sistema puede leer los videos que se comparten con clientes (vigentes, con link, no internos ni restringidos) en ' +
-      '<code>' + U.esc((clavesApi_.base) || 'https://api.ctrly.cl/v1/biblioteca/videos') + '</code>, con la cabecera <code>Authorization: Bearer &lt;clave&gt;</code>. Revoca una clave si ya no se usa o si se filtró.</p>' +
+      '<p class="sx2-tenue" style="margin:0 0 10px">Otro sistema puede leer los videos vigentes y con link en ' +
+      '<code>' + U.esc((clavesApi_.base) || 'https://api.ctrly.cl/v1/biblioteca/videos') + '</code>, con la cabecera <code>Authorization: Bearer &lt;clave&gt;</code>. ' +
+      'Cada clave recibe <strong>solo el material para clientes</strong> o <strong>también el interno</strong> (para plataformas internas del grupo). Lo restringido a ciertas personas o áreas no sale nunca. Revoca una clave si ya no se usa o si se filtró.</p>' +
       nueva +
       (clavesApi_.cargando ? U.esqueleto('tabla', 2) : clavesApi_.error ? '<p class="sx2-tenue">' + U.esc(clavesApi_.error) + '</p>' :
-        lista.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Nombre</th><th>Clave</th><th>Creada</th><th>Último uso</th><th>Estado</th><th></th></tr></thead><tbody>' +
+        lista.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Nombre</th><th>Clave</th><th>Recibe</th><th>Creada</th><th>Último uso</th><th>Estado</th><th></th></tr></thead><tbody>' +
           lista.map(function (c) {
             return '<tr data-clave="' + U.esc(c.clave_id) + '"><td><strong>' + U.esc(c.nombre) + '</strong><div class="sx2-tenue" style="font-size:.75rem">' + U.esc(c.creada_por || '') + '</div></td>' +
-              '<td class="bb-mono">' + U.esc(c.prefijo) + '…</td><td class="bb-mono">' + fecha(c.creada_en) + '</td><td class="bb-mono">' + fecha(c.ultimo_uso) + '</td>' +
+              '<td class="bb-mono">' + U.esc(c.prefijo) + '…</td>' +
+              '<td>' + (c.incluye_interno ? U.badge('Clientes + interno', 'info') : U.badge('Solo clientes', 'neutro')) +
+                (c.activa ? '<div>' + U.boton({ texto: c.incluye_interno ? 'Quitar lo interno' : 'Incluir lo interno', sm: true, variante: 'fantasma', clase: 'js-bb-api-alcance', datos: { interno: c.incluye_interno ? '0' : '1' } }) + '</div>' : '') + '</td>' +
+              '<td class="bb-mono">' + fecha(c.creada_en) + '</td><td class="bb-mono">' + fecha(c.ultimo_uso) + '</td>' +
               '<td>' + (c.activa ? U.badge('Activa', 'ok') : U.badge('Revocada', 'neutro')) + '</td>' +
               '<td>' + (c.activa ? U.boton({ texto: 'Revocar', sm: true, variante: 'fantasma', clase: 'js-bb-api-revocar' }) : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="sx2-tenue" style="margin:0">Todavía no hay claves.</p>') +
@@ -917,11 +921,29 @@
     U.formulario({
       titulo: 'Nueva clave de API',
       subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Para que otro sistema lea los videos de la Biblioteca.</span>',
-      campos: U.campo('¿Quién la usará?', '<input class="sx2-input" id="bb-api-nombre" name="nombre" required maxlength="80" placeholder="Ej.: Plataforma de capacitación (desarrollador)" />'),
+      campos: U.campo('¿Quién la usará?', '<input class="sx2-input" id="bb-api-nombre" name="nombre" required maxlength="80" placeholder="Ej.: Plataforma de capacitación (desarrollador)" />') +
+        '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:.875rem;cursor:pointer"><input type="checkbox" name="incluye_interno" value="true" style="margin-top:3px" />' +
+        '<span><strong>Incluir también el material interno</strong><br><span class="sx2-tenue">Solo si es una plataforma interna del grupo (por ejemplo, la intranet de RLD). Nunca para algo que vean clientes.</span></span></label>',
       boton: 'Crear clave',
       aviso: function () { return 'Clave creada: cópiala ahora.'; },
       enviar: function (d) { return api('crearClaveApiBiblioteca', d); },
       listo: function (r) { claveNueva_ = r && r.data; clavesApi_ = null; pintar(true); }
+    });
+  }
+  function alcanceClaveApi(id, interno) {
+    var c = ((clavesApi_ && clavesApi_.claves) || []).filter(function (x) { return x.clave_id === id; })[0];
+    if (!c) return;
+    U.confirmar({
+      titulo: (interno ? 'Incluir el material interno en «' : 'Quitar el material interno de «') + c.nombre + '»',
+      texto: interno ? 'El sistema que usa esta clave recibirá también los videos internos. Hazlo solo si es una plataforma interna del grupo, que no ven clientes.'
+        : 'El sistema que usa esta clave dejará de recibir los videos internos y los verá en «no_disponibles».',
+      boton: interno ? 'Incluir lo interno' : 'Quitar lo interno', peligro: !!interno
+    }).then(function (si) {
+      if (!si) return;
+      api('alcanceClaveApiBiblioteca', { clave_id: id, incluye_interno: !!interno }).then(function (r) {
+        if (r && r.ok) { aviso(interno ? 'La clave ahora recibe también lo interno.' : 'La clave ya no recibe lo interno.'); clavesApi_ = null; pintar(true); }
+        else aviso((r && r.message) || 'No se pudo cambiar.', 'error');
+      });
     });
   }
   function revocarClaveApi(id) {
@@ -1369,6 +1391,8 @@
       if (claveNueva_ && navigator.clipboard) navigator.clipboard.writeText(claveNueva_.clave).then(function () { aviso('Clave copiada.'); });
       return;
     }
+    var al = ev.target.closest('.js-bb-api-alcance');
+    if (al) { alcanceClaveApi(al.closest('tr').getAttribute('data-clave'), al.getAttribute('data-interno') === '1'); return; }
     var rv = ev.target.closest('.js-bb-api-revocar');
     if (rv) { revocarClaveApi(rv.closest('tr').getAttribute('data-clave')); return; }
     var rp = ev.target.closest('.js-bb-resp');

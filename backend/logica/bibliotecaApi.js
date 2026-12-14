@@ -41,12 +41,19 @@ function huella_(clave) { return crypto.createHash('sha256').update(String(clave
 function puedeGestionar_(contexto) { return !!contexto && (contexto.super_admin === true || contexto.rol === 'ADM'); }
 function sinPermiso_() { return { _forbidden: true, message: 'Solo un administrador de SIGSO gestiona las claves de API.' }; }
 
+// Alcance de la clave (2026-12-14): 'clientes' (lo que se envía a clientes) o
+// 'clientes+interno' (además el material interno: para plataformas internas del grupo,
+// como la intranet de RLD). Las claves de antes ('biblioteca') son solo clientes.
+const ALCANCE_INTERNO = 'clientes+interno';
+function incluyeInterno_(c) { return !!c && c.alcance === ALCANCE_INTERNO; }
 function vistaClave_(c) {
   return {
     clave_id: c.clave_id, nombre: c.nombre, prefijo: c.prefijo, creada_por: c.creada_por, creada_en: c.creada_en,
-    ultimo_uso: c.ultimo_uso || '', activa: esVerdadero_(c.activa), revocada_en: c.revocada_en || ''
+    ultimo_uso: c.ultimo_uso || '', activa: esVerdadero_(c.activa), revocada_en: c.revocada_en || '',
+    incluye_interno: incluyeInterno_(c)
   };
 }
+function siNo_(v) { return v === true || v === 'true' || v === 'on' || v === 1 || v === '1'; }
 
 function getClaves(db, data, contexto) {
   if (!puedeGestionar_(contexto)) return sinPermiso_();
@@ -62,7 +69,7 @@ function crearClave(db, data, contexto) {
   if (!nombre) return { _validationError: true, message: 'Ponle un nombre: el sistema o la persona que la usará.', fields: { nombre: 'requerido' } };
   const clave = PREFIJO + crypto.randomBytes(24).toString('base64url');
   const fila = {
-    clave_id: crypto.randomUUID(), nombre, prefijo: clave.slice(0, PREFIJO.length + 6), hash: huella_(clave), alcance: 'biblioteca',
+    clave_id: crypto.randomUUID(), nombre, prefijo: clave.slice(0, PREFIJO.length + 6), hash: huella_(clave), alcance: siNo_(data && data.incluye_interno) ? ALCANCE_INTERNO : 'clientes',
     creada_por: String(contexto.email || '').toLowerCase(), creada_en: new Date().toISOString(), ultimo_uso: '', usos: 0, activa: true,
     revocada_por: '', revocada_en: ''
   };
@@ -78,6 +85,19 @@ function revocarClave(db, data, contexto) {
   actualizarFilaPorId_(db, 'API_CLAVES', 'clave_id', id, { activa: false, revocada_por: String(contexto.email || '').toLowerCase(), revocada_en: new Date().toISOString() });
   cacheClaves_.clear();
   return { revocada: true };
+}
+
+/** Cambiar qué entrega una clave que ya existe (sin cambiar la clave misma). */
+function cambiarAlcance(db, data, contexto) {
+  if (!puedeGestionar_(contexto)) return sinPermiso_();
+  const id = texto_(data && data.clave_id, 60);
+  const c = leerSeguro_(db, 'API_CLAVES').find((x) => x.clave_id === id);
+  if (!c) return { _validationError: true, message: 'Esa clave no existe.' };
+  if (!esVerdadero_(c.activa)) return { _validationError: true, message: 'Esa clave está revocada.' };
+  const alcance = siNo_(data && data.incluye_interno) ? ALCANCE_INTERNO : 'clientes';
+  actualizarFilaPorId_(db, 'API_CLAVES', 'clave_id', id, { alcance });
+  cacheClaves_.clear();
+  return { incluye_interno: alcance === ALCANCE_INTERNO };
 }
 
 // Huella → clave, por 30 s (para no leer la tabla en cada pedido). Revocar limpia el caché.
@@ -143,11 +163,30 @@ function segundos_(d) {
 // Fecha dd/mm/aaaa → aaaa-mm-dd (para que el otro sistema no tenga que adivinar el formato).
 function iso_(f) { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(f || '')); return m ? m[3] + '-' + m[2] + '-' + m[1] : (f || ''); }
 
-function seComparte_(m) {
-  if (!esVerdadero_(m.activa) || m.estado !== 'VIGENTE') return false;
-  if (m.empresa === 'Interno' || m.tipo === 'interno') return false;
-  if (B.acceso_(m).modo !== 'todos') return false;
-  return !!enlaces_(m.link);
+function esInterno_(m) { return m.empresa === 'Interno' || m.tipo === 'interno' || m.estado === 'INTERNO'; }
+/**
+ * ¿Sale por la API? conInterno: la clave también recibe el material interno (vigente o
+ * marcado «Interno», con link). Lo restringido a mano a ciertas personas o áreas no sale
+ * nunca; lo interno sin decisión guardada (por defecto solo administración) sí, a esas claves.
+ */
+function seComparte_(m, conInterno) {
+  if (!esVerdadero_(m.activa) || !enlaces_(m.link)) return false;
+  if (esInterno_(m)) {
+    if (!conInterno || (m.estado !== 'VIGENTE' && m.estado !== 'INTERNO')) return false;
+    const a = B.acceso_(m);
+    return a.modo === 'todos' || a.por_defecto;
+  }
+  return m.estado === 'VIGENTE' && B.acceso_(m).modo === 'todos';
+}
+// La marca del material interno sale de su grupo o título («Procesos internos RLD»).
+function marca_(m) {
+  if (!esInterno_(m)) return m.empresa;
+  const t = (m.grupo || '') + ' ' + (m.titulo || '') + ' ' + (m.publico || '');
+  if (/\bRLD\b|Gesti[oó]n Integral/i.test(t)) return 'RLD';
+  if (/\bGDE\b/i.test(t)) return 'GDE';
+  if (/HomePymes|\bHP\b/i.test(t)) return 'HomePymes Digital';
+  if (/\bAyB\b/i.test(t)) return 'AyB';
+  return '';
 }
 
 function versiones_(db) {
@@ -160,12 +199,14 @@ function versiones_(db) {
   return por;
 }
 
-const TIPOS = { comercial: 'Comercial', capacitacion: 'Capacitación', soporte: 'Soporte', redes: 'Redes sociales', curso: 'Curso web' };
+const TIPOS = { comercial: 'Comercial', capacitacion: 'Capacitación', soporte: 'Soporte', redes: 'Redes sociales', curso: 'Curso web', interno: 'Interno' };
 
 function video_(m, vers) {
   const historial = vers.get(m.material_id) || [];
   const wa = enlaces_(m.link_whatsapp);
   return {
+    // uso: 'clientes' (se puede mostrar o enviar a clientes) o 'interno' (solo personal del grupo).
+    uso: esInterno_(m) ? 'interno' : 'clientes', marca: marca_(m),
     codigo: m.codigo, titulo: m.titulo, empresa: m.empresa, tipo: m.tipo, tipo_nombre: TIPOS[m.tipo] || '', grupo: m.grupo || '',
     para_quien: m.publico || '', cuando_enviarlo: m.cuando || '',
     duracion: m.duracion || '', duracion_segundos: segundos_(m.duracion), formato: m.formato || '',
@@ -183,34 +224,41 @@ function video_(m, vers) {
 
 const ORDEN_EMPRESAS = ['GDE', 'RLD', 'HomePymes Digital', 'AyB', 'Vida de Contratistas'];
 
-/** Lista con filtros opcionales: empresa, tipo, desde (ISO: actualizados desde esa fecha). */
-function listar(db, filtros) {
+/**
+ * Lista con filtros opcionales: empresa (también la marca de lo interno), tipo, uso
+ * (clientes | interno) y desde (ISO: actualizados desde esa fecha). opciones.interno:
+ * la clave recibe también el material interno.
+ */
+function listar(db, filtros, opciones) {
   const f = filtros || {};
+  const conInterno = !!(opciones && opciones.interno);
   const empresa = texto_(f.empresa, 60).toLowerCase();
   const tipo = texto_(f.tipo, 30).toLowerCase();
+  const uso = texto_(f.uso, 20).toLowerCase();
   const desde = f.desde ? Date.parse(f.desde) : NaN;
   if (f.desde && isNaN(desde)) return { status: 400, error: 'El parámetro «desde» debe ser una fecha ISO (2026-12-01 o 2026-12-01T10:00:00Z).' };
   const vers = versiones_(db);
-  const todos = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter(seComparte_);
+  const todos = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => seComparte_(m, conInterno));
   const videos = todos
-    .filter((m) => !empresa || String(m.empresa).toLowerCase() === empresa)
+    .filter((m) => !empresa || String(m.empresa).toLowerCase() === empresa || String(marca_(m)).toLowerCase() === empresa)
     .filter((m) => !tipo || m.tipo === tipo)
+    .filter((m) => !uso || (uso === 'interno') === esInterno_(m))
     .map((m) => video_(m, vers))
     .filter((v) => isNaN(desde) || Date.parse(v.actualizado_en) >= desde)
     .sort((a, b) => ORDEN_EMPRESAS.indexOf(a.empresa) - ORDEN_EMPRESAS.indexOf(b.empresa) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   // Lo que ya no se puede compartir (retirado, interno…): para que el otro sistema lo saque.
   const visibles = new Set(todos.map((m) => m.codigo));
-  // (Los internos ni se nombran: nunca salieron por aquí.)
-  const no_disponibles = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => m.empresa !== 'Interno' && m.tipo !== 'interno')
+  // (A una clave solo de clientes, los internos ni se nombran: nunca salieron por ahí.)
+  const no_disponibles = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => conInterno || !esInterno_(m))
     .map((m) => m.codigo).filter((c) => c && !visibles.has(c)).sort();
-  return { data: { total: videos.length, videos, no_disponibles, generado_en: new Date().toISOString() } };
+  return { data: { total: videos.length, incluye_interno: conInterno, videos, no_disponibles, generado_en: new Date().toISOString() } };
 }
 
-function uno(db, codigo) {
+function uno(db, codigo, opciones) {
   const c = texto_(codigo, 20).toUpperCase();
   const m = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').find((x) => String(x.codigo).toUpperCase() === c);
-  if (!m || !seComparte_(m)) return { status: 404, error: 'No hay un video disponible con el código ' + c + '.' };
+  if (!m || !seComparte_(m, !!(opciones && opciones.interno))) return { status: 404, error: 'No hay un video disponible con el código ' + c + '.' };
   return { data: video_(m, versiones_(db)) };
 }
 
-module.exports = { getClaves, crearClave, revocarClave, autenticar, listar, uno, seComparte_, PREFIJO, LIMITE_POR_MINUTO };
+module.exports = { getClaves, crearClave, revocarClave, cambiarAlcance, incluyeInterno_, autenticar, listar, uno, seComparte_, PREFIJO, LIMITE_POR_MINUTO };

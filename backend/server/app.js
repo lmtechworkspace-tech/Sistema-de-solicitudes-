@@ -202,8 +202,10 @@ async function manejar(req, res, db) {
     const BibliotecaApi = require('../logica/bibliotecaApi');
     const acceso = BibliotecaApi.autenticar(db, req.headers);
     if (acceso.error) return responderJson(res, acceso.status, { ok: false, error: acceso.error });
-    const r = mVideos[1] ? BibliotecaApi.uno(db, mVideos[1])
-      : BibliotecaApi.listar(db, { empresa: url.searchParams.get('empresa'), tipo: url.searchParams.get('tipo'), desde: url.searchParams.get('desde') });
+    // Lo interno sale solo si la clave lo tiene permitido (Biblioteca › Catálogo › Acceso por API).
+    const opciones = { interno: BibliotecaApi.incluyeInterno_(acceso.clave) };
+    const r = mVideos[1] ? BibliotecaApi.uno(db, mVideos[1], opciones)
+      : BibliotecaApi.listar(db, { empresa: url.searchParams.get('empresa'), tipo: url.searchParams.get('tipo'), uso: url.searchParams.get('uso'), desde: url.searchParams.get('desde') }, opciones);
     if (r.error) return responderJson(res, r.status, { ok: false, error: r.error });
     // El ETag no considera «generado_en» (cambia en cada pedido y anularía el 304).
     const sinHora = Object.assign({}, r.data); delete sinHora.generado_en;

@@ -545,6 +545,7 @@ const ACCIONES = {
   getClavesApiBiblioteca: (db, data, contexto) => BibliotecaApi.getClaves(db, data, contexto),
   crearClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.crearClave(db, data, contexto),
   revocarClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.revocarClave(db, data, contexto),
+  alcanceClaveApiBiblioteca: (db, data, contexto) => BibliotecaApi.cambiarAlcance(db, data, contexto),
   // Módulo Plataformas, etapa 1 (2026-12-08): clientes y plataformas + cruce de listas.
   getPlataformas: (db, data, contexto) => require('../logica/plataformas').getPlataformas(db, data, contexto),
   guardarClientePlataformas: (db, data, contexto) => require('../logica/plataformas').guardarCliente(db, data, contexto),
