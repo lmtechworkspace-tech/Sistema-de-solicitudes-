@@ -19,8 +19,12 @@ const PAQUETE = path.join(__dirname, '..', '..', 'documentacion', 'modulo-cumpli
 const leer = (rel) => JSON.parse(fs.readFileSync(path.join(PAQUETE, rel), 'utf8'));
 const CASOS = leer('tests/casos_prueba.json');
 const esperado = (id) => CASOS.casos.find((c) => c.id === id).esperado;
-const ABIERTOS = leer('data/compromisos_abiertos.json');
-const PERSONAS_JSON = leer('data/personas.json').personas;
+// Los datos reales (paquete/data) no se versionan (.gitignore: datos de personas): sin ellos, las pruebas que los
+// usan se saltan (en el servidor de despliegue no están y bloqueaban todo despliegue).
+const HAY_DATOS = fs.existsSync(path.join(PAQUETE, 'data', 'compromisos_abiertos.json')) && fs.existsSync(path.join(PAQUETE, 'data', 'personas.json'));
+const ABIERTOS = HAY_DATOS ? leer('data/compromisos_abiertos.json') : null;
+const PERSONAS_JSON = HAY_DATOS ? leer('data/personas.json').personas : null;
+const SIN_DATOS = HAY_DATOS ? false : 'sin los datos reales del paquete (no se versionan)';
 const FERIADOS = ['2026-12-08', '2026-12-25', '2027-01-01'];
 
 function cerca(real, esp, msg) {
@@ -204,7 +208,7 @@ test('T14 · cuadratura con los datos de MIN-2026-04', () => {
   assert.equal(c.cuadra, E.cuadra);
 });
 
-test('T15 · importación de los compromisos abiertos', () => {
+test('T15 · importación de los compromisos abiertos', { skip: SIN_DATOS }, () => {
   const E = esperado('T15');
   const r = analizarImportacion(ABIERTOS, { personas: personasDelPaquete(), hoy: '2026-12-14' });
   assert.equal(r.resumen.total, E.total);
@@ -224,7 +228,7 @@ test('T16 · anulado: en el total y fuera del cálculo', () => {
 });
 
 // ---------------------------------------------------------------- nuevos (análisis)
-test('T17 · cuadratura doble con los 44 reales: únicos ≠ asignaciones', () => {
+test('T17 · cuadratura doble con los 44 reales: únicos ≠ asignaciones', { skip: SIN_DATOS }, () => {
   const personas = personasDelPaquete();
   const compromisos = ABIERTOS.compromisos.map((c) => ({ codigo: c.codigo, responsables_principales: c.responsables_principales.map((r) => r.id), fecha_limite: c.fecha_limite }));
   const t = M.tablero({ personas, compromisos, periodo: '2026-12-Q2', hoy: '2026-12-16', feriados: FERIADOS });
@@ -248,7 +252,7 @@ test('T17 · cuadratura doble con los 44 reales: únicos ≠ asignaciones', () =
   assert.equal(asign, 42);
 });
 
-test('T18 · primer tablero: Valentina, Leo y Constanza «sin medición»; el Director sin tarjeta', () => {
+test('T18 · primer tablero: Valentina, Leo y Constanza «sin medición»; el Director sin tarjeta', { skip: SIN_DATOS }, () => {
   const personas = personasDelPaquete();
   const compromisos = ABIERTOS.compromisos.map((c) => ({ codigo: c.codigo, responsables_principales: c.responsables_principales.map((r) => r.id), fecha_limite: c.fecha_limite }));
   const t = M.tablero({ personas, compromisos, periodo: '2026-12-Q2', hoy: '2027-01-02' });
@@ -316,7 +320,7 @@ test('T23 · funciones mensuales: segunda quincena (SPEC) o prorrateo (opción)'
   assert.equal(pr.pct, 100, 'meta 1 en la quincena');
 });
 
-test('T24 · regla 1: los plazos en texto del paquete dan las fechas del JSON', () => {
+test('T24 · regla 1: los plazos en texto del paquete dan las fechas del JSON', { skip: SIN_DATOS }, () => {
   const malos = [];
   ABIERTOS.compromisos.forEach((c) => {
     const r = M.fechaDesdePlazo(c.plazo_original, '2026-12-14', FERIADOS);
@@ -348,7 +352,7 @@ test('T26 · promedio trimestral: solo cerradas con medición; simple o ponderad
   assert.equal(M.promedioTrimestral([], '2027-T1').sin_medicion, true);
 });
 
-test('T27 · equipo directo: la practicante de Vanessa no entra al equipo de Lisseth', () => {
+test('T27 · equipo directo: la practicante de Vanessa no entra al equipo de Lisseth', { skip: SIN_DATOS }, () => {
   const personas = personasDelPaquete();
   assert.deepEqual(M.equipoDe('P05', personas).map((p) => p.id), ['P11']);
   assert.deepEqual(M.equipoDe('P08', personas).map((p) => p.id), ['P09', 'P10']);
@@ -426,7 +430,7 @@ test('T35 · provisional: lo que vence hoy sigue pendiente; lo de ayer ya está 
   assert.equal(r.cuadratura.cuadra, true);
 });
 
-test('T36 · importación: Bárbara sin cuenta, carga tardía y notas pendientes', () => {
+test('T36 · importación: Bárbara sin cuenta, carga tardía y notas pendientes', { skip: SIN_DATOS }, () => {
   const sinCuenta = analizarImportacion(ABIERTOS, { personas: personasDelPaquete(['P12']), hoy: '2026-12-14' });
   assert.equal(sinCuenta.resumen.publicados_pendiente, 28);
   assert.equal(sinCuenta.resumen.borradores_sin_cuenta, 1);

@@ -15,6 +15,7 @@ const { COLUMNAS } = require('../db/schema');
 const C = require('../logica/cumplimientoJefaturas');
 const { ACCIONES } = require('../server/router');
 
+const fs_ = require('node:fs');
 const PAQ = path.join(__dirname, '..', '..', 'documentacion', 'modulo-cumplimiento-jefaturas', 'paquete', 'data');
 
 const DIRECTOR = 'director@homepymes.cl';
@@ -217,7 +218,9 @@ test('A07 · visibilidad: el integrante ve lo suyo; la jefatura, su equipo; el d
   assert.equal(mios.esta_semana.length, 1);
 });
 
-test('A08 · importación de los 44: simulación, carga idempotente y cuadre con el paquete', () => {
+// Los datos reales (paquete/data) no se versionan: sin ellos esta prueba se salta.
+const SIN_DATOS_A08 = fs_.existsSync(path.join(PAQ, 'compromisos_abiertos.json')) && fs_.existsSync(path.join(PAQ, 'personas.json')) ? false : 'sin los datos reales del paquete (no se versionan)';
+test('A08 · importación de los 44: simulación, carga idempotente y cuadre con el paquete', { skip: SIN_DATOS_A08 }, () => {
   const db = crearDb();
   const A = ctx(ADMIN);
   const archivo = require(path.join(PAQ, 'compromisos_abiertos.json'));
