@@ -62,6 +62,14 @@ test('A01 · las acciones están en el router y los roles se resuelven en el ser
   assert.deepEqual([yo.roles.jefatura, yo.roles.admin, yo.roles.director], [true, false, false]);
   assert.ok(C.inicio(db, {}, ctx(DIRECTOR)).roles.director);
   assert.equal(C.inicio(db, {}, ctx(ANA)).personas.find((p) => p.email === ANA).jefatura_email, LIS, 'el equipo sale del organigrama');
+  // El menú (la sesión) muestra el módulo solo a quien está en él.
+  assert.equal(C.accesoMenu_(db, ctx(ANA)), true);
+  assert.equal(C.accesoMenu_(db, ctx('extrano@homepymes.cl', 'ADM')), false, 'con administradores ya definidos, un ADM ajeno no lo ve');
+  const { perfilPublico } = require('../logica/portal');
+  const cuenta = (e) => leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL).find((c) => JSON.stringify(c.emails).indexOf(e) !== -1);
+  assert.equal(perfilPublico(cuenta(ANA), db).cumplimiento_jefaturas, true, 'la sesión trae el módulo');
+  agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'CX', usuario: 'x@homepymes.cl', nombre: 'X', emails: ['x@homepymes.cl'], rol: 'DEV', modulos: [], activo: true });
+  assert.equal(perfilPublico(cuenta('x@homepymes.cl'), db).cumplimiento_jefaturas, undefined, 'a quien no está, ni aparece');
   // Solo el administrador registra compromisos.
   assert.ok(C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-18' }, ctx(LIS))._forbidden);
 });

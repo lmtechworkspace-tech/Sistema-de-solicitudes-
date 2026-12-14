@@ -327,10 +327,16 @@ function posiblesDuplicados_(d, texto, correos, fecha, excluirId) {
   }).map((f) => ({ compromiso_id: f.compromiso_id, codigo: f.codigo, texto: f.texto, fecha_limite: f.fecha_limite || null }));
 }
 
+/** ¿Se le muestra el módulo en el menú? (la sesión; cada acción vuelve a verificar). */
+function accesoMenu_(db, ctx) {
+  const r = roles_(db, ctx);
+  return r.ve || (r.sin_administradores && !!ctx && ctx.rol === 'ADM');
+}
+
 // ================================================================= ACCIONES
 function inicio(db, data, ctx) {
   const r = roles_(db, ctx);
-  if (!r.ve && !(r.sin_administradores && ctx && ctx.rol === 'ADM')) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
+  if (!accesoMenu_(db, ctx)) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
   const hoy = hoy_();
   const q = M.quincenaDe(hoy);
   const d = datos_(db);
@@ -446,7 +452,7 @@ function crearCompromiso(db, data, ctx) {
   const origen = ORIGENES.indexOf(data.origen_tipo) !== -1 ? data.origen_tipo : 'reunion';
   const dups = posiblesDuplicados_(d, texto, resp.correos, fecha, null);
   if (dups.length && !verdadero_(data.confirmar_duplicado)) {
-    return errorCodigo_('texto', 'Puede que este compromiso ya exista (regla 8: una sola fuente). Revisa la lista o confírmalo.', 'POSIBLE_DUPLICADO', { duplicados: dups });
+    return errorCodigo_('texto', 'Puede que este compromiso ya exista (regla 8: una sola fuente): ' + dups.map((x) => x.codigo + ' «' + x.texto + '»').join(' · ') + '.', 'POSIBLE_DUPLICADO', { duplicados: dups });
   }
   const fila = {
     compromiso_id: uuid_(), codigo: siguienteCodigo_(db, hoy_().slice(0, 4)), texto, detalle: texto_(data.detalle, 3000),
@@ -1053,5 +1059,5 @@ module.exports = {
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
   tablero, detalleJefatura, importarCompromisos, cerrarPeriodo, procesoDiario, promedioTrimestral, bitacora,
-  _fijarReloj
+  accesoMenu_, _fijarReloj
 };

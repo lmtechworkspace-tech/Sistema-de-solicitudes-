@@ -1,0 +1,127 @@
+/*
+ * cumplimiento-jefaturas-v2.css — % de cumplimiento de jefaturas (2026-12-14).
+ * Usa los tonos de SIGSO (.sx2-tono-*: --sx-tono / --sx-tono-suave) para el
+ * semáforo y los estados; nada de colores propios salvo el acento del módulo.
+ */
+#cj2, .cj2 { --cj2-acento: var(--sx-primario); }
+
+.cj2-sub { font-size: .875rem; line-height: 1.45; }
+.cj2-tabs { margin: 0 0 18px; overflow-x: auto; }
+.cj2-tabs .sx2-segmento__op { white-space: nowrap; }
+.cj2-nota { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0; color: var(--sx-texto-2); font-size: .8125rem; line-height: 1.5; }
+.cj2-nota svg { flex: none; margin-top: 2px; }
+.cj2-error { display: flex; gap: 10px; padding: 12px 14px; margin: 0 0 14px; border-radius: var(--sx-radio); background: var(--sx-critico-suave); color: var(--sx-critico); font-size: .875rem; line-height: 1.5; }
+.cj2-cod { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; color: var(--sx-texto-2); white-space: nowrap; }
+.cj2-nowrap { white-space: nowrap; }
+.cj2-num { text-align: right; }
+.cj2-punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sx-tono, var(--sx-neutro)); flex: none; }
+
+/* Navegador de quincenas */
+.cj2-nav-q { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: 1px solid var(--sx-borde); border-radius: var(--sx-radio-full); background: var(--sx-superficie); }
+.cj2-nav-q b { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; font-size: .875rem; }
+
+/* Barra global que cuadra */
+.cj2-global { margin-bottom: 18px; }
+.cj2-global__cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 10px; }
+.cj2-cuadra { display: inline-flex; gap: 4px; align-items: center; color: var(--sx-ok); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.cj2-barra { display: flex; height: 14px; border-radius: var(--sx-radio-full); overflow: hidden; background: var(--sx-superficie-2); gap: 2px; }
+.cj2-tramo { background: var(--sx-tono, var(--sx-neutro)); min-width: 6px; }
+.cj2-tramo--vacio { background: var(--sx-superficie-2); }
+.cj2-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .8125rem; color: var(--sx-texto-2); }
+.cj2-leyenda__item { display: inline-flex; align-items: center; gap: 6px; }
+.cj2-leyenda__item b { color: var(--sx-texto); font-variant-numeric: tabular-nums; }
+
+/* Tarjetas del tablero */
+.cj2-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.cj2-tarjeta {
+  display: flex; flex-direction: column; gap: 14px; padding: 16px; text-align: left; cursor: pointer;
+  border: 1px solid var(--sx-borde); border-top: 4px solid var(--sx-tono, var(--sx-neutro)); border-radius: var(--sx-radio-lg);
+  background: var(--sx-superficie); color: inherit; font: inherit;
+  transition: transform var(--sx-dur-rapida) var(--sx-curva), box-shadow var(--sx-dur-rapida) var(--sx-curva);
+}
+.cj2-tarjeta:hover { transform: translateY(-2px); box-shadow: var(--sx-sombra-2); }
+.cj2-tarjeta:focus-visible { outline: 2px solid var(--sx-primario); outline-offset: 2px; }
+.cj2-tarjeta__cab { display: flex; gap: 10px; align-items: center; }
+.cj2-tarjeta__nom { display: flex; flex-direction: column; min-width: 0; }
+.cj2-tarjeta__nom .sx2-tenue { font-size: .8125rem; }
+.cj2-tarjeta__pct { display: flex; justify-content: center; min-height: 84px; align-items: center; }
+.cj2-tarjeta__pie { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cj2-n { flex-basis: 100%; font-size: .75rem; }
+.cj2-dif { display: inline-flex; align-items: center; gap: 2px; font-size: .75rem; font-weight: 600; color: var(--sx-tono); font-variant-numeric: tabular-nums; }
+.cj2-sinmed { color: var(--sx-texto-3); font-size: .9375rem; font-weight: 600; }
+
+/* Detalle (lo que se proyecta en la reunión) */
+.cj2-resumen { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.cj2-resumen__total { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cj2-comps { flex: 1; min-width: 260px; display: grid; gap: 14px; }
+.cj2-comp__cab { display: flex; justify-content: space-between; font-size: .875rem; margin-bottom: 6px; }
+.cj2-comp__cab b { font-variant-numeric: tabular-nums; }
+.cj2-comp__peso { display: block; margin-top: 4px; font-size: .75rem; }
+.cj2-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0; }
+.cj2-dos > .sx2-card { margin: 0; }
+.cj2-tabla-env { overflow-x: auto; }
+.cj2-tabla { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.cj2-tabla th { text-align: left; font-size: .75rem; font-weight: 600; color: var(--sx-texto-2); padding: 8px 10px; border-bottom: 1px solid var(--sx-borde); white-space: nowrap; }
+.cj2-tabla td { padding: 10px; border-bottom: 1px solid var(--sx-borde-suave); vertical-align: top; }
+.cj2-fila { cursor: pointer; }
+.cj2-fila:hover td { background: var(--sx-superficie-hover); }
+.cj2-aviso-fila { margin-top: 4px; font-size: .75rem; color: var(--sx-texto-2); }
+.cj2-lista { list-style: none; margin: 0; padding: 0; }
+.cj2-lista li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--sx-borde-suave); font-size: .875rem; }
+.cj2-lista li:last-child { border-bottom: 0; }
+
+/* Listas de compromisos */
+.cj2-grupo { margin: 18px 0; }
+.cj2-grupo__tit { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .9375rem; }
+.cj2-vacio-grupo { margin: 0; font-size: .8125rem; }
+.cj2-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cj2-item {
+  display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--sx-borde);
+  border-left: 4px solid var(--sx-tono, var(--sx-borde)); border-radius: var(--sx-radio); background: var(--sx-superficie);
+}
+.cj2-item__cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cj2-item__cuerpo:focus-visible { outline: 2px solid var(--sx-primario); outline-offset: 2px; border-radius: 4px; }
+.cj2-item__fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cj2-item__fecha { display: inline-flex; gap: 4px; align-items: center; font-size: .8125rem; color: var(--sx-texto-2); }
+.cj2-item__texto { font-size: .9375rem; line-height: 1.4; }
+.cj2-item__resp { display: inline-flex; gap: 4px; align-items: center; font-size: .8125rem; color: var(--sx-texto-2); }
+.cj2-item__extra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .8125rem; color: var(--sx-texto-2); }
+.cj2-item__acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cj2-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.cj2-filtros .sx2-input { max-width: 280px; }
+.cj2-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Ficha */
+.cj2-ficha__estado { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .8125rem; }
+.cj2-ficha__texto { margin: 12px 0 6px; font-size: 1.0625rem; line-height: 1.4; }
+.cj2-ficha__detalle { margin: 0 0 10px; color: var(--sx-texto-2); white-space: pre-wrap; font-size: .875rem; }
+.cj2-ficha__acc { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--sx-borde-suave); border-bottom: 1px solid var(--sx-borde-suave); }
+.cj2-ficha__sub { margin: 16px 0 6px; font-size: .875rem; }
+.cj2-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: .875rem; line-height: 1.45; }
+.cj2-hist li { padding-left: 12px; border-left: 2px solid var(--sx-borde); word-break: break-word; }
+.cj2-dl { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 6px 14px; margin: 10px 0; font-size: .875rem; }
+.cj2-dl dt { color: var(--sx-texto-2); }
+.cj2-dl dd { margin: 0; }
+.cj2-bitacora { margin-top: 14px; font-size: .8125rem; }
+.cj2-bitacora summary { cursor: pointer; color: var(--sx-texto-2); }
+.cj2-bitacora ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.cj2-pie-card { margin-top: 12px; }
+
+/* Formularios */
+.cj2-form-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cj2-check { display: flex; gap: 8px; align-items: center; margin: 10px 0; font-size: .875rem; }
+.cj2-imp { display: grid; gap: 8px; }
+
+@media (max-width: 640px) {
+  .cj2-form-fila { grid-template-columns: 1fr; }
+  .cj2-item { flex-direction: column; align-items: stretch; }
+  .cj2-item__acc { justify-content: flex-start; }
+  .cj2-dl { grid-template-columns: 1fr; gap: 2px; }
+  .cj2-dl dd { margin-bottom: 8px; }
+}
+
+/* Para proyectar o imprimir el detalle en la reunión quincenal. */
+@media print {
+  .cj2-tabs, .sx2-cabecera__acciones, .cj2-item__acc { display: none !important; }
+  .cj2-tarjeta, .cj2-item, .sx2-card { break-inside: avoid; box-shadow: none; }
+}
