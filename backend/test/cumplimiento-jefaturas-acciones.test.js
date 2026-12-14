@@ -1,0 +1,254 @@
+'use strict';
+
+/**
+ * % de cumplimiento de jefaturas — acciones (etapa 1): roles, compromisos,
+ * evidencia, reprogramación, bloqueo, anulación, proceso de vencidos, cierre
+ * congelado de la quincena, importación y visibilidad. El cálculo en sí está
+ * probado en cumplimiento-jefaturas-motor.test.js.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { abrirDb_, sembrarTabla_, agregarFila_, leerFilas_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+const C = require('../logica/cumplimientoJefaturas');
+const { ACCIONES } = require('../server/router');
+
+const PAQ = path.join(__dirname, '..', '..', 'documentacion', 'modulo-cumplimiento-jefaturas', 'paquete', 'data');
+
+const DIRECTOR = 'director@homepymes.cl';
+const ADMIN = 'luis@homepymes.cl';
+const LIS = 'lisseth@homepymes.cl'; // jefatura
+const ANA = 'ana@homepymes.cl'; // integrante del equipo de Lisseth
+const HER = 'hernan@homepymes.cl'; // jefatura
+const PEDRO = 'pedro@homepymes.cl'; // integrante del equipo de Hernán
+const SINCTA = 'barbara@homepymes.cl'; // sin cuenta
+
+function ctx(email, rol) { return { email, emails: [email], rol: rol || 'DEV', modulos: [] }; }
+function enChile(fechaHora) { return () => new Date(fechaHora + '-03:00'); }
+function relojEn(fechaHora) { C._fijarReloj(enChile(fechaHora)); }
+
+function crearDb() {
+  const db = abrirDb_();
+  Object.keys(COLUMNAS).forEach((h) => { try { sembrarTabla_(db, h, COLUMNAS[h], []); } catch (e) { /* */ } });
+  [[DIRECTOR, 'Rogelio'], [ADMIN, 'Luis'], [LIS, 'Lisseth'], [ANA, 'Ana'], [HER, 'Hernán'], [PEDRO, 'Pedro']].forEach(([e, n], i) => {
+    agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'C' + i, usuario: e, nombre: n, cargo: '', emails: [e], rol: 'DEV', modulos: [], activo: true });
+    agregarFila_(db, 'USUARIOS', { usuario_id: 'U' + i, nombre: n, email: e, rol: 'DEV', activo: true });
+  });
+  agregarFila_(db, 'JEFATURAS', { jefatura_id: 'J1', jefe_email: LIS, subordinado_email: ANA, activo: true });
+  agregarFila_(db, 'JEFATURAS', { jefatura_id: 'J2', jefe_email: HER, subordinado_email: PEDRO, activo: true });
+  ['2026-12-08', '2026-12-25', '2027-01-01'].forEach((f, i) => agregarFila_(db, 'CONFIG_FERIADOS', { feriado_id: 'F' + i, fecha: f, nombre: 'feriado' }));
+  relojEn('2026-12-14T10:00:00');
+  // Al comienzo no hay administradores: un ADM de SIGSO deja el módulo configurado.
+  const r = C.guardarAjustes(db, { director_email: DIRECTOR, administradores: [ADMIN] }, ctx('otro-adm@homepymes.cl', 'ADM'));
+  assert.ok(!r._forbidden, r.message);
+  const A = ctx(ADMIN);
+  [[DIRECTOR, 'Rogelio', false, 0], [ADMIN, 'Luis', true, 1], [LIS, 'Lisseth', true, 2], [HER, 'Hernán', true, 3], [ANA, 'Ana', false, 9], [PEDRO, 'Pedro', false, 9]]
+    .forEach(([e, n, j, o]) => assert.ok(!C.guardarPersona(db, { persona_email: e, nombre: n, es_jefatura: j, orden: o }, A)._validationError));
+  return db;
+}
+function bitacoraDe(db, id) { return leerFilas_(db, 'CMP_BITACORA', COLUMNAS.CMP_BITACORA).filter((b) => b.entidad_id === id); }
+
+test.afterEach(() => C._fijarReloj(null));
+
+test('A01 · las acciones están en el router y los roles se resuelven en el servidor', () => {
+  ['cmpInicio', 'cmpCrearCompromiso', 'cmpCerrarCompromiso', 'cmpTablero', 'cmpImportarCompromisos', 'cmpCerrarPeriodo'].forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
+  const db = crearDb();
+  // Ya hay administrador: un ADM de SIGSO que no lo es ya no cambia los ajustes.
+  assert.ok(C.guardarAjustes(db, { administradores: ['x@y.cl'] }, ctx('otro-adm@homepymes.cl', 'ADM'))._forbidden);
+  assert.ok(C.inicio(db, {}, ctx('extrano@homepymes.cl'))._forbidden, 'quien no está en el módulo no entra');
+  const yo = C.inicio(db, {}, ctx(LIS));
+  assert.deepEqual([yo.roles.jefatura, yo.roles.admin, yo.roles.director], [true, false, false]);
+  assert.ok(C.inicio(db, {}, ctx(DIRECTOR)).roles.director);
+  assert.equal(C.inicio(db, {}, ctx(ANA)).personas.find((p) => p.email === ANA).jefatura_email, LIS, 'el equipo sale del organigrama');
+  // Solo el administrador registra compromisos.
+  assert.ok(C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-18' }, ctx(LIS))._forbidden);
+});
+
+test('A02 · crear: reglas 1, 2, 3 y 8; borrador sin cuenta o sin fecha; correlativo', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  assert.match(C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: ['Encargados'], fecha_limite: '2026-12-18' }, A).message, /genérico/);
+  assert.match(C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA, LIS, HER], fecha_limite: '2026-12-18' }, A).message, /Máximo 2/);
+  assert.match(C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-10' }, A).message, /anterior a hoy/);
+  const a = C.crearCompromiso(db, { texto: 'Enviar la matriz de riesgos firmada', responsables: [ANA], plazo_texto: 'Semana del 21-12' }, A);
+  assert.equal(a.codigo, 'CMP-2026-0001');
+  assert.equal(a.fecha_limite, '2026-12-24', 'semana del 21 con el 25 feriado → jueves 24');
+  assert.equal(a.estado, 'pendiente');
+  const b = C.crearCompromiso(db, { texto: 'Traer propuesta de uniformes', responsables: [ANA], plazo_texto: 'Lo antes posible' }, A);
+  assert.equal(b.estado, 'borrador');
+  assert.match(b.avisos[0], /no aceptado/);
+  const c = C.crearCompromiso(db, { texto: 'Revisar la ficha de Bárbara', responsables: [SINCTA], fecha_limite: '2026-12-18' }, A);
+  assert.equal(c.estado, 'borrador');
+  assert.match(c.avisos.join(' '), /Sin cuenta/);
+  // Regla 8: el mismo compromiso no se crea dos veces sin confirmarlo.
+  const dup = C.crearCompromiso(db, { texto: 'Enviar la matriz de riesgos firmada al Director', responsables: [ANA], fecha_limite: '2026-12-24' }, A);
+  assert.equal(dup.codigo, 'POSIBLE_DUPLICADO');
+  assert.equal(dup.duplicados[0].codigo, 'CMP-2026-0001');
+  assert.equal(C.crearCompromiso(db, { texto: 'Enviar la matriz de riesgos firmada al Director', responsables: [ANA], fecha_limite: '2026-12-24', confirmar_duplicado: true }, A).codigo, 'CMP-2026-0004');
+  // Un publicado no cambia de fecha editándolo (regla 6).
+  assert.equal(C.actualizarCompromiso(db, { compromiso_id: a.compromiso_id, fecha_limite: '2026-12-30' }, A).codigo, 'USAR_REPROGRAMACION');
+  // Al borrador sí se le fija la fecha y queda publicado.
+  assert.equal(C.actualizarCompromiso(db, { compromiso_id: b.compromiso_id, fecha_limite: '2026-12-30' }, A).estado, 'pendiente');
+  const lista = C.listarCompromisos(db, {}, A);
+  assert.equal(lista.cuadratura.total, 3, '4 creados; el borrador sin cuenta queda fuera del total');
+  assert.equal(lista.cuadratura.borradores_fuera_del_total, 1);
+  assert.ok(lista.cuadratura.cuadra);
+});
+
+test('A03 · cerrar exige evidencia, la fecha la pone el servidor y el sistema decide a tiempo / con atraso', () => {
+  const db = crearDb();
+  const c = C.crearCompromiso(db, { texto: 'Enviar matriz firmada', responsables: [ANA], fecha_limite: '2026-12-15' }, ctx(ADMIN));
+  assert.ok(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id }, ctx(PEDRO))._forbidden, 'otro no lo cierra');
+  assert.match(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'comentario', contenido: '' } }, ctx(ANA)).message, /evidencia/);
+  relojEn('2026-12-16T09:30:00');
+  const r = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'https://drive/matriz.pdf' }, fecha_cierre_real: '2026-12-14' }, ctx(ANA));
+  assert.equal(r.estado, 'cumplido_con_atraso', 'la fecha mandada por el cliente se ignora');
+  assert.equal(r.fecha_cierre_real, '2026-12-16');
+  assert.ok(bitacoraDe(db, c.compromiso_id).some((b) => b.accion === 'cerrar'));
+  assert.match(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'otra' } }, ctx(ANA)).message, /cerrado/);
+  // La objeción reabre (quincena aún no congelada): vuelve a vencido.
+  const o = C.objetarCierre(db, { compromiso_id: c.compromiso_id, motivo: 'El enlace no abre' }, ctx(ADMIN));
+  assert.equal(o.estado, 'vencido');
+});
+
+test('A04 · reprogramación: la pide el responsable, la aprueba otro; lo de una jefatura o lo propio, el Director', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  const c = C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-15' }, A);
+  assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2026-12-22' }, ctx(ANA)).message, /motivo/);
+  const s = C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2026-12-22', motivo: 'Falta la firma del cliente' }, ctx(ANA));
+  assert.equal(s.estado, 'PENDIENTE');
+  assert.ok(C.resolverReprogramacion(db, { reprogramacion_id: s.reprogramacion_id, aprobar: true }, ctx(ANA))._forbidden, 'nadie se aprueba a sí mismo');
+  const ok = C.resolverReprogramacion(db, { reprogramacion_id: s.reprogramacion_id, aprobar: true }, A);
+  assert.equal(ok.fecha_limite, '2026-12-22');
+  assert.equal(ok.fecha_limite_original, '2026-12-15');
+  assert.equal(ok.quincena, '2026-12-Q2', 'se reprogramó antes del cierre: cuenta en la nueva quincena');
+  // Segunda reprogramación: se avisa que contará con atraso.
+  assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2026-12-29', motivo: 'Cliente de vacaciones' }, ctx(ANA)).aviso, /con atraso/);
+  // Compromiso de una jefatura: el administrador no aprueba; el Director sí.
+  const j = C.crearCompromiso(db, { texto: 'Presentar plan de Plataformas', responsables: [LIS], fecha_limite: '2026-12-18' }, A);
+  const sj = C.solicitarReprogramacion(db, { compromiso_id: j.compromiso_id, fecha_nueva: '2026-12-23', motivo: 'Espera reunión con Rogelio' }, ctx(LIS));
+  assert.match(C.resolverReprogramacion(db, { reprogramacion_id: sj.reprogramacion_id, aprobar: true }, A).message, /Director/);
+  assert.equal(C.resolverReprogramacion(db, { reprogramacion_id: sj.reprogramacion_id, aprobar: true }, ctx(DIRECTOR)).fecha_limite, '2026-12-23');
+  // Compromiso del propio administrador: lo resuelve el Director.
+  // (Luis deja de ser jefatura para que sea solo la regla «nadie se aprueba a sí mismo» la que frena.)
+  C.guardarPersona(db, { persona_email: ADMIN, es_jefatura: false }, A);
+  const l = C.crearCompromiso(db, { texto: 'Cargar los 44 compromisos', responsables: [ADMIN], fecha_limite: '2026-12-18' }, A);
+  const sl = C.solicitarReprogramacion(db, { compromiso_id: l.compromiso_id, fecha_nueva: '2026-12-22', motivo: 'Faltan cuentas' }, A);
+  assert.match(C.resolverReprogramacion(db, { reprogramacion_id: sl.reprogramacion_id, aprobar: true }, A).message, /tuyo/);
+  assert.equal(C.resolverReprogramacion(db, { reprogramacion_id: sl.reprogramacion_id, aprobar: true }, ctx(DIRECTOR)).fecha_limite, '2026-12-22');
+});
+
+test('A05 · bloqueo validado: sale del cálculo del responsable y nace uno que cuenta para quien bloqueó', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  const c = C.crearCompromiso(db, { texto: 'Publicar el manual de Plataformas', responsables: [ANA], fecha_limite: '2026-12-15' }, A);
+  assert.ok(C.marcarBloqueado(db, { compromiso_id: c.compromiso_id, bloqueado_por_email: PEDRO, motivo: 'Falta el insumo' }, ctx(LIS))._forbidden, 'lo marca el responsable');
+  const b = C.marcarBloqueado(db, { compromiso_id: c.compromiso_id, bloqueado_por_email: PEDRO, motivo: 'Pedro no ha enviado las capturas' }, ctx(ANA));
+  assert.equal(b.estado, 'PENDIENTE');
+  const v = C.resolverBloqueo(db, { bloqueo_id: b.bloqueo_id, validar: true }, A);
+  assert.equal(v.estado, 'VALIDADO');
+  const nuevo = C.getCompromiso(db, { compromiso_id: v.compromiso_trasladado_id }, A);
+  assert.deepEqual(nuevo.responsables.map((x) => x.email), [PEDRO]);
+  assert.equal(nuevo.bloqueo_de, c.compromiso_id);
+  // Al cierre de la quincena: para Ana queda fuera (bloqueado); para Pedro, vencido.
+  relojEn('2026-12-16T10:00:00');
+  const ana = C.detalleJefatura(db, { persona_email: ANA, periodo_id: '2026-12-Q1' }, A);
+  assert.deepEqual(ana.compromisos.map((f) => [f.en_calculo, f.fuera]), [[false, 'bloqueado']]);
+  const pedro = C.detalleJefatura(db, { persona_email: PEDRO, periodo_id: '2026-12-Q1' }, A);
+  assert.deepEqual(pedro.compromisos.map((f) => [f.estado, f.puntaje]), [['vencido', 0]]);
+});
+
+test('A06 · proceso diario: vencidos con bitácora, idempotente; el día 16 congela la Q1 y lo congelado no cambia', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  const c1 = C.crearCompromiso(db, { texto: 'Enviar matriz firmada', responsables: [LIS], fecha_limite: '2026-12-15' }, A);
+  const c2 = C.crearCompromiso(db, { texto: 'Traer propuesta de credencial', responsables: [LIS], fecha_limite: '2026-12-15' }, A);
+  relojEn('2026-12-15T17:00:00');
+  C.cerrarCompromiso(db, { compromiso_id: c2.compromiso_id, evidencia: { tipo: 'archivo', contenido: 'credencial.pdf' } }, ctx(LIS));
+  // 00:05 del 16: c1 vence; aún no se congela (antes de las 09:00).
+  let r = C.procesoDiario(db, enChile('2026-12-16T00:05:00')());
+  assert.equal(r.estados_actualizados, 1);
+  assert.equal(r.cierre, null);
+  assert.equal(C.procesoDiario(db, enChile('2026-12-16T00:06:00')()).estados_actualizados, 0, 'repetirlo no duplica');
+  assert.equal(bitacoraDe(db, c1.compromiso_id).filter((b) => b.despues === 'vencido').length, 1);
+  // 09:00: se congela la Q1.
+  r = C.procesoDiario(db, enChile('2026-12-16T09:01:00')());
+  assert.equal(r.cierre.periodo_id, '2026-12-Q1');
+  assert.equal(C.procesoDiario(db, enChile('2026-12-16T09:03:00')()).cierre, null, 'no se congela dos veces');
+  relojEn('2026-12-16T10:00:00');
+  const t = C.tablero(db, { periodo_id: '2026-12-Q1' }, ctx(HER));
+  assert.equal(t.provisional, false);
+  const lis = t.tarjetas.find((x) => x.persona_id === LIS);
+  assert.equal(lis.pct_total, 50, '1 a tiempo (100) + 1 vencido (0)');
+  assert.equal(lis.semaforo, 'rojo');
+  // Lo congelado no se toca: cerrar ahora c1 no cambia la Q1 y no se puede anular.
+  C.cerrarCompromiso(db, { compromiso_id: c1.compromiso_id, evidencia: { tipo: 'archivo', contenido: 'matriz.pdf' } }, ctx(LIS));
+  assert.equal(C.tablero(db, { periodo_id: '2026-12-Q1' }, ctx(HER)).tarjetas.find((x) => x.persona_id === LIS).pct_total, 50);
+  assert.match(C.anularCompromiso(db, { compromiso_id: c1.compromiso_id, motivo: 'Ya no aplica' }, ctx(DIRECTOR)).message, /cumplido/);
+  assert.match(C.objetarCierre(db, { compromiso_id: c2.compromiso_id, motivo: 'no sirve' }, ctx(DIRECTOR)).message, /cerrada/);
+  assert.match(C.cerrarPeriodo(db, { periodo_id: '2026-12-Q2' }, A).message, /todavía no termina/);
+});
+
+test('A07 · visibilidad: el integrante ve lo suyo; la jefatura, su equipo; el detalle de otro equipo no', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  C.crearCompromiso(db, { texto: 'Tarea de Ana', responsables: [ANA], fecha_limite: '2026-12-18' }, A);
+  C.crearCompromiso(db, { texto: 'Tarea de Pedro', responsables: [PEDRO], fecha_limite: '2026-12-18' }, A);
+  C.crearCompromiso(db, { texto: 'Tarea de Hernán', responsables: [HER], fecha_limite: '2026-12-18' }, A);
+  assert.deepEqual(C.listarCompromisos(db, {}, ctx(ANA)).compromisos.map((x) => x.texto), ['Tarea de Ana']);
+  assert.deepEqual(C.listarCompromisos(db, {}, ctx(LIS)).compromisos.map((x) => x.texto), ['Tarea de Ana']);
+  assert.equal(C.listarCompromisos(db, {}, ctx(DIRECTOR)).compromisos.length, 3);
+  assert.ok(C.tablero(db, {}, ctx(ANA))._forbidden, 'el tablero es de jefaturas');
+  assert.ok(C.detalleJefatura(db, { persona_email: PEDRO }, ctx(LIS))._forbidden);
+  assert.ok(!C.detalleJefatura(db, { persona_email: HER }, ctx(LIS))._forbidden, 'el detalle de una jefatura lo ven las jefaturas');
+  assert.ok(!C.detalleJefatura(db, { persona_email: ANA }, ctx(LIS))._forbidden);
+  const mios = C.misCompromisos(db, {}, ctx(ANA));
+  assert.equal(mios.esta_semana.length, 1);
+});
+
+test('A08 · importación de los 44: simulación, carga idempotente y cuadre con el paquete', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  const archivo = require(path.join(PAQ, 'compromisos_abiertos.json'));
+  const personas = require(path.join(PAQ, 'personas.json'));
+  const lista = Array.isArray(personas) ? personas : personas.personas;
+  const mapa = {};
+  lista.forEach((p) => { mapa[p.id] = p.id.toLowerCase() + '@homepymes.cl'; });
+  // Todos con cuenta salvo Bárbara (P12).
+  lista.filter((p) => p.id !== 'P12').forEach((p, i) => agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'I' + i, usuario: mapa[p.id], nombre: p.nombre, emails: [mapa[p.id]], rol: 'DEV', modulos: [], activo: true }));
+  assert.equal(C.importarCompromisos(db, { archivo, mapa_personas: {} }, A).codigo, 'FALTA_MAPA');
+  assert.ok(C.importarCompromisos(db, { archivo, mapa_personas: mapa }, ctx(LIS))._forbidden);
+  const sim = C.importarCompromisos(db, { archivo, mapa_personas: mapa, simular: true }, A);
+  assert.equal(sim.simulado, true);
+  assert.equal(sim.resumen.total, 44);
+  assert.equal(sim.resumen.publicados_pendiente, 28, 'sin cuenta Bárbara: 28 publicados');
+  assert.equal(leerFilas_(db, 'CMP_COMPROMISOS', COLUMNAS.CMP_COMPROMISOS).length, 0, 'simular no escribe');
+  const r = C.importarCompromisos(db, { archivo, mapa_personas: mapa }, A);
+  assert.equal(r.creados.length, 44);
+  const otra = C.importarCompromisos(db, { archivo, mapa_personas: mapa }, A);
+  assert.deepEqual([otra.creados.length, otra.omitidos.length], [0, 44], 'importar de nuevo no duplica');
+  const l = C.listarCompromisos(db, {}, A);
+  assert.equal(l.cuadratura.total, 28);
+  assert.equal(l.cuadratura.borradores_fuera_del_total, 16);
+  assert.ok(l.cuadratura.cuadra);
+  // Al darle cuenta a Bárbara, sus compromisos se publican solos.
+  agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'IB', usuario: mapa.P12, nombre: 'Bárbara', emails: [mapa.P12], rol: 'DEV', modulos: [], activo: true });
+  assert.equal(C.listarCompromisos(db, {}, A).cuadratura.total, 29);
+});
+
+test('A09 · parámetros: un cambio aplica desde la quincena siguiente y solo con aprobación del Director', () => {
+  const db = crearDb();
+  const pend = C.guardarConfig(db, { valores: { semaforo: { base: 'mostrado' } } }, ctx(ADMIN));
+  assert.equal(pend.vigente_desde, '2026-12-Q2');
+  assert.equal(pend.aprobado_por_director, false);
+  assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q2' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'sin aprobar no aplica');
+  assert.match(C.guardarConfig(db, { valores: {}, vigente_desde: '2026-12-Q1' }, ctx(ADMIN)).message, /siguiente/);
+  assert.ok(C.guardarConfig(db, { valores: { pesos: { compromisos: 0.9, funciones: 0.3, equipo: 0.2 } } }, ctx(ADMIN))._validationError);
+  assert.ok(C.aprobarConfig(db, { config_id: pend.config_id }, ctx(ADMIN))._forbidden);
+  C.aprobarConfig(db, { config_id: pend.config_id }, ctx(DIRECTOR));
+  assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q2' }, ctx(ADMIN)).valores.semaforo.base, 'mostrado');
+  assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q1' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'la quincena en curso no cambia');
+});

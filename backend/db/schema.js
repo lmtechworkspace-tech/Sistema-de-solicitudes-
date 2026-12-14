@@ -1231,7 +1231,60 @@ const COLUMNAS = {
     'uso_id', 'fecha', 'dia', 'cuenta_id', 'email', 'modelo',
     'tokens_entrada', 'tokens_salida', 'tokens_cache_lectura', 'tokens_cache_escritura',
     'herramientas', 'costo_usd', 'ms', 'error'
-  ]
+  ],
+  // % DE CUMPLIMIENTO DE JEFATURAS (2026-12-14, logica/cumplimientoJefaturas.js;
+  // el cálculo vive en cumplimientoJefaturasMotor.js). Reemplaza a Minutas.
+  // Quién está en el módulo y quién tiene tarjeta. El EQUIPO no se guarda
+  // aquí: sale del organigrama de SIGSO (JEFATURAS + áreas), una sola fuente.
+  CMP_PERSONAS: [
+    'persona_email', 'nombre', 'cargo', 'area', 'empresa', 'es_jefatura', 'orden', 'nota', 'activo',
+    'actualizado_por', 'actualizado_en'
+  ],
+  // Un compromiso existe UNA vez (regla 8). `responsables` = [correo] (1 o 2
+  // principales), `apoyos` = [correo|nombre]. `estado` es un caché que
+  // recalcula el motor (proceso diario y cada cambio); la verdad son las fechas.
+  // `fecha_limite` = la vigente; las anteriores quedan en CMP_REPROGRAMACIONES.
+  CMP_COMPROMISOS: [
+    'compromiso_id', 'codigo', 'texto', 'detalle', 'origen_tipo', 'origen_ref', 'responsables', 'apoyos',
+    'plazo_texto', 'fecha_limite', 'fecha_limite_original', 'estado', 'avance_en', 'fecha_cierre_real', 'cerrado_por',
+    'anulado_en', 'anulado_por', 'anulado_motivo', 'relacionado_con', 'bloqueo_de',
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
+  // Avances y evidencias de cierre (archivo, enlace o comentario verificable).
+  // Una evidencia objetada antes del corte reabre el compromiso.
+  CMP_EVIDENCIAS: [
+    'evidencia_id', 'compromiso_id', 'tipo', 'contenido', 'es_cierre', 'subido_por', 'subido_en',
+    'objetada_por', 'objetada_en', 'objecion_motivo'
+  ],
+  CMP_REPROGRAMACIONES: [
+    'reprogramacion_id', 'compromiso_id', 'numero', 'fecha_anterior', 'fecha_nueva', 'motivo', 'estado',
+    'solicitado_por', 'solicitado_en', 'resuelto_por', 'resuelto_en', 'motivo_rechazo'
+  ],
+  // «Bloqueado por» (regla 7): lo marca el responsable, lo valida el administrador.
+  CMP_BLOQUEOS: [
+    'bloqueo_id', 'compromiso_id', 'responsable_email', 'bloqueado_por_email', 'motivo', 'estado',
+    'marcado_en', 'resuelto_por', 'resuelto_en', 'compromiso_trasladado_id'
+  ],
+  // Catálogo de funciones recurrentes y lo realizado (etapa 2; las tablas ya existen).
+  CMP_FUNCIONES: [
+    'funcion_id', 'persona_email', 'nombre', 'descripcion', 'frecuencia', 'meta', 'unidad', 'dia_semana',
+    'fuente_dato', 'aprobada_por_director', 'vigente_desde', 'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
+  CMP_REGISTROS_FUNCION: [
+    'registro_id', 'funcion_id', 'persona_email', 'periodo_id', 'cantidad', 'evidencia', 'registrado_por', 'registrado_en', 'activa'
+  ],
+  // Quincenas cerradas (congeladas) y sus resultados reproducibles (detalle_json).
+  CMP_PERIODOS: ['periodo_id', 'inicio', 'fin', 'estado', 'config_id', 'cuadratura', 'cerrado_por', 'cerrado_en'],
+  CMP_RESULTADOS: [
+    'resultado_id', 'periodo_id', 'persona_email', 'pct_compromisos', 'pct_funciones', 'pct_equipo', 'pct_total',
+    'pct_total_mostrado', 'semaforo', 'sin_medicion', 'n', 'detalle_json', 'calculado_en'
+  ],
+  // Parámetros del cálculo por versión: aplica desde la quincena `vigente_desde`.
+  CMP_CONFIG: ['config_id', 'vigente_desde', 'valores', 'nota', 'aprobado_por_director', 'creado_por', 'creado_en'],
+  // Ajustes del módulo: director_email, administradores (JSON de correos).
+  CMP_AJUSTES: ['clave', 'valor', 'actualizado_por', 'actualizado_en'],
+  // Bitácora (5.10): todo cambio de estado, fecha, responsable o configuración.
+  CMP_BITACORA: ['bitacora_id', 'entidad', 'entidad_id', 'accion', 'antes', 'despues', 'por', 'en']
 };
 
 // Crea la organización por defecto si todavía no existe ninguna, y le
