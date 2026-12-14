@@ -149,3 +149,28 @@ test('v3 · resumen tipo FLUJO por concepto y mes, y los clientes del mes', (t) 
   assert.deepEqual([norte.fondos_recibidos, norte.fondos_pagados, norte.honorarios], [5000000, -5000000, 100000]);
   assert.equal(cm.find((c) => c.cliente_id === 'CL-1').honorarios, 150000);
 });
+
+test('llevar un mes · la prueba en seco informa sin escribir, y el mes vecino no pisa lo que ya anotó otra fila', (t) => {
+  const p = preparar(t);
+  const { db, ctx, D } = p;
+  // El banco pasa el 03-08 un pago hecho el 31-07 (mismo monto que otro pago del 04-08).
+  F.importarCartola(db, D({ empresa: 'HomePymes', filas: cartola([
+    ['03/08/2026', 'PAGO EN LINEA PREVIRED', 300000, 0, '1'],
+    ['05/08/2026', 'PAGO EN LINEA PREVIRED', 300000, 0, '2']
+  ], { periodo: '31-07-2026 al 31-08-2026' }) }), ctx);
+  const cuenta = B.dbFin().prepare('SELECT id FROM FIN_CUENTAS').get().id;
+  // Fila 1 del 31-07 (el banco la pasa el 03-08) y fila 2 del 03-08 (el banco la pasa el 05-08), mismo monto.
+  const h = hoja([fila(1, -300000, -4, 'LUZ', 'ABONO', { plan: 'LUZ' }), fila(2, -300000, -1, 'AGUA', 'ABONO', { plan: 'AGUA' })]);
+  const datos = (periodo, revisar) => D({ filas: h.filas, formulas: h.formulas, periodo, cuenta_ref: cuenta, archivo: 'AGRUPADO · AYS - BCI', revisar });
+  const seco = Lb.llevarMes(db, datos('2026-07', true), ctx);
+  assert.equal(seco.revisar, true);
+  assert.deepEqual([seco.filas, seco.emparejadas, seco.en_otro_mes, seco.sin_banco.length], [1, 1, 1, 0]);
+  assert.equal(B.dbFin().prepare('SELECT COUNT(*) AS n FROM FIN_MOVIMIENTOS').get().n, 2, 'la prueba en seco no crea nada');
+  const anotadas = () => B.dbFin().prepare('SELECT datos FROM FIN_MOVIMIENTOS').all().map((r) => F.interno.des_(r.datos).planilla).filter(Boolean);
+  assert.equal(anotadas().length, 0, 'ni anota');
+  Lb.llevarMes(db, datos('2026-07'), ctx);
+  const r = Lb.llevarMes(db, datos('2026-08'), ctx);
+  assert.equal(r.emparejadas, 1);
+  assert.equal(r.creadas_sin_cartola, 0, 'agosto encontró su propio movimiento, no el que ya anotó julio');
+  assert.deepEqual(anotadas().map((a) => a.alias).sort(), ['AGUA', 'LUZ']);
+});

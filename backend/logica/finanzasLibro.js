@@ -193,8 +193,12 @@ const llevarMes = Base.conCapacidad('MIGRAR', '', function (db, data, contexto, 
 
   // 1) Emparejar con la cartola del mes (monto exacto; fecha exacta y luego ±1..3 días).
   const desde = Base.sumarDias_(periodo + '-01', -4), hasta = Base.sumarDias_(periodo + '-31', 4);
+  // Lo que ya anotó OTRA fila de esta misma hoja (al llevar el mes vecino: lo del 31 que el banco pasa el 2) no se
+  // vuelve a tomar; si no, dos filas con el mismo monto se pisaban y una quedaba sin su movimiento.
+  const archivo0 = txt_(data.archivo).slice(0, 120), deEsteMes = new Set(filas.map((r) => r.fila));
   const movs = d.prepare('SELECT * FROM FIN_MOVIMIENTOS WHERE cuenta_ref = ? AND fecha BETWEEN ? AND ? ORDER BY fecha, orden').all(cuenta.id, desde, hasta)
-    .map((r) => ({ r, d: I.des_(r.datos) }));
+    .map((r) => ({ r, d: I.des_(r.datos) }))
+    .filter((m) => !(m.d.planilla && m.d.planilla.archivo === archivo0 && !deEsteMes.has(m.d.planilla.fila)));
   const deCartola = movs.filter((m) => !m.d.sin_cartola && m.r.periodo === periodo).length;
   // Hay montos que se repiten el mismo día (varios abonos de $5.000.000): primero se empareja por la descripción del
   // banco (la columna DETALLE BANCO viene del mismo «Mis Movimientos»), después por el nombre, y solo al final por fecha.
@@ -213,6 +217,23 @@ const llevarMes = Base.conCapacidad('MIGRAR', '', function (db, data, contexto, 
     movs.forEach((m, k) => { if (!usados.has(k) && mismoMonto(r, m) && dias(r, m) <= fase.tol && fase.ok(r, m) && (mejor === -1 || dias(r, m) < dias(r, movs[mejor]))) mejor = k; });
     if (mejor >= 0) { usados.add(mejor); par.set(r.fila, movs[mejor]); }
   }));
+
+  // Prueba en seco: cómo quedaría el mes, sin escribir nada.
+  if (data.revisar === true) {
+    const pares = [...par.entries()];
+    const ver = (r) => ({ fila: r.fila, fecha: r.fecha, monto: r.monto, alias: r.alias, obs: r.obs });
+    return {
+      periodo, revisar: true, filas: filas.length, emparejadas: par.size,
+      con_cartola: pares.filter(([, m]) => !m.d.sin_cartola).length,
+      con_sin_cartola: pares.filter(([, m]) => m.d.sin_cartola).length,
+      ya_anotadas: pares.filter(([, m]) => m.d.planilla).length,
+      de_otra_fuente: pares.filter(([, m]) => m.d.planilla && m.d.planilla.archivo !== archivo0).length,
+      en_otro_mes: pares.filter(([, m]) => m.r.periodo !== periodo).length,
+      sin_banco: filas.filter((r) => !par.has(r.fila)).map(ver),
+      cartola_del_mes: deCartola,
+      banco_sin_fila: movs.filter((m) => !m.d.sin_cartola && m.r.periodo === periodo && ![...par.values()].includes(m)).length
+    };
+  }
 
   // 2) Lo que la cartola no trae se crea desde la planilla, marcado «sin cartola» (espera la cartola). Antes, con
   //    cartola del mes, esas filas se perdían en silencio y la planilla de SIGSO dejaba de cuadrar con el Excel
