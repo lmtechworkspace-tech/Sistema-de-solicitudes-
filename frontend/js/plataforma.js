@@ -88,7 +88,10 @@
     // cara de Hompy (iconos.js la dibuja como imagen).
     hompy: { icono: 'hompy', nombre: 'Hompy', descripcion: 'La mascota: calendario, salidas a terreno y contenido' },
     // 2026-12-05: Podcast «Vida de Contratistas» (podcast-v2.js): capítulos, sus pasos y la derivación a comercial.
-    podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' }
+    podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' },
+    // 2026-12-14: % de cumplimiento de jefaturas (cumplimiento-jefaturas-v2.js; reemplaza a Minutas).
+    // Lo pinta cuenta.cumplimiento_jefaturas (personas del módulo, Director y administradores).
+    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento', descripcion: 'Compromisos y % de cumplimiento quincenal de las jefaturas' }
   };
 
   // 2026-10-03: los DEPARTAMENTOS del organigrama, un módulo cada uno
@@ -148,7 +151,8 @@
     hompy: { acento: 'var(--mod-hompy)', suave: 'var(--mod-hompy-suave)' },
     oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
     biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' },
-    podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' }
+    podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' },
+    cumplimiento_jefaturas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' }
   };
   // Barra lateral, segunda versión (2026-10-05): cada área con su color, para reconocerla de lejos.
   var COLOR_AREA = { dep_contabilidad: 'contab', dep_rrhh: 'rrhh', dep_prevencion: 'prev', dep_marketing: 'mkt', dep_cobranzas: 'fact', dep_administracion: 'admarea' };
@@ -629,6 +633,9 @@
         break;
       case 'podcast':
         if (window.SigsoPodcast) window.SigsoPodcast.refrescar();
+        break;
+      case 'cumplimiento_jefaturas':
+        if (window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.refrescar();
         break;
       default:
         break; // nueva_solicitud / administracion: sin auto-refresco
@@ -1373,6 +1380,7 @@
     if (cuenta.finanzas === true) propios.push('finanzas');
     if (cuenta.credenciales === true) propios.push('credenciales');
     if (cuenta.portal_clientes === true) propios.push('portal_clientes');
+    if (cuenta.cumplimiento_jefaturas === true) propios.push('cumplimiento_jefaturas');
     // Solicitudes, etapa 2: quien está en la lista de un departamento recibe
     // sus pedidos en la Bandeja (la cola del área), tenga o no el módulo.
     if ((cuenta.colas_solicitudes || []).length && propios.indexOf('bandeja') === -1) propios.push('bandeja');
@@ -1413,7 +1421,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: 'Mi espacio', modulos: ['home', 'novedades', 'mi_trabajo', 'bandeja', 'oficina', 'biblioteca'] },
     // Cada persona ve solo su(s) área(s); el orden es el del organigrama.
-    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.concat(['hompy', 'podcast', 'proyectos', 'jefatura', 'gerencia', 'pausas_coordinacion', 'calidad']) },
+    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.concat(['cumplimiento_jefaturas', 'hompy', 'podcast', 'proyectos', 'jefatura', 'gerencia', 'pausas_coordinacion', 'calidad']) },
     { titulo: 'Sistema', modulos: ['administracion', 'portal_clientes'] }
   ];
   var FUERA_DEL_RIEL = ['mis_solicitudes', 'pausas'];
@@ -1621,7 +1629,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'cumplimiento_jefaturas', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1804,6 +1812,7 @@
     if (id === 'portal_clientes' && window.SigsoPortalClientesAdmin) window.SigsoPortalClientesAdmin.cargar();
     if (id === 'hompy' && window.SigsoHompy) window.SigsoHompy.cargar();
     if (id === 'podcast' && window.SigsoPodcast) window.SigsoPodcast.cargar();
+    if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
     if (id === 'pausas' && moduloImpl_('pausas')) {
       moduloImpl_('pausas').cargar();
     }

@@ -85,6 +85,9 @@ function perfilPublico(cuenta, db) {
   // Asistente SIGSO (2026-11-11): ADM, super admin o módulo `asistente` (solo pinta el botón;
   // el servidor lo vuelve a verificar en cada pregunta).
   if (asistenteDe_(cuenta)) perfil.asistente = true;
+  // % de cumplimiento de jefaturas (2026-12-14): quien está en el módulo, el Director, sus
+  // administradores (o un ADM mientras no haya ninguno). Solo pinta el menú.
+  if (db && cumplimientoDe_(db, cuenta)) perfil.cumplimiento_jefaturas = true;
   return perfil;
 }
 function contextoDe_(cuenta) {
@@ -100,6 +103,11 @@ function colasDe_(db, cuenta) { try { return require('./serviciosSolicitud').col
 function finanzasDe_(db, cuenta) { try { return require('./finanzasBoveda').tieneAcceso(db, { cuenta_id: cuenta.cuenta_id, email: parsearListaPortal(cuenta.emails)[0] || '' }); } catch (e) { return false; } }
 function credencialesDe_(db, cuenta) { try { return require('./credenciales').tieneAcceso(db, { cuenta_id: cuenta.cuenta_id, super_admin: cuenta.super_admin === true || cuenta.super_admin === 'TRUE' || cuenta.super_admin === 1 }); } catch (e) { return false; } }
 function portalClientesDe_(db, cuenta) { try { return require('./portalClientes').tieneAcceso(db, { email: parsearListaPortal(cuenta.emails)[0] || '', super_admin: cuenta.super_admin === true || cuenta.super_admin === 'TRUE' || cuenta.super_admin === 1 }); } catch (e) { return false; } }
+function cumplimientoDe_(db, cuenta) {
+  try {
+    return require('./cumplimientoJefaturas').accesoMenu_(db, Object.assign(contextoDe_(cuenta), { emails: parsearListaPortal(cuenta.emails), super_admin: cuenta.super_admin === true || cuenta.super_admin === 'TRUE' || cuenta.super_admin === 1 }));
+  } catch (e) { return false; }
+}
 function asistenteDe_(cuenta) {
   try {
     return require('./asistente').puedeUsar(Object.assign(contextoDe_(cuenta), { super_admin: cuenta.super_admin === true || cuenta.super_admin === 'TRUE' || cuenta.super_admin === 1 }));

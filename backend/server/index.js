@@ -185,6 +185,12 @@ const intervaloTriggersDiarios = setInterval(() => {
     // avisa a los 3 días hábiles y se cierra a los 5 (nunca sin aviso previo).
     try { CierreAutomatico.revisar(db); } catch (err) { console.error('error en el cierre automático de solicitudes:', err); }
   }
+  // % de cumplimiento de jefaturas (2026-12-14): a las 00:05 recalcula los estados
+  // (lo que venció ayer pasa a «vencido», con bitácora) y desde las 09:00 del día 1 y
+  // 16 congela la quincena anterior si nadie la cerró. Idempotente: repetirlo no duplica.
+  if (enVentanaDiaria_(ahora, 0) || enVentanaDiaria_(ahora, 9)) {
+    try { require('../logica/cumplimientoJefaturas').procesoDiario(db); } catch (err) { console.error('error en el proceso diario de cumplimiento de jefaturas:', err); }
+  }
   if (enVentanaDiaria_(ahora, 8) && ahora.getDay() === 1) {
     Pausas.enviarReportePeriodico(db, 'semanal').catch((err) => { console.error('error en reporte semanal de pausas:', err); });
   }
