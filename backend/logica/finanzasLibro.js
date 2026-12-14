@@ -176,7 +176,8 @@ function hmacFila_(lote, cuenta, r) { return I.hmac_(['planilla', cuenta, lote, 
 
 /**
  * Lleva un mes del Excel BANCOS al libro del banco.
- * data: { filas, formulas (de la hoja AYS - BCI), periodo 'AAAA-MM', cuenta_ref, archivo, crear_sin_cartola }
+ * data: { filas, formulas (de la hoja AYS - BCI), periodo 'AAAA-MM', cuenta_ref, archivo, crear_sin_cartola, revisar }
+ * Con «revisar: true» es una prueba en seco: dice cómo se emparejaría el mes y no escribe nada.
  * Devuelve el cuadre: filas emparejadas, creadas sin cartola, sin banco, clasificadas, por revisar y grupos.
  */
 const llevarMes = Base.conCapacidad('MIGRAR', '', function (db, data, contexto, x) {
