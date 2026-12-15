@@ -1231,7 +1231,9 @@ function crearVarios(db, data, ctx) {
  *   («Hernán», «Camila Peña», «Director»): se busca por correo y, si no hay,
  *   por nombre entre las personas del módulo (sin tildes; un nombre suelto
  *   vale si es único). «Director» es el Director del módulo.
- * - No se traen los acuerdos ya hechos ni los sin nadie del módulo.
+ * - Los ya hechos en la minuta entran CUMPLIDOS (cierre = día en que se
+ *   marcaron, evidencia «Marcado hecho en la minuta…»), para que cuenten.
+ * - No se traen los sin nadie del módulo.
  * - «parecida_a»: si se parece a una tarea que ya existe (mismas palabras
  *   importantes), no se trae salvo que el administrador la elija en `ids`.
  * - Una fecha ya pasada NO se copia (la tarea nacería vencida y bajaría el %):
@@ -1289,7 +1291,6 @@ function traerMinuta(db, data, ctx) {
   leer_(db, 'MINUTA_COMPROMISOS').filter((c) => c.minuta_id === m.minuta_id && activa_(c))
     .sort((a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0)).forEach((c) => {
       if (traidos[c.compromiso_id]) { ya++; return; }
-      if (c.hecho_en) { omitidos.push({ texto: c.texto, motivo: 'ya está hecho en la minuta' }); return; }
       const correos = [], sinModulo = [];
       arreglo_(c.responsables).forEach((x) => {
         const e = buscar(x);
@@ -1297,9 +1298,13 @@ function traerMinuta(db, data, ctx) {
       });
       if (!correos.length) { omitidos.push({ texto: c.texto, motivo: 'nadie del módulo: ' + (sinModulo.filter(Boolean).join(', ') || 'sin responsable') }); return; }
       const fecha = fecha_(c.fecha_limite);
+      // Hecho en la minuta: entra CUMPLIDA, cerrada el día que se marcó; si no
+      // tenía fecha límite, la fecha es ese mismo día (cuenta a tiempo).
+      const hecho = fecha_(c.hecho_en);
       items.push({
         c, correos: correos.slice(0, max), fuera: correos.slice(max).map((e) => d.nombres[e] || e).concat(sinModulo.filter(Boolean)),
-        fecha: fecha && fecha >= hoy ? fecha : '', fecha_pasada: fecha && fecha < hoy ? fecha : '', parecida_a: parecidaA_(d, c.texto)
+        hecho, fecha: hecho ? (fecha || hecho) : (fecha && fecha >= hoy ? fecha : ''), fecha_pasada: !hecho && fecha && fecha < hoy ? fecha : '',
+        parecida_a: parecidaA_(d, c.texto)
       });
     });
   const vaAEntrar = (x) => (elegidos ? elegidos.indexOf(String(x.c.compromiso_id)) !== -1 : !x.parecida_a);
@@ -1308,7 +1313,7 @@ function traerMinuta(db, data, ctx) {
       simulado: true, origen_ref: origen, ya_traidos: ya, omitidos,
       acuerdos: items.map((x) => ({
         compromiso_id: x.c.compromiso_id, texto: x.c.texto, responsables: x.correos.map((e) => d.nombres[e] || e), quedan_fuera: x.fuera,
-        fecha_limite: x.fecha || null, fecha_pasada: x.fecha_pasada || null, parecida_a: x.parecida_a, sugerido: !x.parecida_a
+        fecha_limite: x.fecha || null, fecha_pasada: x.fecha_pasada || null, hecho_en: x.hecho || null, parecida_a: x.parecida_a, sugerido: !x.parecida_a
       })),
       a_traer: items.filter(vaAEntrar).map((x) => ({ texto: x.c.texto, responsables: x.correos.map((e) => d.nombres[e] || e), fecha_limite: x.fecha || null }))
     };
@@ -1320,14 +1325,22 @@ function traerMinuta(db, data, ctx) {
       codigo: siguienteCodigo_(db, anio), texto: texto_(x.c.texto, 400), origen_tipo: 'minuta_importada', origen_ref: origen,
       responsables: x.correos, plazo_texto: x.fecha_pasada ? '' : texto_(x.c.plazo_texto, 120), fecha_limite: x.fecha, relacionado_con: 'MINUTA:' + x.c.compromiso_id
     });
+    if (x.hecho) {
+      const cierre = x.hecho + 'T12:00:00.000Z';
+      const quien = norm_(x.c.hecho_por) || r.email;
+      fila.fecha_cierre_real = cierre; fila.cerrado_por = quien;
+      agregarFila_(db, 'CMP_EVIDENCIAS', { evidencia_id: uuid_(), compromiso_id: fila.compromiso_id, tipo: 'comentario', es_cierre: true, subido_por: quien, subido_en: cierre,
+        contenido: 'Marcado hecho en la minuta ' + origen + ' el ' + x.hecho + (x.c.nota ? '. Nota: ' + texto_(x.c.nota, 300) : '') + '.', objetada_por: '', objetada_en: '', objecion_motivo: '' });
+    }
     agregarFila_(db, 'CMP_COMPROMISOS', fila);
-    bitacora_(db, 'compromiso', fila.compromiso_id, 'traer_de_minuta', '', origen + (x.fecha_pasada ? ' (fecha de la minuta ' + x.fecha_pasada + ' ya pasada: queda sin fecha)' : ''), r.email);
+    bitacora_(db, 'compromiso', fila.compromiso_id, 'traer_de_minuta', '', origen + (x.hecho ? ' (ya hecho en la minuta el ' + x.hecho + ')' : '') + (x.fecha_pasada ? ' (fecha de la minuta ' + x.fecha_pasada + ' ya pasada: queda sin fecha)' : ''), r.email);
     recalcularEstado_(db, fila.compromiso_id, r.email);
     creadas.push(fila.compromiso_id);
   });
   const d2 = datos_(db);
   const vistas = creadas.map((id) => { const b = buscar_(d2, id); return vistaCompromiso_(b.fila, b.c, d2); });
-  if (vistas.length) avisarNuevas_(db, d2, vistas, origen);
+  const abiertas = vistas.filter((v) => !/^cumplido/.test(v.estado));
+  if (abiertas.length) avisarNuevas_(db, d2, abiertas, origen);
   return { origen_ref: origen, creadas: vistas.map((v) => ({ codigo: v.codigo, texto: v.texto, estado: v.estado })), omitidos, ya_traidos: ya };
 }
 

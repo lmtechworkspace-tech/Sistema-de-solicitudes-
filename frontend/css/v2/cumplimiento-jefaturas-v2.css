@@ -166,6 +166,7 @@
 .ct-chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 20px; background: var(--ct-pet-sua); color: var(--ct-pet); font-size: .75rem; font-weight: 600; line-height: 1.5; }
 .ct-chip--gris { background: var(--ct-linea-2); color: var(--ct-tinta-2); }
 .ct-chip--ojo { background: var(--ct-ojo-sua); color: var(--ct-ojo); }
+.ct-chip--ok { background: var(--ct-ok-sua); color: var(--ct-ok); }
 .ct-chip--persona { background: #EEF0F8; color: #33406B; }
 .ct-cod { font-size: .75rem; color: var(--ct-tinta-3); font-variant-numeric: tabular-nums; }
 .ct-tarea__lado { display: grid; justify-items: end; gap: 6px; text-align: right; }

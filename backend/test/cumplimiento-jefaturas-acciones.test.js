@@ -384,7 +384,7 @@ test('A15 · conteos por persona y por reunión, y el detalle trae todas sus tar
   assert.ok(reu.reuniones.some((x) => x.nombre === 'Reunión 11-12'));
 });
 
-test('A16 · traer los acuerdos de una minuta: solo con responsable del módulo, sin repetir y sin lo ya hecho', () => conCorreos(() => {
+test('A16 · traer los acuerdos de una minuta: solo con responsable del módulo, sin repetir; lo hecho entra cumplido', () => conCorreos(() => {
   const db = crearDb();
   agregarFila_(db, 'MINUTAS', { minuta_id: 'M1', correlativo: 'MIN-2026-04', titulo: 'Reunión semanal', fecha: '2026-12-11', activa: true });
   [
@@ -396,13 +396,16 @@ test('A16 · traer los acuerdos de una minuta: solo con responsable del módulo,
   const lista = C.reuniones(db, {}, ctx(ADMIN)).minutas;
   assert.deepEqual([lista[0].correlativo, lista[0].acuerdos, lista[0].ya_traidos], ['MIN-2026-04', 4, 0]);
   const sim = C.traerMinuta(db, { minuta_id: 'M1', simular: true }, ctx(ADMIN));
-  assert.equal(sim.a_traer.length, 2);
-  assert.equal(sim.omitidos.length, 2);
+  assert.equal(sim.a_traer.length, 3);
+  assert.equal(sim.omitidos.length, 1);
+  assert.equal(sim.acuerdos.find((x) => x.compromiso_id === 'K3').hecho_en, '2026-12-12');
   const r = C.traerMinuta(db, { minuta_id: 'M1' }, ctx(ADMIN));
-  assert.equal(r.creadas.length, 2);
+  assert.equal(r.creadas.length, 3);
+  const k3 = r.creadas.find((x) => x.texto === 'Catálogo terminado');
+  assert.equal(k3.estado, 'cumplido_a_tiempo', 'lo hecho en la minuta entra cumplido, con su día');
   assert.equal(r.origen_ref, 'MIN-2026-04 · Reunión semanal · 2026-12-11');
   assert.equal(C.traerMinuta(db, { minuta_id: 'M1' }, ctx(ADMIN)).creadas.length, 0, 'traerla de nuevo no duplica');
-  assert.equal(C.reuniones(db, {}, ctx(ADMIN)).minutas[0].ya_traidos, 2);
+  assert.equal(C.reuniones(db, {}, ctx(ADMIN)).minutas[0].ya_traidos, 3);
 }));
 
 test('A17 · traer una minuta con responsables solo por nombre, parecidas y fechas pasadas', () => conCorreos(() => {
