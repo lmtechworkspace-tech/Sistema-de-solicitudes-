@@ -160,3 +160,30 @@ test('informe · B3: un grupo que mezcla a la empresa del grupo con un proveedor
   assert.ok(!r._validationError, r.message);
   assert.deepEqual(r.clientes.deben, [], 'ni el proveedor ni la empresa quedan debiendo');
 });
+
+test('informe · B4: tablero para decidir — clientes que dejaron de pagar, concentración, caja y cobranza no confiable', (t) => {
+  const { db, ctx, D, g } = base(t);
+  [['2026-06', 1], ['2026-07', 1], ['2026-08', 1]].forEach(([p]) => {
+    g({ fecha: p + '-05', monto: 1000000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+    g({ fecha: p + '-06', monto: 300000, nombre: 'PANADERIA SOL', obs: 'ABONO', plan: 'Servicio Mensual' });
+    g({ fecha: p + '-10', monto: -800000, nombre: 'SUELDOS', obs: 'ABONO', plan: 'Sueldos' });
+  });
+  g({ fecha: '2026-09-05', monto: 1000000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+  g({ fecha: '2026-09-07', monto: 200000, nombre: 'CONSTRUCTORA NORTE', obs: 'ABONO', plan: 'Servicio Mensual' });
+  g({ fecha: '2026-09-10', monto: -800000, nombre: 'SUELDOS', obs: 'ABONO', plan: 'Sueldos' });
+  const r = Inf.informe(db, D({ desde: '2026-09', hasta: '2026-09' }), ctx);
+  assert.ok(!r._validationError, r.message);
+  const T = (id) => r.tablero.find((x) => x.id === id);
+  assert.deepEqual(r.tablero.map((x) => x.id), ['resultado', 'recurrente', 'clientes', 'concentracion', 'caja', 'grupo', 'cobro']);
+  assert.ok(r.tablero.every((x) => x.titulo && x.lectura && x.accion && ['ok', 'alerta', 'critico', 'info'].indexOf(x.nivel) !== -1));
+  const cl = T('clientes');
+  assert.equal(cl.valor, 2);
+  assert.deepEqual(cl.detalle.map((x) => [x.nombre, x.monto]), [[cl.detalle[0].nombre, 300000]], 'la panadería pagaba todos los meses y no pagó');
+  assert.match(cl.detalle[0].nombre, /PANADERIA/);
+  assert.equal(cl.nuevos.length, 1);
+  assert.match(cl.nuevos[0].nombre, /NORTE/);
+  assert.equal(T('resultado').valor, Math.round((400000 + 500000 + 500000) / 3), 'promedio de los últimos 3 meses');
+  assert.equal(T('concentracion').nivel, 'critico', 'un cliente aporta más del 25 %');
+  assert.equal(T('cobro').nivel, 'info', 'sin facturas unidas no es confiable');
+  assert.equal(T('cobro').valor, null);
+});

@@ -220,6 +220,7 @@
       kpi('resultado', m.resultado, { tono: 'acento', delta: av ? variacion(m.resultado, av.resultado) : null, serie: serieDe(d, 'resultado', P), sub: 'margen ' + pct(m.margen) + (m.planilla && Math.round(m.planilla.resultado) !== Math.round(m.resultado) ? ' · según planilla ' + corta(m.planilla.resultado) : '') }, 3) +
       kpi('caja_libre', m.caja_libre, { tono: m.caja_libre !== null && m.caja_libre < 0 ? 'critico' : 'info', delta: av && av.caja_libre !== null && m.caja_libre !== null ? variacion(m.caja_libre, av.caja_libre) : undefined, sub: m.caja_libre === null ? 'falta la cartola' : (m.meses_caja !== null ? m.meses_caja.toLocaleString('es-CL') + ' meses de gastos' : '') }, 4) +
     '</section>';
+    html += tablero(d.tablero, 5);
     html += revisar(d.comentarios, 5);
     var nG = topObj(m.gas_plan).length, nH = topObj(m.hon_cliente).length;
     html += '<div class="fin5-inf-grid">' +
@@ -232,6 +233,29 @@
   }
   function gastosBarras(m, av, n) { return barrasH(topObj(m.gas_plan, n).map(function (x) { return conDelta(x, av && av.gas_plan, true); }), m.gastos, function (x) { return { c: ['gas'], pl: x.k }; }, 'critico', { vacio: 'Sin gastos anotados.' }); }
   function honorariosBarras(m, n) { return barrasH(topObj(m.hon_cliente, n), m.honorarios, function (x) { return { c: ['hon', 'hon_grupo'], n: x.k }; }, 'ok', { vacio: 'Sin honorarios anotados.' }); }
+  // B4 (15-12-2026): siete indicadores para decidir, cada uno con su semáforo, lo que dice y qué hacer.
+  var NIV_TAB_ = { ok: 'Bien', alerta: 'Atención', critico: 'Crítico', info: 'Ojo' };
+  function valorTab(x) {
+    if (x.valor === null || x.valor === undefined) return '—';
+    if (x.formato === 'plata') return corta(x.valor);
+    if (x.formato === 'pct') return pct(x.valor);
+    if (x.formato === 'meses') return (Math.round(x.valor * 10) / 10).toLocaleString('es-CL') + ' meses';
+    if (x.formato === 'dias') return x.valor + ' días';
+    return Number(x.valor).toLocaleString('es-CL');
+  }
+  function tablero(lista, i) {
+    if (!lista || !lista.length) return '';
+    var lis = function (l) { return '<ul>' + l.map(function (y) { return '<li><span title="' + txt(y.nombre) + '">' + txt(y.nombre) + (y.nota ? ' <small class="fin5-tenue">' + txt(y.nota) + '</small>' : '') + '</span><b>' + plata(y.monto) + '</b></li>'; }).join('') + '</ul>'; };
+    return '<section class="fin5-card fin5-inf-sec fin5-entra" style="--i:' + i + '" aria-label="Para decidir"><header class="fin5-card__cab"><div><h2>Para decidir</h2><p class="fin5-inf-sub">Cada indicador dice cómo está, qué significa y qué hacer.</p></div></header><div class="fin8-tab">' +
+      lista.map(function (x) {
+        return '<article class="fin8-ind fin8-ind--' + x.nivel + '"><div class="fin8-ind__cab"><span>' + txt(x.titulo) + '</span><span class="fin8-ind__nivel">' + (NIV_TAB_[x.nivel] || '') + '</span></div>' +
+          '<div class="fin8-ind__v">' + txt(valorTab(x)) + '</div>' + (x.extra ? '<div class="fin8-ind__extra">' + txt(x.extra) + '</div>' : '') +
+          '<p>' + txt(x.lectura) + '</p>' + (x.accion && x.accion !== 'Sin acción.' ? '<div class="fin8-ind__acc"><b>Qué hacer:</b> ' + txt(x.accion) + '</div>' : '') +
+          (x.detalle && x.detalle.length ? '<details><summary>Ver ' + x.detalle.length + '</summary>' + lis(x.detalle) + '</details>' : '') +
+          (x.nuevos && x.nuevos.length ? '<details><summary>Nuevos (' + x.nuevos.length + ')</summary>' + lis(x.nuevos) + '</details>' : '') +
+        '</article>';
+      }).join('') + '</div></section>';
+  }
   // E4: lo que hay que revisar, en una línea cada uno (los 3 primeros); el resto, en un cajón.
   function revisar(lista, i) {
     var malos = lista.filter(function (c) { return c.nivel === 'critico' || c.nivel === 'alerta'; }), buenos = lista.length - malos.length;

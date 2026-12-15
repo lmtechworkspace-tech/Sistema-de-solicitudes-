@@ -88,9 +88,10 @@ function abiertos_(movs) {
   return cola;
 }
 
-const entreEmpresas = B.conBoveda('', function (db, data) {
-  const hoy = hoy_();
-  const movs = movimientos_(db, data && /^\d{4}-\d{2}-\d{2}$/.test(String(data.hasta || '')) ? data.hasta : '');
+/** La cuenta corriente calculada (hasta una fecha, opcional): la usan la vista y el tablero del informe. */
+function calcular_(db, hasta) {
+  const hoy = hasta && hasta < hoy_() ? hasta : hoy_();
+  const movs = movimientos_(db, hasta || '');
   const pares = new Map();
   movs.forEach((x) => {
     const k = x.de + '|' + x.empresa;
@@ -120,8 +121,13 @@ const entreEmpresas = B.conBoveda('', function (db, data) {
   }).sort((a, b) => a.saldo - b.saldo);
   const T = { le_deben: 0, debe: 0, neto: 0, empresas: lista.length, sin_verificar: 0 };
   lista.forEach((g) => { if (g.saldo < 0) T.le_deben -= g.saldo; else T.debe += g.saldo; T.neto += g.saldo; T.sin_verificar += g.sin_verificar; });
-  return { empresas: lista, totales: T, hoy,
-    como: 'Sale de cómo está clasificado cada movimiento: los préstamos (con su empresa) y los pagos de IVA, imposiciones u otros por cuenta de una empresa del grupo (ficha con código GRUPO). Lo que sale de la cuenta es lo que esa empresa debe; lo que entra, lo que se le debe. No suma como ingreso ni gasto.' };
+  return { empresas: lista, totales: T, hoy };
+}
+
+const entreEmpresas = B.conBoveda('', function (db, data) {
+  const r = calcular_(db, data && /^\d{4}-\d{2}-\d{2}$/.test(String(data.hasta || '')) ? data.hasta : '');
+  return Object.assign(r, {
+    como: 'Sale de cómo está clasificado cada movimiento: los préstamos (con su empresa) y los pagos de IVA, imposiciones u otros por cuenta de una empresa del grupo (ficha con código GRUPO). Lo que sale de la cuenta es lo que esa empresa debe; lo que entra, lo que se le debe. No suma como ingreso ni gasto.' });
 });
 
-module.exports = { entreEmpresas, movimientos_, abiertos_ };
+module.exports = { entreEmpresas, calcular_, movimientos_, abiertos_ };

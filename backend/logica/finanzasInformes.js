@@ -42,6 +42,7 @@ const RECURRENTES_ = /MENSUAL/;
 
 function hoy_() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); }
 function mesMas_(p, n) { const [a, m] = p.split('-').map(Number); return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); }
+function ultimoDia_(p) { const [a, m] = p.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); }
 function rango_(desde, hasta) { const out = []; for (let p = desde; p <= hasta && out.length < 600; p = mesMas_(p, 1)) out.push(p); return out; }
 function nombreMes_(p) { return MESES_[Number(p.slice(5, 7)) - 1] + ' ' + p.slice(0, 4); }
 function plata_(n) { const v = Math.round(Number(n) || 0); return (v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('es-CL'); }
@@ -300,6 +301,99 @@ function comentariosRango_(todos) {
  * data: { desde 'AAAA-MM', hasta 'AAAA-MM', empresa ('' = todo el grupo) }
  * Un solo mes: desde = hasta. Las series traen además los 5 meses anteriores (para comparar y ver la tendencia).
  */
+// ---------------------------------------------------------------- tablero para decidir (B4, 15-12-2026)
+
+/**
+ * Siete indicadores del mes, cada uno con su semáforo, lo que dice en una frase y qué hacer. Salen de las mismas cifras
+ * del informe (resultado operativo, honorarios por cliente sin las empresas del grupo, caja libre, cobranza) y de la
+ * cuenta corriente entre empresas. Un indicador que todavía no es confiable lo dice (nivel «info») en vez de alarmar.
+ */
+function tablero_(db, porMes, hasta, cob, primerDato, hoy) {
+  const M = (k) => porMes[mesMas_(hasta, k)] || null;
+  const m = M(0);
+  if (!m || !m.n_filas) return [];
+  const out = [];
+  const enCurso = hasta >= hoy.slice(0, 7);
+  const prev = [-1, -2, -3].map(M).filter((x) => x && x.n_filas);
+  const ult3 = [m].concat(prev.slice(0, 2));
+  const prom = (l, k) => l.length ? l.reduce((a, x) => a + (x[k] || 0), 0) / l.length : 0;
+
+  // 1. Resultado (promedio de 3 meses: un mes solo engaña).
+  const res3 = prom(ult3, 'resultado'), hon3 = prom(ult3, 'honorarios');
+  const mg3 = hon3 ? Math.round((res3 / hon3) * 1000) / 10 : null;
+  out.push({ id: 'resultado', titulo: 'Resultado (promedio 3 meses)', valor: Math.round(res3), formato: 'plata', extra: mg3 === null ? '' : 'margen ' + mg3 + ' %',
+    nivel: res3 < 0 ? 'critico' : mg3 !== null && mg3 < 10 ? 'alerta' : 'ok',
+    lectura: res3 < 0 ? 'En los últimos 3 meses la empresa gastó más de lo que ganó.' : mg3 !== null && mg3 < 10 ? 'Gana, pero poco: de cada $100 de honorarios quedan menos de $10.' : 'La empresa gana plata de forma sostenida.',
+    accion: res3 < 0 || (mg3 !== null && mg3 < 10) ? 'Revisar los gastos que más crecieron y los clientes que pagan poco por el trabajo que dan.' : 'Mantener; decidir en qué invertir el excedente.' });
+
+  // 2. Ingreso mensual recurrente (igualas).
+  const rec0 = m.recurrentes, recP = prom(prev, 'recurrentes');
+  const varRec = recP ? Math.round(((rec0 - recP) / recP) * 1000) / 10 : null;
+  out.push({ id: 'recurrente', titulo: 'Honorarios mensuales (igualas)', valor: rec0, formato: 'plata', extra: varRec === null ? '' : (varRec >= 0 ? '+' : '') + varRec + ' % vs. los 3 meses anteriores',
+    nivel: enCurso ? 'info' : varRec !== null && varRec <= -20 ? 'critico' : varRec !== null && varRec <= -10 ? 'alerta' : 'ok',
+    lectura: enCurso ? 'El mes todavía no termina: faltan pagos por llegar.' : varRec === null ? 'Sin meses anteriores para comparar.' : varRec < -10 ? 'El ingreso que se repite cada mes bajó.' : 'El ingreso que se repite cada mes se mantiene.',
+    accion: varRec !== null && varRec <= -10 && !enCurso ? 'Ver qué clientes dejaron de pagar (indicador siguiente) y llamarlos.' : 'Sin acción.' });
+
+  // 3. Clientes: los que pagan, los nuevos y los que dejaron de pagar.
+  const pagan = (x) => new Set(Object.keys((x && x.hon_cliente) || {}).filter((k) => k !== 'Sin nombre' && x.hon_cliente[k] > 0));
+  const hoyP = pagan(m), antes = [-1, -2, -3].map((k) => pagan(M(k))), hist = [-1, -2, -3, -4, -5, -6].map((k) => pagan(M(k)));
+  const conHistoria = mesMas_(hasta, -3) >= primerDato;
+  const nuevos = conHistoria ? [...hoyP].filter((c) => hist.every((s) => !s.has(c))) : [];
+  const dejaron = [...new Set(antes.flatMap((s) => [...s]))].filter((c) => !hoyP.has(c) && antes.filter((s) => s.has(c)).length >= 2).map((c) => {
+    const montos = [-1, -2, -3].map((k) => ((M(k) || {}).hon_cliente || {})[c] || 0).filter((v) => v > 0);
+    const ult = [-1, -2, -3].map((k) => mesMas_(hasta, k)).find((p) => ((porMes[p] || {}).hon_cliente || {})[c] > 0);
+    return { cliente: c, mensual: Math.round(montos.reduce((a, v) => a + v, 0) / montos.length), ultimo: ult };
+  }).sort((a, b) => b.mensual - a.mensual);
+  const enRiesgo = dejaron.reduce((a, x) => a + x.mensual, 0);
+  const montoNuevos = nuevos.reduce((a, c) => a + (m.hon_cliente[c] || 0), 0);
+  out.push({ id: 'clientes', titulo: 'Clientes que pagan', valor: hoyP.size, formato: 'num',
+    extra: (conHistoria ? nuevos.length + ' nuevo(s) · ' : '') + dejaron.length + ' no pagaron este mes',
+    nivel: enCurso ? 'info' : enRiesgo > montoNuevos && enRiesgo > 0.05 * (m.honorarios || 1) ? 'alerta' : 'ok',
+    lectura: enCurso ? 'El mes todavía no termina: algunos pagan en los primeros días del mes siguiente.'
+      : dejaron.length ? dejaron.length + ' cliente(s) que pagaban seguido no pagaron en ' + nombreMes_(hasta) + ': unos ' + plata_(enRiesgo) + ' al mes.' + (conHistoria ? ' Los nuevos suman ' + plata_(montoNuevos) + '.' : '') : 'Todos los que pagaban seguido pagaron.',
+    accion: dejaron.length && !enCurso ? 'Llamar primero a los de mayor monto; si se fueron, marcarlos en su ficha.' : 'Sin acción.',
+    detalle: dejaron.slice(0, 12).map((x) => ({ nombre: x.cliente, monto: x.mensual, nota: 'último pago ' + nombreMes_(x.ultimo) })),
+    nuevos: nuevos.slice(0, 12).map((c) => ({ nombre: c, monto: m.hon_cliente[c] })) });
+
+  // 4. Concentración (honorarios de 3 meses, sin las empresas del grupo).
+  const acum = {};
+  ult3.forEach((x) => Object.keys(x.hon_cliente).forEach((k) => { if (k !== 'Sin nombre') sumar_(acum, k, x.hon_cliente[k]); }));
+  const orden = Object.keys(acum).map((k) => [k, acum[k]]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  const tot = orden.reduce((a, x) => a + x[1], 0);
+  const top1 = tot ? Math.round((orden[0][1] / tot) * 1000) / 10 : 0, top10 = tot ? Math.round((orden.slice(0, 10).reduce((a, x) => a + x[1], 0) / tot) * 1000) / 10 : 0;
+  out.push({ id: 'concentracion', titulo: 'Dependencia del cliente mayor', valor: top1, formato: 'pct', extra: 'los 10 mayores: ' + top10 + ' % · ' + orden.length + ' clientes',
+    nivel: top1 > 25 ? 'critico' : top1 > 15 ? 'alerta' : 'ok',
+    lectura: orden.length ? orden[0][0] + ' aporta el ' + top1 + ' % de los honorarios de los últimos 3 meses.' : 'Sin honorarios.',
+    accion: top1 > 15 ? 'Cuidar esa relación (contrato, servicio) y crecer en clientes medianos para depender menos.' : 'Sin acción.',
+    detalle: orden.slice(0, 5).map((x) => ({ nombre: x[0], monto: x[1], nota: Math.round((x[1] / tot) * 1000) / 10 + ' %' })) });
+
+  // 5. Caja.
+  out.push({ id: 'caja', titulo: 'Meses de caja', valor: m.meses_caja, formato: 'meses', extra: m.caja_libre === null ? 'falta la cartola' : 'caja libre ' + plata_(m.caja_libre) + ' · gasto ' + plata_(m.gasto_prom) + '/mes',
+    nivel: m.meses_caja === null ? 'info' : m.meses_caja < 1 ? 'critico' : m.meses_caja < 2 ? 'alerta' : 'ok',
+    lectura: m.meses_caja === null ? 'Sin la cartola de todas las cuentas no se puede calcular.' : m.meses_caja < 1 ? 'La plata libre no alcanza para un mes de gastos.' : m.meses_caja < 2 ? 'Hay poco colchón: un mes malo de cobro se nota de inmediato.' : 'Hay colchón para meses malos.',
+    accion: m.meses_caja !== null && m.meses_caja < 2 ? 'Cobrar lo que deben las empresas del grupo y lo vencido; postergar gastos que no sean fijos.' : 'Sin acción.' });
+
+  // 6. Empresas del grupo (cuenta corriente al cierre del mes).
+  try {
+    const g = require('./finanzasEntreEmpresas').calcular_(db, ultimoDia_(hasta));
+    const viejas = g.empresas.filter((e) => e.saldo < 0 && e.dias > 60);
+    out.push({ id: 'grupo', titulo: 'Le deben las empresas del grupo', valor: -g.totales.neto, formato: 'plata', extra: g.empresas.filter((e) => e.saldo < 0).length + ' empresa(s) deben' + (viejas.length ? ' · ' + viejas.length + ' hace más de 60 días' : ''),
+      nivel: viejas.length ? 'alerta' : 'ok',
+      lectura: g.totales.neto < 0 ? 'Es plata de esta cuenta que se usó para otras empresas del grupo.' + (m.gasto_prom ? ' Equivale a ' + Math.round((-g.totales.neto / m.gasto_prom) * 10) / 10 + ' meses de gasto.' : '') : 'Las empresas del grupo no deben.',
+      accion: viejas.length ? 'Acordar con cada empresa cuándo devuelve (FLUJO › Entre empresas).' : 'Sin acción.',
+      detalle: g.empresas.filter((e) => e.saldo < 0).map((e) => ({ nombre: e.empresa, monto: -e.saldo, nota: e.dias + ' días' })) });
+  } catch (e) { /* sin cuenta corriente */ }
+
+  // 7. Cobranza: solo es confiable si los pagos están unidos a sus facturas.
+  const unido = cob.facturado ? cob.pagado / cob.facturado : 0;
+  const confiable = cob.facturado > 0 && unido >= 0.5;
+  out.push({ id: 'cobro', titulo: 'Días para cobrar', valor: confiable ? cob.dso : null, formato: 'dias', extra: confiable ? 'vencido ' + plata_(cob.vencido) : 'solo ' + Math.round(unido * 100) + ' % de lo facturado aparece pagado',
+    nivel: !confiable ? 'info' : cob.dso > 60 ? 'critico' : cob.dso > 40 ? 'alerta' : 'ok',
+    lectura: !confiable ? 'Todavía no es confiable: los pagos no están unidos a su factura, así que facturas pagadas se ven como deuda.' : 'En promedio, una factura se cobra en ' + cob.dso + ' días.',
+    accion: !confiable ? 'Planillas › Estado: «Poner los N° de factura seguros» en todos los meses.' : cob.dso > 40 ? 'Cobrar lo vencido de más de 60 días primero.' : 'Sin acción.' });
+  return out;
+}
+
 const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
   const ctx = H.contexto_(db);
   const todas = [...ctx.cuentas.values()];
@@ -415,7 +509,7 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
     desde, hasta, empresa, empresas, disponibles, hoy, rango: sel,
     meses: serie, filas: filasSel.slice(0, 8000), filas_truncadas: filasSel.length > 8000,
     clientes: { deben: clientes.filter((c) => c.saldo < 0).slice(0, 15), a_favor: clientes.filter((c) => c.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 15), desde: primerDato },
-    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios,
+    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy),
     calidad: { estado: razones.length ? 'PROVISORIO' : 'COMPLETO', razones: razones.slice(0, 30) }
   };
 });
