@@ -101,8 +101,10 @@
 .ct-kpi b { display: block; font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ct-kpi span { color: var(--ct-tinta-2); font-size: .875rem; }
 .ct-kpi--mal b { color: var(--ct-mal); }
+.ct-kpi--ok b { color: var(--ct-ok); }
+.ct-kpi b small { font-size: .45em; font-weight: 600; color: var(--ct-tinta-3); margin-left: 4px; }
 .ct-nav-q { display: inline-flex; align-items: center; gap: 6px; }
-.ct-nav-q b { min-width: 120px; text-align: center; font-variant-numeric: tabular-nums; }
+.ct-nav-q b { min-width: 150px; text-align: center; font-variant-numeric: tabular-nums; text-transform: capitalize; }
 .ct-regla { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--ct-tinta-3); font-size: .8125rem; line-height: 1.5; }
 .ct-regla svg { flex: none; margin-top: 2px; }
 .ct-alerta { display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--ct-mal-sua); color: var(--ct-mal); font-size: .875rem; line-height: 1.5; margin: 8px 0; }
@@ -125,7 +127,7 @@
 .ct-fila__barra { display: grid; gap: 6px; min-width: 0; }
 .ct-barra { display: flex; height: 10px; border-radius: 5px; background: #EDF1F2; overflow: hidden; }
 .ct-barra i { display: block; height: 100%; }
-.ct-barra__ok { background: var(--ct-ok); } .ct-barra__mal { background: var(--ct-mal); }
+.ct-barra__ok { background: var(--ct-ok); } .ct-barra__ojo { background: #D9922E; } .ct-barra__mal { background: var(--ct-mal); }
 .ct-leyenda { font-size: .8125rem; color: var(--ct-tinta-2); }
 .ct-estado { font-size: .875rem; color: var(--ct-tinta-2); }
 .ct-estado--mal { color: var(--ct-mal); font-weight: 700; } .ct-estado--ok { color: var(--ct-ok); font-weight: 600; }
@@ -214,6 +216,28 @@
 .ct-traer .ct-meta { margin-top: 4px; }
 
 /* ---------------------------------------------------------------- pantallas chicas */
+/* Cumplimiento del mes (como el reporte de cumplimiento de RLD): tabla por estado con su color + torta. */
+#cj2 { --ct-t-ok: #2E9A62; --ct-t-ojo: #E0A43A; --ct-t-mal: #D6454E; --ct-t-sin: #C9D2D6; }
+.ct-mes { display: flex; gap: 28px; align-items: center; padding: 8px 20px 20px; flex-wrap: wrap; }
+.ct-mes__tabla { flex: 1 1 320px; border-collapse: collapse; font-size: .9375rem; }
+.ct-mes__tabla th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ct-tinta-3); font-weight: 700; padding: 8px 12px; border-bottom: 1px solid var(--ct-linea); }
+.ct-mes__tabla td { padding: 10px 12px; font-variant-numeric: tabular-nums; }
+.ct-mes__tabla .cj2-num { text-align: right; }
+.ct-mes__f td { font-weight: 600; }
+.ct-mes__f--ok td { background: var(--ct-ok-sua); }
+.ct-mes__f--ojo td { background: var(--ct-ojo-sua); }
+.ct-mes__f--mal td { background: var(--ct-mal-sua); }
+.ct-mes__f--sin td { background: var(--ct-linea-2); }
+.ct-mes__f td:first-child { border-left: 4px solid var(--ct-t-sin); }
+.ct-mes__f--ok td:first-child { border-left-color: var(--ct-t-ok); }
+.ct-mes__f--ojo td:first-child { border-left-color: var(--ct-t-ojo); }
+.ct-mes__f--mal td:first-child { border-left-color: var(--ct-t-mal); }
+.ct-mes__tabla tbody tr + tr td { border-top: 2px solid var(--ct-papel); }
+.ct-mes__tabla tfoot td { font-weight: 700; border-top: 1px solid var(--ct-linea); }
+.ct-torta { flex: none; width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; }
+.ct-torta span { width: 96px; height: 96px; border-radius: 50%; background: var(--ct-papel); display: grid; place-content: center; text-align: center; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ct-torta small { display: block; font-size: .75rem; font-weight: 600; color: var(--ct-tinta-3); }
+
 @media (max-width: 1000px) {
   .ct-fila { grid-template-columns: 40px minmax(0, 1fr) auto 20px; }
   .ct-fila__barra, .ct-fila > .ct-estado { display: none; }

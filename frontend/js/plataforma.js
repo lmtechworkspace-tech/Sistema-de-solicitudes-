@@ -91,7 +91,7 @@
     podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' },
     // 2026-12-14: % de cumplimiento de jefaturas (cumplimiento-jefaturas-v2.js; reemplaza a Minutas).
     // Lo pinta cuenta.cumplimiento_jefaturas (personas del módulo, Director y administradores).
-    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento', descripcion: 'Compromisos y % de cumplimiento quincenal de las jefaturas' }
+    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento', descripcion: 'Compromisos y % de cumplimiento mensual de las jefaturas' }
   };
 
   // 2026-10-03: los DEPARTAMENTOS del organigrama, un módulo cada uno

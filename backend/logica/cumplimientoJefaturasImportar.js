@@ -64,7 +64,7 @@ function analizarImportacion(json, opciones) {
     if (motivo) { fila.resultado = 'borrador'; fila.motivo = motivo; }
     else {
       fila.resultado = 'pendiente';
-      fila.quincena = M.quincenaDe(c.fecha_limite).id;
+      fila.periodo = M.periodoDe(c.fecha_limite).id;
       if (hoy && M.dia(c.fecha_limite) < hoy) avisos.push({ codigo: c.codigo, tipo: 'vence_antes_de_cargar', detalle: 'vence el ' + c.fecha_limite + ': al cargarlo el ' + hoy + ' quedaría vencido' });
     }
     if (c.estado && c.estado !== fila.resultado) avisos.push({ codigo: c.codigo, tipo: 'estado_distinto', detalle: 'el archivo dice «' + c.estado + '», al cargar queda «' + fila.resultado + '»' });
