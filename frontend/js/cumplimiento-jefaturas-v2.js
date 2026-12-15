@@ -511,6 +511,7 @@
       var filas = x.acuerdos.map(function (a) {
         var notas = [];
         if (a.parecida_a) notas.push('<span class="ct-chip ct-chip--ojo">Parecida a ' + esc(a.parecida_a.codigo) + '</span> <span class="ct-cod">«' + esc(a.parecida_a.texto) + '»</span>');
+        if (a.hecho_en) notas.push('<span class="ct-chip ct-chip--ok">Hecho el ' + esc(fecha(a.hecho_en)) + ': entra cumplida</span>');
         if (a.fecha_pasada) notas.push('<span class="ct-chip ct-chip--gris">Su fecha (' + esc(fecha(a.fecha_pasada)) + ') ya pasó: entra sin fecha</span>');
         if (a.quedan_fuera && a.quedan_fuera.length) notas.push('<span class="ct-cod">No entra en la tarea: ' + esc(a.quedan_fuera.join(', ')) + '</span>');
         return '<label class="ct-traer"><input type="checkbox" class="js-cj-tm" value="' + esc(a.compromiso_id) + '"' + (a.sugerido ? ' checked' : '') + '>' +
@@ -523,7 +524,7 @@
       var d = U.drawer({
         titulo: 'Traer acuerdos de la minuta',
         cuerpo: '<div class="ct-agregar"><p class="ct-sub">' + esc(x.origen_ref) + (x.ya_traidos ? ' · ya traídos antes: ' + x.ya_traidos : '') + '</p>' +
-          (x.acuerdos.length ? '<p class="ct-sub ct-sub--chica">Marca los que pasan a ser tareas. Los parecidos a una tarea que ya existe vienen sin marcar, para no contarlos dos veces. A cada responsable le llega un correo.</p>' + filas
+          (x.acuerdos.length ? '<p class="ct-sub ct-sub--chica">Marca los que pasan a ser tareas. Lo ya hecho en la minuta entra cumplido, con el día en que se hizo, y cuenta en el %. Los parecidos a una tarea que ya existe vienen sin marcar, para no contarlos dos veces. Por lo pendiente, a cada responsable le llega un correo.</p>' + filas
             : '<p class="ct-vacio">No quedan acuerdos pendientes por traer.</p>') + omit + '<div class="js-cj-tm-error"></div></div>',
         pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) +
           (x.acuerdos.length ? U.boton({ texto: 'Traer marcados', icono: 'check', variante: 'primario', clase: 'js-cj-tm-ok' }) : '')
