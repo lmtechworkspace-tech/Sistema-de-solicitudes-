@@ -546,7 +546,7 @@ function cerrarCompromiso(db, data, ctx) {
   const ev = objeto_(data.evidencia);
   const tipo = TIPOS_EVIDENCIA.indexOf(ev.tipo) !== -1 ? ev.tipo : '';
   const contenido = texto_(ev.contenido, 2000);
-  if (!tipo || contenido.length < 3) return errorValidacion('evidencia', 'Para cerrar adjunta la evidencia: un archivo, un enlace o un comentario verificable (regla 4).');
+  if (!tipo || contenido.length < 3) return errorValidacion('evidencia', 'Para cerrar adjunta la evidencia: un enlace (por ejemplo, al archivo en Drive) o un comentario verificable (regla 4).');
   const ahora = ahora_();
   agregarFila_(db, 'CMP_EVIDENCIAS', { evidencia_id: uuid_(), compromiso_id: b.fila.compromiso_id, tipo, contenido, es_cierre: true, subido_por: r.email, subido_en: ahora, objetada_por: '', objetada_en: '', objecion_motivo: '' });
   actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', b.fila.compromiso_id, { fecha_cierre_real: ahora, cerrado_por: r.email, actualizado_por: r.email, actualizado_en: ahora });
@@ -836,7 +836,7 @@ function tableroCongelado_(db, periodo, d) {
       vencidos: arreglo_(detalle.compromisos).filter((f) => f.estado === 'vencido').length, n: objeto_(x.n)
     };
   }).sort((a, b) => ((porId[a.persona_id].orden || 0) - (porId[b.persona_id].orden || 0)) || (a.nombre < b.nombre ? -1 : 1));
-  return { periodo: M.quincenaPorId(periodo.periodo_id), provisional: false, cerrado_en: periodo.cerrado_en, cerrado_por: periodo.cerrado_por, cuadratura: objeto_(periodo.cuadratura), tarjetas, publicable: true, errores: [] };
+  return conTareas_({ periodo: M.quincenaPorId(periodo.periodo_id), provisional: false, cerrado_en: periodo.cerrado_en, cerrado_por: periodo.cerrado_por, cuadratura: objeto_(periodo.cuadratura), tarjetas, publicable: true, errores: [] }, d);
 }
 function puedeVerTablero_(r) { return r.gestiona || r.jefatura; }
 
@@ -852,7 +852,11 @@ function tablero(db, data, ctx) {
   const t = M.tablero(entradaMotor_(db, d, periodoId, { anteriores: anteriores_(db, periodoId) }));
   t.tarjetas.sort((a, b) => ((personasPorId_(d.personas)[a.persona_id].orden || 0) - (personasPorId_(d.personas)[b.persona_id].orden || 0)) || (a.nombre < b.nombre ? -1 : 1));
   t.tarjetas = t.tarjetas.map(sinDetalle_);
-  if (!t.publicable && !r.gestiona) return errorCodigo_('periodo_id', 'El tablero no cuadra y no se publica; ya se avisó al administrador.', 'NO_CUADRA');
+  conTareas_(t, d);
+  if (!t.publicable) {
+    const avisados = avisarNoCuadra_(db, periodoId, t.errores);
+    if (!r.gestiona) return errorCodigo_('periodo_id', 'El tablero no cuadra y no se publica; ' + (avisados ? 'se avisó por correo al administrador del módulo.' : 'avisa al administrador del módulo.'), 'NO_CUADRA');
+  }
   return t;
 }
 
@@ -910,8 +914,10 @@ function detalleJefatura(db, data, ctx) {
     cuadratura: resultado.cuadratura || null,
     compromisos: filas,
     funciones: arreglo_(resultado.detalle && resultado.detalle.funciones),
-    equipo: arreglo_(resultado.detalle && resultado.detalle.equipo).map((e) => Object.assign({}, e, { nombre: d.nombres[e.persona_id] || e.nombre || e.persona_id })),
-    bloqueos
+    equipo: arreglo_(resultado.detalle && resultado.detalle.equipo).map((e) => Object.assign({}, e, { nombre: d.nombres[e.persona_id] || e.nombre || e.persona_id, tareas: conteoTareas_(d, e.persona_id, periodoId) })),
+    bloqueos,
+    resumen_tareas: conteoTareas_(d, persona, periodoId),
+    tareas: tareasDe_(d, persona)
   };
 }
 
@@ -973,6 +979,7 @@ function cerrarPeriodo_(db, periodoId, por) {
   const t = M.tablero(entradaMotor_(db, d, periodoId, { cerrada: true }));
   if (!t.publicable) {
     bitacora_(db, 'periodo', periodoId, 'cierre_bloqueado', '', JSON.stringify(t.errores), por);
+    avisarNoCuadra_(db, periodoId, t.errores);
     return errorCodigo_('periodo_id', 'No cuadra: no se congela. ' + t.errores.join(' · '), 'NO_CUADRA', { errores: t.errores });
   }
   const ahora = ahora_();
@@ -1032,6 +1039,313 @@ function procesoDiario(db, ahora) {
   }
 }
 
+// ---------------------------------------------------------------- avisos por correo
+// ================================================================= TAREAS (2026-12-15)
+// El módulo se usa como lista de tareas asignadas en reuniones: cada compromiso
+// es una tarea. Estas funciones dan los conteos por persona y por reunión,
+// derivan tareas, traen los acuerdos de una minuta y crean varias a la vez.
+const CUMPLIDOS_ = ['cumplido_a_tiempo', 'cumplido_con_atraso'];
+function vistasVivas_(d) {
+  return d.filas.map((f) => vistaCompromiso_(f, d.motor.find((x) => x.id === f.compromiso_id), d)).filter((v) => v.estado !== 'anulado');
+}
+/** Conteo de una lista de tareas: lo que se ve en el resumen y en cada ficha. */
+function contar_(lista, hoy, cfg, periodoId) {
+  const finSemana = M.sumarDias(hoy, 7);
+  const q = periodoId || M.quincenaDe(hoy).id;
+  // q_*: lo que se decidió en la quincena (lo mismo que mide el %); el resto, el estado de hoy.
+  const n = { total: 0, cumplidas: 0, a_tiempo: 0, con_atraso: 0, atrasadas: 0, por_venir: 0, vencen_hoy: 0, vencen_semana: 0, sin_fecha: 0, pct: null, periodo_id: q, q_cumplidas: 0, q_atrasadas: 0 };
+  lista.forEach((v) => {
+    n.total++;
+    if (v.quincena === q && CUMPLIDOS_.indexOf(v.estado) !== -1) n.q_cumplidas++;
+    if (v.quincena === q && v.estado === 'vencido') n.q_atrasadas++;
+    if (v.estado === 'cumplido_a_tiempo') { n.cumplidas++; n.a_tiempo++; }
+    else if (v.estado === 'cumplido_con_atraso') { n.cumplidas++; n.con_atraso++; }
+    else if (v.estado === 'vencido') n.atrasadas++;
+    else if (v.estado === 'borrador' || !v.fecha_limite) n.sin_fecha++;
+    else {
+      n.por_venir++;
+      if (v.fecha_limite === hoy) n.vencen_hoy++;
+      if (v.fecha_limite <= finSemana) n.vencen_semana++;
+    }
+  });
+  // Mismos puntajes del cálculo: a tiempo 100, con atraso 50 (configurable), vencido 0.
+  const base = n.cumplidas + n.atrasadas;
+  const p = (cfg && cfg.puntajes) || M.CONFIG_DEFECTO.puntajes;
+  if (base) n.pct = Math.round((n.a_tiempo * p.cumplido_a_tiempo + n.con_atraso * p.cumplido_con_atraso + n.atrasadas * p.vencido) / base);
+  return n;
+}
+function tareasDe_(d, email) {
+  const e = norm_(email);
+  return vistasVivas_(d).filter((v) => v.responsables.some((x) => x.email === e))
+    .sort((a, b) => ((a.fecha_limite || '9999') < (b.fecha_limite || '9999') ? -1 : (a.fecha_limite || '9999') > (b.fecha_limite || '9999') ? 1 : (a.codigo < b.codigo ? -1 : 1)));
+}
+function conteoTareas_(d, email, periodoId) { return contar_(tareasDe_(d, email), hoy_(), d.cfg, periodoId); }
+function conTareas_(t, d) {
+  const q = t.periodo && t.periodo.id;
+  (t.tarjetas || []).forEach((x) => { x.tareas = conteoTareas_(d, x.persona_id, q); });
+  t.tareas = contar_(vistasVivas_(d), hoy_(), d.cfg, q);
+  return t;
+}
+
+/**
+ * Derivar una tarea (p. ej. antes de vacaciones): la pasa de un responsable a
+ * otra persona del módulo. Lo hace el propio responsable o el administrador;
+ * no se deriva lo vencido (ya contó) ni lo cerrado. Queda en la bitácora y le
+ * llega un correo a quien la recibe.
+ */
+function derivarCompromiso(db, data, ctx) {
+  const r = roles_(db, ctx);
+  const d = datos_(db);
+  const b = buscar_(d, data.compromiso_id);
+  if (!b) return errorValidacion('compromiso_id', 'No existe la tarea.');
+  const propio = esResponsable_(r, b.c);
+  if (!propio && !r.admin) return errorForbidden('Deriva la tarea su responsable o el administrador del módulo.');
+  const est = estadoHoy_(b.c, d).estado;
+  if (est === 'vencido') return errorValidacion('compromiso_id', 'Una tarea vencida ya contó como atrasada: ciérrala o pide más plazo antes de derivarla.');
+  if (est !== 'pendiente' && est !== 'en_curso' && est !== 'borrador') return errorValidacion('compromiso_id', 'Solo se deriva una tarea abierta.');
+  const a = norm_(data.a_email);
+  const porId = personasPorId_(d.personas);
+  if (!a || !porId[a] || !porId[a].en_modulo) return errorValidacion('a_email', 'Elige a una persona del módulo.');
+  if (b.c.responsables_principales.indexOf(a) !== -1) return errorValidacion('a_email', 'Esa persona ya es responsable de la tarea.');
+  const de = propio ? b.c.responsables_principales.find((e) => esMio_(r, e)) : norm_(data.de_email || b.c.responsables_principales[0]);
+  if (b.c.responsables_principales.indexOf(de) === -1) return errorValidacion('de_email', 'Esa persona no es responsable de la tarea.');
+  const motivo = texto_(data.motivo, 400);
+  if (motivo.length < 3) return errorValidacion('motivo', 'Indica el motivo (por ejemplo: vacaciones del 4 al 18 de enero).');
+  const nuevos = b.c.responsables_principales.map((e) => (e === de ? a : e));
+  actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', b.fila.compromiso_id, { responsables: nuevos, actualizado_por: r.email, actualizado_en: ahora_() });
+  bitacora_(db, 'compromiso', b.fila.compromiso_id, 'derivar', de, a + ' · ' + motivo, r.email);
+  recalcularEstado_(db, b.fila.compromiso_id, r.email);
+  if (d.cuentas[a]) {
+    enviar_(db, {
+      solicitudId: 'CMP_DERIVADA:' + b.fila.compromiso_id + ':' + a, destinatario: a, evento: 'CMP_DERIVADA',
+      asunto: 'SIGSO — Te derivaron una tarea: ' + b.fila.codigo,
+      cuerpo: (d.nombres[de] || de) + ' te derivó esta tarea:\n\n' + b.fila.codigo + ' — ' + b.fila.texto + '\nFecha límite: ' + (b.c.fecha_limite || 'sin fecha') +
+        '\nMotivo: ' + motivo + '\n\nDesde hoy cuenta en tu cumplimiento. La ves en SIGSO > Cumplimiento > Mis tareas.',
+      ventanaMinutos: 60
+    });
+  }
+  const d2 = datos_(db); const b2 = buscar_(d2, b.fila.compromiso_id);
+  return vistaCompromiso_(b2.fila, b2.c, d2);
+}
+
+/** Reuniones: cada origen con sus tareas y su %. Al administrador, también las minutas de SIGSO que puede traer. */
+function reuniones(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
+  const d = datos_(db);
+  const hoy = hoy_();
+  const visibles = (r.gestiona || r.jefatura) ? d.filas : visiblesPara_(db, r, d);
+  const grupos = {};
+  visibles.forEach((f) => {
+    const v = vistaCompromiso_(f, d.motor.find((x) => x.id === f.compromiso_id), d);
+    if (v.estado === 'anulado') return;
+    const clave = v.origen_ref || 'Sin reunión indicada';
+    const g = (grupos[clave] = grupos[clave] || { nombre: clave, tareas: [], personas: {}, desde: f.creado_en || '' });
+    g.tareas.push(v);
+    v.responsables.forEach((x) => { g.personas[x.email] = x.nombre; });
+    if (f.creado_en && f.creado_en < g.desde) g.desde = f.creado_en;
+  });
+  const lista = Object.keys(grupos).map((k) => {
+    const g = grupos[k];
+    return { nombre: g.nombre, creada_en: g.desde, personas: Object.keys(g.personas).map((e) => g.personas[e]), conteo: contar_(g.tareas, hoy, d.cfg),
+      tareas: g.tareas.sort((a, b) => ((a.fecha_limite || '9999') < (b.fecha_limite || '9999') ? -1 : 1)) };
+  }).sort((a, b) => (a.creada_en < b.creada_en ? 1 : -1));
+  let minutas = [];
+  if (r.admin) {
+    const traidos = {};
+    d.filas.forEach((f) => { if (String(f.relacionado_con || '').indexOf('MINUTA:') === 0) traidos[f.relacionado_con.slice(7)] = true; });
+    const comps = leer_(db, 'MINUTA_COMPROMISOS').filter(activa_);
+    minutas = leer_(db, 'MINUTAS').filter(activa_).map((m) => {
+      const cs = comps.filter((c) => c.minuta_id === m.minuta_id);
+      return { minuta_id: m.minuta_id, correlativo: m.correlativo, titulo: m.titulo, fecha: fecha_(m.fecha), acuerdos: cs.length, ya_traidos: cs.filter((c) => traidos[c.compromiso_id]).length };
+    }).filter((m) => m.acuerdos).sort((a, b) => (a.fecha < b.fecha ? 1 : -1)).slice(0, 12);
+  }
+  return { hoy, reuniones: lista, minutas };
+}
+
+function filaNueva_(r, datos) {
+  return Object.assign({
+    compromiso_id: uuid_(), codigo: '', texto: '', detalle: '', origen_tipo: 'reunion', origen_ref: '', responsables: [], apoyos: [],
+    plazo_texto: '', fecha_limite: '', fecha_limite_original: '', estado: '', avance_en: '', fecha_cierre_real: '', cerrado_por: '',
+    anulado_en: '', anulado_por: '', anulado_motivo: '', relacionado_con: '', bloqueo_de: '',
+    creado_por: r.email, creado_en: ahora_(), actualizado_por: r.email, actualizado_en: ahora_(), activa: true
+  }, datos);
+}
+/** Un correo por persona con las tareas nuevas que le quedaron. */
+function avisarNuevas_(db, d, creadas, origen) {
+  const porPersona = {};
+  creadas.forEach((v) => v.responsables.forEach((x) => { if (d.cuentas[x.email]) (porPersona[x.email] = porPersona[x.email] || []).push(v); }));
+  Object.keys(porPersona).forEach((e) => {
+    const l = porPersona[e];
+    enviar_(db, {
+      solicitudId: 'CMP_NUEVAS:' + e + ':' + l.map((v) => v.codigo).join(','), destinatario: e, evento: 'CMP_NUEVAS',
+      asunto: 'SIGSO — ' + (l.length === 1 ? 'Tienes una tarea nueva' : 'Tienes ' + l.length + ' tareas nuevas') + (origen ? ' (' + origen + ')' : ''),
+      cuerpo: 'Quedaron a tu cargo' + (origen ? ' en «' + origen + '»' : '') + ':\n\n' +
+        l.map((v) => '- ' + v.codigo + ' — ' + v.texto + ' (' + (v.fecha_limite ? 'para el ' + v.fecha_limite : 'sin fecha todavía') + ')').join('\n') +
+        '\n\nLas ves y las marcas cumplidas en SIGSO > Cumplimiento > Mis tareas.',
+      ventanaMinutos: 60
+    });
+  });
+}
+
+/**
+ * Agregar las tareas de una reunión de una vez: data.origen_ref (la reunión),
+ * data.tareas = [{ texto, responsables: [correo], fecha_limite }]. Se valida
+ * todo antes de crear: si una línea tiene un error, no se crea ninguna.
+ */
+function crearVarios(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.admin) return errorForbidden('Las tareas las registra el administrador del módulo.');
+  const origen = texto_(data.origen_ref, 200);
+  if (origen.length < 3) return errorValidacion('origen_ref', 'Indica de qué reunión salen (por ejemplo: Reunión semanal 18-12).');
+  const lista = arreglo_(data.tareas);
+  if (!lista.length) return errorValidacion('tareas', 'Agrega al menos una tarea.');
+  if (lista.length > 60) return errorValidacion('tareas', 'Máximo 60 tareas por vez.');
+  const d = datos_(db);
+  const hoy = hoy_();
+  const errores = [];
+  lista.forEach((t, i) => {
+    const n = 'Línea ' + (i + 1) + ': ';
+    if (texto_(t.texto, 400).length < 5) errores.push(n + 'escribe la tarea.');
+    const resp = validarResponsables_(t.responsables, d, d.cfg.max_responsables_principales);
+    if (resp.error) errores.push(n + resp.error.message);
+    const fch = fecha_(t.fecha_limite);
+    if (t.fecha_limite && !fch) errores.push(n + 'la fecha no es válida.');
+    if (fch && fch < hoy) errores.push(n + 'la fecha no puede ser anterior a hoy.');
+  });
+  if (errores.length) return Object.assign(errorValidacion('tareas', errores.join(' ')), { codigo: 'LINEAS_CON_ERROR', errores });
+  if (verdadero_(data.simular)) return { simulado: true, total: lista.length };
+  const creadas = [];
+  lista.forEach((t) => {
+    const v = crearCompromiso(db, { texto: t.texto, responsables: t.responsables, fecha_limite: fecha_(t.fecha_limite), origen_tipo: 'reunion', origen_ref: origen, confirmar_duplicado: true }, ctx);
+    if (v && v.compromiso_id) creadas.push(v);
+  });
+  avisarNuevas_(db, datos_(db), creadas, origen);
+  return { creadas: creadas.map((v) => ({ codigo: v.codigo, texto: v.texto, estado: v.estado })), origen_ref: origen };
+}
+
+/**
+ * Traer los acuerdos de una minuta de SIGSO (Calidad › Reuniones › Minutas)
+ * como tareas. Idempotente: un acuerdo ya traído no se repite. No se traen los
+ * acuerdos ya hechos en la minuta ni los sin responsable del módulo.
+ */
+function traerMinuta(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.admin) return errorForbidden('Lo hace el administrador del módulo.');
+  const m = leer_(db, 'MINUTAS').find((x) => x.minuta_id === data.minuta_id && activa_(x));
+  if (!m) return errorValidacion('minuta_id', 'No existe la minuta.');
+  const d = datos_(db);
+  const porId = personasPorId_(d.personas);
+  const traidos = {};
+  d.filas.forEach((f) => { if (String(f.relacionado_con || '').indexOf('MINUTA:') === 0) traidos[f.relacionado_con.slice(7)] = true; });
+  const origen = [m.correlativo, m.titulo, fecha_(m.fecha)].filter(Boolean).join(' · ');
+  const nuevos = [], omitidos = [];
+  let ya = 0;
+  leer_(db, 'MINUTA_COMPROMISOS').filter((c) => c.minuta_id === m.minuta_id && activa_(c))
+    .sort((a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0)).forEach((c) => {
+      if (traidos[c.compromiso_id]) { ya++; return; }
+      if (c.hecho_en) { omitidos.push({ texto: c.texto, motivo: 'ya está hecho en la minuta' }); return; }
+      const correos = arreglo_(c.responsables).map((x) => norm_(x && x.email)).filter((e) => e && porId[e] && porId[e].en_modulo)
+        .filter((e, i, a) => a.indexOf(e) === i).slice(0, d.cfg.max_responsables_principales);
+      if (!correos.length) { omitidos.push({ texto: c.texto, motivo: 'su responsable no está en el módulo' }); return; }
+      nuevos.push({ c, correos });
+    });
+  if (verdadero_(data.simular)) return { simulado: true, origen_ref: origen, a_traer: nuevos.map((x) => ({ texto: x.c.texto, responsables: x.correos.map((e) => d.nombres[e] || e), fecha_limite: fecha_(x.c.fecha_limite) || null })), omitidos, ya_traidos: ya };
+  const anio = hoy_().slice(0, 4);
+  const creadas = [];
+  nuevos.forEach((x) => {
+    const fila = filaNueva_(r, {
+      codigo: siguienteCodigo_(db, anio), texto: texto_(x.c.texto, 400), origen_tipo: 'minuta_importada', origen_ref: origen,
+      responsables: x.correos, plazo_texto: texto_(x.c.plazo_texto, 120), fecha_limite: fecha_(x.c.fecha_limite), relacionado_con: 'MINUTA:' + x.c.compromiso_id
+    });
+    agregarFila_(db, 'CMP_COMPROMISOS', fila);
+    bitacora_(db, 'compromiso', fila.compromiso_id, 'traer_de_minuta', '', origen, r.email);
+    recalcularEstado_(db, fila.compromiso_id, r.email);
+    creadas.push(fila.compromiso_id);
+  });
+  const d2 = datos_(db);
+  const vistas = creadas.map((id) => { const b = buscar_(d2, id); return vistaCompromiso_(b.fila, b.c, d2); });
+  avisarNuevas_(db, d2, vistas, origen);
+  return { origen_ref: origen, creadas: vistas.map((v) => ({ codigo: v.codigo, texto: v.texto, estado: v.estado })), omitidos, ya_traidos: ya };
+}
+
+function notificaciones_() { return require('./notificaciones'); }
+function enviar_(db, opciones) {
+  try {
+    const p = notificaciones_().enviarCorreoModulo(db, opciones);
+    if (p && typeof p.catch === 'function') p.catch((e) => console.error('correo de cumplimiento:', e && e.message));
+    return p;
+  } catch (e) { console.error('correo de cumplimiento:', e && e.message); return null; }
+}
+/**
+ * §10 «si no cuadra, bloquea la publicación y avisa a Luis»: correo a los
+ * administradores del módulo (o al Director si aún no hay). Uno por día y
+ * quincena (dedup por clave). Devuelve a cuántos se avisó.
+ */
+function avisarNoCuadra_(db, periodoId, errores) {
+  const admins = arreglo_(ajuste_(db, 'administradores')).map(norm_).filter(Boolean);
+  const destinos = admins.length ? admins : [norm_(ajuste_(db, 'director_email'))].filter(Boolean);
+  const hoy = hoy_();
+  const cuerpo = 'El tablero de cumplimiento de jefaturas de la quincena ' + periodoId + ' no cuadra, así que no se publica a las jefaturas' +
+    ' (ni se congela).\n\nLo que no cuadra:\n- ' + (errores || []).join('\n- ') +
+    '\n\nEntra a SIGSO > Cumplimiento > Compromisos, corrige los datos y el tablero vuelve a publicarse solo.';
+  destinos.forEach((email) => enviar_(db, {
+    solicitudId: 'CMP_NO_CUADRA:' + periodoId + ':' + email + ':' + hoy, destinatario: email, evento: 'CMP_NO_CUADRA',
+    asunto: 'SIGSO — La quincena ' + periodoId + ' no cuadra', cuerpo, ventanaMinutos: 24 * 60
+  }));
+  return destinos.length;
+}
+
+/**
+ * §10 Recordatorios (diario, 08:00): a cada responsable con cuenta, un correo
+ * con lo suyo que vence hoy, lo que vence en 2 días y lo que venció ayer. Un
+ * correo por persona y día (dedup), nada si no tiene nada de eso.
+ */
+function recordatoriosDiarios(db, ahora) {
+  if (ahora) _fijarReloj(() => ahora);
+  try {
+    const d = datos_(db);
+    const hoy = hoy_();
+    const en2 = M.sumarDias(hoy, 2);
+    const ayer = M.sumarDias(hoy, -1);
+    const porPersona = {};
+    d.filas.forEach((f) => {
+      const c = d.motor.find((x) => x.id === f.compromiso_id);
+      if (!c || !c.fecha_limite) return;
+      const est = estadoHoy_(c, d).estado;
+      let tipo = '';
+      if ((est === 'pendiente' || est === 'en_curso') && c.fecha_limite === hoy) tipo = 'hoy';
+      else if ((est === 'pendiente' || est === 'en_curso') && c.fecha_limite === en2) tipo = 'en2';
+      else if (est === 'vencido' && c.fecha_limite === ayer) tipo = 'ayer';
+      if (!tipo) return;
+      c.responsables_principales.forEach((e) => {
+        if (!d.cuentas[e]) return;
+        const p = (porPersona[e] = porPersona[e] || { hoy: [], en2: [], ayer: [] });
+        p[tipo].push(f.codigo + ' — ' + f.texto);
+      });
+    });
+    const enviados = [];
+    Object.keys(porPersona).forEach((email) => {
+      const p = porPersona[email];
+      const partes = [];
+      if (p.ayer.length) partes.push('Venció ayer y sigue abierto (resta puntaje hasta cerrarlo):\n- ' + p.ayer.join('\n- '));
+      if (p.hoy.length) partes.push('Vence hoy:\n- ' + p.hoy.join('\n- '));
+      if (p.en2.length) partes.push('Vence en 2 días:\n- ' + p.en2.join('\n- '));
+      const n = p.ayer.length + p.hoy.length + p.en2.length;
+      const nombre = String(d.nombres[email] || '').split(' ')[0];
+      const cuerpo = (nombre ? 'Hola ' + nombre + ',\n\n' : '') + partes.join('\n\n') +
+        '\n\nPara cerrarlo adjunta la evidencia (un enlace o un comentario verificable). Si no alcanzas, pide la reprogramación antes de que venza.' +
+        '\n\nEntra a SIGSO > Cumplimiento > Mis compromisos.';
+      const asunto = 'SIGSO — ' + (p.ayer.length ? 'Tienes ' + (p.ayer.length === 1 ? 'un compromiso vencido' : p.ayer.length + ' compromisos vencidos') : p.hoy.length ? (p.hoy.length === 1 ? 'Un compromiso vence hoy' : p.hoy.length + ' compromisos vencen hoy') : (p.en2.length === 1 ? 'Un compromiso vence en 2 días' : p.en2.length + ' compromisos vencen en 2 días'));
+      enviar_(db, { solicitudId: 'CMP_RECORDATORIO:' + email + ':' + hoy, destinatario: email, evento: 'CMP_RECORDATORIO', asunto, cuerpo, ventanaMinutos: 24 * 60 });
+      enviados.push({ email, compromisos: n });
+    });
+    return { fecha: hoy, enviados };
+  } finally {
+    if (ahora) _fijarReloj(null);
+  }
+}
+
 function promedioTrimestral(db, data, ctx) {
   const r = roles_(db, ctx);
   const persona = norm_(data.persona_email || r.email);
@@ -1041,7 +1355,11 @@ function promedioTrimestral(db, data, ctx) {
     .map((x) => ({ periodo_id: x.periodo_id, pct_total: x.pct_total === '' ? null : x.pct_total, n: objeto_(x.n) }));
   const ultima = M.quincenasDelTrimestre(trimestre).slice(-1)[0];
   const cfg = ultima ? configPara_(db, ultima.id).valores : {};
-  return Object.assign({ persona_email: persona, trimestre }, M.promedioTrimestral(resultados, trimestre, cfg));
+  // Historial: las últimas quincenas congeladas de la persona (la más reciente primero).
+  const historial = leer_(db, 'CMP_RESULTADOS').filter((x) => norm_(x.persona_email) === persona)
+    .map((x) => ({ periodo_id: x.periodo_id, pct_total: x.pct_total === '' ? null : x.pct_total, pct_total_mostrado: x.pct_total_mostrado === '' ? null : x.pct_total_mostrado, semaforo: x.semaforo, sin_medicion: verdadero_(x.sin_medicion) }))
+    .sort((a, b) => (a.periodo_id < b.periodo_id ? 1 : -1)).slice(0, 6);
+  return Object.assign({ persona_email: persona, trimestre, historial }, M.promedioTrimestral(resultados, trimestre, cfg));
 }
 
 function bitacora(db, data, ctx) {
@@ -1058,6 +1376,6 @@ module.exports = {
   crearCompromiso, actualizarCompromiso, registrarAvance, cerrarCompromiso, objetarCierre,
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
-  tablero, detalleJefatura, importarCompromisos, cerrarPeriodo, procesoDiario, promedioTrimestral, bitacora,
+  tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
   accesoMenu_, _fijarReloj
 };

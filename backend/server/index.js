@@ -184,6 +184,9 @@ const intervaloTriggersDiarios = setInterval(() => {
     // Solicitudes (2026-10-05): lo terminado que el solicitante no confirma se
     // avisa a los 3 días hábiles y se cierra a los 5 (nunca sin aviso previo).
     try { CierreAutomatico.revisar(db); } catch (err) { console.error('error en el cierre automático de solicitudes:', err); }
+    // % de cumplimiento de jefaturas (§10): recordatorio a cada responsable de lo que
+    // vence hoy, en 2 días o venció ayer. Un correo por persona y día (dedup).
+    try { require('../logica/cumplimientoJefaturas').recordatoriosDiarios(db); } catch (err) { console.error('error en los recordatorios de cumplimiento:', err); }
   }
   // % de cumplimiento de jefaturas (2026-12-14): a las 00:05 recalcula los estados
   // (lo que venció ayer pasa a «vencido», con bitácora) y desde las 09:00 del día 1 y
