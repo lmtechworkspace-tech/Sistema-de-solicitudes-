@@ -5,13 +5,14 @@
  * rojo solo para el estado de una tarea o un %. Cifras grandes para proyectar
  * en la reunión quincenal.
  */
-#cj2 {
+#cj2, .sx2-drawer {
   --ct-tinta: #14232B; --ct-tinta-2: #4A5A62; --ct-tinta-3: #6F7E85;
   --ct-linea: #E3E8EA; --ct-linea-2: #EEF2F3; --ct-fondo: #F4F6F7; --ct-papel: #fff;
   --ct-pet: #0B6478; --ct-pet-osc: #084C5B; --ct-pet-sua: #E6F1F3;
   --ct-ok: #1E7F4F; --ct-ok-sua: #E5F4EC; --ct-mal: #B4232C; --ct-mal-sua: #FBE9EA; --ct-ojo: #A35F00; --ct-ojo-sua: #FFF3DC; --ct-hoy: #C2410C;
-  font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--ct-tinta);
 }
+/* Solo #cj2 cambia letra y color; los paneles laterales (.sx2-drawer, de todo SIGSO) solo reciben los colores --ct-*. */
+#cj2 { font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--ct-tinta); }
 .cj2-nota { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0; color: var(--sx-texto-2); font-size: .8125rem; line-height: 1.5; }
 .cj2-nota svg { flex: none; margin-top: 2px; }
 .cj2-error { display: flex; gap: 10px; padding: 12px 14px; margin: 0 0 14px; border-radius: var(--sx-radio); background: var(--sx-critico-suave); color: var(--sx-critico); font-size: .875rem; line-height: 1.5; }
@@ -204,6 +205,12 @@
 .ct-pegar { border: 1px solid var(--ct-linea); border-radius: 10px; padding: 10px 14px; }
 .ct-pegar summary { cursor: pointer; font-weight: 600; font-size: .875rem; color: var(--ct-pet); }
 .ct-pegar textarea { margin: 8px 0; }
+.ct-traer { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--ct-linea); border-radius: 10px; cursor: pointer; }
+.ct-traer + .ct-traer { margin-top: 8px; }
+.ct-traer:hover { border-color: var(--ct-pet); }
+.ct-traer input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ct-pet); }
+.ct-traer b { font-weight: 500; font-size: .9375rem; line-height: 1.4; }
+.ct-traer .ct-meta { margin-top: 4px; }
 
 /* ---------------------------------------------------------------- pantallas chicas */
 @media (max-width: 1000px) {

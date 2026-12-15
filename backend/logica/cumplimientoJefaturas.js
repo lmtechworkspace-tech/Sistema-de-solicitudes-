@@ -1226,46 +1226,108 @@ function crearVarios(db, data, ctx) {
 
 /**
  * Traer los acuerdos de una minuta de SIGSO (Calidad › Reuniones › Minutas)
- * como tareas. Idempotente: un acuerdo ya traído no se repite. No se traen los
- * acuerdos ya hechos en la minuta ni los sin responsable del módulo.
+ * como tareas. Idempotente: un acuerdo ya traído no se repite.
+ * - En las minutas los responsables casi siempre van SOLO con nombre
+ *   («Hernán», «Camila Peña», «Director»): se busca por correo y, si no hay,
+ *   por nombre entre las personas del módulo (sin tildes; un nombre suelto
+ *   vale si es único). «Director» es el Director del módulo.
+ * - No se traen los acuerdos ya hechos ni los sin nadie del módulo.
+ * - «parecida_a»: si se parece a una tarea que ya existe (mismas palabras
+ *   importantes), no se trae salvo que el administrador la elija en `ids`.
+ * - Una fecha ya pasada NO se copia (la tarea nacería vencida y bajaría el %):
+ *   queda sin fecha, para ponerle una nueva.
+ * simular: devuelve cada acuerdo con lo que pasaría. ids: los compromiso_id a
+ * traer (sin ids, se traen los nuevos que no son parecidos).
  */
+function sinTildes_(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ@. ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function buscadorPersonas_(db) {
+  const lista = personasModulo_(db).map((p) => ({ email: norm_(p.persona_email), nombre: p.nombre || '', toks: sinTildes_(p.nombre).split(' ').filter(Boolean) }));
+  const director = norm_(ajuste_(db, 'director_email'));
+  return function (resp) {
+    const email = norm_(resp && resp.email);
+    if (email && lista.some((p) => p.email === email)) return email;
+    const n = sinTildes_(resp && (resp.nombre || resp.email));
+    if (!n) return '';
+    if ((n === 'director' || n === 'el director' || n === 'gerente general') && director && lista.some((p) => p.email === director)) return director;
+    const exacto = lista.filter((p) => sinTildes_(p.nombre) === n);
+    if (exacto.length === 1) return exacto[0].email;
+    const toks = n.split(' ');
+    const cand = lista.filter((p) => toks.every((t) => p.toks.indexOf(t) !== -1));
+    if (cand.length === 1) return cand[0].email;
+    if (cand.length) return '';
+    // «Valentina Caballero» en la minuta y «Valentina» en el módulo.
+    const inv = lista.filter((p) => p.toks.length && p.toks.every((t) => toks.indexOf(t) !== -1));
+    return inv.length === 1 ? inv[0].email : '';
+  };
+}
+function parecidaA_(d, texto) {
+  const A = palabras_(texto);
+  let mejor = null;
+  d.filas.filter((f) => !f.anulado_en).forEach((f) => {
+    const B = palabras_(f.texto);
+    const comunes = Array.from(A).filter((w) => B.has(w)).length;
+    const cubre = comunes / (Math.min(A.size, B.size) || 1);
+    if (comunes >= 2 && cubre >= 0.5 && (!mejor || cubre > mejor.cubre)) mejor = { cubre, codigo: f.codigo, texto: f.texto };
+  });
+  return mejor ? { codigo: mejor.codigo, texto: mejor.texto } : null;
+}
 function traerMinuta(db, data, ctx) {
   const r = roles_(db, ctx);
   if (!r.admin) return errorForbidden('Lo hace el administrador del módulo.');
   const m = leer_(db, 'MINUTAS').find((x) => x.minuta_id === data.minuta_id && activa_(x));
   if (!m) return errorValidacion('minuta_id', 'No existe la minuta.');
   const d = datos_(db);
-  const porId = personasPorId_(d.personas);
+  const buscar = buscadorPersonas_(db);
+  const hoy = hoy_();
   const traidos = {};
   d.filas.forEach((f) => { if (String(f.relacionado_con || '').indexOf('MINUTA:') === 0) traidos[f.relacionado_con.slice(7)] = true; });
   const origen = [m.correlativo, m.titulo, fecha_(m.fecha)].filter(Boolean).join(' · ');
-  const nuevos = [], omitidos = [];
+  const elegidos = Array.isArray(data.ids) ? data.ids.map(String) : null;
+  const max = d.cfg.max_responsables_principales;
+  const items = [], omitidos = [];
   let ya = 0;
   leer_(db, 'MINUTA_COMPROMISOS').filter((c) => c.minuta_id === m.minuta_id && activa_(c))
     .sort((a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0)).forEach((c) => {
       if (traidos[c.compromiso_id]) { ya++; return; }
       if (c.hecho_en) { omitidos.push({ texto: c.texto, motivo: 'ya está hecho en la minuta' }); return; }
-      const correos = arreglo_(c.responsables).map((x) => norm_(x && x.email)).filter((e) => e && porId[e] && porId[e].en_modulo)
-        .filter((e, i, a) => a.indexOf(e) === i).slice(0, d.cfg.max_responsables_principales);
-      if (!correos.length) { omitidos.push({ texto: c.texto, motivo: 'su responsable no está en el módulo' }); return; }
-      nuevos.push({ c, correos });
+      const correos = [], sinModulo = [];
+      arreglo_(c.responsables).forEach((x) => {
+        const e = buscar(x);
+        if (e) { if (correos.indexOf(e) === -1) correos.push(e); } else sinModulo.push((x && (x.nombre || x.email)) || '');
+      });
+      if (!correos.length) { omitidos.push({ texto: c.texto, motivo: 'nadie del módulo: ' + (sinModulo.filter(Boolean).join(', ') || 'sin responsable') }); return; }
+      const fecha = fecha_(c.fecha_limite);
+      items.push({
+        c, correos: correos.slice(0, max), fuera: correos.slice(max).map((e) => d.nombres[e] || e).concat(sinModulo.filter(Boolean)),
+        fecha: fecha && fecha >= hoy ? fecha : '', fecha_pasada: fecha && fecha < hoy ? fecha : '', parecida_a: parecidaA_(d, c.texto)
+      });
     });
-  if (verdadero_(data.simular)) return { simulado: true, origen_ref: origen, a_traer: nuevos.map((x) => ({ texto: x.c.texto, responsables: x.correos.map((e) => d.nombres[e] || e), fecha_limite: fecha_(x.c.fecha_limite) || null })), omitidos, ya_traidos: ya };
-  const anio = hoy_().slice(0, 4);
+  const vaAEntrar = (x) => (elegidos ? elegidos.indexOf(String(x.c.compromiso_id)) !== -1 : !x.parecida_a);
+  if (verdadero_(data.simular)) {
+    return {
+      simulado: true, origen_ref: origen, ya_traidos: ya, omitidos,
+      acuerdos: items.map((x) => ({
+        compromiso_id: x.c.compromiso_id, texto: x.c.texto, responsables: x.correos.map((e) => d.nombres[e] || e), quedan_fuera: x.fuera,
+        fecha_limite: x.fecha || null, fecha_pasada: x.fecha_pasada || null, parecida_a: x.parecida_a, sugerido: !x.parecida_a
+      })),
+      a_traer: items.filter(vaAEntrar).map((x) => ({ texto: x.c.texto, responsables: x.correos.map((e) => d.nombres[e] || e), fecha_limite: x.fecha || null }))
+    };
+  }
+  const anio = hoy.slice(0, 4);
   const creadas = [];
-  nuevos.forEach((x) => {
+  items.filter(vaAEntrar).forEach((x) => {
     const fila = filaNueva_(r, {
       codigo: siguienteCodigo_(db, anio), texto: texto_(x.c.texto, 400), origen_tipo: 'minuta_importada', origen_ref: origen,
-      responsables: x.correos, plazo_texto: texto_(x.c.plazo_texto, 120), fecha_limite: fecha_(x.c.fecha_limite), relacionado_con: 'MINUTA:' + x.c.compromiso_id
+      responsables: x.correos, plazo_texto: x.fecha_pasada ? '' : texto_(x.c.plazo_texto, 120), fecha_limite: x.fecha, relacionado_con: 'MINUTA:' + x.c.compromiso_id
     });
     agregarFila_(db, 'CMP_COMPROMISOS', fila);
-    bitacora_(db, 'compromiso', fila.compromiso_id, 'traer_de_minuta', '', origen, r.email);
+    bitacora_(db, 'compromiso', fila.compromiso_id, 'traer_de_minuta', '', origen + (x.fecha_pasada ? ' (fecha de la minuta ' + x.fecha_pasada + ' ya pasada: queda sin fecha)' : ''), r.email);
     recalcularEstado_(db, fila.compromiso_id, r.email);
     creadas.push(fila.compromiso_id);
   });
   const d2 = datos_(db);
   const vistas = creadas.map((id) => { const b = buscar_(d2, id); return vistaCompromiso_(b.fila, b.c, d2); });
-  avisarNuevas_(db, d2, vistas, origen);
+  if (vistas.length) avisarNuevas_(db, d2, vistas, origen);
   return { origen_ref: origen, creadas: vistas.map((v) => ({ codigo: v.codigo, texto: v.texto, estado: v.estado })), omitidos, ya_traidos: ya };
 }
 
