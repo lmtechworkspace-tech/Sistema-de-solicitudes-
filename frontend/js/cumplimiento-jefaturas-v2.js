@@ -109,68 +109,101 @@
     if (gestiona()) v.push({ id: 'ajustes', texto: 'Ajustes', icono: 'ajustes' });
     return v;
   }
-  // Encabezado oscuro (estilo intranet, paleta «petróleo profundo y mandarina").
-  function cabecera(titulo, sub, acciones) {
-    var hoy = ini_ && ini_.hoy ? DIAS_LARGOS[new Date(ini_.hoy + 'T12:00:00').getDay()] + ', ' + fechaLarga(ini_.hoy) : '';
-    return '<header class="cj2-hero sx2-entra"><div class="cj2-hero__txt">' +
-      '<span class="cj2-hero__pill">' + U.ico('diana', 12) + ' Cumplimiento de jefaturas</span>' + (hoy ? '<span class="cj2-hero__fecha">' + esc(hoy) + '</span>' : '') +
-      '<h1>' + esc(titulo) + '</h1>' + (sub ? '<p class="cj2-hero__sub">' + sub + '</p>' : '') + '</div>' +
-      '<div class="cj2-hero__acc">' + (acciones || '') + '</div></header>';
+  // Banda de la hoja (dirección «Libro de obra»): título, estado, acciones y,
+  // colgando de la banda, las lengüetas de las secciones del módulo.
+  function cabecera(titulo, sub, acciones, sufijo) {
+    var hoy = ini_ && ini_.hoy ? DIAS_LARGOS[new Date(ini_.hoy + 'T12:00:00').getDay()] + ' ' + fechaLarga(ini_.hoy) : '';
+    return '<header class="cj2-banda">' +
+      '<div class="cj2-banda__fila"><div class="cj2-banda__txt">' +
+      '<h1>' + esc(titulo) + (sufijo ? ' <span class="cj2-banda__suf">' + esc(sufijo) + '</span>' : '') + '</h1>' +
+      '<p class="cj2-banda__sub">' + (sub ? '<span>' + sub + '</span>' : '') + (hoy ? '<span class="cj2-banda__hoy">Hoy es ' + esc(hoy.toLowerCase()) + '</span>' : '') + '</p></div>' +
+      '<div class="cj2-banda__acc">' + (acciones || '') + '</div></div>' + lenguetas() + '</header>';
   }
-  // Estado de un compromiso contra el día de hoy, como «Atrasada (45d)» de la intranet.
+  function lenguetas() {
+    return '<nav class="cj2-lenguetas" aria-label="Secciones del módulo">' + vistas().map(function (v) {
+      var act = !detalle_ && v.id === vista_;
+      return '<button type="button" class="cj2-lengueta js-cj-vista' + (act ? ' is-activa' : '') + '" data-id="' + v.id + '"' + (act ? ' aria-current="page"' : '') + '>' + esc(v.texto) + '</button>';
+    }).join('') + '</nav>';
+  }
+  // Estado de un compromiso contra el día de hoy.
   function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
   function estadoHoy(c) {
     var hoy = (ini_ && ini_.hoy) || '';
-    if (c.estado === 'vencido') return [c.fecha_limite && hoy ? 'Vencido (' + Math.max(1, diasEntre(c.fecha_limite, hoy)) + 'd)' : 'Vencido', 'critico', 'alerta'];
-    if (c.estado === 'cumplido_a_tiempo') return ['Cumplido a tiempo', 'ok', 'check'];
-    if (c.estado === 'cumplido_con_atraso') return ['Cumplido con atraso', 'alerta', 'check'];
-    if (c.estado === 'anulado') return ['Anulado', 'neutro', 'equis'];
-    if (c.estado === 'borrador') return [c.fecha_limite ? 'Borrador' : 'Sin fecha', 'neutro', 'editar'];
-    if (!c.fecha_limite || !hoy) return [(ESTADO[c.estado] || [c.estado])[0], 'info', 'reloj'];
+    if (c.estado === 'vencido') return [c.fecha_limite && hoy ? 'Vencido hace ' + plural(Math.max(1, diasEntre(c.fecha_limite, hoy)), 'día', 'días') : 'Vencido', 'critico'];
+    if (c.estado === 'cumplido_a_tiempo') return ['Cumplido', 'ok'];
+    if (c.estado === 'cumplido_con_atraso') return ['Con atraso', 'atraso'];
+    if (c.estado === 'anulado') return ['Anulado', 'neutro'];
+    if (c.estado === 'borrador') return [c.fecha_limite ? 'Borrador' : 'Sin fecha', 'neutro'];
+    if (!c.fecha_limite || !hoy) return [(ESTADO[c.estado] || [c.estado])[0], 'info'];
     var n = diasEntre(hoy, c.fecha_limite);
-    if (n <= 0) return ['Vence hoy', 'alerta', 'reloj'];
-    return ['En ' + n + (n === 1 ? ' día' : ' días'), n <= 3 ? 'alerta' : 'info', 'reloj'];
+    if (n <= 0) return ['Vence hoy', 'activo'];
+    return ['En ' + plural(n, 'día', 'días'), n <= 7 ? 'activo' : 'info'];
   }
-  function chipHoy(c) { var e = estadoHoy(c); return '<span class="cj2-hoy sx2-tono-' + e[1] + '">' + U.ico(e[2], 12) + esc(e[0]) + '</span>'; }
-  // Tabla de compromisos (reemplaza las listas): código, compromiso, responsable, fecha, estado vs hoy, acción.
+  function diaMes(d) { if (!d) return ''; var x = new Date(String(d).slice(0, 10) + 'T12:00:00'); return x.getDate() + ' ' + MESES[x.getMonth()]; }
+  // El timbre: solo marca lo cerrado con evidencia (o la hoja que cuadra).
+  function timbre(arriba, abajo, tono, clase) {
+    return '<span class="cj2-timbre cj2-timbre--' + (tono || 'ok') + (clase ? ' ' + clase : '') + '"><span>' + esc(arriba) + '</span>' + (abajo ? '<small>' + esc(abajo) + '</small>' : '') + '</span>';
+  }
+  function estadoSello(estado, cierre) {
+    if (estado === 'cumplido_a_tiempo') return timbre('Cumplido', diaMes(cierre), 'ok', 'cj2-timbre--fila');
+    if (estado === 'cumplido_con_atraso') return timbre('Con atraso', diaMes(cierre), 'atraso', 'cj2-timbre--fila');
+    var t = estado === 'vencido' ? 'critico' : estado === 'anulado' || estado === 'borrador' ? 'neutro' : 'info';
+    return '<span class="cj2-hoy cj2-hoy--' + t + '">' + esc((ESTADO[estado] || [estado])[0]) + '</span>';
+  }
+  function chipHoy(c) {
+    var e = estadoHoy(c);
+    if (e[1] === 'ok' || e[1] === 'atraso') return timbre(e[0], diaMes(c.fecha_cierre_real), e[1], 'cj2-timbre--fila');
+    return '<span class="cj2-hoy cj2-hoy--' + e[1] + '">' + esc(e[0]) + '</span>';
+  }
+  function esActivo(c) { var t = estadoHoy(c)[1]; return t === 'activo'; }
+  // Tabla de compromisos: código, compromiso, responsable, fecha, estado contra hoy, acción.
   function tablaCompromisos(lista, opciones) {
     var o = opciones || {};
     if (!lista.length) return '';
-    return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-tabla--intra"><thead><tr><th>Código</th><th>Compromiso</th>' + (o.sinResponsable ? '' : '<th>Responsable</th>') +
-      '<th>Fecha límite</th><th>Estado vs hoy</th><th class="cj2-num">Acción</th></tr></thead><tbody>' +
+    return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Código</th><th>Compromiso</th>' + (o.sinResponsable ? '' : '<th>Responsable</th>') +
+      '<th>Fecha límite</th><th>Estado</th><th class="cj2-num"><span class="cj2-sr">Acción</span></th></tr></thead><tbody>' +
       lista.map(function (c) { return filaTabla(c, o); }).join('') + '</tbody></table></div>';
   }
   function filaTabla(c, o) {
-    var resp = c.responsables.map(function (x) { return esc(x.nombre) + (x.con_cuenta ? '' : ' <span class="sx2-tenue">(sin cuenta)</span>'); }).join('<br>');
+    var resp = c.responsables.map(function (x) { return esc(x.nombre) + (x.con_cuenta ? '' : ' <span class="cj2-tenue">(sin cuenta)</span>'); }).join('<br>');
     var extra = [];
-    if (c.reprogramacion_pendiente) extra.push(U.badge('Reprogramación por aprobar', 'alerta'));
-    if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) extra.push(U.badge('Bloqueo por validar', 'alerta'));
-    if ((c.bloqueos || []).some(function (b) { return b.estado === 'VALIDADO'; })) extra.push(U.badge('Bloqueado', 'info'));
-    if (c.estado === 'borrador' && c.motivo_estado) extra.push('<span class="sx2-tenue">' + esc(c.motivo_estado) + '</span>');
-    var acc = U.boton({ texto: 'Ver', icono: 'ojo', variante: 'secundario', sm: true, clase: 'js-cj-ficha cj2-acc-btn', datos: { id: c.compromiso_id } });
+    if (c.reprogramacion_pendiente) extra.push('<span class="cj2-marca cj2-marca--activo">Reprogramación por aprobar</span>');
+    if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) extra.push('<span class="cj2-marca cj2-marca--activo">Bloqueo por validar</span>');
+    if ((c.bloqueos || []).some(function (b) { return b.estado === 'VALIDADO'; })) extra.push('<span class="cj2-marca">Bloqueado</span>');
+    if (c.estado === 'borrador' && c.motivo_estado) extra.push('<span class="cj2-tenue">' + esc(c.motivo_estado) + '</span>');
+    var acc = '<button type="button" class="cj2-ver js-cj-ficha" data-id="' + esc(c.compromiso_id) + '" aria-label="Abrir ' + esc(c.codigo) + '">' + U.ico('derecha', 16) + '</button>';
     if (o.propio && (c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido')) {
-      acc = U.boton({ texto: 'Cerrar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar cj2-acc-btn', datos: { id: c.compromiso_id } }) +
-        U.boton({ texto: 'Avance', variante: 'secundario', sm: true, clase: 'js-cj-avance cj2-acc-btn', datos: { id: c.compromiso_id } }) +
-        (c.reprogramacion_pendiente ? '' : U.boton({ texto: 'Reprogramar', variante: 'secundario', sm: true, clase: 'js-cj-reprog cj2-acc-btn', datos: { id: c.compromiso_id } }));
+      acc = '<span class="cj2-acc-grupo">' + U.boton({ texto: 'Cerrar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id } }) +
+        U.boton({ texto: 'Avance', variante: 'secundario', sm: true, clase: 'js-cj-avance', datos: { id: c.compromiso_id } }) +
+        (c.reprogramacion_pendiente ? '' : U.boton({ texto: 'Reprogramar', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } })) + '</span>';
     }
-    return '<tr class="cj2-fila js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' +
-      '<td class="cj2-codigo">' + esc(c.codigo) + '</td>' +
-      '<td class="cj2-txt"><b>' + esc(c.texto) + '</b><span class="cj2-ruta">' + esc(c.origen_ref || (ESTADO[c.estado] || [''])[0]) + '</span>' + (extra.length ? '<span class="cj2-item__extra">' + extra.join(' ') + '</span>' : '') + '</td>' +
+    return '<tr class="cj2-fila js-cj-ficha' + (esActivo(c) ? ' is-activo' : '') + (c.estado === 'vencido' ? ' is-vencido' : '') + '" data-id="' + esc(c.compromiso_id) + '">' +
+      '<td class="cj2-codigo">' + esc(String(c.codigo || '').replace(/^CMP-\d{4}-/, '')) + '<span class="cj2-codigo__anio">' + esc(String(c.codigo || '').slice(0, 8)) + '</span></td>' +
+      '<td class="cj2-txt"><b>' + esc(c.texto) + '</b>' + (c.origen_ref ? '<span class="cj2-ruta">' + esc(c.origen_ref) + '</span>' : '') + (extra.length ? '<span class="cj2-extra">' + extra.join(' ') + '</span>' : '') + '</td>' +
       (o.sinResponsable ? '' : '<td class="cj2-resp">' + resp + '</td>') +
-      '<td class="cj2-nowrap">' + (c.fecha_limite ? esc(fecha(c.fecha_limite)) : '<span class="sx2-tenue">—</span>') + (c.fecha_limite_original ? '<span class="cj2-ruta">era ' + esc(fecha(c.fecha_limite_original)) + '</span>' : '') + '</td>' +
-      '<td>' + chipHoy(c) + '</td>' +
+      '<td class="cj2-fecha">' + (c.fecha_limite ? esc(fecha(c.fecha_limite)) : '<span class="cj2-tenue">—</span>') + (c.fecha_limite_original ? '<span class="cj2-ruta">era ' + esc(fecha(c.fecha_limite_original)) + '</span>' : '') + '</td>' +
+      '<td class="cj2-estado">' + chipHoy(c) + '</td>' +
       '<td class="cj2-acc">' + acc + '</td></tr>';
   }
-  function pestanas() {
-    return '<nav class="cj2-tabs sx2-entra">' + U.segmento(vistas(), vista_, 'js-cj-vista') + '</nav>';
+  // Hoja: bloque blanco con filete, encabezado, cuerpo y, opcional, la línea de cierre.
+  function hoja(o) {
+    return '<section class="cj2-hoja' + (o.clase ? ' ' + o.clase : '') + '">' +
+      (o.titulo ? '<header class="cj2-hoja__cab"><div><h2>' + esc(o.titulo) + (o.n !== undefined ? ' <span class="cj2-hoja__n">' + o.n + '</span>' : '') + '</h2>' + (o.sub ? '<p>' + o.sub + '</p>' : '') + '</div>' + (o.accion || '') + '</header>' : '') +
+      '<div class="cj2-hoja__cuerpo">' + o.cuerpo + '</div>' + (o.cierre ? '<footer class="cj2-hoja__cierre">' + o.cierre + '</footer>' : '') + '</section>';
   }
-  function marco(titulo, sub, acciones, cuerpo) {
+  // Resumen de la hoja: cifras en fila, separadas por filetes (no tarjetas).
+  function resumen(items) {
+    return '<dl class="cj2-resumen">' + items.map(function (x) {
+      var cuerpo = '<dt>' + esc(x.titulo) + '</dt><dd class="cj2-resumen__num cj2-resumen__num--' + (x.tono || 'base') + '">' + x.valor + '</dd><dd class="cj2-resumen__pie">' + x.pie + '</dd>';
+      return x.ir ? '<div class="cj2-resumen__it"><button type="button" class="cj2-resumen__btn js-cj-ir"' + x.ir + '>' + cuerpo.replace(/<(\/?)d[td]/g, '<$1span') + '</button></div>' : '<div class="cj2-resumen__it">' + cuerpo + '</div>';
+    }).join('') + '</dl>';
+  }
+  function marco(titulo, sub, acciones, cuerpo, sufijo) {
     var c = contenedor();
     if (!c) return;
-    c.innerHTML = '<div class="sx2-pagina cj2">' + cabecera(titulo, sub, acciones) + pestanas() + cuerpo + '</div>';
-    U.animar(c);
+    c.innerHTML = '<div class="cj2">' + cabecera(titulo, sub, acciones, sufijo) + '<div class="cj2-papel">' + cuerpo + '</div></div>';
   }
-  function cargando(titulo) { marco(titulo, '', '', U.esqueleto('tarjetas', 6)); }
+  function cargando(titulo) { marco(titulo, '', '', '<div class="cj2-cargando">' + U.esqueleto('tabla', 6) + '</div>'); }
 
   function pintar() {
     if (!ini_) return;
@@ -208,47 +241,28 @@
       U.boton({ soloIcono: true, icono: 'derecha', titulo: 'Quincena siguiente', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 1 } }) +
       (q !== ini_.quincena.id ? U.boton({ texto: 'Hoy', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 0 } }) : '') + '</span>';
   }
-  // Tarjeta de indicador (borde de color, ícono en cuadro tenue, número grande y pie con enlace).
-  function kpiIntra(o) {
-    return '<div class="cj2-kpi sx2-entra sx2-tono-' + o.tono + '" style="--i:' + (o.i || 0) + '">' +
-      '<div class="cj2-kpi__cab"><div><span class="cj2-kpi__tit">' + esc(o.titulo) + '</span><b class="cj2-kpi__num">' + o.valor + '</b>' +
-      '<span class="cj2-kpi__sub">' + U.ico(o.icoSub || 'info', 12) + esc(o.sub) + '</span></div><span class="cj2-kpi__ico">' + U.ico(o.icono, 20) + '</span></div>' +
-      '<div class="cj2-kpi__pie"><span>' + o.pie + '</span>' + (o.enlace ? '<button type="button" class="cj2-enlace ' + o.enlace.clase + '"' + (o.enlace.datos || '') + '>' + esc(o.enlace.texto) + ' →</button>' : (o.marca || '')) + '</div></div>';
-  }
-  // Anillo con un tramo por estado (SVG puro, colores del tono de cada estado).
-  function anilloEstados(por) {
-    var total = ORDEN_ESTADOS.reduce(function (s, e) { return s + (por[e] || 0); }, 0);
-    var R = 54, C = 2 * Math.PI * R, acum = 0;
-    var tramos = total ? ORDEN_ESTADOS.filter(function (e) { return por[e]; }).map(function (e) {
-      var largo = C * por[e] / total;
-      var s = '<circle class="sx2-tono-' + ESTADO[e][1] + '" r="' + R + '" cx="70" cy="70" fill="none" stroke-width="18" stroke-dasharray="' + largo.toFixed(2) + ' ' + (C - largo).toFixed(2) + '" stroke-dashoffset="' + (-acum).toFixed(2) + '"><title>' + esc(ESTADO[e][0] + ': ' + por[e]) + '</title></circle>';
-      acum += largo;
-      return s;
-    }).join('') : '';
-    return '<svg class="cj2-anillo" viewBox="0 0 140 140" role="img" aria-label="Compromisos por estado"><g transform="rotate(-90 70 70)">' +
-      '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke-width="18" class="cj2-anillo__fondo"></circle>' + tramos + '</g>' +
-      '<text x="70" y="68" text-anchor="middle" class="cj2-anillo__num">' + total + '</text><text x="70" y="86" text-anchor="middle" class="cj2-anillo__txt">compromisos</text></svg>';
-  }
-  function bloque(o) {
-    return '<section class="cj2-bloque sx2-entra"><header class="cj2-bloque__cab"><span class="cj2-bloque__ico">' + U.ico(o.icono, 16) + '</span>' +
-      '<div><b>' + esc(o.titulo) + '</b><span>' + esc(o.sub) + '</span></div>' + (o.accion || '') + '</header>' +
-      '<div class="cj2-bloque__cuerpo">' + o.cuerpo + '</div>' + (o.pie ? '<footer class="cj2-bloque__pie">' + o.pie + '</footer>' : '') + '</section>';
+  var PALABRA = { verde: 'En regla', amarillo: 'Atención', rojo: 'En riesgo', sin_medicion: 'Sin medición' };
+  function sufijoQuincena(q) {
+    if (!q) return '';
+    var ini = new Date(q.inicio + 'T12:00:00'), fin = new Date(q.fin + 'T12:00:00');
+    return '· ' + ini.getDate() + '–' + fin.getDate() + ' ' + MESES[fin.getMonth()];
   }
   var pestTablero_ = 'quincena';
   function pintarTablero() {
-    cargando('Tablero quincenal');
+    cargando('Hoja ' + periodo_);
     var t = turno_;
     Promise.all([api('cmpTablero', { periodo_id: periodo_ }), api('cmpListarCompromisos', {})]).then(function (rs) {
       var r = rs[0], l = rs[1];
       if (t !== turno_ || vista_ !== 'tablero' || detalle_) return;
-      if (!r || !r.ok) { marco('Tablero quincenal', '', navegadorQuincena(), U.vacio({ icono: 'alerta', titulo: r && r.codigo === 'NO_CUADRA' ? 'El tablero no cuadra' : 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
-      var d = r.data, cu = d.cuadratura || {}, u = cu.unicos || {}, por = u.por_estado || {};
+      var acciones = navegadorQuincena() + (roles().admin ? U.boton({ texto: 'Nuevo compromiso', icono: 'nueva', variante: 'primario', clase: 'js-cj-nuevo cj2-btn-mandarina' }) : '');
+      if (!r || !r.ok) { marco('Hoja ' + periodo_, '', acciones, U.vacio({ icono: 'alerta', titulo: r && r.codigo === 'NO_CUADRA' ? 'La hoja no cuadra' : 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var d = r.data, cu = d.cuadratura || {}, u = cu.unicos || {}, por = u.por_estado || {}, asig = cu.asignaciones || {};
       var todos = l && l.ok ? l.data.compromisos : [];
       var hoy = ini_.hoy;
-      var sub = 'Quincena del ' + esc(nombreQuincena(d.periodo)) + ' · ' + (d.provisional ? '<b>Provisional</b>: se congela el ' + esc(fechaLarga(siguienteDia(d.periodo.fin))) + ' a las 09:00' : 'Cerrada el ' + esc(instante(d.cerrado_en)));
-      var errores = (d.errores || []).length ? '<div class="cj2-error sx2-entra">' + U.ico('alerta', 16) + '<div><b>No cuadra: no se publica.</b><br>' + d.errores.map(esc).join('<br>') + '</div></div>' : '';
+      var sub = (d.provisional ? '<b>Provisional</b> · se congela el ' + esc(fecha(siguienteDia(d.periodo.fin))) + ' a las 09:00' : '<b>Cerrada</b> el ' + esc(instante(d.cerrado_en))) +
+        ' · ' + plural(u.total || 0, 'compromiso', 'compromisos') + ' en la hoja';
+      var errores = (d.errores || []).length ? '<div class="cj2-error" role="alert">' + U.ico('alerta', 16) + '<div><b>La hoja no cuadra: no se publica.</b><br>' + d.errores.map(esc).join('<br>') + '</div></div>' : '';
 
-      // Indicadores
       var abiertos = todos.filter(function (c) { return c.estado === 'pendiente' || c.estado === 'en_curso'; });
       var semana = abiertos.filter(function (c) { return c.fecha_limite && c.fecha_limite >= hoy && c.fecha_limite <= M7(hoy); });
       var vencidos = todos.filter(function (c) { return c.estado === 'vencido'; });
@@ -257,59 +271,70 @@
       todos.forEach(function (c) { reprogs += c.reprogramaciones.filter(function (x) { return x.estado === 'PENDIENTE'; }).length; bloqs += c.bloqueos.filter(function (b) { return b.estado === 'PENDIENTE'; }).length; });
       var medidas = (d.tarjetas || []).filter(function (x) { return !x.sin_medicion; });
       var prom = medidas.length ? medidas.reduce(function (s, x) { return s + x.pct_total; }, 0) / medidas.length : null;
-      var tonoProm = prom === null ? 'neutro' : prom >= 90 ? 'ok' : prom >= 70 ? 'alerta' : 'critico';
-      var kpis = '<div class="cj2-kpis">' +
-        kpiIntra({ i: 0, tono: 'critico', titulo: 'Vencidos', valor: vencidos.length, icono: 'alerta', icoSub: 'alerta', sub: 'Fecha límite ya pasó', pie: 'En esta quincena: <b>' + (por.vencido || 0) + '</b>', enlace: { texto: 'Ver vencidos', clase: 'js-cj-ir', datos: ' data-vista="compromisos" data-estado="vencido"' } }) +
-        kpiIntra({ i: 1, tono: 'naranja', titulo: 'Vencen esta semana', valor: semana.length, icono: 'calendario', icoSub: 'calendario', sub: 'Próximos 7 días', pie: 'Abiertos en total: <b>' + abiertos.length + '</b>', enlace: { texto: 'Ver abiertos', clase: 'js-cj-ir', datos: ' data-vista="compromisos" data-estado="pendiente"' } }) +
-        kpiIntra({ i: 2, tono: tonoProm === 'neutro' ? 'ok' : tonoProm, titulo: 'Cumplimiento de jefaturas', valor: prom === null ? '—' : Math.round(prom) + '%', icono: 'grafico', icoSub: 'check', sub: 'Promedio de las medidas', pie: 'Medidas: <b>' + medidas.length + ' de ' + (d.tarjetas || []).length + '</b>', marca: prom !== null && prom < 70 ? U.badge('En riesgo', 'critico') : prom !== null && prom < 90 ? U.badge('Atención', 'alerta') : '' }) +
-        kpiIntra({ i: 3, tono: 'primario', titulo: gestiona() ? 'Por resolver' : 'Borradores', valor: gestiona() ? reprogs + bloqs : borradores.length, icono: gestiona() ? 'reloj' : 'editar', icoSub: 'reloj', sub: gestiona() ? 'Reprog. ' + reprogs + ' · Bloqueos ' + bloqs : 'Aún no cuentan', pie: 'Borradores sin fecha: <b>' + borradores.length + '</b>', enlace: gestiona() ? { texto: 'Resolver', clase: 'js-cj-ir', datos: ' data-vista="resolver"' } : null }) +
-        '</div>';
 
-      // Bloque: estado de los compromisos (anillo)
-      var leyenda = '<ul class="cj2-ley">' + ORDEN_ESTADOS.map(function (e) {
-        return '<li><span class="cj2-punto sx2-tono-' + ESTADO[e][1] + '"></span>' + esc(ESTADO[e][0]) + '<b' + (e === 'vencido' && por[e] ? ' class="cj2-rojo"' : '') + '>' + (por[e] || 0) + '</b></li>';
-      }).join('') + '</ul>';
-      var asig = cu.asignaciones || {};
-      var cifras = '<div class="cj2-cifras"><div><span>Compromisos</span><b>' + (u.total || 0) + '</b><em>Únicos</em></div>' +
-        '<div><span>Asignaciones</span><b class="cj2-azul">' + (asig.total || 0) + '</b><em>Por persona</em></div>' +
-        '<div><span>Compartidos</span><b class="cj2-naranja">' + (asig.compartidos || 0) + '</b><em>Dos responsables</em></div></div>';
-      var bloqueEstados = bloque({ icono: 'diana', titulo: 'Estado de los compromisos', sub: 'Quincena ' + nombreQuincena(d.periodo),
-        accion: U.boton({ texto: 'Ver compromisos', icono: 'derecha', variante: 'secundario', sm: true, clase: 'js-cj-ir cj2-btn-borde', datos: { vista: 'compromisos', estado: '' } }),
-        cuerpo: cifras + '<div class="cj2-graf">' + anilloEstados(por) + leyenda + '</div>',
-        pie: (u.cuadra ? '<span class="cj2-cuadra">' + U.ico('check', 14) + ' Cuadra: ' + ORDEN_ESTADOS.map(function (e) { return por[e] || 0; }).join(' + ') + ' = ' + (u.total || 0) + '</span>' : U.badge('No cuadra', 'critico')) +
-          '<span class="sx2-tenue">' + esc(cu.leyenda || '') + '</span>' });
+      var cifras = resumen([
+        { titulo: 'Vencidos', valor: vencidos.length, tono: vencidos.length ? 'critico' : 'base', pie: vencidos.length ? 'Restan puntaje hasta cerrarse' : 'Nada vencido', ir: ' data-vista="compromisos" data-estado="vencido"' },
+        { titulo: 'Vencen esta semana', valor: semana.length, tono: semana.length ? 'activo' : 'base', pie: 'De ' + plural(abiertos.length, 'abierto', 'abiertos'), ir: ' data-vista="compromisos" data-estado="pendiente"' },
+        { titulo: 'Promedio de jefaturas', valor: prom === null ? '—' : Math.round(prom) + '<small>%</small>', pie: 'Medidas ' + medidas.length + ' de ' + (d.tarjetas || []).length },
+        gestiona() ? { titulo: 'Por resolver', valor: reprogs + bloqs, tono: reprogs + bloqs ? 'activo' : 'base', pie: plural(reprogs, 'reprogramación', 'reprogramaciones') + ' · ' + plural(bloqs, 'bloqueo', 'bloqueos'), ir: ' data-vista="resolver"' }
+          : { titulo: 'Borradores', valor: borradores.length, pie: 'Sin fecha: aún no cuentan' }
+      ]);
 
-      // Bloque: cumplimiento por jefatura (barras)
-      var filas = (d.tarjetas || []).map(function (x) {
-        var tono = tonoSemaforo(x.semaforo);
-        return '<button type="button" class="cj2-barra-fila js-cj-detalle" data-email="' + esc(x.persona_id) + '">' +
-          '<span class="cj2-barra-fila__nom">' + U.avatar({ nombre: x.nombre, email: x.persona_id }, 'xs') + esc(x.nombre) + '</span>' +
-          '<span class="cj2-barra-fila__barra"><span class="sx2-tono-' + tono + '" style="width:' + (x.sin_medicion ? 0 : Math.max(2, Math.min(100, x.pct_total_mostrado))) + '%"></span></span>' +
-          '<b class="cj2-barra-fila__pct sx2-tono-' + tono + '">' + (x.sin_medicion ? '<span class="sx2-tenue">Sin medición</span>' : pct(x.pct_total)) + '</b>' +
-          (x.vencidos ? '<span class="cj2-mini-venc">' + x.vencidos + ' venc.</span>' : '<span class="cj2-mini-venc cj2-mini-venc--0"></span>') + '</button>';
-      }).join('');
-      var bloqueJef = bloque({ icono: 'equipo', titulo: 'Cumplimiento por jefatura', sub: 'Toca una para ver su detalle de la reunión',
-        cuerpo: filas || U.vacio({ icono: 'equipo', titulo: 'Sin jefaturas en el módulo', texto: gestiona() ? 'Agrégalas en Ajustes › Personas.' : '' }),
-        pie: '<span class="cj2-ley-sem"><span class="cj2-punto sx2-tono-ok"></span>Verde ≥ 90 %<span class="cj2-punto sx2-tono-alerta"></span>Amarillo ≥ 70 %<span class="cj2-punto sx2-tono-critico"></span>Rojo</span>' +
-          ((d.responsables_sin_tarjeta || []).length ? '<span class="sx2-tenue">Sin tarjeta: ' + d.responsables_sin_tarjeta.map(function (x) { return esc(x.nombre) + ' (' + x.compromisos + ')'; }).join(', ') + '</span>' : '') });
-
-      // Tabla con pestañas
+      // La hoja: una fila por jefatura.
       var deQ = todos.filter(function (c) { return c.quincena === periodo_ && c.estado !== 'borrador'; });
+      var filas = (d.tarjetas || []).map(function (x) {
+        var suyos = deQ.filter(function (c) { return c.responsables.some(function (p) { return p.email === x.persona_id; }); });
+        var cerr = suyos.filter(function (c) { return c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso'; }).length;
+        var sem = x.sin_medicion ? 'sin_medicion' : x.semaforo;
+        var dif = x.diferencia === null || x.diferencia === undefined || x.diferencia === 0 ? '' : '<span class="cj2-dif ' + (x.diferencia > 0 ? 'is-sube' : 'is-baja') + '" title="Diferencia con la quincena anterior">' + (x.diferencia > 0 ? '+' : '−') + Math.abs(x.diferencia) + '</span>';
+        return '<button type="button" class="cj2-jef js-cj-detalle cj2-jef--' + sem + '" data-email="' + esc(x.persona_id) + '">' +
+          '<span class="cj2-jef__nom"><b>' + esc(x.nombre) + '</b><small>' + esc(x.area || 'Jefatura') + '</small></span>' +
+          '<span class="cj2-jef__cerr"><b>' + cerr + '</b> de ' + suyos.length + '<small>cerrados</small></span>' +
+          '<span class="cj2-jef__barra" aria-hidden="true"><i style="width:' + (x.sin_medicion ? 0 : Math.max(2, Math.min(100, x.pct_total_mostrado))) + '%"></i></span>' +
+          '<span class="cj2-jef__pct">' + (x.sin_medicion ? '—' : Math.round(x.pct_total_mostrado) + '<small>%</small>') + dif + '</span>' +
+          '<span class="cj2-jef__est">' + esc(PALABRA[sem]) + (x.vencidos ? '<small>' + plural(x.vencidos, 'vencido', 'vencidos') + '</small>' : '') + '</span></button>';
+      }).join('');
+      var cuadraTxt = u.cuadra
+        ? '<p><b>Cierre de hoja</b> · ' + plural(u.total || 0, 'compromiso', 'compromisos') + ' = ' + ORDEN_ESTADOS.filter(function (e) { return por[e]; }).map(function (e) { return por[e] + ' ' + ESTADO[e][0].toLowerCase(); }).join(' + ') + (u.total ? '' : '0') +
+          '<span class="cj2-tenue"> · ' + plural(asig.total || 0, 'asignación', 'asignaciones') + (asig.compartidos ? ', ' + asig.compartidos + ' compartidos' : '') + '</span></p>'
+        : '<p class="cj2-rojo"><b>La hoja no cuadra.</b> No se publica hasta corregirla.</p>';
+      var hojaJef = hoja({ clase: 'cj2-hoja--jef', titulo: 'Cumplimiento por jefatura', sub: 'Toca una jefatura para ver su detalle de la reunión.',
+        cuerpo: filas ? '<div class="cj2-jefs" role="list">' + filas + '</div>' : U.vacio({ icono: 'equipo', titulo: 'Sin jefaturas en el módulo', texto: gestiona() ? 'Agrégalas en Ajustes › Personas.' : '' }),
+        cierre: cuadraTxt + timbre(u.cuadra ? 'Cuadra' : 'No cuadra', diaMes(hoy), u.cuadra ? 'ok' : 'critico', 'cj2-timbre--cierre') });
+
+      // Lateral: lo que vence y lo último timbrado.
+      var activos = vencidos.concat(semana).sort(function (a, b) { return (a.fecha_limite || '9') < (b.fecha_limite || '9') ? -1 : 1; });
+      var lineas = activos.slice(0, 6).map(function (c) {
+        var e = estadoHoy(c);
+        return '<button type="button" class="cj2-linea js-cj-ficha cj2-linea--' + e[1] + '" data-id="' + esc(c.compromiso_id) + '">' +
+          '<span class="cj2-linea__cod">' + esc(String(c.codigo).replace(/^CMP-\d{4}-/, '')) + '</span>' +
+          '<span class="cj2-linea__txt"><b>' + esc(c.texto) + '</b><small>' + esc(c.responsables.map(function (p) { return p.nombre.split(' ')[0]; }).join(' y ')) + ' · ' + esc(e[0].toLowerCase()) + '</small></span></button>';
+      }).join('');
+      var hojaVence = hoja({ titulo: 'Vence esta semana', n: activos.length, cuerpo: lineas || '<p class="cj2-calma">Nada vence en los próximos 7 días.</p>',
+        cierre: activos.length > 6 ? '<button type="button" class="cj2-enlace js-cj-ir" data-vista="compromisos" data-estado="">Ver los ' + activos.length + ' →</button>' : '' });
+      var cerrados = todos.filter(function (c) { return c.fecha_cierre_real && (c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso'); })
+        .sort(function (a, b) { return a.fecha_cierre_real < b.fecha_cierre_real ? 1 : -1; }).slice(0, 3);
+      var hojaTimbres = hoja({ titulo: 'Últimos cerrados', cuerpo: cerrados.length ? cerrados.map(function (c) {
+        return '<button type="button" class="cj2-timbrado js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + timbre(c.estado === 'cumplido_a_tiempo' ? 'Cumplido' : 'Con atraso', diaMes(c.fecha_cierre_real), c.estado === 'cumplido_a_tiempo' ? 'ok' : 'atraso') +
+          '<span><b>' + esc(c.texto) + '</b><small>' + esc(c.codigo) + ' · ' + esc(c.responsables.map(function (p) { return p.nombre.split(' ')[0]; }).join(' y ')) + '</small></span></button>';
+      }).join('') : '<p class="cj2-calma">Todavía nadie cierra un compromiso con evidencia. Lo cerrado aparece aquí, timbrado.</p>' });
+
+      // Tabla con lengüetas.
       var pest = [
-        { id: 'quincena', texto: 'Compromisos de la quincena', icono: 'lista', lista: deQ },
-        { id: 'vencidos', texto: 'Vencidos', icono: 'alerta', lista: vencidos, rojo: true },
-        { id: 'semana', texto: 'Vencen esta semana', icono: 'calendario', lista: semana }
+        { id: 'quincena', texto: 'De la quincena', lista: deQ },
+        { id: 'vencidos', texto: 'Vencidos', lista: vencidos, rojo: true },
+        { id: 'semana', texto: 'Vencen esta semana', lista: semana }
       ];
       var act = pest.filter(function (p) { return p.id === pestTablero_; })[0] || pest[0];
-      var tabs = '<nav class="cj2-ptabs">' + pest.map(function (p) {
-        return '<button type="button" class="cj2-ptab js-cj-ptab' + (p.id === act.id ? ' is-activa' : '') + '" data-id="' + p.id + '">' + U.ico(p.icono, 14) + esc(p.texto) +
-          '<span class="cj2-ptab__n' + (p.rojo && p.lista.length ? ' cj2-ptab__n--rojo' : '') + '">' + p.lista.length + '</span></button>';
+      var tabs = '<nav class="cj2-ptabs" aria-label="Listas de compromisos">' + pest.map(function (p) {
+        return '<button type="button" class="cj2-ptab js-cj-ptab' + (p.id === act.id ? ' is-activa' : '') + '" data-id="' + p.id + '"' + (p.id === act.id ? ' aria-current="true"' : '') + '>' + esc(p.texto) +
+          '<span class="cj2-ptab__n' + (p.rojo && p.lista.length ? ' is-rojo' : '') + '">' + p.lista.length + '</span></button>';
       }).join('') + '</nav>';
       var orden = act.lista.slice().sort(function (a, b) { return (a.fecha_limite || '9') < (b.fecha_limite || '9') ? -1 : 1; });
-      var tabla = '<section class="cj2-tabla-card sx2-entra">' + tabs + (tablaCompromisos(orden, {}) || '<div class="cj2-vacio-tab">' + U.ico('check', 18) + ' Nada en esta lista.</div>') + '</section>';
+      var tabla = '<section class="cj2-hoja cj2-hoja--tabla">' + tabs + (tablaCompromisos(orden, {}) || '<p class="cj2-calma">Nada en esta lista.</p>') + '</section>';
 
-      marco('Tablero de cumplimiento', sub, navegadorQuincena() + (roles().admin ? U.boton({ texto: 'Nuevo compromiso', icono: 'nueva', variante: 'primario', clase: 'js-cj-nuevo' }) : ''),
-        errores + kpis + '<div class="cj2-bloques">' + bloqueEstados + bloqueJef + '</div>' + tabla);
+      marco('Hoja ' + periodo_.replace(/-/g, '\u2011'), sub, acciones,
+        errores + cifras + '<div class="cj2-tablero">' + hojaJef + '<div class="cj2-lateral">' + hojaVence + hojaTimbres + '</div></div>' + tabla, sufijoQuincena(d.periodo));
     });
   }
   function M7(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 7); return x.toISOString().slice(0, 10); }
@@ -318,29 +343,29 @@
   // ---------------------------------------------------------------- Detalle de una persona
   function filaCompromisoDetalle(f) {
     var puntaje = f.en_calculo ? '<b>' + f.puntaje + '</b>' : '<span class="sx2-tenue">' + esc(FUERA[f.fuera] || 'Fuera') + '</span>';
-    return '<tr class="js-cj-ficha cj2-fila" data-id="' + esc(f.compromiso_id || '') + '"><td class="cj2-cod">' + esc(f.compromiso) + '</td>' +
-      '<td>' + esc(f.texto || '') + (f.aviso ? '<div class="cj2-aviso-fila">' + esc(f.aviso) + '</div>' : '') + (f.motivo ? '<div class="cj2-aviso-fila">' + esc(f.motivo) + '</div>' : '') + '</td>' +
+    return '<tr class="js-cj-ficha cj2-fila' + (f.estado === 'vencido' ? ' is-vencido' : '') + '" data-id="' + esc(f.compromiso_id || '') + '"><td class="cj2-codigo">' + esc(String(f.compromiso || '').replace(/^CMP-\d{4}-/, '')) + '<span class="cj2-codigo__anio">' + esc(String(f.compromiso || '').slice(0, 8)) + '</span></td>' +
+      '<td class="cj2-txt"><b>' + esc(f.texto || '') + '</b>' + (f.aviso ? '<div class="cj2-aviso-fila">' + esc(f.aviso) + '</div>' : '') + (f.motivo ? '<div class="cj2-aviso-fila">' + esc(f.motivo) + '</div>' : '') + '</td>' +
       '<td class="cj2-nowrap">' + esc(fecha(f.fecha_limite)) + (f.reprogramaciones ? ' <span class="sx2-tenue" title="Reprogramaciones aprobadas">↻' + f.reprogramaciones + '</span>' : '') + '</td>' +
-      '<td>' + estadoBadge(f.estado) + '</td><td class="cj2-num">' + puntaje + '</td></tr>';
+      '<td class="cj2-estado">' + estadoSello(f.estado, f.fecha_cierre_real) + '</td><td class="cj2-num cj2-puntaje">' + puntaje + '</td></tr>';
   }
   function pintarDetalle() {
     cargando('Detalle');
     var t = turno_;
     api('cmpDetalleJefatura', { persona_email: detalle_, periodo_id: periodo_ }).then(function (r) {
       if (t !== turno_ || !detalle_) return;
-      var volver = U.boton({ texto: 'Volver', icono: 'izquierda', variante: 'fantasma', clase: 'js-cj-volver' }) + U.boton({ texto: 'Imprimir', icono: 'imprimir', variante: 'secundario', clase: 'js-cj-imprimir' });
+      var volver = U.boton({ texto: 'Volver al tablero', icono: 'izquierda', variante: 'secundario', clase: 'js-cj-volver' }) + U.boton({ texto: 'Imprimir', icono: 'imprimir', variante: 'secundario', clase: 'js-cj-imprimir' });
       if (!r || !r.ok) { marco('Detalle', '', volver, U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
       var d = r.data;
       var comps = d.componentes.map(function (c, i) {
         var sinDato = c.pct === null || c.pct === undefined;
-        return '<div class="cj2-comp sx2-entra" style="--i:' + i + '"><div class="cj2-comp__cab"><span>' + esc(COMPONENTE[c.clave]) + '</span><b>' + pct(c.pct) + '</b></div>' +
-          (sinDato ? '<span class="sx2-tenue cj2-comp__peso">Sin datos: su peso se reparte entre los demás</span>' : U.barra(c.pct, c.pct >= 90 ? 'ok' : c.pct >= 70 ? 'alerta' : 'critico') +
+        return '<div class="cj2-comp"><div class="cj2-comp__cab"><span>' + esc(COMPONENTE[c.clave]) + '</span><b>' + pct(c.pct) + '</b></div>' +
+          (sinDato ? '<span class="sx2-tenue cj2-comp__peso">Sin datos: su peso se reparte entre los demás</span>' : '<span class="cj2-jef__barra cj2-comp__barra" aria-hidden="true"><i style="width:' + Math.max(2, Math.min(100, c.pct)) + '%"></i></span>' +
           '<span class="sx2-tenue cj2-comp__peso">Peso ' + Math.round(c.peso * 100) + ' %' + (c.peso_aplicado !== null && Math.abs(c.peso_aplicado - c.peso) > 0.001 ? ' → aplicado ' + Math.round(c.peso_aplicado * 100) + ' %' : '') + '</span>') + '</div>';
       }).join('');
       var cu = d.cuadratura;
-      var cuadra = cu ? '<p class="cj2-nota">' + (cu.cuadra ? U.ico('check', 14) + ' Cuadra: ' : U.ico('alerta', 14) + ' No cuadra: ') + plural(cu.total, 'compromiso', 'compromisos') + ' de la quincena = ' +
+      var cuadra = cu ? '<p>' + (cu.cuadra ? '<b>Cierre</b> · ' : '<b class="cj2-rojo">No cuadra</b> · ') + plural(cu.total, 'compromiso', 'compromisos') + ' de la quincena = ' +
         cu.en_calculo + ' en el cálculo + ' + cu.fuera_del_calculo + ' fuera' + (cu.fuera_del_calculo ? ' (' + Object.keys(cu.fuera_por_motivo || {}).filter(function (k) { return cu.fuera_por_motivo[k]; }).map(function (k) { return (FUERA[k] || k).toLowerCase() + ' ' + cu.fuera_por_motivo[k]; }).join(', ') + ')' : '') + '.</p>' : '';
-      var tabla = d.compromisos.length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-tabla--intra"><thead><tr><th>Código</th><th>Compromiso</th><th>Fecha</th><th>Estado</th><th class="cj2-num">Puntaje</th></tr></thead><tbody>' +
+      var tabla = d.compromisos.length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Código</th><th>Compromiso</th><th>Fecha</th><th>Estado</th><th class="cj2-num">Puntaje</th></tr></thead><tbody>' +
         d.compromisos.map(filaCompromisoDetalle).join('') + '</tbody></table></div>' : U.vacio({ icono: 'check', titulo: 'Sin compromisos en esta quincena' });
       var equipo = d.equipo.length ? '<ul class="cj2-lista">' + d.equipo.map(function (e) {
         return '<li><span>' + esc(e.nombre) + '</span><b>' + (e.sin_datos ? '<span class="sx2-tenue">sin datos</span>' : pct(e.pct_persona)) + '</b></li>';
@@ -352,21 +377,20 @@
         return '<li><span><b>' + esc(b.codigo) + '</b> ' + esc(b.texto) + '<br><span class="sx2-tenue">' + esc(b.responsable) + ' bloqueado por ' + esc(b.bloqueado_por) + ': ' + esc(b.motivo) + '</span></span>' + U.badge(b.estado === 'VALIDADO' ? 'Validado' : b.estado === 'PENDIENTE' ? 'Por validar' : 'Rechazado', b.estado === 'VALIDADO' ? 'info' : b.estado === 'PENDIENTE' ? 'alerta' : 'neutro') + '</li>';
       }).join('') + '</ul>' : '';
       var sub = esc((d.persona.cargo || '') + (d.persona.area ? ' · ' + d.persona.area : '')) + ' · Quincena del ' + esc(nombreQuincena(d.periodo)) + (d.provisional ? ' · <b>Provisional</b>' : ' · Cerrada');
+      var sem = d.sin_medicion ? 'sin_medicion' : d.semaforo;
       marco(d.persona.nombre, sub, volver,
-        '<section class="sx2-card cj2-resumen sx2-entra"><div class="cj2-resumen__total">' +
-          (d.sin_medicion ? '<span class="cj2-sinmed">Sin medición</span>' : U.anillo(d.pct_total_mostrado, { tam: 120, grosor: 10, tono: tonoSemaforo(d.semaforo), texto: pct(d.pct_total) })) +
-          semaforoBadge(d.semaforo) + '</div><div class="cj2-comps">' + comps + '</div></section>' +
-        U.card({ titulo: 'Compromisos', sub: 'primero lo que falló', icono: 'check', cuerpo: cuadra + tabla }) +
-        '<div class="cj2-dos">' + U.card({ titulo: 'Funciones del cargo', icono: 'tareas', cuerpo: funciones }) + U.card({ titulo: 'Equipo directo', icono: 'equipo', cuerpo: equipo }) + '</div>' +
-        (bloqueos ? U.card({ titulo: 'Bloqueos', icono: 'candado', cuerpo: bloqueos }) : ''));
+        '<section class="cj2-hoja cj2-ficha-jef cj2-jef--' + sem + '"><div class="cj2-ficha-jef__total"><span class="cj2-ficha-jef__pct">' + (d.sin_medicion ? '—' : Math.round(d.pct_total_mostrado) + '<small>%</small>') + '</span>' +
+          '<span class="cj2-ficha-jef__est">' + esc(PALABRA[sem]) + '</span></div><div class="cj2-comps">' + comps + '</div></section>' +
+        hoja({ titulo: 'Compromisos de la quincena', sub: 'Primero lo que falló.', cuerpo: tabla, cierre: cuadra }) +
+        '<div class="cj2-dos">' + hoja({ titulo: 'Funciones del cargo', cuerpo: funciones }) + hoja({ titulo: 'Equipo directo', cuerpo: equipo }) + '</div>' +
+        (bloqueos ? hoja({ titulo: 'Bloqueos', cuerpo: bloqueos }) : ''));
     });
   }
 
   // ---------------------------------------------------------------- filas de compromisos
   function grupo(titulo, lista, tono, opciones, vacioTxt) {
     if (!lista.length && !vacioTxt) return '';
-    return '<section class="cj2-grupo sx2-entra"><h2 class="cj2-grupo__tit">' + (tono ? '<span class="cj2-punto sx2-tono-' + tono + '"></span>' : '') + esc(titulo) + ' <span class="sx2-tenue">' + lista.length + '</span></h2>' +
-      (lista.length ? '<div class="cj2-tabla-card">' + tablaCompromisos(lista, opciones) + '</div>' : '<p class="sx2-tenue cj2-vacio-grupo">' + esc(vacioTxt) + '</p>') + '</section>';
+    return hoja({ clase: 'cj2-hoja--tabla cj2-grupo--' + (tono || 'neutro'), titulo: titulo, n: lista.length, cuerpo: lista.length ? tablaCompromisos(lista, opciones) : '<p class="cj2-calma">' + esc(vacioTxt) + '</p>' });
   }
 
   // ---------------------------------------------------------------- Mis compromisos
@@ -379,15 +403,16 @@
       var d = r.data;
       var op = { propio: true, sinResponsable: true };
       var abiertos = d.vencidos.length + d.esta_semana.length + d.proximas.length + d.mas_adelante.length;
-      var kpis = '<div class="cj2-kpis">' +
-        kpiIntra({ i: 0, tono: 'critico', titulo: 'Vencidos', valor: d.vencidos.length, icono: 'alerta', icoSub: 'alerta', sub: d.vencidos.length ? 'Ciérralos con evidencia' : 'Nada vencido', pie: 'Restan puntaje hasta cerrarse' }) +
-        kpiIntra({ i: 1, tono: 'naranja', titulo: 'Vencen esta semana', valor: d.esta_semana.length, icono: 'calendario', icoSub: 'calendario', sub: 'Hasta el domingo', pie: 'Próximas 3 semanas: <b>' + d.proximas.length + '</b>' }) +
-        kpiIntra({ i: 2, tono: 'primario', titulo: 'Abiertos', valor: abiertos, icono: 'lista', icoSub: 'reloj', sub: 'Pendientes y en curso', pie: 'En borrador: <b>' + d.borradores.length + '</b>' }) +
-        kpiIntra({ i: 3, tono: 'ok', titulo: 'Cerrados', valor: d.cerrados_recientes.length, icono: 'check', icoSub: 'check', sub: 'Últimos 15 días', pie: 'Con evidencia adjunta' }) + '</div>';
+      var kpis = resumen([
+        { titulo: 'Vencidos', valor: d.vencidos.length, tono: d.vencidos.length ? 'critico' : 'base', pie: d.vencidos.length ? 'Ciérralos con evidencia' : 'Nada vencido' },
+        { titulo: 'Vencen esta semana', valor: d.esta_semana.length, tono: d.esta_semana.length ? 'activo' : 'base', pie: 'Hasta el domingo' },
+        { titulo: 'Abiertos', valor: abiertos, pie: plural(d.proximas.length, 'en las próximas 3 semanas', 'en las próximas 3 semanas') },
+        { titulo: 'Cerrados', valor: d.cerrados_recientes.length, tono: d.cerrados_recientes.length ? 'ok' : 'base', pie: 'Últimos 15 días' }
+      ]);
       var cuerpo = kpis +
         (abiertos ? '' : U.vacio({ icono: 'check', titulo: 'Nada pendiente', texto: 'No tienes compromisos abiertos.' })) +
         grupo('Vencidos', d.vencidos, 'critico', op) +
-        grupo('Esta semana', d.esta_semana, 'alerta', op) +
+        grupo('Esta semana', d.esta_semana, 'activo', op) +
         grupo('Próximas tres semanas', d.proximas, 'info', op) +
         grupo('Más adelante', d.mas_adelante, 'neutro', op) +
         grupo('En borrador (aún no cuentan)', d.borradores, 'neutro', { sinResponsable: true }) +
@@ -434,24 +459,24 @@
         if (c.estado === 'borrador') borradores.push(c);
       });
       function caja(c, cuerpo, botones) {
-        return '<li class="cj2-item sx2-entra"><button type="button" class="cj2-item__cuerpo js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' +
-          '<span class="cj2-item__fila"><span class="cj2-cod">' + esc(c.codigo) + '</span>' + estadoBadge(c.estado) + '</span>' +
-          '<span class="cj2-item__texto">' + esc(c.texto) + '</span><span class="cj2-item__resp">' + U.ico('persona', 13) + c.responsables.map(function (x) { return esc(x.nombre); }).join(' y ') + '</span>' + cuerpo +
-          '</button><span class="cj2-item__acc">' + botones + '</span></li>';
+        return '<tr class="cj2-fila js-cj-ficha" data-id="' + esc(c.compromiso_id) + '"><td class="cj2-codigo">' + esc(String(c.codigo || '').replace(/^CMP-\d{4}-/, '')) + '<span class="cj2-codigo__anio">' + esc(String(c.codigo || '').slice(0, 8)) + '</span></td>' +
+          '<td class="cj2-txt"><b>' + esc(c.texto) + '</b><span class="cj2-ruta">' + c.responsables.map(function (x) { return esc(x.nombre); }).join(' y ') + '</span></td>' +
+          '<td class="cj2-pedido">' + cuerpo + '</td><td class="cj2-acc"><span class="cj2-acc-grupo">' + botones + '</span></td></tr>';
       }
+      function tablaPedidos(filas) { return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Código</th><th>Compromiso</th><th>Pedido</th><th class="cj2-num"><span class="cj2-sr">Acción</span></th></tr></thead><tbody>' + filas + '</tbody></table></div>'; }
       var htmlR = reprogs.map(function (p) {
-        return caja(p.c, '<span class="cj2-item__extra">Pide pasar del <b>' + esc(fecha(p.x.fecha_anterior)) + '</b> al <b>' + esc(fecha(p.x.fecha_nueva)) + '</b> (n.º ' + p.x.numero + '): ' + esc(p.x.motivo) + '</span>',
+        return caja(p.c, '<span>Pide pasar del <b>' + esc(fecha(p.x.fecha_anterior)) + '</b> al <b>' + esc(fecha(p.x.fecha_nueva)) + '</b> (n.º ' + p.x.numero + '): ' + esc(p.x.motivo) + '</span>',
           U.boton({ texto: 'Aprobar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-rep-ok', datos: { id: p.x.reprogramacion_id } }) +
           U.boton({ texto: 'Rechazar', variante: 'fantasma', sm: true, clase: 'js-cj-rep-no', datos: { id: p.x.reprogramacion_id } }));
       }).join('');
       var htmlB = bloqueos.map(function (p) {
-        return caja(p.c, '<span class="cj2-item__extra">' + esc(nombreDe(p.b.responsable_email)) + ' dice que depende de <b>' + esc(p.b.bloqueado_por) + '</b>: ' + esc(p.b.motivo) + '</span>',
+        return caja(p.c, '<span>' + esc(nombreDe(p.b.responsable_email)) + ' dice que depende de <b>' + esc(p.b.bloqueado_por) + '</b>: ' + esc(p.b.motivo) + '</span>',
           U.boton({ texto: 'Validar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-blq-ok', datos: { id: p.b.bloqueo_id } }) +
           U.boton({ texto: 'Rechazar', variante: 'fantasma', sm: true, clase: 'js-cj-blq-no', datos: { id: p.b.bloqueo_id } }));
       }).join('');
       var cuerpo = (reprogs.length + bloqueos.length === 0 ? U.vacio({ icono: 'check', titulo: 'Nada esperando', texto: 'No hay reprogramaciones ni bloqueos por resolver.' }) : '') +
-        (reprogs.length ? '<section class="cj2-grupo"><h2 class="cj2-grupo__tit">Reprogramaciones <span class="sx2-tenue">' + reprogs.length + '</span></h2><ul class="cj2-items">' + htmlR + '</ul></section>' : '') +
-        (bloqueos.length ? '<section class="cj2-grupo"><h2 class="cj2-grupo__tit">Bloqueos («bloqueado por») <span class="sx2-tenue">' + bloqueos.length + '</span></h2><ul class="cj2-items">' + htmlB + '</ul></section>' : '') +
+        (reprogs.length ? hoja({ clase: 'cj2-hoja--tabla', titulo: 'Reprogramaciones', n: reprogs.length, cuerpo: tablaPedidos(htmlR) }) : '') +
+        (bloqueos.length ? hoja({ clase: 'cj2-hoja--tabla', titulo: 'Bloqueos («bloqueado por»)', n: bloqueos.length, cuerpo: tablaPedidos(htmlB) }) : '') +
         grupo('Borradores: les falta fecha o cuenta para publicarse', borradores, 'neutro', {});
       marco('Por resolver', 'Nadie aprueba lo propio: lo de una jefatura o del administrador lo resuelve el Director.', '', cuerpo);
     });
@@ -475,7 +500,7 @@
           '<td>' + (p.jefatura_email ? esc(nombreDe(p.jefatura_email)) : '<span class="sx2-tenue">—</span>') + '</td>' +
           '<td>' + (roles().admin ? U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', variante: 'fantasma', sm: true, clase: 'js-cj-persona-ed', datos: { email: p.email } }) : '') + '</td></tr>';
       }).join('');
-      var tablaPersonas = personas().length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-tabla--intra"><thead><tr><th>Persona</th><th>Cargo</th><th>Rol</th><th>Cuenta</th><th>Su jefatura (organigrama)</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' :
+      var tablaPersonas = personas().length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Persona</th><th>Cargo</th><th>Rol</th><th>Cuenta</th><th>Su jefatura (organigrama)</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' :
         '<p class="sx2-tenue">Todavía no hay nadie en el módulo.</p>';
       var v = cfg && cfg.valores;
       var params = v ? '<dl class="cj2-dl">' +
@@ -487,12 +512,12 @@
         '<dt>Bloqueo por alguien del propio equipo</dt><dd>' + (v.bloqueo_propio_equipo === 'no_validar' ? 'Sigue contando para la jefatura' : 'Se puede validar') + '</dd>' +
         '<dt>Promedio trimestral</dt><dd>' + (v.promedio_trimestral === 'ponderado' ? 'Ponderado por cantidad' : 'Simple') + '</dd></dl>' +
         ((cfg.versiones || []).length ? '<p class="cj2-nota">' + cfg.versiones.map(function (x) { return esc(x.vigente_desde) + ': ' + (x.aprobado_por_director ? 'aprobada' : 'esperando al Director') + (x.nota ? ' — ' + esc(x.nota) : ''); }).join('<br>') + '</p>' : '<p class="cj2-nota">' + U.ico('info', 14) + ' Son los del SPEC 1.0. Un cambio rige desde la quincena siguiente y solo con la aprobación del Director.</p>') : '';
-      var cuerpo = '<div class="cj2-dos">' + U.card({ titulo: 'Quién decide', icono: 'escudo', cuerpo: quien }) +
-        U.card({ titulo: 'Parámetros del cálculo', icono: 'ajustes', sub: 'quincena ' + (cfg ? cfg.periodo_id : ''), cuerpo: params }) + '</div>' +
-        U.card({ titulo: 'Personas del módulo', icono: 'equipo', sub: 'el equipo sale del organigrama de SIGSO', cuerpo: tablaPersonas + (roles().admin ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Agregar persona', icono: 'mas', variante: 'secundario', sm: true, clase: 'js-cj-persona-nueva' }) + '</div>' : '') }) +
-        (roles().admin ? U.card({ titulo: 'Carga inicial de compromisos', icono: 'subir', cuerpo: '<p class="cj2-nota">Sube el archivo <b>compromisos_abiertos.json</b> del paquete y asigna el correo de cada persona (P01, P02…). Primero se simula: no se guarda nada hasta que confirmes. Cargarlo de nuevo no duplica.</p>' +
+      var cuerpo = '<div class="cj2-dos">' + hoja({ titulo: 'Quién decide', cuerpo: quien }) +
+        hoja({ titulo: 'Parámetros del cálculo', sub: 'quincena ' + (cfg ? cfg.periodo_id : ''), cuerpo: params }) + '</div>' +
+        hoja({ titulo: 'Personas del módulo', sub: 'el equipo sale del organigrama de SIGSO', cuerpo: tablaPersonas + (roles().admin ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Agregar persona', icono: 'mas', variante: 'secundario', sm: true, clase: 'js-cj-persona-nueva' }) + '</div>' : '') }) +
+        (roles().admin ? hoja({ titulo: 'Carga inicial de compromisos', cuerpo: '<p class="cj2-nota">Sube el archivo <b>compromisos_abiertos.json</b> del paquete y asigna el correo de cada persona (P01, P02…). Primero se simula: no se guarda nada hasta que confirmes. Cargarlo de nuevo no duplica.</p>' +
           U.boton({ texto: 'Cargar compromisos', icono: 'subir', variante: 'primario', sm: true, clase: 'js-cj-importar' }) }) : '') +
-        (roles().admin ? U.card({ titulo: 'Cierre de quincena', icono: 'candado', cuerpo: '<p class="cj2-nota">SIGSO congela sola la quincena anterior el día 1 y 16 a las 09:00, si cuadra. Si quieres hacerlo antes (después del corte), usa este botón.</p>' +
+        (roles().admin ? hoja({ titulo: 'Cierre de quincena', cuerpo: '<p class="cj2-nota">SIGSO congela sola la quincena anterior el día 1 y 16 a las 09:00, si cuadra. Si quieres hacerlo antes (después del corte), usa este botón.</p>' +
           U.boton({ texto: 'Cerrar la quincena ' + idQuincena(ini_.quincena.id, -1), icono: 'candado', variante: 'secundario', sm: true, clase: 'js-cj-cerrar-q', datos: { id: idQuincena(ini_.quincena.id, -1) } }) }) : '');
       marco('Ajustes', '', '', cuerpo);
     });
