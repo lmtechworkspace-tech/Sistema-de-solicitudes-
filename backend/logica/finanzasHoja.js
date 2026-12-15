@@ -281,18 +281,52 @@ function valorGrupo_(g) { return g.otro_mes ? (g.remanente_excel !== null ? g.re
  * que la planilla marcó como fondo pero se clasificó como gasto o ingreso propio sí lo es. La hoja (el resumen de
  * arriba, como el Excel) no cambia: «sp» dice qué era según la planilla, para comparar.
  */
-function operativo_(f) {
+function operativo_(f, ap) {
   const k = f.que.k, t = f.tipo_mov;
   if ((k === 'ing' || k === 'gas') && (t === 'PRESTAMO' || t === 'TRASPASO')) return { k: 'tra', sp: k, t: t === 'PRESTAMO' ? 'Préstamo' : 'Traspaso' };
   if ((k === 'ing' || k === 'gas') && /^FONDO_/.test(t)) return { k: 'fon', sp: k };
-  if (k === 'fon' && t === 'EGRESO' && f.monto < 0) return { k: 'gas', sp: k, pl: Lb.cuentaGasto_({ plan: f.plan }) };
+  if (k === 'fon' && t === 'EGRESO' && f.monto < 0) return { k: 'gas', sp: k, pl: gastoDe_(f, ap) };
   if (k === 'fon' && t === 'INGRESO' && f.monto > 0) return { k: 'ing', sp: k, pl: Lb.interno.cuentaIngreso_({ plan: f.plan, obs: 'ABONO' }) };
-  return { k, pl: planFlujo_(f) };
+  return { k, pl: planFlujo_(f, ap) };
 }
-function planFlujo_(f) {
+function planFlujo_(f, ap) {
   if (f.que.k === 'ing') return Lb.interno.cuentaIngreso_({ plan: f.plan, obs: f.obs });
-  if (f.que.k === 'gas') return Lb.cuentaGasto_({ plan: f.plan });
+  if (f.que.k === 'gas') return gastoDe_(f, ap);
   return '';
+}
+/**
+ * B7 (15-12-2026): la cuenta de un gasto. Primero el plan anotado; sin plan, el nombre («IMPOSICIONES», «IVA VB»); y si aun
+ * así cae en «Otros Egresos», cómo se anotó antes ese mismo nombre por el mismo monto (±5 %): el sueldo de una persona que
+ * desde octubre se dejó de anotar con plan sigue siendo sueldo. Un plan escrito que no es cuenta («CUOTA») se respeta.
+ */
+function gastoDe_(f, ap) {
+  const c = Lb.cuentaGasto_({ plan: f.plan, nombre: f.nombre });
+  if (c !== 'Otros Egresos' || N(f.plan)) return c;
+  return porHistorial_(ap, f.nombre, f.monto) || c;
+}
+/** Cómo se anotó cada nombre en los gastos con plan (todas las cuentas y meses): nombre → [{ monto, cuenta }]. */
+function aprendidoGastos_() {
+  const mapa = new Map();
+  try {
+    I.db_().prepare('SELECT datos FROM FIN_MOVIMIENTOS').all().forEach((r) => {
+      const m = I.des_(r.datos), p = m.planilla;
+      if (!p || !p.alias || !p.plan || !(m.cargo > 0)) return;
+      const c = Lb.cuentaGasto_({ plan: p.plan });
+      if (c === 'Otros Egresos') return;
+      const k = N(p.alias);
+      if (!mapa.has(k)) mapa.set(k, []);
+      mapa.get(k).push({ monto: m.cargo, cuenta: c });
+    });
+  } catch (e) { /* sin movimientos */ }
+  return mapa;
+}
+function porHistorial_(ap, nombre, monto) {
+  const l = ap && nombre ? ap.get(N(nombre)) : null;
+  if (!l) return '';
+  const a = Math.abs(monto);
+  let mejor = null;
+  l.forEach((x) => { const d = Math.abs(x.monto - a) / x.monto; if (d <= 0.05 && (!mejor || d < mejor.d)) mejor = { d, c: x.cuenta }; });
+  return mejor ? mejor.c : '';
 }
 
 // ---------------------------------------------------------------- acciones
@@ -535,7 +569,7 @@ const decidirGrupo = Base.conCapacidad('REGISTRAR', '', function (db, data, cont
  * data: { hasta 'AAAA-MM', meses (1..12), empresa }
  */
 const flujo = B.conBoveda('', function (db, data) {
-  const ctx = contexto_(db);
+  const ctx = contexto_(db), ap = aprendidoGastos_();
   const hasta = PER_.test(txt_(data && data.hasta)) ? data.hasta : hoyMes_();
   const n = Math.min(12, Math.max(1, Number(data && data.meses) || 6));
   const meses = [];
@@ -555,7 +589,7 @@ const flujo = B.conBoveda('', function (db, data) {
       resumen[mes].neto += h.totales.TOTAL; resumen[mes].por_completar += h.estado.por_completar; resumen[mes].falta += h.estado.falta; resumen[mes].esperando += h.estado.esperando;
       h.filas.forEach((f) => {
         if (f.grupo) { sumar(fon, f.monto > 0 ? 'recibido' : 'pagado', mes, Math.abs(f.monto)); return; }
-        const o = operativo_(f), k = o.k;
+        const o = operativo_(f, ap), k = o.k;
         if (k === 'tra' && o.sp) { if (o.t === 'Préstamo') sumar(otros, f.monto > 0 ? 'prestamos_entran' : 'prestamos_salen', mes, Math.abs(f.monto)); else sumar(otros, 'traspasos', mes, f.monto); }
         else if (k === 'ing') sumar(ing, o.pl || 'Otros Ingresos', mes, f.monto);
         else if (k === 'gas') sumar(egr, o.pl || 'Otros Egresos', mes, -f.monto);
@@ -725,4 +759,4 @@ const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   return { totales: T, facturas: ver, total_facturas: l.length };
 });
 
-module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };
+module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, aprendidoGastos_, gastoDe_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };

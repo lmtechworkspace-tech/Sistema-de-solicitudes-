@@ -79,7 +79,7 @@ function mes_(db, ctx, cuentas, periodo) {
       // Un grupo es de un solo cliente: se decide por el cliente del grupo, no fila por fila (si no, queda medio grupo).
       if (f.grupo ? internos.es({ nombre: fila.n }) : (internos.es(f) || f.tipo_mov === 'PRESTAMO')) fila.int = 1;
       // B1 (15-12-2026): manda la clasificación del movimiento (H.operativo_); «sp» = lo que decía la planilla.
-      const o = H.operativo_(f);
+      const o = H.operativo_(f, ctx.aprendido || (ctx.aprendido = H.aprendidoGastos_()));
       if (o.sp) fila.sp = o.sp === 'ing' ? 'hon' : o.sp === 'gas' ? 'gas' : 'fon';
       if (f.grupo) { fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag'; delete fila.sp; }
       else if (o.k === 'ing') { fila.c = 'hon'; fila.pl = o.pl || 'Otros Ingresos'; }

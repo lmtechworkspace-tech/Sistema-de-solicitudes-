@@ -44,7 +44,7 @@ const SEMILLAS = {
     ['Servicio Mensual', 'Servicio Renta', 'Devolución Renta', 'Otros Ingresos', 'Cobro deuda anterior', 'Préstamo recibido', 'Aporte de socio'].map((n) => c_(n, n, { grupo: 'INGRESO' })),
     ['Arriendo Mensual', 'Arriendo Reajuste', 'Cuentas Básicas', 'Sueldos', 'Anticipos', 'Finiquitos', 'Imposiciones', 'Convenios', 'IVA',
       'IVA Postergado', 'Renta', 'Multas Clientes', 'Caja Chica', 'Patente Comercial', 'Comisión Banco', 'Servidores y Sistemas',
-      'Gastos Compartidos (prorrateo)', 'Otros Egresos', 'Traspaso a cuenta empresa', 'Devolución de préstamo'].map((n) => c_(n, n, { grupo: 'EGRESO' })),
+      'Gastos Compartidos (prorrateo)', 'Asesorías y Certificación', 'Capacitación', 'Otros Egresos', 'Traspaso a cuenta empresa', 'Devolución de préstamo'].map((n) => c_(n, n, { grupo: 'EGRESO' })),
     ['Imposiciones', 'IVA', 'Sueldos', 'Convenios', 'Renta', 'Otro'].map((n) => c_('FONDO:' + n, n, { grupo: 'FONDO' })),
     ['Vacaciones', 'Años de Servicio'].map((n) => c_('PROV:' + n, n, { grupo: 'PROVISION' }))
   ),
@@ -103,6 +103,13 @@ function db_() {
   const insP = d.prepare('INSERT OR IGNORE INTO FIN_CATALOGO (tipo, id, orden, activo, datos, actualizado_en, actualizado_por) VALUES (?,?,?,?,?,?,?)');
   const maxP = (d.prepare("SELECT COALESCE(MAX(orden), -1) AS n FROM FIN_CATALOGO WHERE tipo = 'PARAMETRO'").get() || { n: -1 }).n;
   (SEMILLAS.PARAMETRO || []).forEach((x, i) => insP.run('PARAMETRO', x.id, maxP + 1 + i, 1, JSON.stringify(x), new Date().toISOString(), 'semilla'));
+  // B7 (15-12-2026): dos cuentas de gasto que «Otros Egresos» escondía (certificación ISO y auditores; cursos). Se agregan si
+  // no están; INSERT OR IGNORE: una desactivada a propósito sigue desactivada.
+  if (d.prepare("SELECT 1 FROM FIN_CATALOGO WHERE tipo = 'CONCEPTO' LIMIT 1").get()) {
+    const maxC = (d.prepare("SELECT COALESCE(MAX(orden), -1) AS n FROM FIN_CATALOGO WHERE tipo = 'CONCEPTO'").get() || { n: -1 }).n;
+    const insC = d.prepare('INSERT OR IGNORE INTO FIN_CATALOGO (tipo, id, orden, activo, datos, actualizado_en, actualizado_por) VALUES (?,?,?,?,?,?,?)');
+    ['Asesorías y Certificación', 'Capacitación'].forEach((n, i) => insC.run('CONCEPTO', n, maxC + 1 + i, 1, JSON.stringify(c_(n, n, { grupo: 'EGRESO' })), new Date().toISOString(), 'semilla'));
+  }
   // I11.2: versión por elemento (migración aditiva).
   Base.asegurarColumna_(d, 'FIN_CATALOGO', 'version', 'INTEGER NOT NULL DEFAULT 1');
   preparada_ = d;

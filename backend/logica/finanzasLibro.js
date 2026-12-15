@@ -97,15 +97,20 @@ function conceptoFondo_(r) {
   return 'Otro';
 }
 /** Cuenta de gasto de la empresa según el plan de cuenta de la planilla. */
+const NOMBRE_GASTO_ = [[/ CONVE/, 'Convenios'], [/ IMPOSIC/, 'Imposiciones'], [/ FINIQUITO/, 'Finiquitos'], [/ SUELDOS? /, 'Sueldos'], [/ IVA /, 'IVA'],
+  [/ COMISION /, 'Comisión Banco'], [/ ARRIENDO /, 'Arriendo Mensual'], [/ CURSOS? | CAPACITACION/, 'Capacitación'], [/ ISO | AUDITORES /, 'Asesorías y Certificación']];
 function cuentaGasto_(r) {
   const p = N(r.plan);
   // El plan escrito tal cual es una cuenta del catálogo (como en la hoja FLUJO): se usa esa.
   const exacta = F.cuentasDe_('EGRESO').find((c) => N(c) === p);
   if (exacta) return exacta;
-  const mapa = [[/SUELDO|ANTICIPO/, 'Sueldos'], [/FINIQUITO/, 'Finiquitos'], [/ARRIENDO/, 'Arriendo Mensual'], [/CUENTAS BASICAS|LUZ|AGUA|INTERNET|TELEF/, 'Cuentas Básicas'],
+  const mapa = [[/CONVENIO/, 'Convenios'], [/\bISO\b|AUDITOR|CERTIFICA/, 'Asesorías y Certificación'], [/CURSO|CAPACITA/, 'Capacitación'], [/SUELDO|ANTICIPO/, 'Sueldos'], [/FINIQUITO/, 'Finiquitos'], [/ARRIENDO/, 'Arriendo Mensual'], [/CUENTAS BASICAS|LUZ|AGUA|INTERNET|TELEF/, 'Cuentas Básicas'],
     [/HOSTING|SERVIDOR|SISTEMA|SOFTWARE/, 'Servidores y Sistemas'], [/COMISION/, 'Comisión Banco'], [/PATENTE/, 'Patente Comercial'], [/CAJA CHICA/, 'Caja Chica'],
     [/IMPOSIC/, 'Imposiciones'], [/IVA/, 'IVA'], [/RENTA/, 'Renta'], [/MULTA/, 'Multas Clientes']];
-  const m = mapa.find((x) => x[0].test(p));
+  let m = mapa.find((x) => x[0].test(p));
+  // B7 (15-12-2026): sin plan que lo diga, el nombre anotado («IMPOSICIONES», «AYS - FINIQUITO», «IVA VB», «PRT AUDITORES»).
+  // Por palabra completa: «OLIVARES» no es IVA.
+  if (!m && r.nombre) { const n = ' ' + N(r.nombre) + ' '; m = NOMBRE_GASTO_.find((x) => x[0].test(n)); }
   const cuentas = F.cuentasDe_('EGRESO');
   return m && cuentas.indexOf(m[1]) !== -1 ? m[1] : (cuentas.indexOf('Otros Egresos') !== -1 ? 'Otros Egresos' : cuentas[cuentas.length - 1]);
 }
