@@ -432,7 +432,8 @@ function tablero_(db, porMes, hasta, cob, primerDato, hoy) {
   return out;
 }
 
-const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
+/** El informe sin la puerta de la bóveda (lo usan la acción y los avisos de la semana). */
+function calcular_(db, data) {
   const ctx = H.contexto_(db);
   const todas = [...ctx.cuentas.values()];
   const empresas = [...new Set(todas.map((c) => c.empresa))].sort();
@@ -559,6 +560,7 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
     cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta, new Set(ctx.clientes.map((c) => c.n))),
     calidad: { estado: razones.length ? 'PROVISORIO' : 'COMPLETO', razones: razones.slice(0, 30) }
   };
-});
+}
+const informe = B.conBoveda('VER_INFORME', (db, data) => calcular_(db, data));
 
-module.exports = { informe, mes_, diferencias_, tendencia_, comentariosMes_, comentariosRango_ };
+module.exports = { informe, calcular_, mes_, diferencias_, tendencia_, comentariosMes_, comentariosRango_ };

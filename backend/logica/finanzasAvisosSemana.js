@@ -13,6 +13,8 @@
  *   5. El mes pasado sin cerrar después del día 5.
  *   6. Archivos que trajeron los robots y nadie importó (E1, 09-12-2026: antes se perdían a las 12 horas).
  *   7. El robot de la oficina lleva más de 2 días sin conectarse.
+ *   8–12 (B6): clientes que dejaron de pagar, fondos en negativo, empresas del grupo que deben hace más de 60 días, caja
+ *      para menos de un mes y gastos muy por sobre lo habitual (del mes pasado; sin montos ni nombres).
  * Una vez por semana (clave «avisos-semana|<lunes>» en FIN_AJUSTES): revisarlo de más dentro de la ventana no repite.
  */
 
@@ -69,7 +71,51 @@ function avisos_(db, hoy) {
   // 7. El robot de la oficina sin conectarse.
   const r = robotDesconectado_(db);
   if (r) l.push({ id: 'robot', n: 1, texto: (r === '-' ? 'El robot de la oficina nunca se ha conectado' : 'El robot de la oficina no se conecta desde el ' + r) + ' (enciende el PC de la oficina y revisa que el programa esté abierto).' });
+  // 8–12 (B6, 15-12-2026): alertas del negocio, del mes pasado (completo). Solo cuántas y dónde se ven: los nombres y
+  // montos quedan dentro de la bóveda (Informes → Informe del mes → «Para decidir»).
+  negocio_(db, pasado).forEach((a) => l.push(a));
   return l;
+}
+/** Las alertas del negocio de un mes: salen del informe y de la cuenta entre empresas. Nunca rompen los avisos. */
+function negocio_(db, periodo) {
+  const l = [];
+  let r;
+  try {
+    if (!todas_('SELECT 1 FROM FIN_MOVIMIENTOS WHERE periodo = ? LIMIT 1', periodo).length) return l;
+    r = require('./finanzasInformes').calcular_(db, { desde: periodo, hasta: periodo });
+  } catch (e) { return l; }
+  if (!r || r._validationError || !r.tablero) return l;
+  const M = nombreMes_(periodo), T = (id) => r.tablero.find((x) => x.id === id);
+  const donde = ' (Informes → Informe del mes → «Para decidir»).';
+  // 8. Clientes que pagaban seguido y no pagaron.
+  const cl = T('clientes');
+  if (cl && cl.detalle && cl.detalle.length) l.push({ id: 'no_pagaron', n: cl.detalle.length, texto: cl.detalle.length + (cl.detalle.length === 1 ? ' cliente que pagaba seguido no pagó' : ' clientes que pagaban seguido no pagaron') + ' en ' + M + donde });
+  // 9. Fondos negativos: se pagó por un cliente más de lo que mandó.
+  const deben = (r.clientes && r.clientes.deben) || [];
+  if (deben.length) l.push({ id: 'fondo_negativo', n: deben.length, texto: deben.length + (deben.length === 1 ? ' cliente tiene' : ' clientes tienen') + ' el fondo en negativo: se pagó por ellos más de lo que mandaron (Informes → Informe del mes → Fondos de clientes).' });
+  // 10. Empresas del grupo que deben hace más de 60 días.
+  const g = T('grupo');
+  const viejas = g && g.detalle ? g.detalle.filter((x) => parseInt(x.nota, 10) > 60).length : 0;
+  if (viejas) l.push({ id: 'grupo_60', n: viejas, texto: viejas + (viejas === 1 ? ' empresa del grupo debe' : ' empresas del grupo deben') + ' plata hace más de 60 días (Informes → FLUJO → Entre empresas).' });
+  // 11. Caja libre para menos de un mes de gastos.
+  const c = T('caja');
+  if (c && c.valor !== null && c.valor < 1) l.push({ id: 'caja', n: 1, texto: 'Al cierre de ' + M + ' la caja libre no alcanzaba para un mes de gastos' + donde });
+  // 12. Gastos fuera de lo habitual: un plan de cuenta que gastó más de 1,5 veces su promedio de los 3 meses anteriores
+  // (y al menos $500.000 más), o uno nuevo de $500.000 o más.
+  const fuera = gastosFuera_(r.meses || [], periodo);
+  if (fuera.length) l.push({ id: 'gasto_raro', n: fuera.length, texto: fuera.length + (fuera.length === 1 ? ' gasto' : ' gastos') + ' de ' + M + ' muy por sobre lo habitual (Informes → Informe del mes → En qué se gastó).' });
+  return l;
+}
+const GASTO_MIN_ = 500000;
+function gastosFuera_(meses, periodo) {
+  const i = meses.findIndex((m) => m.periodo === periodo);
+  if (i < 0) return [];
+  const m = meses[i], prev = meses.slice(Math.max(0, i - 3), i).filter((x) => x.n_filas && x.gastos > 0);
+  if (prev.length < 2) return [];
+  return Object.keys(m.gas_plan || {}).filter((k) => {
+    const v = m.gas_plan[k], prom = prev.reduce((a, x) => a + ((x.gas_plan || {})[k] || 0), 0) / prev.length;
+    return prom ? v > prom * 1.5 && v - prom >= GASTO_MIN_ : v >= GASTO_MIN_;
+  });
 }
 /** Si hay robots de la oficina dados de alta y ninguno da señales hace más de 2 días: la fecha del último contacto (dd-mm). */
 function robotDesconectado_(db, ahora) {
@@ -120,4 +166,4 @@ async function programado(db, ahora) {
   } catch (e) { return { hecho: false, motivo: 'error', error: String(e && e.message || e) }; }
 }
 
-module.exports = { avisos_, programado, lunes_, robotDesconectado_ };
+module.exports = { avisos_, negocio_, gastosFuera_, programado, lunes_, robotDesconectado_ };
