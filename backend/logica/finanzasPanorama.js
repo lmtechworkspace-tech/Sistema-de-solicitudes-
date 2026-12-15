@@ -34,10 +34,12 @@ function hoyMes_() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Americ
 const panorama = B.conBoveda('', function (db) {
   const H = require('./finanzasHoja');
   const ctx = H.contexto_(db);
+  // B3 (15-12-2026): las empresas del grupo no son clientes a cobrar; lo suyo va en la cuenta corriente entre empresas.
+  const internos = H.internos_(db);
   const lista = new Map();
   const nodo = (clave, base) => { let x = lista.get(clave); if (!x) { x = Object.assign({ cliente_id: '', cliente: '', rut: '', en_maestro: false, activo_maestro: true, ficha_estado: '', empresa: '', mensual: 0, por_cobrar: 0, vencido: 0, facturas_abiertas: 0, deuda_anterior: 0, deuda_codigos: [], deuda_se_fue: false, ultimo_pago: '', pagado_3m: 0 }, base); lista.set(clave, x); } return x; };
   const porNombre = new Map();
-  maestro_(db).forEach((c) => { const x = nodo(c.id, { cliente_id: c.id, cliente: c.nombre, rut: c.rut, en_maestro: true, activo_maestro: c.activo }); porNombre.set(N(c.nombre), x); });
+  maestro_(db).filter((c) => !internos.ids.has(c.id)).forEach((c) => { const x = nodo(c.id, { cliente_id: c.id, cliente: c.nombre, rut: c.rut, en_maestro: true, activo_maestro: c.activo }); porNombre.set(N(c.nombre), x); });
   const claveDe = (id, nombre) => (id && lista.has(id) ? id : porNombre.has(N(nombre)) ? porNombre.get(N(nombre)).cliente_id || 'n:' + N(nombre) : id || 'n:' + N(nombre));
   // Fichas: estado comercial, empresa que factura y lo mensual de sus servicios vigentes.
   try {
@@ -48,7 +50,7 @@ const panorama = B.conBoveda('', function (db) {
   // Facturas por cobrar (a hoy).
   try {
     H.facturas_(db, null).forEach((f) => {
-      if (!(f.saldo > 0) || f.estado === 'Incobrable') return;
+      if (!(f.saldo > 0) || f.estado === 'Incobrable' || internos.es(f)) return;
       const x = nodo(claveDe(f.cliente_id, f.cliente), { cliente: f.cliente });
       x.por_cobrar += f.saldo; x.facturas_abiertas++; if (f.estado === 'Vencida') x.vencido += f.saldo; if (!x.empresa) x.empresa = f.empresa;
     });
@@ -65,7 +67,7 @@ const panorama = B.conBoveda('', function (db) {
   const meses = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS WHERE periodo <= ? ORDER BY periodo DESC LIMIT ?').all(hoyMes_(), MESES_ACTIVO).map((r) => r.periodo);
   meses.forEach((mes) => [...ctx.cuentas.values()].forEach((cu) => {
     H.construir_(db, cu, mes, ctx).filas.forEach((f) => {
-      if (!(f.monto > 0) || !f.que || (f.que.k !== 'ing' && f.que.k !== 'fon')) return;
+      if (!(f.monto > 0) || !f.que || (f.que.k !== 'ing' && f.que.k !== 'fon') || internos.es(f) || f.tipo_mov === 'PRESTAMO' || f.tipo_mov === 'TRASPASO') return;
       if (!f.cliente_id && !porNombre.has(N(f.nombre))) return;
       const x = lista.get(claveDe(f.cliente_id, f.nombre)); if (!x) return;
       if (f.que.k === 'ing') x.pagado_3m += f.monto;

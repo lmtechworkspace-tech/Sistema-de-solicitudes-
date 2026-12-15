@@ -9,7 +9,10 @@
  *
  *   - Honorarios = filas con OBS ABONO / ABONO RENTA que entran + lo que sobró de un grupo y se cobró como honorario.
  *   - Gastos     = filas con OBS ABONO que salen (por plan de cuenta).
- *   - Resultado  = honorarios − gastos  (= ABONO + ABONO RENTA del resumen de la planilla).
+ *   - Resultado  = honorarios − gastos. Desde el 15-12-2026 manda la CLASIFICACIÓN del movimiento: un préstamo o traspaso
+ *                  (aunque la planilla diga ABONO) no es resultado, ni un pago por cuenta de un cliente. Lo que da la
+ *                  planilla (ABONO + ABONO RENTA, como el Excel) sigue en «planilla», para comparar.
+ *   - Empresas del grupo (fichas GRUPO y empresas del catálogo): fuera de cobranza, concentración y fondos de clientes.
  *   - Fondos de clientes, traspasos y lo sin completar van aparte: no son de la empresa.
  *   - Custodia   = por cliente, lo recibido − lo pagado por él − lo cobrado de lo que sobró (acumulado); se suman los
  *                  saldos a favor. Caja libre = saldo del banco − custodia.
@@ -57,10 +60,12 @@ function mes_(db, ctx, cuentas, periodo) {
   const filas = [];
   const m = {
     periodo, honorarios: 0, gastos: 0, resultado: 0, fondos_recibidos: 0, fondos_pagados: 0, traspasos: 0, sin_completar: 0, n_sin_completar: 0,
+    planilla: { honorarios: 0, gastos: 0, resultado: 0 }, entre_empresas: 0,
     a_favor: 0, pendiente: 0, neto: 0, deuda_anterior: 0, hon_plan: {}, hon_cliente: {}, gas_plan: {}, recurrentes: 0, gastos_fijos: 0, n_filas: 0,
     banco: { saldo_inicial: 0, saldo_final: 0, movimientos: 0, cuadra: true, cortes: 0, repetidos: 0, cuentas_sin_cartola: [], cuentas: 0 },
     verif: { ok: 0, esperando: 0, falta: 0, por_completar: 0, m_ok: 0, m_esperando: 0, m_falta: 0, diferencias: [] }
   };
+  const internos = ctx.internos || (ctx.internos = H.internos_(db));
   cuentas.forEach((cu) => {
     const h = H.construir_(db, cu, periodo, ctx);
     const cuenta = cu.banco + ' ···' + cu.ultimos4;
@@ -69,11 +74,16 @@ function mes_(db, ctx, cuentas, periodo) {
     const delGrupo = new Map(h.grupos.filter((g) => g.cliente).map((g) => [g.letra, g.cliente]));
     h.filas.forEach((f) => {
       const fila = { p: periodo, id: f.id, f: f.fecha, fb: f.fecha_banco || '', n: (f.grupo && delGrupo.get(f.grupo)) || f.cliente || f.nombre || '', nom: f.nombre || '', o: f.obs || '', pl: f.plan || '', m: f.monto, c: 'sin', b: f.banco, g: f.grupo || '', cu: cuenta, gl: f.glosa || '' };
-      if (f.grupo) fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag';
-      else if (f.que.k === 'ing') { fila.c = 'hon'; fila.pl = H.planFlujo_(f) || 'Otros Ingresos'; }
-      else if (f.que.k === 'gas') { fila.c = 'gas'; fila.pl = H.planFlujo_(f) || 'Sin plan de cuenta'; }
-      else if (f.que.k === 'fon') { fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag'; fila.pl = f.plan || f.obs; }
-      else if (f.que.k === 'tra') { fila.c = 'tra'; fila.pl = f.que.t; }
+      // B3: plata con una empresa del grupo (fondos de un «cliente» interno o préstamo): no es de clientes.
+      if (internos.es(f) || f.tipo_mov === 'PRESTAMO') fila.int = 1;
+      // B1 (15-12-2026): manda la clasificación del movimiento (H.operativo_); «sp» = lo que decía la planilla.
+      const o = H.operativo_(f);
+      if (o.sp) fila.sp = o.sp === 'ing' ? 'hon' : o.sp === 'gas' ? 'gas' : 'fon';
+      if (f.grupo) { fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag'; delete fila.sp; }
+      else if (o.k === 'ing') { fila.c = 'hon'; fila.pl = o.pl || 'Otros Ingresos'; }
+      else if (o.k === 'gas') { fila.c = 'gas'; fila.pl = o.pl || 'Sin plan de cuenta'; }
+      else if (o.k === 'fon') { fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag'; fila.pl = f.plan || f.obs || 'Fondos de cliente'; }
+      else if (o.k === 'tra') { fila.c = 'tra'; fila.pl = o.sp ? o.t + (f.empresa_mov ? ' · ' + f.empresa_mov : '') : f.que.t; }
       filas.push(fila);
       m.n_filas++;
       m.verif[f.banco === 'ok' ? 'ok' : f.banco === 'esperando' ? 'esperando' : 'falta']++;
@@ -97,8 +107,11 @@ function mes_(db, ctx, cuentas, periodo) {
     m.verif.diferencias = m.verif.diferencias.concat(diferencias_(h.filas, cuenta));
   });
   filas.forEach((x) => {
+    const sp = x.sp || x.c;
+    if (sp === 'hon' || sp === 'hon_grupo') m.planilla.honorarios += x.m; else if (sp === 'gas') m.planilla.gastos -= x.m;
+    if (x.int && x.c === 'tra') m.entre_empresas += x.m;
     if (x.c === 'hon' || x.c === 'hon_grupo') {
-      m.honorarios += x.m; sumar_(m.hon_plan, x.pl, x.m); sumar_(m.hon_cliente, x.n || 'Sin nombre', x.m);
+      m.honorarios += x.m; sumar_(m.hon_plan, x.pl, x.m); if (!x.int) sumar_(m.hon_cliente, x.n || 'Sin nombre', x.m);
       if (N(x.pl) === N(DEUDA_PLAN_)) m.deuda_anterior += x.m; // ingreso sin factura del mes: cobro de una deuda de antes
       if (RECURRENTES_.test(N(x.pl))) m.recurrentes += x.m;
     } else if (x.c === 'gas') { m.gastos -= x.m; sumar_(m.gas_plan, x.pl, -x.m); if (FIJOS_.test(N(x.pl))) m.gastos_fijos -= x.m; }
@@ -110,6 +123,7 @@ function mes_(db, ctx, cuentas, periodo) {
     else if (x.c === 'sin') { m.sin_completar += x.m; m.n_sin_completar++; }
   });
   m.resultado = m.honorarios - m.gastos;
+  m.planilla.resultado = m.planilla.honorarios - m.planilla.gastos;
   m.margen = m.honorarios ? Math.round((m.resultado / m.honorarios) * 1000) / 10 : null;
   if (m.banco.cuentas_sin_cartola.length || !m.n_filas) { m.banco.saldo_final_conocido = false; }
   else m.banco.saldo_final_conocido = true;
@@ -312,7 +326,7 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
     porMes[p] = r.m;
     if (sel.indexOf(p) !== -1) r.filas.forEach((f) => filasSel.push(f));
     r.filas.forEach((f) => {
-      if (!f.n) return;
+      if (!f.n || f.int) return; // las empresas del grupo van en la cuenta corriente, no en los fondos de clientes
       const k = N(f.n);
       let s = saldos.get(k); if (!s) { s = { cliente: f.n, recibido: 0, pagado: 0, cobrado: 0 }; saldos.set(k, s); }
       if (f.c === 'fon_rec') s.recibido += f.m; else if (f.c === 'fon_pag') s.pagado -= f.m; else if (f.c === 'hon_grupo') s.cobrado += f.m;
@@ -334,7 +348,7 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
   const clientes = [...saldos.values()].map((s) => Object.assign({}, s, { saldo: s.recibido - s.pagado - s.cobrado })).filter((s) => s.saldo >= 1000 || s.saldo <= -1000).sort((a, b) => a.saldo - b.saldo);
   // Cobranza a hoy (de la empresa elegida).
   let facturas = [];
-  try { facturas = H.facturas_(db, null).filter((f) => !empresa || f.empresa === empresa); } catch (e) { facturas = []; }
+  try { facturas = H.facturas_(db, null).filter((f) => (!empresa || f.empresa === empresa) && !(ctx.internos || (ctx.internos = H.internos_(db))).es(f)); } catch (e) { facturas = []; }
   const hoy = hoy_();
   const aging = { por_vencer: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90: 0 };
   const deudor = {};

@@ -40,9 +40,9 @@
 
   // ---- qué es cada cifra y cómo se calcula (lenguaje claro) ------------------------------------------------
   var DEF = {
-    honorarios: { t: 'Honorarios', ico: 'dinero', que: 'El dinero que la empresa ganó por sus servicios.', como: 'Suma de las filas con OBS ABONO o ABONO RENTA que entraron al banco, más lo que sobró de un grupo de fondos y se decidió cobrar como honorario.', f: { c: ['hon', 'hon_grupo'] }, bueno: 'sube' },
-    gastos: { t: 'Gastos', ico: 'recibo', que: 'Lo que la empresa pagó para funcionar: sueldos, arriendo, servicios, impuestos propios…', como: 'Suma de las filas con OBS ABONO que salieron del banco, agrupadas por su plan de cuenta.', f: { c: ['gas'] }, bueno: 'baja' },
-    resultado: { t: 'Resultado', ico: 'tendencia', que: 'Lo que queda después de pagar los gastos con los honorarios. Si es negativo, el mes costó más de lo que dejó.', como: 'Honorarios − gastos. Es exactamente el ABONO + ABONO RENTA del resumen de la planilla, así que se puede comparar con el Excel.', f: { c: ['hon', 'hon_grupo', 'gas'] }, bueno: 'sube' },
+    honorarios: { t: 'Honorarios', ico: 'dinero', que: 'El dinero que la empresa ganó por sus servicios.', como: 'Suma de las filas con OBS ABONO o ABONO RENTA que entraron al banco, más lo que sobró de un grupo de fondos y se decidió cobrar como honorario. No cuenta lo que se clasificó como préstamo, traspaso o fondo de un cliente, aunque la planilla diga ABONO.', f: { c: ['hon', 'hon_grupo'] }, bueno: 'sube' },
+    gastos: { t: 'Gastos', ico: 'recibo', que: 'Lo que la empresa pagó para funcionar: sueldos, arriendo, servicios, impuestos propios…', como: 'Suma de las filas con OBS ABONO que salieron del banco, agrupadas por su plan de cuenta. No cuenta los préstamos a empresas del grupo, los traspasos entre cuentas ni lo pagado por cuenta de un cliente.', f: { c: ['gas'] }, bueno: 'baja' },
+    resultado: { t: 'Resultado', ico: 'tendencia', que: 'Lo que queda después de pagar los gastos con los honorarios. Si es negativo, el mes costó más de lo que dejó.', como: 'Honorarios − gastos, según cómo está clasificado cada movimiento: la plata que va y viene entre empresas del grupo o entre cuentas propias no es resultado. Abajo se ve también el resultado «según planilla» (ABONO + ABONO RENTA, como el Excel), para compararlo.', f: { c: ['hon', 'hon_grupo', 'gas'] }, bueno: 'sube' },
     margen: { t: 'Margen', ico: 'dona', que: 'De cada $100 de honorarios, cuántos quedan después de pagar los gastos.', como: 'Resultado ÷ honorarios × 100.', f: { c: ['hon', 'hon_grupo', 'gas'] }, bueno: 'sube' },
     caja_libre: { t: 'Caja libre', ico: 'caja', que: 'El dinero del banco que de verdad es de la empresa (descontando la de los clientes).', como: 'Saldo final de la cartola − lo que los clientes tienen a su favor (fondos que mandaron y todavía no se usan). Solo se calcula con la cartola de todas las cuentas.', f: null, bueno: 'sube' },
     custodia: { t: 'Fondos de clientes', ico: 'equipo', que: 'Dinero de clientes que está en la cuenta para pagar sus obligaciones (imposiciones, IVA…). No es de la empresa.', como: 'Por cliente, acumulado: lo que mandó − lo que se pagó por él − lo que sobró y se cobró como honorario. Se suman los saldos a favor.', f: { c: ['fon_rec', 'fon_pag'] }, bueno: null },
@@ -217,7 +217,7 @@
     html += '<section class="fin5-kpis fin5-inf-kpis" aria-label="Cifras clave">' +
       kpi('honorarios', m.honorarios, { tono: 'ok', delta: av ? variacion(m.honorarios, av.honorarios) : null, serie: serieDe(d, 'honorarios', P), sub: pct(m.honorarios ? m.recurrentes / m.honorarios * 100 : null) + ' mensuales' }, 1) +
       kpi('gastos', m.gastos, { tono: 'critico', delta: av ? variacion(m.gastos, av.gastos) : null, serie: serieDe(d, 'gastos', P), sub: pct(m.gastos ? m.gastos_fijos / m.gastos * 100 : null) + ' fijos' }, 2) +
-      kpi('resultado', m.resultado, { tono: 'acento', delta: av ? variacion(m.resultado, av.resultado) : null, serie: serieDe(d, 'resultado', P), sub: 'margen ' + pct(m.margen) }, 3) +
+      kpi('resultado', m.resultado, { tono: 'acento', delta: av ? variacion(m.resultado, av.resultado) : null, serie: serieDe(d, 'resultado', P), sub: 'margen ' + pct(m.margen) + (m.planilla && Math.round(m.planilla.resultado) !== Math.round(m.resultado) ? ' · según planilla ' + corta(m.planilla.resultado) : '') }, 3) +
       kpi('caja_libre', m.caja_libre, { tono: m.caja_libre !== null && m.caja_libre < 0 ? 'critico' : 'info', delta: av && av.caja_libre !== null && m.caja_libre !== null ? variacion(m.caja_libre, av.caja_libre) : undefined, sub: m.caja_libre === null ? 'falta la cartola' : (m.meses_caja !== null ? m.meses_caja.toLocaleString('es-CL') + ' meses de gastos' : '') }, 4) +
     '</section>';
     html += revisar(d.comentarios, 5);
@@ -426,6 +426,7 @@
     if (!datos.length) return '<div class="fin5-vacio fin5-entra"><span class="fin5-vacio__ico">' + U.ico('grafico', 26) + '</span><h3>No hay movimientos entre ' + txt(mesLargo(d.desde)) + ' y ' + txt(mesLargo(d.hasta)) + '</h3><p>Elige otro período.</p></div>';
     var tot = function (k) { return ms.reduce(function (s, m) { return s + (m[k] || 0); }, 0); };
     var H = tot('honorarios'), G = tot('gastos'), R = H - G, n = Math.max(1, datos.length);
+    var RP = ms.some(function (m) { return m.planilla; }) ? ms.reduce(function (s, m) { return s + (m.planilla ? m.planilla.resultado : 0); }, 0) : null;
     var fin = ms[ms.length - 1], ini = ms[0];
     var html = '';
     var frases = ['Entre <b>' + txt(mesLargo(d.desde)) + '</b> y <b>' + txt(mesLargo(d.hasta)) + '</b> (' + (datos.length === ms.length ? ms.length + (ms.length === 1 ? ' mes' : ' meses') : datos.length + ' de ' + ms.length + ' meses con datos') + ') los honorarios sumaron <b>' + corta(H) + '</b> y los gastos <b>' + corta(G) + '</b>: ' +
@@ -436,7 +437,7 @@
     html += '<section class="fin5-kpis fin5-inf-kpis" aria-label="Totales del período">' +
       kpi('honorarios', H, { tono: 'ok', sub: 'promedio ' + corta(H / n) + ' al mes', serie: ms.map(function (m) { return conDatos(m) ? m.honorarios : null; }) }, 1) +
       kpi('gastos', G, { tono: 'critico', sub: 'promedio ' + corta(G / n) + ' al mes', serie: ms.map(function (m) { return conDatos(m) ? m.gastos : null; }) }, 2) +
-      kpi('resultado', R, { tono: 'acento', sub: 'margen ' + pct(H ? R / H * 100 : null), serie: ms.map(function (m) { return conDatos(m) ? m.resultado : null; }) }, 3) +
+      kpi('resultado', R, { tono: 'acento', sub: 'margen ' + pct(H ? R / H * 100 : null) + (RP !== null && Math.round(RP) !== Math.round(R) ? ' · según planilla ' + corta(RP) : ''), serie: ms.map(function (m) { return conDatos(m) ? m.resultado : null; }) }, 3) +
       kpi('caja_libre', fin.caja_libre, { tono: 'info', t: 'Caja libre', sub: ini.caja_libre !== null && fin.caja_libre !== null && ini.caja_libre !== undefined ? 'al inicio ' + corta(ini.caja_libre) : 'falta la cartola en algún mes', serie: ms.map(function (m) { return m.caja_libre; }) }, 4) +
       kpi('custodia', fin.custodia, { tono: 'neutro', t: 'Fondos de clientes', sub: 'al cierre del período', serie: ms.map(function (m) { return m.n_filas ? m.custodia : null; }) }, 5) +
       kpi('verificado', con.reduce(function (s, m) { return s + m.verif.ok; }, 0) / Math.max(1, con.reduce(function (s, m) { return s + m.n_filas; }, 0)) * 100, { tono: 'alerta', fmt: 'pct', t: 'Verificado', sub: 'en el período' }, 6) +

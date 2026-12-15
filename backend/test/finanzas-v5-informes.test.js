@@ -96,3 +96,58 @@ test('informe · un grupo es de un solo cliente aunque una fila lo escriba disti
   assert.equal(r.clientes.deben.length, 0);
   assert.ok(!com(r, 'deudores'));
 });
+
+test('informe · B1: manda la clasificación (préstamo, traspaso y pago por un cliente no son resultado) y B3: el grupo no es cliente', (t) => {
+  const { db, ctx, D, cuenta, g } = base(t);
+  const { agregarFila_ } = require('../db/sqliteRepo');
+  agregarFila_(db, 'CAT_CLIENTES', { cliente_id: 'CL-9', razon_social: 'RLD SPA', rut: '', codigo_cliente: 'GRUPO', activo: true });
+  g({ fecha: '2026-09-02', monto: 900000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+  g({ fecha: '2026-09-28', monto: -400000, nombre: 'PRESTAMO RLD', obs: 'ABONO', plan: 'Otros Egresos' });
+  g({ fecha: '2026-09-29', monto: 250000, nombre: 'DEVUELVE RLD', obs: 'ABONO', plan: 'Servicio Mensual' });
+  g({ fecha: '2026-09-10', monto: -100000, nombre: 'CUENTA PROPIA', obs: 'ABONO', plan: 'Otros Egresos' });
+  g({ fecha: '2026-09-12', monto: -50000, nombre: 'CONSTRUCTORA NORTE', obs: 'ABONO', plan: 'IVA' });
+  g({ fecha: '2026-09-14', monto: 70000, nombre: 'RLD SPA', obs: 'IMPOSICIONES' });
+  const filas = H.hoja(db, D({ periodo: '2026-09', cuenta_ref: cuenta }), ctx).filas;
+  const fila = (n) => filas.find((f) => f.nombre === n);
+  const items = [
+    { id: fila('PRESTAMO RLD').id, expected_version: fila('PRESTAMO RLD').version, tipo: 'PRESTAMO', empresa: 'RLD', recordar: false },
+    { id: fila('DEVUELVE RLD').id, expected_version: fila('DEVUELVE RLD').version, tipo: 'PRESTAMO', empresa: 'RLD', recordar: false },
+    { id: fila('CUENTA PROPIA').id, expected_version: fila('CUENTA PROPIA').version, tipo: 'TRASPASO', recordar: false },
+    { id: fila('CONSTRUCTORA NORTE').id, expected_version: fila('CONSTRUCTORA NORTE').version, tipo: 'FONDO_PAGADO', subtipo: 'PAGO_OBLIGACION', cuenta: 'IVA', cliente_id: 'CL-2', recordar: false }
+  ];
+  const c = F.clasificar(db, D({ items }), ctx);
+  assert.ok(!c._validationError, c.message);
+  const hoja = H.hoja(db, D({ periodo: '2026-09', cuenta_ref: cuenta }), ctx).totales;
+  assert.equal(hoja.ABONO, 900000 - 400000 + 250000 - 100000 - 50000, 'la planilla (como el Excel) no cambia');
+  const r = Inf.informe(db, D({ desde: '2026-09', hasta: '2026-09' }), ctx);
+  assert.ok(!r._validationError, r.message);
+  const sep = r.meses.find((m) => m.periodo === '2026-09');
+  assert.equal(sep.honorarios, 900000, 'lo que devolvió RLD no es honorario');
+  assert.equal(sep.gastos, 0, 'préstamo, traspaso y pago por un cliente no son gasto');
+  assert.equal(sep.resultado, 900000);
+  assert.equal(sep.planilla.resultado, hoja.ABONO + hoja['ABONO RENTA'], 'se guarda el resultado según planilla para comparar');
+  assert.equal(sep.entre_empresas, -400000 + 250000);
+  assert.equal(sep.fondos_pagados, 50000);
+  assert.ok(r.filas.find((f) => f.c === 'tra' && f.sp === 'gas' && /Préstamo · RLD/.test(f.pl)));
+  // B3: la empresa del grupo no aparece como cliente (ni en fondos de clientes ni en la concentración).
+  assert.ok(!r.clientes.a_favor.concat(r.clientes.deben).some((x) => /RLD/.test(x.cliente)));
+  assert.ok(!Object.keys(sep.hon_cliente).some((k) => /RLD/.test(k)));
+  // El FLUJO usa la misma regla.
+  const fl = H.flujo(db, D({ hasta: '2026-09', meses: 1, cuenta_ref: cuenta }), ctx);
+  const egr = fl.egresos.reduce((s, e) => s + (e.valores['2026-09'] || 0), 0);
+  assert.equal(egr, 0);
+  assert.equal(fl.otros.prestamos_salen['2026-09'], 400000);
+  assert.equal(fl.otros.prestamos_entran['2026-09'], 250000);
+  assert.equal(fl.otros.traspasos['2026-09'], -100000);
+});
+
+test('panorama · B3: una ficha del grupo (código GRUPO) no se lista como cliente a cobrar', (t) => {
+  const { db, ctx, D, g } = base(t);
+  const { agregarFila_ } = require('../db/sqliteRepo');
+  agregarFila_(db, 'CAT_CLIENTES', { cliente_id: 'CL-9', razon_social: 'RLD SPA', rut: '', codigo_cliente: 'GRUPO', activo: true });
+  g({ fecha: '2026-09-02', monto: 900000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+  const r = require('../logica/finanzasPanorama').panorama(db, D({}), ctx);
+  assert.ok(!r._validationError, r.message);
+  assert.ok(r.clientes.some((c) => c.cliente_id === 'CL-1'));
+  assert.ok(!r.clientes.some((c) => c.cliente_id === 'CL-9'));
+});

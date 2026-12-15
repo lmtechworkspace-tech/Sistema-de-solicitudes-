@@ -88,6 +88,26 @@ function que_(f) {
   return { k: 'fon', t: 'Fondos cliente' + (f.nombre ? '' : ' · sin nombre') };
 }
 
+/**
+ * Las empresas del grupo vistas como «clientes» (B3, 15-12-2026): las fichas con código GRUPO y los nombres de las
+ * empresas del catálogo. Su plata es entre empresas (cuenta corriente), no de clientes: no entra en la cobranza, la
+ * concentración ni los fondos de clientes.
+ */
+function internos_(db) {
+  const ids = new Set(), nombres = new Set();
+  try {
+    const { leerFilas_ } = require('../db/sqliteRepo');
+    const { COLUMNAS } = require('../db/schema');
+    leerFilas_(db, 'CAT_CLIENTES', COLUMNAS.CAT_CLIENTES).forEach((c) => {
+      if (String(c.codigo_cliente || '').trim().toUpperCase() !== 'GRUPO') return;
+      ids.add(String(c.cliente_id)); nombres.add(N(c.razon_social));
+    });
+  } catch (e) { /* sin maestro */ }
+  try { require('./finanzasCatalogos').lista_('EMPRESA', { todos: true }).forEach((e) => [e.id, e.nombre].concat(e.alias || []).forEach((x) => nombres.add(N(x)))); } catch (e) { /* sin catálogo */ }
+  nombres.delete('');
+  const es = (x) => !!x && (ids.has(String(x.cliente_id || '')) || !!x.empresa_alias || nombres.has(N(x.cliente || '')) || nombres.has(N(x.nombre || '')));
+  return { ids, nombres, es };
+}
 function contexto_(db) { return { alias: P.aliasMapa_(), clientes: I.clientes_(db), cuentas: I.cuentasMapa_() }; }
 function cuentaElegida_(ctx, ref) {
   const l = [...ctx.cuentas.values()].sort((a, b) => (a.empresa + a.banco).localeCompare(b.empresa + b.banco));
@@ -132,7 +152,7 @@ function construir_(db, cuenta, periodo, ctx) {
       fact: p ? (p.fact || '') : '', nota: p ? (p.nota || '') : '', grupo: p ? (p.grupo_letra || '') : '',
       glosa: m.sin_cartola ? (p && p.glosa) || '' : m.glosa || '', quien_banco: (m.detalle && m.detalle.pagador) || '',
       banco: m.sin_cartola ? 'esperando' : (p || r.estado === 'CONFIRMADO') ? 'ok' : 'falta', anotada: !!p, deducida: !!ded,
-      tipo_mov: p0 ? p0.tipo : '', en_gestion: piezas_(c).some((x) => x.gestion_id), partes: piezas_(c).length,
+      tipo_mov: p0 ? p0.tipo : '', empresa_mov: p0 && p0.empresa ? String(p0.empresa) : '', en_gestion: piezas_(c).some((x) => x.gestion_id), partes: piezas_(c).length,
       cliente_id: p0 && p0.cliente_id ? p0.cliente_id : '', cliente: p0 && p0.cliente ? p0.cliente : '',
       doc_banco: m.doc_banco || null, saldo_banco: m.saldo, verificado: !m.sin_cartola, _grupo_viejo: p && p.grupo ? p.grupo : null, _fila: p && !p.registro ? p.fila : null,
       // Fila que vino del Excel BANCOS: su UNITARIO (lo que la planilla sumaba en el resumen de arriba).
@@ -142,6 +162,7 @@ function construir_(db, cuenta, periodo, ctx) {
     if (!f.cliente_id && f.nombre) {
       const q = Lb.interno.resolverAlias_(f.nombre, f.glosa, ctx);
       if (q && q.clase === 'cliente') { f.cliente_id = q.cliente_id; f.cliente = q.cliente; }
+      else if (q && q.clase === 'empresa') f.empresa_alias = String(q.empresa || '');
     }
     filas.push(f);
   });
@@ -254,6 +275,20 @@ function cuadreBanco_(delBanco, periodo) {
 function valorGrupo_(g) { return g.otro_mes ? (g.remanente_excel !== null ? g.remanente_excel : 0) : g.suma; }
 
 /** Plan de cuenta para el FLUJO de una fila (o de lo que sobró de un grupo). */
+/**
+ * Qué es una fila para el resultado y el FLUJO (B1, 15-12-2026): manda la CLASIFICACIÓN del movimiento sobre la OBS.
+ * Un préstamo o traspaso anotado con OBS ABONO no es honorario ni gasto; un pago por cuenta de un cliente tampoco; y lo
+ * que la planilla marcó como fondo pero se clasificó como gasto o ingreso propio sí lo es. La hoja (el resumen de
+ * arriba, como el Excel) no cambia: «sp» dice qué era según la planilla, para comparar.
+ */
+function operativo_(f) {
+  const k = f.que.k, t = f.tipo_mov;
+  if ((k === 'ing' || k === 'gas') && (t === 'PRESTAMO' || t === 'TRASPASO')) return { k: 'tra', sp: k, t: t === 'PRESTAMO' ? 'Préstamo' : 'Traspaso' };
+  if ((k === 'ing' || k === 'gas') && /^FONDO_/.test(t)) return { k: 'fon', sp: k };
+  if (k === 'fon' && t === 'EGRESO' && f.monto < 0) return { k: 'gas', sp: k, pl: Lb.cuentaGasto_({ plan: f.plan }) };
+  if (k === 'fon' && t === 'INGRESO' && f.monto > 0) return { k: 'ing', sp: k, pl: Lb.interno.cuentaIngreso_({ plan: f.plan, obs: 'ABONO' }) };
+  return { k, pl: planFlujo_(f) };
+}
 function planFlujo_(f) {
   if (f.que.k === 'ing') return Lb.interno.cuentaIngreso_({ plan: f.plan, obs: f.obs });
   if (f.que.k === 'gas') return Lb.cuentaGasto_({ plan: f.plan });
@@ -520,9 +555,10 @@ const flujo = B.conBoveda('', function (db, data) {
       resumen[mes].neto += h.totales.TOTAL; resumen[mes].por_completar += h.estado.por_completar; resumen[mes].falta += h.estado.falta; resumen[mes].esperando += h.estado.esperando;
       h.filas.forEach((f) => {
         if (f.grupo) { sumar(fon, f.monto > 0 ? 'recibido' : 'pagado', mes, Math.abs(f.monto)); return; }
-        const k = f.que.k;
-        if (k === 'ing') sumar(ing, planFlujo_(f), mes, f.monto);
-        else if (k === 'gas') sumar(egr, planFlujo_(f), mes, -f.monto);
+        const o = operativo_(f), k = o.k;
+        if (k === 'tra' && o.sp) { if (o.t === 'Préstamo') sumar(otros, f.monto > 0 ? 'prestamos_entran' : 'prestamos_salen', mes, Math.abs(f.monto)); else sumar(otros, 'traspasos', mes, f.monto); }
+        else if (k === 'ing') sumar(ing, o.pl || 'Otros Ingresos', mes, f.monto);
+        else if (k === 'gas') sumar(egr, o.pl || 'Otros Egresos', mes, -f.monto);
         else if (k === 'fon') sumar(fon, f.monto > 0 ? 'recibido' : 'pagado', mes, Math.abs(f.monto));
         else if (k === 'tra' && /APORTE/.test(N(f.plan))) sumar(otros, 'aportes', mes, f.monto);
         else if (k === 'tra') { if (/PRESTAMO/.test(N(f.plan))) sumar(otros, f.monto > 0 ? 'prestamos_entran' : 'prestamos_salen', mes, Math.abs(f.monto)); else sumar(otros, 'traspasos', mes, f.monto); }
@@ -689,4 +725,4 @@ const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   return { totales: T, facturas: ver, total_facturas: l.length };
 });
 
-module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };
+module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };
