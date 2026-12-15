@@ -404,3 +404,35 @@ test('A16 · traer los acuerdos de una minuta: solo con responsable del módulo,
   assert.equal(C.traerMinuta(db, { minuta_id: 'M1' }, ctx(ADMIN)).creadas.length, 0, 'traerla de nuevo no duplica');
   assert.equal(C.reuniones(db, {}, ctx(ADMIN)).minutas[0].ya_traidos, 2);
 }));
+
+test('A17 · traer una minuta con responsables solo por nombre, parecidas y fechas pasadas', () => conCorreos(() => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  assert.ok(!C.guardarPersona(db, { persona_email: HER, nombre: 'Hernán González', es_jefatura: true, orden: 3 }, A)._validationError);
+  C.crearCompromiso(db, { texto: 'Enviar la cotización de GDE a Precon o cerrar el tema formalmente', responsables: [LIS], fecha_limite: '2026-12-22' }, A);
+  agregarFila_(db, 'MINUTAS', { minuta_id: 'M2', correlativo: 'MIN-2026-03', titulo: 'Planificación 2027', fecha: '2026-12-07', activa: true });
+  [
+    { compromiso_id: 'N1', numero: 1, texto: 'Capacitación técnica de Gestión Integral a Constanza', responsables: [{ nombre: 'Hernan' }], fecha_limite: '2026-12-20' },
+    { compromiso_id: 'N2', numero: 2, texto: 'Confirmar el intercambio de oficinas', responsables: [{ nombre: 'Director' }] },
+    { compromiso_id: 'N3', numero: 3, texto: 'Enviar a Precon la cotización de GDE o cerrar el tema', responsables: [{ nombre: 'Lisseth' }] },
+    { compromiso_id: 'N4', numero: 4, texto: 'Revisar el contrato de la patente', responsables: [{ nombre: 'Hernán González' }, { nombre: 'Encargados de plataformas' }], fecha_limite: '2026-12-10' },
+    { compromiso_id: 'N5', numero: 5, texto: 'Traspasar los clientes', responsables: [{ nombre: 'Encargados de plataformas' }] }
+  ].forEach((c) => agregarFila_(db, 'MINUTA_COMPROMISOS', Object.assign({ minuta_id: 'M2', activa: true }, c)));
+  const sim = C.traerMinuta(db, { minuta_id: 'M2', simular: true }, A);
+  const por = {}; sim.acuerdos.forEach((x) => { por[x.compromiso_id] = x; });
+  assert.deepEqual(por.N1.responsables, ['Hernán González'], 'un nombre suelto y sin tilde encuentra a la persona');
+  assert.deepEqual(por.N2.responsables, ['Rogelio'], '«Director» es el Director del módulo');
+  assert.ok(por.N3.parecida_a && /Precon/.test(por.N3.parecida_a.texto), 'marca la parecida a una tarea que ya existe');
+  assert.equal(por.N3.sugerido, false);
+  assert.equal(por.N4.fecha_limite, null, 'una fecha ya pasada no se copia');
+  assert.equal(por.N4.fecha_pasada, '2026-12-10');
+  assert.deepEqual(por.N4.quedan_fuera, ['Encargados de plataformas']);
+  assert.equal(sim.omitidos.length, 1);
+  assert.match(sim.omitidos[0].motivo, /Encargados de plataformas/);
+  assert.equal(sim.a_traer.length, 3, 'sin elegir, la parecida no entra');
+  const r = C.traerMinuta(db, { minuta_id: 'M2', ids: ['N1', 'N3'] }, A);
+  assert.equal(r.creadas.length, 2, 'con ids entra lo elegido, aunque sea parecida');
+  const r2 = C.traerMinuta(db, { minuta_id: 'M2' }, A);
+  assert.deepEqual(r2.creadas.map((x) => x.texto).sort(), ['Confirmar el intercambio de oficinas', 'Revisar el contrato de la patente']);
+  assert.equal(r2.ya_traidos, 2);
+}));

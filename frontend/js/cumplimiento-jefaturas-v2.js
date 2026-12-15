@@ -502,19 +502,46 @@
       }
     });
   }
+  // Traer acuerdos de una minuta: se ve cada acuerdo con su casilla. Vienen
+  // marcados los nuevos; los parecidos a una tarea que ya existe, sin marcar.
   function traerMinuta(id) {
     api('cmpTraerMinuta', { minuta_id: id, simular: true }).then(function (r) {
       if (!r || !r.ok) return respuestaError(r);
       var x = r.data;
-      var txt = (x.a_traer.length ? plural(x.a_traer.length, 'acuerdo pasa', 'acuerdos pasan') + ' a ser tareas de «' + x.origen_ref + '».' : 'No hay acuerdos nuevos para traer.') +
-        (x.omitidos.length ? ' No se traen ' + x.omitidos.length + ': ' + x.omitidos.map(function (o) { return '«' + o.texto + '» (' + o.motivo + ')'; }).join('; ') + '.' : '') +
-        (x.ya_traidos ? ' Ya estaban: ' + x.ya_traidos + '.' : '');
-      if (!x.a_traer.length) { aviso(txt, 'info'); return; }
-      U.confirmar({ titulo: 'Traer acuerdos de la minuta', texto: txt + ' A cada responsable le llega un correo.', boton: 'Traer ' + x.a_traer.length }).then(function (si) {
-        if (!si) return;
-        api('cmpTraerMinuta', { minuta_id: id }).then(function (r2) {
-          if (!r2 || !r2.ok) return respuestaError(r2);
-          aviso(plural(r2.data.creadas.length, 'tarea traída', 'tareas traídas') + '.'); pintar();
+      var filas = x.acuerdos.map(function (a) {
+        var notas = [];
+        if (a.parecida_a) notas.push('<span class="ct-chip ct-chip--ojo">Parecida a ' + esc(a.parecida_a.codigo) + '</span> <span class="ct-cod">«' + esc(a.parecida_a.texto) + '»</span>');
+        if (a.fecha_pasada) notas.push('<span class="ct-chip ct-chip--gris">Su fecha (' + esc(fecha(a.fecha_pasada)) + ') ya pasó: entra sin fecha</span>');
+        if (a.quedan_fuera && a.quedan_fuera.length) notas.push('<span class="ct-cod">No entra en la tarea: ' + esc(a.quedan_fuera.join(', ')) + '</span>');
+        return '<label class="ct-traer"><input type="checkbox" class="js-cj-tm" value="' + esc(a.compromiso_id) + '"' + (a.sugerido ? ' checked' : '') + '>' +
+          '<span><b>' + esc(a.texto) + '</b><span class="ct-meta"><span class="ct-chip ct-chip--persona">' + esc(a.responsables.join(' y ')) + '</span>' +
+          '<span class="ct-fecha' + (a.fecha_limite ? '' : ' ct-fecha--sin') + '">' + (a.fecha_limite ? esc(fecha(a.fecha_limite)) : 'sin fecha') + '</span></span>' +
+          (notas.length ? '<span class="ct-meta">' + notas.join(' ') + '</span>' : '') + '</span></label>';
+      }).join('');
+      var omit = x.omitidos.length ? '<details class="ct-pegar"><summary>No se pueden traer (' + x.omitidos.length + ')</summary><ul class="ct-lista">' +
+        x.omitidos.map(function (o) { return '<li>' + esc(o.texto) + '<span>' + esc(o.motivo) + '</span></li>'; }).join('') + '</ul></details>' : '';
+      var d = U.drawer({
+        titulo: 'Traer acuerdos de la minuta',
+        cuerpo: '<div class="ct-agregar"><p class="ct-sub">' + esc(x.origen_ref) + (x.ya_traidos ? ' · ya traídos antes: ' + x.ya_traidos : '') + '</p>' +
+          (x.acuerdos.length ? '<p class="ct-sub ct-sub--chica">Marca los que pasan a ser tareas. Los parecidos a una tarea que ya existe vienen sin marcar, para no contarlos dos veces. A cada responsable le llega un correo.</p>' + filas
+            : '<p class="ct-vacio">No quedan acuerdos pendientes por traer.</p>') + omit + '<div class="js-cj-tm-error"></div></div>',
+        pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) +
+          (x.acuerdos.length ? U.boton({ texto: 'Traer marcados', icono: 'check', variante: 'primario', clase: 'js-cj-tm-ok' }) : '')
+      });
+      d.el.classList.add('sx2-drawer--ancho');
+      function marcados() { return Array.prototype.map.call(d.el.querySelectorAll('.js-cj-tm:checked'), function (c) { return c.value; }); }
+      function contar() { var b = d.el.querySelector('.js-cj-tm-ok'); if (b) { var n = marcados().length; b.disabled = !n; b.lastChild.textContent = n ? 'Traer ' + n : 'Marca al menos uno'; } }
+      contar();
+      d.el.addEventListener('change', function (ev) { if (ev.target.closest('.js-cj-tm')) contar(); });
+      d.el.addEventListener('click', function (ev) {
+        var b = ev.target.closest('.js-cj-tm-ok'); if (!b) return;
+        var ids = marcados(); if (!ids.length) return;
+        b.disabled = true;
+        api('cmpTraerMinuta', { minuta_id: id, ids: ids }).then(function (r2) {
+          b.disabled = false;
+          if (!r2 || !r2.ok) { d.el.querySelector('.js-cj-tm-error').innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r2 && r2.message) || 'No se pudo.') + '</div></div>'; return; }
+          aviso(plural(r2.data.creadas.length, 'tarea traída', 'tareas traídas') + ' de «' + r2.data.origen_ref + '».');
+          d.cerrar(true); recargarTodo();
         });
       });
     });
