@@ -151,3 +151,12 @@ test('panorama · B3: una ficha del grupo (código GRUPO) no se lista como clien
   assert.ok(r.clientes.some((c) => c.cliente_id === 'CL-1'));
   assert.ok(!r.clientes.some((c) => c.cliente_id === 'CL-9'));
 });
+
+test('informe · B3: un grupo que mezcla a la empresa del grupo con un proveedor no deja una deuda falsa', (t) => {
+  const { db, ctx, D, g } = base(t);
+  g({ fecha: '2026-09-15', monto: 100000, nombre: 'HOMEPYMES', obs: 'IVA', grupo: 'G' });
+  g({ fecha: '2026-09-16', monto: -100000, nombre: 'PRT AUDITORES', obs: 'IVA', grupo: 'G' });
+  const r = Inf.informe(db, D({ desde: '2026-09', hasta: '2026-09' }), ctx);
+  assert.ok(!r._validationError, r.message);
+  assert.deepEqual(r.clientes.deben, [], 'ni el proveedor ni la empresa quedan debiendo');
+});

@@ -75,7 +75,8 @@ function mes_(db, ctx, cuentas, periodo) {
     h.filas.forEach((f) => {
       const fila = { p: periodo, id: f.id, f: f.fecha, fb: f.fecha_banco || '', n: (f.grupo && delGrupo.get(f.grupo)) || f.cliente || f.nombre || '', nom: f.nombre || '', o: f.obs || '', pl: f.plan || '', m: f.monto, c: 'sin', b: f.banco, g: f.grupo || '', cu: cuenta, gl: f.glosa || '' };
       // B3: plata con una empresa del grupo (fondos de un «cliente» interno o préstamo): no es de clientes.
-      if (internos.es(f) || f.tipo_mov === 'PRESTAMO') fila.int = 1;
+      // Un grupo es de un solo cliente: se decide por el cliente del grupo, no fila por fila (si no, queda medio grupo).
+      if (f.grupo ? internos.es({ nombre: fila.n }) : (internos.es(f) || f.tipo_mov === 'PRESTAMO')) fila.int = 1;
       // B1 (15-12-2026): manda la clasificación del movimiento (H.operativo_); «sp» = lo que decía la planilla.
       const o = H.operativo_(f);
       if (o.sp) fila.sp = o.sp === 'ing' ? 'hon' : o.sp === 'gas' ? 'gas' : 'fon';
@@ -91,7 +92,7 @@ function mes_(db, ctx, cuentas, periodo) {
     });
     h.grupos.forEach((g) => {
       const v = H.valorGrupo_(g);
-      const base = { p: periodo, id: 'g:' + cu.id + ':' + g.letra, f: '', n: g.cliente || 'sin nombre', o: g.decision, m: v, b: 'grupo', g: g.letra, cu: cuenta, gl: 'Grupo ' + g.letra + ': entró ' + plata_(g.entra) + ', salió ' + plata_(g.sale) };
+      const base = { p: periodo, id: 'g:' + cu.id + ':' + g.letra, f: '', int: internos.es({ nombre: g.cliente, cliente_id: g.cliente_id }) ? 1 : 0, n: g.cliente || 'sin nombre', o: g.decision, m: v, b: 'grupo', g: g.letra, cu: cuenta, gl: 'Grupo ' + g.letra + ': entró ' + plata_(g.entra) + ', salió ' + plata_(g.sale) };
       if (g.decision === 'ABONO' || g.decision === 'ABONO RENTA') filas.push(Object.assign(base, { c: 'hon_grupo', pl: g.decision === 'ABONO RENTA' ? 'Servicio Renta' : 'Servicio Mensual' }));
       else if (g.decision === 'SALDO') filas.push(Object.assign(base, { c: 'favor', pl: 'A favor del cliente' }));
       else filas.push(Object.assign(base, { c: 'pend', pl: 'Grupo abierto' }));
