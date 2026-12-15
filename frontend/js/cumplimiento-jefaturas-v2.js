@@ -111,13 +111,13 @@
   }
   // Banda de la hoja (dirección «Libro de obra»): título, estado, acciones y,
   // colgando de la banda, las lengüetas de las secciones del módulo.
-  function cabecera(titulo, sub, acciones, sufijo) {
+  function cabecera(titulo, sub, acciones, sufijo, extra) {
     var hoy = ini_ && ini_.hoy ? DIAS_LARGOS[new Date(ini_.hoy + 'T12:00:00').getDay()] + ' ' + fechaLarga(ini_.hoy) : '';
     return '<header class="cj2-banda">' +
       '<div class="cj2-banda__fila"><div class="cj2-banda__txt">' +
       '<h1>' + esc(titulo) + (sufijo ? ' <span class="cj2-banda__suf">' + esc(sufijo) + '</span>' : '') + '</h1>' +
       '<p class="cj2-banda__sub">' + (sub ? '<span>' + sub + '</span>' : '') + (hoy ? '<span class="cj2-banda__hoy">Hoy es ' + esc(hoy.toLowerCase()) + '</span>' : '') + '</p></div>' +
-      '<div class="cj2-banda__acc">' + (acciones || '') + '</div></div>' + lenguetas() + '</header>';
+      '<div class="cj2-banda__acc">' + (acciones || '') + '</div></div>' + (extra || '') + lenguetas() + '</header>';
   }
   function lenguetas() {
     return '<nav class="cj2-lenguetas" aria-label="Secciones del módulo">' + vistas().map(function (v) {
@@ -198,10 +198,10 @@
       return x.ir ? '<div class="cj2-resumen__it"><button type="button" class="cj2-resumen__btn js-cj-ir"' + x.ir + '>' + cuerpo.replace(/<(\/?)d[td]/g, '<$1span') + '</button></div>' : '<div class="cj2-resumen__it">' + cuerpo + '</div>';
     }).join('') + '</dl>';
   }
-  function marco(titulo, sub, acciones, cuerpo, sufijo) {
+  function marco(titulo, sub, acciones, cuerpo, sufijo, extra) {
     var c = contenedor();
     if (!c) return;
-    c.innerHTML = '<div class="cj2">' + cabecera(titulo, sub, acciones, sufijo) + '<div class="cj2-papel">' + cuerpo + '</div></div>';
+    c.innerHTML = '<div class="cj2">' + cabecera(titulo, sub, acciones, sufijo, extra) + '<div class="cj2-papel">' + cuerpo + '</div></div>';
   }
   function cargando(titulo) { marco(titulo, '', '', '<div class="cj2-cargando">' + U.esqueleto('tabla', 6) + '</div>'); }
 
@@ -247,6 +247,43 @@
     var ini = new Date(q.inicio + 'T12:00:00'), fin = new Date(q.fin + 'T12:00:00');
     return '· ' + ini.getDate() + '–' + fin.getDate() + ' ' + MESES[fin.getMonth()];
   }
+  // Una casilla por compromiso, pintada por su estado: el avance se ve aunque aún no haya %.
+  function tonoFolio(c) {
+    if (c.estado === 'cumplido_a_tiempo') return 'ok';
+    if (c.estado === 'cumplido_con_atraso') return 'atraso';
+    if (c.estado === 'vencido') return 'venc';
+    if (c.estado === 'en_curso') return 'curso';
+    if (c.estado === 'anulado') return 'anul';
+    return 'pend';
+  }
+  var NOMBRE_FOLIO = { ok: 'cumplido', atraso: 'cumplido con atraso', venc: 'vencido', curso: 'en curso', anul: 'anulado', pend: 'pendiente' };
+  function casillas(lista) {
+    if (!lista.length) return '<span class="cj2-casillas cj2-casillas--vacia">Sin compromisos en la hoja</span>';
+    var orden = { venc: 0, ok: 1, atraso: 2, curso: 3, pend: 4, anul: 5 };
+    return '<span class="cj2-casillas" role="img" aria-label="' + esc(lista.map(function (c) { return c.codigo + ' ' + NOMBRE_FOLIO[tonoFolio(c)]; }).join(', ')) + '">' +
+      lista.slice().sort(function (a, b) { return orden[tonoFolio(a)] - orden[tonoFolio(b)]; }).map(function (c) {
+        var t = tonoFolio(c);
+        return '<i class="cj2-casilla cj2-casilla--' + t + '" title="' + esc(String(c.codigo).replace(/^CMP-\d{4}-/, '') + ' · ' + NOMBRE_FOLIO[t]) + '">' + (t === 'ok' || t === 'atraso' ? '✓' : t === 'venc' ? '!' : '') + '</i>';
+      }).join('') + '</span>';
+  }
+  // Regla de la quincena: un día por columna, hoy en mandarina y los compromisos que vencen cada día.
+  function reglaQuincena(q, lista) {
+    if (!q || !q.inicio || !q.fin) return '';
+    var hoy = ini_.hoy, dias = [], d = new Date(q.inicio + 'T12:00:00'), fin = new Date(q.fin + 'T12:00:00');
+    var NOM = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    while (d <= fin) {
+      var iso = d.toISOString().slice(0, 10);
+      var del = lista.filter(function (c) { return c.fecha_limite === iso; });
+      dias.push('<li class="cj2-regla__dia' + (iso === hoy ? ' is-hoy' : iso < hoy ? ' is-pasado' : '') + ([0, 6].indexOf(d.getDay()) >= 0 ? ' is-finde' : '') + '">' +
+        '<span class="cj2-regla__n"><small>' + NOM[d.getDay()] + '</small>' + d.getDate() + '</span>' +
+        '<span class="cj2-regla__puntos">' + del.map(function (c) { return '<i class="cj2-punto-f cj2-punto-f--' + tonoFolio(c) + '" title="' + esc(String(c.codigo).replace(/^CMP-\d{4}-/, '') + ' · ' + NOMBRE_FOLIO[tonoFolio(c)]) + '"></i>'; }).join('') + '</span>' +
+        (del.length ? '<span class="cj2-regla__cuenta">' + del.length + '</span>' : '') + '</li>');
+      d.setDate(d.getDate() + 1);
+    }
+    return '<div class="cj2-regla" aria-label="Vencimientos de la quincena por día"><ol>' + dias.join('') + '</ol>' +
+      '<p class="cj2-regla__ley"><span><i class="cj2-punto-f cj2-punto-f--ok"></i>Cumplido</span><span><i class="cj2-punto-f cj2-punto-f--curso"></i>En curso</span><span><i class="cj2-punto-f cj2-punto-f--pend"></i>Pendiente</span><span><i class="cj2-punto-f cj2-punto-f--venc"></i>Vencido</span></p></div>';
+  }
+  function iniciales(n) { return String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join(''); }
   var pestTablero_ = 'quincena';
   function pintarTablero() {
     cargando('Hoja ' + periodo_);
@@ -288,17 +325,17 @@
         var sem = x.sin_medicion ? 'sin_medicion' : x.semaforo;
         var dif = x.diferencia === null || x.diferencia === undefined || x.diferencia === 0 ? '' : '<span class="cj2-dif ' + (x.diferencia > 0 ? 'is-sube' : 'is-baja') + '" title="Diferencia con la quincena anterior">' + (x.diferencia > 0 ? '+' : '−') + Math.abs(x.diferencia) + '</span>';
         return '<button type="button" class="cj2-jef js-cj-detalle cj2-jef--' + sem + '" data-email="' + esc(x.persona_id) + '">' +
-          '<span class="cj2-jef__nom"><b>' + esc(x.nombre) + '</b><small>' + esc(x.area || 'Jefatura') + '</small></span>' +
-          '<span class="cj2-jef__cerr"><b>' + cerr + '</b> de ' + suyos.length + '<small>cerrados</small></span>' +
-          '<span class="cj2-jef__barra" aria-hidden="true"><i style="width:' + (x.sin_medicion ? 0 : Math.max(2, Math.min(100, x.pct_total_mostrado))) + '%"></i></span>' +
-          '<span class="cj2-jef__pct">' + (x.sin_medicion ? '—' : Math.round(x.pct_total_mostrado) + '<small>%</small>') + dif + '</span>' +
-          '<span class="cj2-jef__est">' + esc(PALABRA[sem]) + (x.vencidos ? '<small>' + plural(x.vencidos, 'vencido', 'vencidos') + '</small>' : '') + '</span></button>';
+          '<span class="cj2-jef__mono" aria-hidden="true">' + esc(iniciales(x.nombre)) + '</span>' +
+          '<span class="cj2-jef__nom"><b>' + esc(x.nombre) + '</b><small>' + (x.area ? esc(x.area) + ' · ' : '') + cerr + ' de ' + plural(suyos.length, 'cerrado', 'cerrados') + '</small></span>' +
+          '<span class="cj2-jef__folios">' + casillas(suyos) + '</span>' +
+          '<span class="cj2-jef__pct">' + (x.sin_medicion ? '<span class="cj2-jef__aun">Aún sin %</span>' : Math.round(x.pct_total_mostrado) + '<small>%</small>') + dif + '</span>' +
+          '<span class="cj2-jef__est">' + esc(PALABRA[sem]) + (x.vencidos ? '<small>' + plural(x.vencidos, 'vencido', 'vencidos') + '</small>' : x.sin_medicion && suyos.length ? '<small class="cj2-tenue">Nada cerrado ni vencido</small>' : '') + '</span></button>';
       }).join('');
       var cuadraTxt = u.cuadra
         ? '<p><b>Cierre de hoja</b> · ' + plural(u.total || 0, 'compromiso', 'compromisos') + ' = ' + ORDEN_ESTADOS.filter(function (e) { return por[e]; }).map(function (e) { return por[e] + ' ' + ESTADO[e][0].toLowerCase(); }).join(' + ') + (u.total ? '' : '0') +
           '<span class="cj2-tenue"> · ' + plural(asig.total || 0, 'asignación', 'asignaciones') + (asig.compartidos ? ', ' + asig.compartidos + ' compartidos' : '') + '</span></p>'
         : '<p class="cj2-rojo"><b>La hoja no cuadra.</b> No se publica hasta corregirla.</p>';
-      var hojaJef = hoja({ clase: 'cj2-hoja--jef', titulo: 'Cumplimiento por jefatura', sub: 'Toca una jefatura para ver su detalle de la reunión.',
+      var hojaJef = hoja({ clase: 'cj2-hoja--jef', titulo: 'Cumplimiento por jefatura', sub: 'El % cuenta lo cerrado con evidencia y lo vencido; lo que aún no vence no suma ni resta. Toca una jefatura para ver su detalle.',
         cuerpo: filas ? '<div class="cj2-jefs" role="list">' + filas + '</div>' : U.vacio({ icono: 'equipo', titulo: 'Sin jefaturas en el módulo', texto: gestiona() ? 'Agrégalas en Ajustes › Personas.' : '' }),
         cierre: cuadraTxt + timbre(u.cuadra ? 'Cuadra' : 'No cuadra', diaMes(hoy), u.cuadra ? 'ok' : 'critico', 'cj2-timbre--cierre') });
 
@@ -334,7 +371,10 @@
       var tabla = '<section class="cj2-hoja cj2-hoja--tabla">' + tabs + (tablaCompromisos(orden, {}) || '<p class="cj2-calma">Nada en esta lista.</p>') + '</section>';
 
       marco('Hoja ' + periodo_.replace(/-/g, '\u2011'), sub, acciones,
-        errores + cifras + '<div class="cj2-tablero">' + hojaJef + '<div class="cj2-lateral">' + hojaVence + hojaTimbres + '</div></div>' + tabla, sufijoQuincena(d.periodo));
+        errores + cifras + '<div class="cj2-tablero">' + hojaJef + '<div class="cj2-lateral">' + hojaVence + hojaTimbres + '</div></div>' + tabla, sufijoQuincena(d.periodo), reglaQuincena(d.periodo, deQ));
+      // En pantallas angostas la regla se desplaza: que parta mostrando hoy.
+      var regla = document.querySelector('#cj2 .cj2-regla'), hoyEl = regla && regla.querySelector('.is-hoy');
+      if (regla && hoyEl && regla.scrollWidth > regla.clientWidth) regla.scrollLeft = Math.max(0, hoyEl.offsetLeft - regla.clientWidth / 2);
     });
   }
   function M7(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 7); return x.toISOString().slice(0, 10); }
