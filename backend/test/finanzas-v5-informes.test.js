@@ -187,3 +187,30 @@ test('informe · B4: tablero para decidir — clientes que dejaron de pagar, con
   assert.equal(T('cobro').nivel, 'info', 'sin facturas unidas no es confiable');
   assert.equal(T('cobro').valor, null);
 });
+
+test('informe · B5: rentabilidad por cliente — honorario por pago frente al promedio y cuánto falta para llegar', (t) => {
+  const { db, ctx, D, g } = base(t);
+  // ANDES: 6 pagos y $600.000 de honorario (100.000 por pago). NORTE: 6 pagos y $60.000 (10.000 por pago).
+  ['2026-08', '2026-09'].forEach((p) => {
+    g({ fecha: p + '-02', monto: 300000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+    g({ fecha: p + '-03', monto: 30000, nombre: 'CONSTRUCTORA NORTE', obs: 'ABONO', plan: 'Servicio Mensual' });
+    [1, 2, 3].forEach((k) => {
+      g({ fecha: p + '-1' + k, monto: -10000, nombre: 'ANDES MONTAJES', obs: 'IMPOSICIONES' });
+      g({ fecha: p + '-2' + k, monto: -10000, nombre: 'CONSTRUCTORA NORTE', obs: 'IVA' });
+    });
+  });
+  const r = Inf.informe(db, D({ desde: '2026-09', hasta: '2026-09' }), ctx);
+  assert.ok(!r._validationError, r.message);
+  const R = r.rentabilidad;
+  assert.equal(R.promedio_por_pago, Math.round((600000 + 60000) / 12));
+  const c = (re) => R.clientes.find((x) => re.test(x.cliente));
+  assert.equal(c(/NORTE/).estado, 'BAJO');
+  assert.equal(c(/NORTE/).por_pago, 10000);
+  assert.equal(c(/NORTE/).pagos_mes, 3);
+  assert.equal(c(/NORTE/).objetivo_mensual, Math.round(R.promedio_por_pago * 6 / 2));
+  assert.equal(c(/NORTE/).diferencia_mensual, c(/NORTE/).objetivo_mensual - 30000);
+  assert.equal(c(/ANDES/).estado, 'ALTO', '100.000 por pago es más de 1,5 veces el promedio');
+  assert.equal(c(/ANDES/).diferencia_mensual, 0);
+  assert.equal(R.clientes[0].cliente, c(/NORTE/).cliente, 'los que cobran poco van primero');
+  assert.deepEqual(R.resumen, { clientes: 2, bajos: 1, potencial_mensual: c(/NORTE/).diferencia_mensual });
+});

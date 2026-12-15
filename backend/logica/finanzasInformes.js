@@ -301,6 +301,40 @@ function comentariosRango_(todos) {
  * data: { desde 'AAAA-MM', hasta 'AAAA-MM', empresa ('' = todo el grupo) }
  * Un solo mes: desde = hasta. Las series traen además los 5 meses anteriores (para comparar y ver la tendencia).
  */
+// ---------------------------------------------------------------- rentabilidad por cliente (B5, 15-12-2026)
+
+/**
+ * Cuánto deja cada cliente frente al trabajo que da, en los últimos 6 meses: honorarios cobrados, pagos hechos por su
+ * cuenta (IVA, imposiciones, sueldos…) y plata movida. El «honorario por pago» de cada cliente se compara con el de la
+ * cartera: muy por debajo = cobra poco para el trabajo que da. «Para llegar al promedio» es cuánto tendría que pagar al
+ * mes para quedar en el promedio de la cartera; es una referencia para conversar el precio, no un cálculo de costos.
+ */
+const RENT_MESES = 6, RENT_MIN_PAGOS = 6;
+function rentabilidad_(acum, desde, hasta) {
+  const l = [...acum.values()].filter((c) => c.pagos >= 3 || c.honorarios > 0);
+  const base = l.filter((c) => c.pagos >= RENT_MIN_PAGOS && c.honorarios > 0);
+  const totH = base.reduce((a, c) => a + c.honorarios, 0), totP = base.reduce((a, c) => a + c.pagos, 0);
+  const prom = totP ? Math.round(totH / totP) : 0;
+  const clientes = l.map((c) => {
+    const meses = c.meses.size || 1;
+    const porPago = c.pagos ? Math.round(c.honorarios / c.pagos) : null;
+    const movido = c.recibido + c.pagado;
+    let estado = 'SIN_FONDOS';
+    if (c.pagos >= RENT_MIN_PAGOS) estado = c.honorarios <= 0 ? 'SIN_HONORARIO' : porPago < prom * 0.5 ? 'BAJO' : porPago > prom * 1.5 ? 'ALTO' : 'NORMAL';
+    else if (c.pagos) estado = 'POCOS_PAGOS';
+    const mensual = Math.round(c.honorarios / meses);
+    const objetivo = c.pagos >= RENT_MIN_PAGOS && prom ? Math.round((prom * c.pagos) / meses) : null;
+    return { cliente: c.cliente, honorarios: c.honorarios, mensual, pagos: c.pagos, pagos_mes: Math.round((c.pagos / meses) * 10) / 10, recibido: c.recibido, pagado: c.pagado, movido,
+      por_pago: porPago, pct_movido: movido ? Math.round((c.honorarios / movido) * 1000) / 10 : null, meses, estado,
+      objetivo_mensual: objetivo, diferencia_mensual: objetivo !== null && objetivo > mensual ? objetivo - mensual : 0 };
+  });
+  const orden = { SIN_HONORARIO: 0, BAJO: 1, NORMAL: 2, ALTO: 3, POCOS_PAGOS: 4, SIN_FONDOS: 5 };
+  clientes.sort((a, b) => orden[a.estado] - orden[b.estado] || b.diferencia_mensual - a.diferencia_mensual || b.honorarios - a.honorarios);
+  const bajos = clientes.filter((c) => c.estado === 'BAJO' || c.estado === 'SIN_HONORARIO');
+  return { desde, hasta, meses: RENT_MESES, min_pagos: RENT_MIN_PAGOS, promedio_por_pago: prom, clientes,
+    resumen: { clientes: clientes.length, bajos: bajos.length, potencial_mensual: bajos.reduce((a, c) => a + c.diferencia_mensual, 0) } };
+}
+
 // ---------------------------------------------------------------- tablero para decidir (B4, 15-12-2026)
 
 /**
@@ -324,7 +358,7 @@ function tablero_(db, porMes, hasta, cob, primerDato, hoy) {
   out.push({ id: 'resultado', titulo: 'Resultado (promedio 3 meses)', valor: Math.round(res3), formato: 'plata', extra: mg3 === null ? '' : 'margen ' + mg3 + ' %',
     nivel: res3 < 0 ? 'critico' : mg3 !== null && mg3 < 10 ? 'alerta' : 'ok',
     lectura: res3 < 0 ? 'En los últimos 3 meses la empresa gastó más de lo que ganó.' : mg3 !== null && mg3 < 10 ? 'Gana, pero poco: de cada $100 de honorarios quedan menos de $10.' : 'La empresa gana plata de forma sostenida.',
-    accion: res3 < 0 || (mg3 !== null && mg3 < 10) ? 'Revisar los gastos que más crecieron y los clientes que pagan poco por el trabajo que dan.' : 'Mantener; decidir en qué invertir el excedente.' });
+    accion: res3 < 0 || (mg3 !== null && mg3 < 10) ? 'Revisar los gastos que más crecieron y los clientes que pagan poco por el trabajo que dan (Rentabilidad por cliente).' : m.meses_caja !== null && m.meses_caja < 2 ? 'Mantener, y usar el excedente para hacer colchón de caja antes de invertir.' : 'Mantener; decidir en qué invertir el excedente.' });
 
   // 2. Ingreso mensual recurrente (igualas).
   const rec0 = m.recurrentes, recP = prom(prev, 'recurrentes');
@@ -416,10 +450,19 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
   const porMes = {}, filasSel = [];
   const saldos = new Map(); // cliente → { recibido, pagado, cobrado }
   const custodia = {};
+  const rentDesde = mesMas_(hasta, -(RENT_MESES - 1)), rentAcum = new Map();
   meses.forEach((p) => {
     const r = mes_(db, ctx, cuentas, p);
     porMes[p] = r.m;
     if (sel.indexOf(p) !== -1) r.filas.forEach((f) => filasSel.push(f));
+    if (p >= rentDesde) r.filas.forEach((f) => {
+      if (!f.n || f.int || f.n === 'sin nombre') return;
+      const k = N(f.n);
+      let c = rentAcum.get(k); if (!c) { c = { cliente: f.n, honorarios: 0, pagos: 0, recibido: 0, pagado: 0, meses: new Set() }; rentAcum.set(k, c); }
+      if (f.c === 'hon' || f.c === 'hon_grupo') { c.honorarios += f.m; c.meses.add(p); }
+      else if (f.c === 'fon_pag') { c.pagos++; c.pagado -= f.m; c.meses.add(p); }
+      else if (f.c === 'fon_rec') { c.recibido += f.m; c.meses.add(p); }
+    });
     r.filas.forEach((f) => {
       if (!f.n || f.int) return; // las empresas del grupo van en la cuenta corriente, no en los fondos de clientes
       const k = N(f.n);
@@ -509,7 +552,7 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
     desde, hasta, empresa, empresas, disponibles, hoy, rango: sel,
     meses: serie, filas: filasSel.slice(0, 8000), filas_truncadas: filasSel.length > 8000,
     clientes: { deben: clientes.filter((c) => c.saldo < 0).slice(0, 15), a_favor: clientes.filter((c) => c.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 15), desde: primerDato },
-    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy),
+    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta),
     calidad: { estado: razones.length ? 'PROVISORIO' : 'COMPLETO', razones: razones.slice(0, 30) }
   };
 });
