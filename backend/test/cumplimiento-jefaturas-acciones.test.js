@@ -3,7 +3,7 @@
 /**
  * % de cumplimiento de jefaturas — acciones (etapa 1): roles, compromisos,
  * evidencia, reprogramación, bloqueo, anulación, proceso de vencidos, cierre
- * congelado de la quincena, importación y visibilidad. El cálculo en sí está
+ * congelado del mes, importación y visibilidad. El cálculo en sí está
  * probado en cumplimiento-jefaturas-motor.test.js.
  */
 
@@ -117,7 +117,7 @@ test('A03 · cerrar exige evidencia, la fecha la pone el servidor y el sistema d
   assert.equal(r.fecha_cierre_real, '2026-12-16');
   assert.ok(bitacoraDe(db, c.compromiso_id).some((b) => b.accion === 'cerrar'));
   assert.match(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'otra' } }, ctx(ANA)).message, /cerrado/);
-  // La objeción reabre (quincena aún no congelada): vuelve a vencido.
+  // La objeción reabre (el mes aún no está congelado): vuelve a vencido.
   const o = C.objetarCierre(db, { compromiso_id: c.compromiso_id, motivo: 'El enlace no abre' }, ctx(ADMIN));
   assert.equal(o.estado, 'vencido');
 });
@@ -126,16 +126,16 @@ test('A04 · reprogramación: la pide el responsable, la aprueba otro; lo de una
   const db = crearDb();
   const A = ctx(ADMIN);
   const c = C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-15' }, A);
-  assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2026-12-22' }, ctx(ANA)).message, /motivo/);
-  const s = C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2026-12-22', motivo: 'Falta la firma del cliente' }, ctx(ANA));
+  assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2027-01-05' }, ctx(ANA)).message, /motivo/);
+  const s = C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2027-01-05', motivo: 'Falta la firma del cliente' }, ctx(ANA));
   assert.equal(s.estado, 'PENDIENTE');
   assert.ok(C.resolverReprogramacion(db, { reprogramacion_id: s.reprogramacion_id, aprobar: true }, ctx(ANA))._forbidden, 'nadie se aprueba a sí mismo');
   const ok = C.resolverReprogramacion(db, { reprogramacion_id: s.reprogramacion_id, aprobar: true }, A);
-  assert.equal(ok.fecha_limite, '2026-12-22');
+  assert.equal(ok.fecha_limite, '2027-01-05');
   assert.equal(ok.fecha_limite_original, '2026-12-15');
-  assert.equal(ok.quincena, '2026-12-Q2', 'se reprogramó antes del cierre: cuenta en la nueva quincena');
+  assert.equal(ok.periodo, '2027-01', 'se reprogramó antes del cierre: cuenta en el mes nuevo');
   // Segunda reprogramación: se avisa que contará con atraso.
-  assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2026-12-29', motivo: 'Cliente de vacaciones' }, ctx(ANA)).aviso, /con atraso/);
+  assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2027-01-12', motivo: 'Cliente de vacaciones' }, ctx(ANA)).aviso, /con atraso/);
   // Compromiso de una jefatura: el administrador no aprueba; el Director sí.
   const j = C.crearCompromiso(db, { texto: 'Presentar plan de Plataformas', responsables: [LIS], fecha_limite: '2026-12-18' }, A);
   const sj = C.solicitarReprogramacion(db, { compromiso_id: j.compromiso_id, fecha_nueva: '2026-12-23', motivo: 'Espera reunión con Rogelio' }, ctx(LIS));
@@ -162,43 +162,47 @@ test('A05 · bloqueo validado: sale del cálculo del responsable y nace uno que 
   const nuevo = C.getCompromiso(db, { compromiso_id: v.compromiso_trasladado_id }, A);
   assert.deepEqual(nuevo.responsables.map((x) => x.email), [PEDRO]);
   assert.equal(nuevo.bloqueo_de, c.compromiso_id);
-  // Al cierre de la quincena: para Ana queda fuera (bloqueado); para Pedro, vencido.
+  // A mitad de diciembre: para Ana queda fuera (bloqueado); para Pedro, vencido.
   relojEn('2026-12-16T10:00:00');
-  const ana = C.detalleJefatura(db, { persona_email: ANA, periodo_id: '2026-12-Q1' }, A);
+  const ana = C.detalleJefatura(db, { persona_email: ANA, periodo_id: '2026-12' }, A);
   assert.deepEqual(ana.compromisos.map((f) => [f.en_calculo, f.fuera]), [[false, 'bloqueado']]);
-  const pedro = C.detalleJefatura(db, { persona_email: PEDRO, periodo_id: '2026-12-Q1' }, A);
+  const pedro = C.detalleJefatura(db, { persona_email: PEDRO, periodo_id: '2026-12' }, A);
   assert.deepEqual(pedro.compromisos.map((f) => [f.estado, f.puntaje]), [['vencido', 0]]);
 });
 
-test('A06 · proceso diario: vencidos con bitácora, idempotente; el día 16 congela la Q1 y lo congelado no cambia', () => {
+test('A06 · proceso diario: vencidos con bitácora, idempotente; el día 1 congela el mes anterior y lo congelado no cambia', () => {
   const db = crearDb();
   const A = ctx(ADMIN);
-  const c1 = C.crearCompromiso(db, { texto: 'Enviar matriz firmada', responsables: [LIS], fecha_limite: '2026-12-15' }, A);
-  const c2 = C.crearCompromiso(db, { texto: 'Traer propuesta de credencial', responsables: [LIS], fecha_limite: '2026-12-15' }, A);
-  relojEn('2026-12-15T17:00:00');
+  const c1 = C.crearCompromiso(db, { texto: 'Enviar matriz firmada', responsables: [LIS], fecha_limite: '2026-12-31' }, A);
+  const c2 = C.crearCompromiso(db, { texto: 'Traer propuesta de credencial', responsables: [LIS], fecha_limite: '2026-12-31' }, A);
+  // A mitad de mes el proceso ya no cierra quincenas: solo congela el mes anterior, una vez.
+  assert.equal(C.procesoDiario(db, enChile('2026-12-16T09:05:00')()).cierre.periodo_id, '2026-11', 'congela el mes anterior al que corre');
+  assert.equal(C.procesoDiario(db, enChile('2026-12-17T09:05:00')()).cierre, null);
+  relojEn('2026-12-31T17:00:00');
   C.cerrarCompromiso(db, { compromiso_id: c2.compromiso_id, evidencia: { tipo: 'archivo', contenido: 'credencial.pdf' } }, ctx(LIS));
-  // 00:05 del 16: c1 vence; aún no se congela (antes de las 09:00).
-  let r = C.procesoDiario(db, enChile('2026-12-16T00:05:00')());
+  // 00:05 del 1: c1 vence; aún no se congela (antes de las 09:00).
+  let r = C.procesoDiario(db, enChile('2027-01-01T00:05:00')());
   assert.equal(r.estados_actualizados, 1);
   assert.equal(r.cierre, null);
-  assert.equal(C.procesoDiario(db, enChile('2026-12-16T00:06:00')()).estados_actualizados, 0, 'repetirlo no duplica');
+  assert.equal(C.procesoDiario(db, enChile('2027-01-01T00:06:00')()).estados_actualizados, 0, 'repetirlo no duplica');
   assert.equal(bitacoraDe(db, c1.compromiso_id).filter((b) => b.despues === 'vencido').length, 1);
-  // 09:00: se congela la Q1.
-  r = C.procesoDiario(db, enChile('2026-12-16T09:01:00')());
-  assert.equal(r.cierre.periodo_id, '2026-12-Q1');
-  assert.equal(C.procesoDiario(db, enChile('2026-12-16T09:03:00')()).cierre, null, 'no se congela dos veces');
-  relojEn('2026-12-16T10:00:00');
-  const t = C.tablero(db, { periodo_id: '2026-12-Q1' }, ctx(HER));
+  // 09:00: se congela diciembre.
+  r = C.procesoDiario(db, enChile('2027-01-01T09:01:00')());
+  assert.equal(r.cierre.periodo_id, '2026-12');
+  assert.equal(C.procesoDiario(db, enChile('2027-01-01T09:03:00')()).cierre, null, 'no se congela dos veces');
+  relojEn('2027-01-01T10:00:00');
+  const t = C.tablero(db, { periodo_id: '2026-12' }, ctx(HER));
   assert.equal(t.provisional, false);
   const lis = t.tarjetas.find((x) => x.persona_id === LIS);
   assert.equal(lis.pct_total, 50, '1 a tiempo (100) + 1 vencido (0)');
   assert.equal(lis.semaforo, 'rojo');
-  // Lo congelado no se toca: cerrar ahora c1 no cambia la Q1 y no se puede anular.
+  // Lo congelado no se toca: cerrar ahora c1 no cambia diciembre y no se puede anular.
   C.cerrarCompromiso(db, { compromiso_id: c1.compromiso_id, evidencia: { tipo: 'archivo', contenido: 'matriz.pdf' } }, ctx(LIS));
-  assert.equal(C.tablero(db, { periodo_id: '2026-12-Q1' }, ctx(HER)).tarjetas.find((x) => x.persona_id === LIS).pct_total, 50);
+  assert.equal(C.tablero(db, { periodo_id: '2026-12' }, ctx(HER)).tarjetas.find((x) => x.persona_id === LIS).pct_total, 50);
+  assert.equal(C.tablero(db, { periodo_id: '2026-12-Q2' }, ctx(HER)).periodo.id, '2026-12', 'un id viejo de quincena se lee como su mes');
   assert.match(C.anularCompromiso(db, { compromiso_id: c1.compromiso_id, motivo: 'Ya no aplica' }, ctx(DIRECTOR)).message, /cumplido/);
-  assert.match(C.objetarCierre(db, { compromiso_id: c2.compromiso_id, motivo: 'no sirve' }, ctx(DIRECTOR)).message, /cerrada/);
-  assert.match(C.cerrarPeriodo(db, { periodo_id: '2026-12-Q2' }, A).message, /todavía no termina/);
+  assert.match(C.objetarCierre(db, { compromiso_id: c2.compromiso_id, motivo: 'no sirve' }, ctx(DIRECTOR)).message, /cerrado/);
+  assert.match(C.cerrarPeriodo(db, { periodo_id: '2027-01' }, A).message, /todavía no termina/);
 });
 
 test('A07 · visibilidad: el integrante ve lo suyo; la jefatura, su equipo; el detalle de otro equipo no', () => {
@@ -250,18 +254,21 @@ test('A08 · importación de los 44: simulación, carga idempotente y cuadre con
   assert.equal(C.listarCompromisos(db, {}, A).cuadratura.total, 29);
 });
 
-test('A09 · parámetros: un cambio aplica desde la quincena siguiente y solo con aprobación del Director', () => {
+test('A09 · parámetros: un cambio aplica desde el mes siguiente y solo con aprobación del Director', () => {
   const db = crearDb();
   const pend = C.guardarConfig(db, { valores: { semaforo: { base: 'mostrado' } } }, ctx(ADMIN));
-  assert.equal(pend.vigente_desde, '2026-12-Q2');
+  assert.equal(pend.vigente_desde, '2027-01');
   assert.equal(pend.aprobado_por_director, false);
-  assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q2' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'sin aprobar no aplica');
-  assert.match(C.guardarConfig(db, { valores: {}, vigente_desde: '2026-12-Q1' }, ctx(ADMIN)).message, /siguiente/);
+  assert.equal(C.getConfig(db, { periodo_id: '2027-01' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'sin aprobar no aplica');
+  assert.match(C.guardarConfig(db, { valores: {}, vigente_desde: '2026-12' }, ctx(ADMIN)).message, /siguiente/);
   assert.ok(C.guardarConfig(db, { valores: { pesos: { compromisos: 0.9, funciones: 0.3, equipo: 0.2 } } }, ctx(ADMIN))._validationError);
   assert.ok(C.aprobarConfig(db, { config_id: pend.config_id }, ctx(ADMIN))._forbidden);
   C.aprobarConfig(db, { config_id: pend.config_id }, ctx(DIRECTOR));
-  assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q2' }, ctx(ADMIN)).valores.semaforo.base, 'mostrado');
-  assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q1' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'la quincena en curso no cambia');
+  assert.equal(C.getConfig(db, { periodo_id: '2027-01' }, ctx(ADMIN)).valores.semaforo.base, 'mostrado');
+  assert.equal(C.getConfig(db, { periodo_id: '2026-12' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'el mes en curso no cambia');
+  // Una versión vieja guardada por quincena se lee como su mes.
+  agregarFila_(db, 'CMP_CONFIG', { config_id: 'VIEJA', vigente_desde: '2026-12-Q1', valores: { semaforo: { verde_desde: 95 } }, aprobado_por_director: true, creado_en: '2026-12-14T12:00:00Z' });
+  assert.equal(C.getConfig(db, { periodo_id: '2026-12' }, ctx(ADMIN)).valores.semaforo.verde_desde, 95);
 });
 
 test('A10 · recordatorios de las 08:00: vence hoy, en 2 días y venció ayer; uno por persona, nada a quien no tiene nada', () => {
@@ -300,18 +307,20 @@ test('A11 · la evidencia pide un enlace o un comentario (no hay subida de archi
   assert.doesNotMatch(r.message, /un archivo,/);
 });
 
-test('A12 · el promedio trimestral trae el historial de quincenas congeladas de la persona', () => {
+test('A12 · el promedio trimestral trae el historial de meses congelados de la persona (sin las quincenas viejas)', () => {
   const db = crearDb();
   const c = C.crearCompromiso(db, { texto: 'Matriz', responsables: [LIS], fecha_limite: '2026-12-15' }, ctx(ADMIN));
   C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Entregada en la reunión' } }, ctx(LIS));
-  C.procesoDiario(db, enChile('2026-12-16T09:30:00')());
-  relojEn('2026-12-16T10:00:00');
-  const p = C.promedioTrimestral(db, { persona_email: LIS }, ctx(LIS));
-  assert.equal(p.historial.length, 1);
-  assert.equal(p.historial[0].periodo_id, '2026-12-Q1');
+  agregarFila_(db, 'CMP_RESULTADOS', { resultado_id: 'VIEJO', periodo_id: '2026-11-Q2', persona_email: LIS, pct_total: 10, pct_total_mostrado: 10, semaforo: 'rojo' });
+  C.procesoDiario(db, enChile('2027-01-01T09:30:00')());
+  relojEn('2027-01-01T10:00:00');
+  const p = C.promedioTrimestral(db, { persona_email: LIS, trimestre: '2026-T4' }, ctx(LIS));
+  assert.deepEqual(p.historial.map((h) => h.periodo_id), ['2026-12']);
   assert.equal(p.historial[0].pct_total_mostrado, 100);
+  assert.equal(p.pct, 100);
   assert.ok(C.promedioTrimestral(db, { persona_email: LIS }, ctx(HER))._forbidden, 'otra jefatura no lo ve');
 });
+
 
 // ---------------------------------------------------------------- tareas (2026-12-15)
 function conCorreos(fn) {

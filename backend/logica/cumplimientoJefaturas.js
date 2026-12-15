@@ -180,7 +180,7 @@ function datos_(db) {
     };
   });
   const feriados = feriados_(db);
-  const cfg = M.configurar(configPara_(db, M.quincenaDe(hoy_()).id).valores);
+  const cfg = M.configurar(configPara_(db, M.periodoDe(hoy_()).id).valores);
   return { filas, reprogs, bloqueos, motor, personas, nombres, cuentas, feriados, cfg };
 }
 function personasPorId_(personas) { const m = {}; personas.forEach((p) => { m[p.id] = p; }); return m; }
@@ -188,8 +188,8 @@ function feriados_(db) { return leer_(db, 'CONFIG_FERIADOS').map((f) => fecha_(f
 
 function configPara_(db, periodoId) {
   const vigentes = leer_(db, 'CMP_CONFIG')
-    .filter((c) => verdadero_(c.aprobado_por_director) && String(c.vigente_desde) <= String(periodoId))
-    .sort((a, b) => (String(a.vigente_desde) < String(b.vigente_desde) ? -1 : String(a.vigente_desde) > String(b.vigente_desde) ? 1 : String(a.creado_en) < String(b.creado_en) ? -1 : 1));
+    .filter((c) => verdadero_(c.aprobado_por_director) && M.idPeriodo(c.vigente_desde) && M.idPeriodo(c.vigente_desde) <= M.idPeriodo(periodoId))
+    .sort((a, b) => (M.idPeriodo(a.vigente_desde) < M.idPeriodo(b.vigente_desde) ? -1 : M.idPeriodo(a.vigente_desde) > M.idPeriodo(b.vigente_desde) ? 1 : String(a.creado_en) < String(b.creado_en) ? -1 : 1));
   const ultima = vigentes.pop();
   return { config_id: ultima ? ultima.config_id : '', valores: ultima ? objeto_(ultima.valores) : {} };
 }
@@ -237,7 +237,7 @@ function vistaCompromiso_(fila, c, d, extra) {
   const reprogs = (d.reprogs[fila.compromiso_id] || []).slice().sort((a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0));
   const bloqueos = d.bloqueos[fila.compromiso_id] || [];
   const est = estadoHoy_(c, d);
-  const q = M.quincenaQueCuenta(c, hoy_());
+  const q = M.periodoQueCuenta(c, hoy_());
   return Object.assign({
     compromiso_id: fila.compromiso_id, codigo: fila.codigo, texto: fila.texto, detalle: fila.detalle || '',
     origen_tipo: fila.origen_tipo || '', origen_ref: fila.origen_ref || '',
@@ -246,7 +246,7 @@ function vistaCompromiso_(fila, c, d, extra) {
     plazo_texto: fila.plazo_texto || '',
     fecha_limite: c.fecha_limite, fecha_limite_original: c.fecha_limite_original,
     estado: est.estado, motivo_estado: est.motivo || '',
-    quincena: q ? q.id : null,
+    periodo: q ? q.id : null,
     fecha_cierre_real: fecha_(c.fecha_cierre_real) || null,
     reprogramaciones: reprogs.map((r) => ({ reprogramacion_id: r.reprogramacion_id, numero: Number(r.numero) || 0, fecha_anterior: r.fecha_anterior, fecha_nueva: r.fecha_nueva, motivo: r.motivo, estado: r.estado, solicitado_por: r.solicitado_por, resuelto_por: r.resuelto_por })),
     reprogramacion_pendiente: reprogs.some((r) => r.estado === 'PENDIENTE'),
@@ -338,11 +338,11 @@ function inicio(db, data, ctx) {
   const r = roles_(db, ctx);
   if (!accesoMenu_(db, ctx)) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
   const hoy = hoy_();
-  const q = M.quincenaDe(hoy);
+  const q = M.periodoDe(hoy);
   const d = datos_(db);
   return {
     roles: { director: r.director, admin: r.admin, jefatura: r.jefatura, persona: r.persona, email: r.email },
-    hoy, quincena: q, quincena_cerrada: !!periodoCerrado_(db, q.id),
+    hoy, periodo: q, periodo_cerrado: !!periodoCerrado_(db, q.id),
     director_email: ajuste_(db, 'director_email') || '',
     administradores: arreglo_(ajuste_(db, 'administradores')),
     personas: d.personas.filter((p) => p.en_modulo).sort((a, b) => a.orden - b.orden || (a.nombre < b.nombre ? -1 : 1))
@@ -398,23 +398,23 @@ function guardarPersona(db, data, ctx) {
 function getConfig(db, data, ctx) {
   const r = roles_(db, ctx);
   if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
-  const periodo = data.periodo_id || M.quincenaDe(hoy_()).id;
+  const periodo = M.idPeriodo(data.periodo_id) || M.periodoDe(hoy_()).id;
   const vig = configPara_(db, periodo);
   return {
     periodo_id: periodo, config_id: vig.config_id, valores: M.configurar(vig.valores), por_defecto: M.CONFIG_DEFECTO,
     versiones: leer_(db, 'CMP_CONFIG').map((c) => ({ config_id: c.config_id, vigente_desde: c.vigente_desde, valores: objeto_(c.valores), nota: c.nota, aprobado_por_director: verdadero_(c.aprobado_por_director), creado_por: c.creado_por, creado_en: c.creado_en }))
   };
 }
-/** Una versión nueva de los parámetros. Aplica desde la quincena siguiente (§8.5) y solo cuando la aprueba el Director. */
+/** Una versión nueva de los parámetros. Aplica desde el mes siguiente (§8.5) y solo cuando la aprueba el Director. */
 function guardarConfig(db, data, ctx) {
   const r = roles_(db, ctx);
   if (!r.gestiona) return errorForbidden('Solo el administrador o el Director cambian los parámetros del cálculo.');
   const valores = objeto_(data.valores);
   try { M.configurar(valores); } catch (e) { return errorValidacion('valores', e.message); }
-  const siguiente = M.quincenaSiguiente(M.quincenaDe(hoy_())).id;
-  const desde = data.vigente_desde || siguiente;
-  if (!M.quincenaPorId(desde)) return errorValidacion('vigente_desde', 'Quincena inválida (AAAA-MM-Q1 o Q2).');
-  if (desde < siguiente) return errorValidacion('vigente_desde', 'Un cambio aplica desde la quincena siguiente (' + siguiente + '); no cambia una quincena en curso ni una pasada.');
+  const siguiente = M.periodoSiguiente(M.periodoDe(hoy_())).id;
+  const desde = data.vigente_desde ? M.idPeriodo(data.vigente_desde) : siguiente;
+  if (!desde) return errorValidacion('vigente_desde', 'Mes inválido (AAAA-MM).');
+  if (desde < siguiente) return errorValidacion('vigente_desde', 'Un cambio aplica desde el mes siguiente (' + siguiente + '); no cambia un mes en curso ni uno pasado.');
   const fila = { config_id: uuid_(), vigente_desde: desde, valores, nota: texto_(data.nota, 600), aprobado_por_director: r.director, creado_por: r.email, creado_en: ahora_() };
   agregarFila_(db, 'CMP_CONFIG', fila);
   bitacora_(db, 'config', fila.config_id, r.director ? 'crear_aprobada' : 'crear_pendiente', '', JSON.stringify({ vigente_desde: desde, valores }), r.email);
@@ -425,7 +425,7 @@ function aprobarConfig(db, data, ctx) {
   if (!r.director) return errorForbidden('Los parámetros los aprueba el Director.');
   const f = leer_(db, 'CMP_CONFIG').find((c) => c.config_id === data.config_id);
   if (!f) return errorValidacion('config_id', 'No existe esa versión.');
-  if (String(f.vigente_desde) <= M.quincenaDe(hoy_()).id) return errorValidacion('config_id', 'Ya empezó la quincena desde la que aplicaba: crea una versión nueva.');
+  if (M.idPeriodo(f.vigente_desde) <= M.periodoDe(hoy_()).id) return errorValidacion('config_id', 'Ya empezó el mes desde el que aplicaba: crea una versión nueva.');
   actualizarFilaPorId_(db, 'CMP_CONFIG', 'config_id', f.config_id, { aprobado_por_director: true });
   bitacora_(db, 'config', f.config_id, 'aprobar', '', '', r.email);
   return { config_id: f.config_id, aprobado_por_director: true };
@@ -438,7 +438,7 @@ function crearCompromiso(db, data, ctx) {
   const d = datos_(db);
   const texto = texto_(data.texto, 400);
   if (texto.length < 5) return errorValidacion('texto', 'Escribe el compromiso: verbo + resultado verificable.');
-  const cfg = M.configurar(configPara_(db, M.quincenaDe(hoy_()).id).valores);
+  const cfg = M.configurar(configPara_(db, M.periodoDe(hoy_()).id).valores);
   const resp = validarResponsables_(data.responsables, d, cfg.max_responsables_principales);
   if (resp.error) return resp.error;
   let fecha = fecha_(data.fecha_limite);
@@ -488,7 +488,7 @@ function actualizarCompromiso(db, data, ctx) {
     if (data.origen_ref !== undefined) cambios.origen_ref = texto_(data.origen_ref, 200);
     if (data.apoyos !== undefined) cambios.apoyos = arreglo_(data.apoyos).map((a) => texto_(typeof a === 'object' && a ? (a.email || a.nombre) : a, 120)).filter(Boolean);
     if (data.responsables !== undefined) {
-      const cfg = M.configurar(configPara_(db, M.quincenaDe(hoy_()).id).valores);
+      const cfg = M.configurar(configPara_(db, M.periodoDe(hoy_()).id).valores);
       const resp = validarResponsables_(data.responsables, d, cfg.max_responsables_principales);
       if (resp.error) return resp.error;
       if (!texto_(data.motivo, 400) && est !== 'borrador') return errorValidacion('motivo', 'Cambiar el responsable de un compromiso publicado es una delegación: indica el motivo.');
@@ -560,7 +560,7 @@ function cerrarCompromiso(db, data, ctx) {
   return vistaCompromiso_(b2.fila, b2.c, d2);
 }
 
-/** Objeción a la evidencia (análisis B6): reabre el compromiso si su quincena no está congelada. */
+/** Objeción a la evidencia (análisis B6): reabre el compromiso si su mes no está congelado. */
 function objetarCierre(db, data, ctx) {
   const r = roles_(db, ctx);
   const d = datos_(db);
@@ -568,8 +568,8 @@ function objetarCierre(db, data, ctx) {
   if (!b) return errorValidacion('compromiso_id', 'No existe el compromiso.');
   if (!puedeAprobar_(r, b.c, d)) return errorForbidden(r.gestiona ? mensajeAprobador_(r, b.c) : 'Solo el administrador o el Director objetan una evidencia.');
   if (!b.c.fecha_cierre_real) return errorValidacion('compromiso_id', 'El compromiso no está cerrado.');
-  const q = M.quincenaQueCuenta(b.c, hoy_());
-  if (q && periodoCerrado_(db, q.id)) return errorValidacion('compromiso_id', 'Su quincena (' + q.id + ') ya está cerrada: una corrección ahora es un ajuste auditado del Director.');
+  const q = M.periodoQueCuenta(b.c, hoy_());
+  if (q && periodoCerrado_(db, q.id)) return errorValidacion('compromiso_id', 'Su mes (' + q.id + ') ya está cerrado: una corrección ahora es un ajuste auditado del Director.');
   const motivo = texto_(data.motivo, 600);
   if (!motivo) return errorValidacion('motivo', 'Indica por qué la evidencia no sirve.');
   const ahora = ahora_();
@@ -600,7 +600,7 @@ function solicitarReprogramacion(db, data, ctx) {
   const fila = { reprogramacion_id: uuid_(), compromiso_id: b.fila.compromiso_id, numero, fecha_anterior: b.c.fecha_limite, fecha_nueva: nueva, motivo, estado: 'PENDIENTE', solicitado_por: r.email, solicitado_en: ahora_(), resuelto_por: '', resuelto_en: '', motivo_rechazo: '' };
   agregarFila_(db, 'CMP_REPROGRAMACIONES', fila);
   bitacora_(db, 'compromiso', b.fila.compromiso_id, 'solicitar_reprogramacion', b.c.fecha_limite, nueva, r.email);
-  const cfg = M.configurar(configPara_(db, M.quincenaDe(hoy_()).id).valores);
+  const cfg = M.configurar(configPara_(db, M.periodoDe(hoy_()).id).valores);
   const aviso = numero > cfg.max_reprogramaciones_sin_castigo ? 'Es la reprogramación n.º ' + numero + ': si se aprueba, al cerrarse contará como «con atraso» (regla 6).' : '';
   return Object.assign({}, fila, { aviso });
 }
@@ -669,7 +669,7 @@ function resolverBloqueo(db, data, ctx) {
     bitacora_(db, 'compromiso', bl.compromiso_id, 'rechazar_bloqueo', '', texto_(data.motivo, 600), r.email);
     return { bloqueo_id: bl.bloqueo_id, estado: 'RECHAZADO' };
   }
-  const cfg = M.configurar(configPara_(db, M.quincenaDe(hoy_()).id).valores);
+  const cfg = M.configurar(configPara_(db, M.periodoDe(hoy_()).id).valores);
   if (cfg.bloqueo_propio_equipo === 'no_validar' && jefeDe_(db, bl.bloqueado_por_email) === norm_(bl.responsable_email)) {
     return errorCodigo_('bloqueo_id', 'Quien bloqueó es del propio equipo del responsable: con la regla vigente, el compromiso sigue contando para la jefatura.', 'BLOQUEO_PROPIO_EQUIPO');
   }
@@ -710,8 +710,8 @@ function anularCompromiso(db, data, ctx) {
   if (est === 'anulado') return errorValidacion('compromiso_id', 'Ya está anulado.');
   const motivo = texto_(data.motivo, 800);
   if (motivo.length < 5) return errorValidacion('motivo', 'Anular requiere motivo.');
-  const q = M.quincenaQueCuenta(b.c, hoy_());
-  if (q && periodoCerrado_(db, q.id)) return errorValidacion('compromiso_id', 'Ya contó en una quincena cerrada (' + q.id + '): no se anula.');
+  const q = M.periodoQueCuenta(b.c, hoy_());
+  if (q && periodoCerrado_(db, q.id)) return errorValidacion('compromiso_id', 'Ya contó en un mes cerrado (' + q.id + '): no se anula.');
   const ahora = ahora_();
   actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', b.fila.compromiso_id, { anulado_en: ahora, anulado_por: r.email, anulado_motivo: motivo, actualizado_por: r.email, actualizado_en: ahora });
   bitacora_(db, 'compromiso', b.fila.compromiso_id, 'anular', est, motivo, r.email);
@@ -736,12 +736,12 @@ function listarCompromisos(db, data, ctx) {
   if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
   const d = datos_(db);
   const persona = norm_(data.persona);
-  const q = data.periodo_id ? M.quincenaPorId(data.periodo_id) : null;
-  if (data.periodo_id && !q) return errorValidacion('periodo_id', 'Quincena inválida.');
+  const q = data.periodo_id ? M.periodoPorId(data.periodo_id) : null;
+  if (data.periodo_id && !q) return errorValidacion('periodo_id', 'Mes inválido (AAAA-MM).');
   const buscarTxt = texto_(data.texto, 100).toLowerCase();
   let vistas = visiblesPara_(db, r, d).map((f) => vistaCompromiso_(f, d.motor.find((x) => x.id === f.compromiso_id), d));
   if (persona) vistas = vistas.filter((v) => v.responsables.some((x) => x.email === persona));
-  if (q) vistas = vistas.filter((v) => v.quincena === q.id);
+  if (q) vistas = vistas.filter((v) => v.periodo === q.id);
   if (buscarTxt) vistas = vistas.filter((v) => (v.codigo + ' ' + v.texto).toLowerCase().indexOf(buscarTxt) !== -1);
   const cuad = M.cuadratura(vistas.map((v) => v.estado));
   if (data.estado) vistas = vistas.filter((v) => v.estado === data.estado);
@@ -815,7 +815,7 @@ function sinDetalle_(t) {
   return x;
 }
 function anteriores_(db, periodoId) {
-  const prev = M.quincenaAnterior(M.quincenaPorId(periodoId)).id;
+  const prev = M.periodoAnterior(M.periodoPorId(periodoId)).id;
   const m = {};
   leer_(db, 'CMP_RESULTADOS').filter((x) => x.periodo_id === prev).forEach((x) => { m[norm_(x.persona_email)] = x.pct_total === '' ? null : x.pct_total; });
   return m;
@@ -836,16 +836,16 @@ function tableroCongelado_(db, periodo, d) {
       vencidos: arreglo_(detalle.compromisos).filter((f) => f.estado === 'vencido').length, n: objeto_(x.n)
     };
   }).sort((a, b) => ((porId[a.persona_id].orden || 0) - (porId[b.persona_id].orden || 0)) || (a.nombre < b.nombre ? -1 : 1));
-  return conTareas_({ periodo: M.quincenaPorId(periodo.periodo_id), provisional: false, cerrado_en: periodo.cerrado_en, cerrado_por: periodo.cerrado_por, cuadratura: objeto_(periodo.cuadratura), tarjetas, publicable: true, errores: [] }, d);
+  return conTareas_({ periodo: M.periodoPorId(periodo.periodo_id), provisional: false, cerrado_en: periodo.cerrado_en, cerrado_por: periodo.cerrado_por, cuadratura: objeto_(periodo.cuadratura), tarjetas, publicable: true, errores: [] }, d);
 }
 function puedeVerTablero_(r) { return r.gestiona || r.jefatura; }
 
-/** Tablero quincenal (§9). Cerrada: lo congelado. Abierta: provisional, calculado ahora. Si no cuadra, no se publica. */
+/** Tablero del mes (§9). Cerrada: lo congelado. Abierta: provisional, calculado ahora. Si no cuadra, no se publica. */
 function tablero(db, data, ctx) {
   const r = roles_(db, ctx);
   if (!puedeVerTablero_(r)) return errorForbidden('El tablero lo ven las jefaturas, el administrador y el Director.');
-  const periodoId = data.periodo_id || M.quincenaDe(hoy_()).id;
-  if (!M.quincenaPorId(periodoId)) return errorValidacion('periodo_id', 'Quincena inválida.');
+  const periodoId = data.periodo_id ? M.idPeriodo(data.periodo_id) : M.periodoDe(hoy_()).id;
+  if (!periodoId) return errorValidacion('periodo_id', 'Mes inválido (AAAA-MM).');
   const d = datos_(db);
   const cerrado = periodoCerrado_(db, periodoId);
   if (cerrado) return tableroCongelado_(db, cerrado, d);
@@ -863,12 +863,12 @@ function tablero(db, data, ctx) {
 function detalleJefatura(db, data, ctx) {
   const r = roles_(db, ctx);
   const persona = norm_(data.persona_email || r.email);
-  const periodoId = data.periodo_id || M.quincenaDe(hoy_()).id;
-  if (!M.quincenaPorId(periodoId)) return errorValidacion('periodo_id', 'Quincena inválida.');
+  const periodoId = data.periodo_id ? M.idPeriodo(data.periodo_id) : M.periodoDe(hoy_()).id;
+  if (!periodoId) return errorValidacion('periodo_id', 'Mes inválido (AAAA-MM).');
   const d = datos_(db);
   const p = personasPorId_(d.personas)[persona];
   if (!p) return errorValidacion('persona_email', 'Esa persona no está en el módulo.');
-  // Detalle de una jefatura: lo ven todas las jefaturas (reunión quincenal). De un integrante: solo su jefatura, el administrador y el Director (§4).
+  // Detalle de una jefatura: lo ven todas las jefaturas (reunión de seguimiento). De un integrante: solo su jefatura, el administrador y el Director (§4).
   const esYo = esMio_(r, persona);
   const permitido = r.gestiona || esYo || (p.es_jefatura ? r.jefatura : (r.jefatura && p.jefatura_id === r.email));
   if (!permitido) return errorForbidden('No puedes ver el detalle de esta persona.');
@@ -876,7 +876,7 @@ function detalleJefatura(db, data, ctx) {
   let resultado;
   if (cerrado) {
     const x = leer_(db, 'CMP_RESULTADOS').find((y) => y.periodo_id === periodoId && norm_(y.persona_email) === persona);
-    if (!x) return errorValidacion('persona_email', 'Esa persona no tiene resultado en la quincena cerrada.');
+    if (!x) return errorValidacion('persona_email', 'Esa persona no tiene resultado en el mes cerrado.');
     resultado = {
       persona_id: persona, periodo_id: periodoId, provisional: false, pct_compromisos: x.pct_compromisos === '' ? null : x.pct_compromisos,
       pct_funciones: x.pct_funciones === '' ? null : x.pct_funciones, pct_equipo: x.pct_equipo === '' ? null : x.pct_equipo,
@@ -904,7 +904,7 @@ function detalleJefatura(db, data, ctx) {
   const pesos = M.configurar(cerrado ? objeto_(resultado.detalle && resultado.detalle.config) : configPara_(db, periodoId).valores).pesos;
   return {
     persona: { email: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, es_jefatura: p.es_jefatura },
-    periodo: M.quincenaPorId(periodoId), provisional: !cerrado,
+    periodo: M.periodoPorId(periodoId), provisional: !cerrado,
     componentes: [
       { clave: 'compromisos', pct: resultado.pct_compromisos, peso: pesos.compromisos, peso_aplicado: resultado.pesos_normalizados ? resultado.pesos_normalizados.compromisos || 0 : null },
       { clave: 'funciones', pct: resultado.pct_funciones, peso: pesos.funciones, peso_aplicado: resultado.pesos_normalizados ? resultado.pesos_normalizados.funciones || 0 : null },
@@ -940,7 +940,7 @@ function importarCompromisos(db, data, ctx) {
   const sinMapa = Array.from(ids).filter((id) => !norm_(mapa[id]));
   if (sinMapa.length) return errorCodigo_('mapa_personas', 'Falta el correo de: ' + sinMapa.join(', ') + '.', 'FALTA_MAPA', { faltan: sinMapa });
   const personas = Array.from(ids).map((id) => ({ id, nombre: id, tiene_cuenta: !!cuentas[norm_(mapa[id])] }));
-  const analisis = analizarImportacion(archivo, { personas, hoy: hoy_(), config: configPara_(db, M.quincenaDe(hoy_()).id).valores });
+  const analisis = analizarImportacion(archivo, { personas, hoy: hoy_(), config: configPara_(db, M.periodoDe(hoy_()).id).valores });
   if (verdadero_(data.simular)) return Object.assign({ simulado: true }, analisis);
   const existentes = new Set(leer_(db, 'CMP_COMPROMISOS').map((c) => c.codigo));
   const creados = [];
@@ -968,12 +968,13 @@ function importarCompromisos(db, data, ctx) {
   return Object.assign({ simulado: false, creados, omitidos }, analisis);
 }
 
-// ---------------------------------------------------------------- cierre de quincena y proceso diario
+// ---------------------------------------------------------------- cierre del mes y proceso diario
 function cerrarPeriodo_(db, periodoId, por) {
-  const q = M.quincenaPorId(periodoId);
-  if (!q) return errorValidacion('periodo_id', 'Quincena inválida.');
-  if (hoy_() <= q.fin) return errorValidacion('periodo_id', 'La quincena ' + periodoId + ' todavía no termina (corte: ' + q.fin + ' 23:59).');
-  if (periodoCerrado_(db, periodoId)) return errorValidacion('periodo_id', 'La quincena ya está cerrada.');
+  const q = M.periodoPorId(periodoId);
+  if (!q) return errorValidacion('periodo_id', 'Mes inválido (AAAA-MM).');
+  periodoId = q.id;
+  if (hoy_() <= q.fin) return errorValidacion('periodo_id', 'El mes ' + periodoId + ' todavía no termina (corte: ' + q.fin + ' 23:59).');
+  if (periodoCerrado_(db, periodoId)) return errorValidacion('periodo_id', 'El mes ya está cerrado.');
   const d = datos_(db);
   const cfg = configPara_(db, periodoId);
   const t = M.tablero(entradaMotor_(db, d, periodoId, { cerrada: true }));
@@ -1002,14 +1003,14 @@ function cerrarPeriodo_(db, periodoId, por) {
 }
 function cerrarPeriodo(db, data, ctx) {
   const r = roles_(db, ctx);
-  if (!r.admin) return errorForbidden('La quincena la cierra el administrador del módulo (o el proceso automático).');
-  return cerrarPeriodo_(db, data.periodo_id || M.quincenaAnterior(M.quincenaDe(hoy_())).id, r.email);
+  if (!r.admin) return errorForbidden('El mes lo cierra el administrador del módulo (o el proceso automático).');
+  return cerrarPeriodo_(db, data.periodo_id || M.periodoAnterior(M.periodoDe(hoy_())).id, r.email);
 }
 
 /**
  * Proceso diario (§10): recalcula el estado de todos los compromisos (pendiente
- * o en curso con fecha pasada → vencido, con bitácora) y, desde el día 1 o 16 a
- * las 09:00, congela la quincena anterior si nadie lo hizo. Idempotente.
+ * o en curso con fecha pasada → vencido, con bitácora) y, desde el día 1 a
+ * las 09:00, congela el mes anterior si nadie lo hizo. Idempotente.
  */
 function procesoDiario(db, ahora) {
   if (ahora) _fijarReloj(() => ahora);
@@ -1029,7 +1030,7 @@ function procesoDiario(db, ahora) {
     // Sin nadie en el módulo ni compromisos (instalación que no lo usa) no se congela nada.
     if (!personasModulo_(db).length && !d.filas.length) return { estados_actualizados: cambios, cierre };
     const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', hour12: false }).format(reloj_()));
-    const anterior = M.quincenaAnterior(M.quincenaDe(hoy_())).id;
+    const anterior = M.periodoAnterior(M.periodoDe(hoy_())).id;
     if (hora >= 9 && !periodoCerrado_(db, anterior)) {
       cierre = cerrarPeriodo_(db, anterior, SISTEMA);
     }
@@ -1051,13 +1052,18 @@ function vistasVivas_(d) {
 /** Conteo de una lista de tareas: lo que se ve en el resumen y en cada ficha. */
 function contar_(lista, hoy, cfg, periodoId) {
   const finSemana = M.sumarDias(hoy, 7);
-  const q = periodoId || M.quincenaDe(hoy).id;
-  // q_*: lo que se decidió en la quincena (lo mismo que mide el %); el resto, el estado de hoy.
-  const n = { total: 0, cumplidas: 0, a_tiempo: 0, con_atraso: 0, atrasadas: 0, por_venir: 0, vencen_hoy: 0, vencen_semana: 0, sin_fecha: 0, pct: null, periodo_id: q, q_cumplidas: 0, q_atrasadas: 0 };
+  const q = periodoId || M.periodoDe(hoy).id;
+  // q_*: lo que se decidió en el mes (lo mismo que mide el %); el resto, el estado de hoy.
+  const n = { total: 0, cumplidas: 0, a_tiempo: 0, con_atraso: 0, atrasadas: 0, por_venir: 0, vencen_hoy: 0, vencen_semana: 0, sin_fecha: 0, pct: null, periodo_id: q, q_total: 0, q_cumplidas: 0, q_a_tiempo: 0, q_con_atraso: 0, q_atrasadas: 0, q_pendientes: 0 };
   lista.forEach((v) => {
     n.total++;
-    if (v.quincena === q && CUMPLIDOS_.indexOf(v.estado) !== -1) n.q_cumplidas++;
-    if (v.quincena === q && v.estado === 'vencido') n.q_atrasadas++;
+    if (v.periodo === q && v.estado !== 'borrador') {
+      n.q_total++;
+      if (v.estado === 'cumplido_a_tiempo') { n.q_cumplidas++; n.q_a_tiempo++; }
+      else if (v.estado === 'cumplido_con_atraso') { n.q_cumplidas++; n.q_con_atraso++; }
+      else if (v.estado === 'vencido') n.q_atrasadas++;
+      else n.q_pendientes++;
+    }
     if (v.estado === 'cumplido_a_tiempo') { n.cumplidas++; n.a_tiempo++; }
     else if (v.estado === 'cumplido_con_atraso') { n.cumplidas++; n.con_atraso++; }
     else if (v.estado === 'vencido') n.atrasadas++;
@@ -1355,18 +1361,18 @@ function enviar_(db, opciones) {
 /**
  * §10 «si no cuadra, bloquea la publicación y avisa a Luis»: correo a los
  * administradores del módulo (o al Director si aún no hay). Uno por día y
- * quincena (dedup por clave). Devuelve a cuántos se avisó.
+ * mes (dedup por clave). Devuelve a cuántos se avisó.
  */
 function avisarNoCuadra_(db, periodoId, errores) {
   const admins = arreglo_(ajuste_(db, 'administradores')).map(norm_).filter(Boolean);
   const destinos = admins.length ? admins : [norm_(ajuste_(db, 'director_email'))].filter(Boolean);
   const hoy = hoy_();
-  const cuerpo = 'El tablero de cumplimiento de jefaturas de la quincena ' + periodoId + ' no cuadra, así que no se publica a las jefaturas' +
+  const cuerpo = 'El tablero de cumplimiento de jefaturas del mes ' + periodoId + ' no cuadra, así que no se publica a las jefaturas' +
     ' (ni se congela).\n\nLo que no cuadra:\n- ' + (errores || []).join('\n- ') +
     '\n\nEntra a SIGSO > Cumplimiento > Compromisos, corrige los datos y el tablero vuelve a publicarse solo.';
   destinos.forEach((email) => enviar_(db, {
     solicitudId: 'CMP_NO_CUADRA:' + periodoId + ':' + email + ':' + hoy, destinatario: email, evento: 'CMP_NO_CUADRA',
-    asunto: 'SIGSO — La quincena ' + periodoId + ' no cuadra', cuerpo, ventanaMinutos: 24 * 60
+    asunto: 'SIGSO — El mes ' + periodoId + ' no cuadra', cuerpo, ventanaMinutos: 24 * 60
   }));
   return destinos.length;
 }
@@ -1425,13 +1431,13 @@ function promedioTrimestral(db, data, ctx) {
   const r = roles_(db, ctx);
   const persona = norm_(data.persona_email || r.email);
   if (!r.gestiona && !esMio_(r, persona)) return errorForbidden('El promedio trimestral lo ven la persona, el administrador y el Director.');
-  const trimestre = data.trimestre || M.trimestreDe(M.quincenaDe(hoy_()));
-  const resultados = leer_(db, 'CMP_RESULTADOS').filter((x) => norm_(x.persona_email) === persona)
+  const trimestre = data.trimestre || M.trimestreDe(M.periodoDe(hoy_()));
+  const resultados = leer_(db, 'CMP_RESULTADOS').filter((x) => norm_(x.persona_email) === persona && /^\d{4}-\d{2}$/.test(String(x.periodo_id)))
     .map((x) => ({ periodo_id: x.periodo_id, pct_total: x.pct_total === '' ? null : x.pct_total, n: objeto_(x.n) }));
-  const ultima = M.quincenasDelTrimestre(trimestre).slice(-1)[0];
+  const ultima = M.periodosDelTrimestre(trimestre).slice(-1)[0];
   const cfg = ultima ? configPara_(db, ultima.id).valores : {};
-  // Historial: las últimas quincenas congeladas de la persona (la más reciente primero).
-  const historial = leer_(db, 'CMP_RESULTADOS').filter((x) => norm_(x.persona_email) === persona)
+  // Historial: los últimos meses congelados de la persona (la más reciente primero; las quincenas viejas no se mezclan).
+  const historial = leer_(db, 'CMP_RESULTADOS').filter((x) => norm_(x.persona_email) === persona && /^\d{4}-\d{2}$/.test(String(x.periodo_id)))
     .map((x) => ({ periodo_id: x.periodo_id, pct_total: x.pct_total === '' ? null : x.pct_total, pct_total_mostrado: x.pct_total_mostrado === '' ? null : x.pct_total_mostrado, semaforo: x.semaforo, sin_medicion: verdadero_(x.sin_medicion) }))
     .sort((a, b) => (a.periodo_id < b.periodo_id ? 1 : -1)).slice(0, 6);
   return Object.assign({ persona_email: persona, trimestre, historial }, M.promedioTrimestral(resultados, trimestre, cfg));

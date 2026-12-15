@@ -63,8 +63,12 @@ const CONFIG_DEFECTO = Object.freeze({
   // Propuesta B3. 'permitir' (SPEC/T09) | 'no_validar': si quien bloquea es
   // del propio equipo del responsable, el compromiso sigue contando.
   bloqueo_propio_equipo: 'permitir',
-  // Propuesta B9. 'segunda_quincena' (SPEC) | 'prorrateo' (meta/2 cada quincena).
-  funciones_mensuales: 'segunda_quincena',
+  // 2026-12-15 (decisión de Luis): el % es POR MES, como el reporte de
+  // cumplimiento de RLD y como el avance de las minutas. 'cuentan': lo que
+  // vence en el mes y sigue abierto entra al cálculo con 0 hasta que se
+  // cumpla (lo cumplido sobre todo lo del mes). 'fuera': solo cuenta lo que
+  // ya se cumplió o venció (regla del SPEC 1.0, por quincena).
+  pendientes_del_periodo: 'cuentan',
   // Propuesta B10. false (SPEC) | true: la puntualidad propia entra como una
   // función más de la jefatura.
   puntualidad_propia: false,
@@ -147,35 +151,35 @@ function restarHabiles_(d, n, feriados) {
   return x;
 }
 
-function quincenaDe(d) {
+// El período de medición es el MES (2026-12-15; antes, la quincena).
+// id 'AAAA-MM'. Un id viejo de quincena ('AAAA-MM-Q1'/'-Q2') se lee como su mes.
+function periodoDe(d) {
   const k = dia(d);
   if (!k) return null;
-  const [y, m, dd] = partes_(k);
+  const [y, m] = partes_(k);
   const mm = dos_(m);
-  if (dd <= 15) return { id: y + '-' + mm + '-Q1', inicio: y + '-' + mm + '-01', fin: y + '-' + mm + '-15' };
-  return { id: y + '-' + mm + '-Q2', inicio: y + '-' + mm + '-16', fin: y + '-' + mm + '-' + dos_(ultimoDiaMes_(y, m)) };
+  return { id: y + '-' + mm, inicio: y + '-' + mm + '-01', fin: y + '-' + mm + '-' + dos_(ultimoDiaMes_(y, m)) };
 }
-function quincenaPorId(id) {
-  const m = /^(\d{4})-(\d{2})-Q([12])$/.exec(String(id || ''));
-  if (!m) return null;
-  return quincenaDe(m[1] + '-' + m[2] + (m[3] === '1' ? '-01' : '-16'));
+function periodoPorId(id) {
+  const m = /^(\d{4})-(\d{2})(?:-Q[12])?$/.exec(String(id || ''));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  return periodoDe(m[1] + '-' + m[2] + '-01');
 }
-function quincenaSiguiente(q) { return quincenaDe(sumarDias(q.fin, 1)); }
-function quincenaAnterior(q) { return quincenaDe(sumarDias(q.inicio, -1)); }
+/** Normaliza un id de período (también los viejos de quincena) a 'AAAA-MM'; '' si no es válido. */
+function idPeriodo(id) { const p = periodoPorId(id); return p ? p.id : ''; }
+function periodoSiguiente(q) { return periodoDe(sumarDias(q.fin, 1)); }
+function periodoAnterior(q) { return periodoDe(sumarDias(q.inicio, -1)); }
 function trimestreDe(q) {
   const [y, m] = partes_(q.inicio);
   return y + '-T' + (Math.floor((m - 1) / 3) + 1);
 }
-function quincenasDelTrimestre(idTrimestre) {
+function periodosDelTrimestre(idTrimestre) {
   const m = /^(\d{4})-T([1-4])$/.exec(String(idTrimestre || ''));
   if (!m) return [];
   const y = Number(m[1]);
   const mesIni = (Number(m[2]) - 1) * 3 + 1;
   const out = [];
-  for (let k = 0; k < 3; k++) {
-    const mm = dos_(mesIni + k);
-    out.push(quincenaPorId(y + '-' + mm + '-Q1'), quincenaPorId(y + '-' + mm + '-Q2'));
-  }
+  for (let k = 0; k < 3; k++) out.push(periodoPorId(y + '-' + dos_(mesIni + k)));
   return out;
 }
 function diasDe_(q) {
@@ -326,14 +330,14 @@ function estadoEn(c, corte, opciones) {
 }
 
 /**
- * La ÚNICA quincena en que cuenta el compromiso (regla 9), mirando lo que se
+ * El ÚNICO período (mes) en que cuenta el compromiso (regla 9), mirando lo que se
  * sabía hasta el día `hasta`. Se recorre desde la quincena de la fecha
  * original: cuenta en la primera quincena Q cuya fecha vigente al cierre de
  * Q ya llegó (≤ Q.fin). Si se reprogramó antes de ese cierre a otra
  * quincena, salta allá; si se reprogramó DESPUÉS, ya contó (vencido) y no
  * vuelve a contar.
  */
-function quincenaQueCuenta(c, hasta) {
+function periodoQueCuenta(c, hasta) {
   const orig = fechaOriginal(c);
   if (!orig) return null;
   const tope = dia(hasta) || '9999-12-31';
@@ -343,12 +347,12 @@ function quincenaQueCuenta(c, hasta) {
     const f = dia(r.fecha_nueva);
     return f && f < min ? f : min;
   }, orig);
-  let q = quincenaDe(inicio);
+  let q = periodoDe(inicio);
   for (let i = 0; i < 200; i++) {
     const mirar = q.fin < tope ? q.fin : tope;
     const f = fechaVigenteEn(c, mirar);
     if (f <= q.fin) return q;
-    q = quincenaDe(f);
+    q = periodoDe(f);
   }
   return null;
 }
@@ -398,7 +402,7 @@ function contexto_(entrada) {
   const personas = e.personas || [];
   const personasPorId = {};
   personas.forEach((p) => { personasPorId[p.id] = p; });
-  const q = typeof e.periodo === 'string' ? quincenaPorId(e.periodo) : e.periodo;
+  const q = typeof e.periodo === 'string' ? periodoPorId(e.periodo) : e.periodo;
   if (!q) throw new Error('Período inválido: ' + e.periodo);
   const hoy = dia(e.hoy) || q.fin;
   // Cerrada: se mira el fin del último día (corte fijo, propuesta B5). Abierta: el día de hoy.
@@ -427,25 +431,26 @@ function bloqueoExcluye_(c, personaId, ctx) {
   return { excluye: true, bloqueado_por_id: b.bloqueado_por_id };
 }
 
-/** Lista de compromisos de la quincena para una persona, con su estado y si entra o no al cálculo. */
+/** Lista de compromisos del mes para una persona, con su estado y si entra o no al cálculo. */
 function compromisosDePersona_(personaId, ctx) {
   const filas = [];
   ctx.compromisos.forEach((c) => {
     if (principales_(c).indexOf(personaId) === -1) return;
     if (motivoBorrador(c, ctx.personasPorId)) return; // borrador: fuera del total (regla 10)
-    const qc = quincenaQueCuenta(c, ctx.corte);
+    const qc = periodoQueCuenta(c, ctx.corte);
     if (!qc || qc.id !== ctx.q.id) return;
     const est = estadoEn(c, ctx.corte, { finDelDia: ctx.cerrada, config: ctx.cfg, personasPorId: ctx.personasPorId, feriados: ctx.feriados });
     const fila = { compromiso: idDe_(c), estado: est.estado, fecha_limite: est.fecha_limite || fechaVigenteEn(c, ctx.corte),
       fecha_cierre_real: dia(c.fecha_cierre_real) || null, reprogramaciones: reprogAprobadas_(c, ctx.corte).length };
     if (est.motivo) fila.motivo = est.motivo;
     if (est.estado === 'anulado') { fila.en_calculo = false; fila.fuera = 'anulado'; }
-    else if (ESTADOS_EN_CALCULO.indexOf(est.estado) === -1) { fila.en_calculo = false; fila.fuera = 'aun_no_vence'; }
+    else if (ESTADOS_EN_CALCULO.indexOf(est.estado) === -1 && ctx.cfg.pendientes_del_periodo !== 'cuentan') { fila.en_calculo = false; fila.fuera = 'aun_no_vence'; }
     else {
       const b = bloqueoExcluye_(c, personaId, ctx);
       if (b.aviso) fila.aviso = b.aviso;
       if (b.excluye) { fila.en_calculo = false; fila.fuera = 'bloqueado'; fila.bloqueado_por_id = b.bloqueado_por_id; }
-      else { fila.en_calculo = true; fila.puntaje = ctx.cfg.puntajes[est.estado]; }
+      // Abierta y aún dentro del plazo: cuenta 0 hasta que se cumpla (lo cumplido sobre todo lo del mes).
+      else { fila.en_calculo = true; fila.puntaje = ESTADOS_EN_CALCULO.indexOf(est.estado) === -1 ? 0 : ctx.cfg.puntajes[est.estado]; }
     }
     filas.push(fila);
   });
@@ -478,16 +483,16 @@ function componenteCompromisos(personaId, entradaOCtx) {
 function ocurrenciasSemanales_(f, q, feriados) {
   const dias = diasDe_(q).filter((d) => esHabil(d, feriados));
   if (f.dia_semana) return dias.filter((d) => diaSemana(d) === Number(f.dia_semana)).length;
-  // Sin día fijo: semanas (lunes a domingo) con al menos un día hábil dentro de la quincena.
+  // Sin día fijo: semanas (lunes a domingo) con al menos un día hábil dentro del mes.
   const semanas = new Set(dias.map((d) => sumarDias(d, -((diaSemana(d) + 6) % 7))));
   return semanas.size;
 }
 function cantidadRegistrada_(registros, funcionId, personaId, periodos) {
   return registros
-    .filter((r) => r.funcion_id === funcionId && (!r.persona_id || r.persona_id === personaId) && periodos.indexOf(r.periodo_id) !== -1)
+    .filter((r) => r.funcion_id === funcionId && (!r.persona_id || r.persona_id === personaId) && periodos.indexOf(idPeriodo(r.periodo_id)) !== -1)
     .reduce((a, r) => a + (Number(r.cantidad) || 0), 0);
 }
-/** Meta y períodos que suman para una función en la quincena; null = no se evalúa (con motivo). */
+/** Meta y períodos que suman para una función en el mes; null = no se evalúa (con motivo). */
 function metaDeFuncion_(f, ctx) {
   const q = ctx.q;
   if (f.meta === null || f.meta === undefined || f.meta === '') return { evalua: false, motivo: 'meta por definir' };
@@ -496,22 +501,22 @@ function metaDeFuncion_(f, ctx) {
   if (f.vigente_desde && dia(f.vigente_desde) > q.fin) return { evalua: false, motivo: 'aún no vigente' };
   const meta = Number(f.meta);
   switch (f.frecuencia) {
-    case 'quincenal': return { evalua: true, meta, periodos: [q.id] };
+    // El mes tiene dos quincenas: la meta quincenal se cumple dos veces.
+    case 'quincenal': return { evalua: true, meta: meta * 2, periodos: [q.id] };
     case 'semanal': {
       const veces = ocurrenciasSemanales_(f, q, ctx.feriados);
-      if (!veces) return { evalua: false, motivo: 'sin días hábiles para la función en la quincena' };
+      if (!veces) return { evalua: false, motivo: 'sin días hábiles para la función en el mes' };
       return { evalua: true, meta: meta * veces, periodos: [q.id], ocurrencias: veces };
     }
     case 'mensual': {
-      if (ctx.cfg.funciones_mensuales === 'prorrateo') return { evalua: true, meta: meta / 2, periodos: [q.id] };
-      if (/-Q1$/.test(q.id)) return { evalua: false, motivo: 'mensual: se evalúa en la segunda quincena' };
-      return { evalua: true, meta, periodos: [q.id.replace(/Q2$/, 'Q1'), q.id] };
+      return { evalua: true, meta, periodos: [q.id] };
     }
     default: return { evalua: false, motivo: 'frecuencia no admitida: ' + f.frecuencia, error: true };
   }
 }
 function puntualidad_(personaId, ctx) {
-  const a = (ctx.asistencia[personaId] || {})[ctx.q.id];
+  const porPeriodo = ctx.asistencia[personaId] || {};
+  const a = porPeriodo[ctx.q.id] || Object.keys(porPeriodo).filter((k) => idPeriodo(k) === ctx.q.id).map((k) => porPeriodo[k])[0];
   if (!a || !(Number(a.dias_trabajados) > 0)) return null;
   return Math.min(Number(a.dias_a_tiempo) / Number(a.dias_trabajados), 1) * 100;
 }
@@ -604,13 +609,13 @@ function resultadoPersona(personaId, entradaOCtx) {
 function tablero(entrada) {
   const ctx = contexto_(entrada);
   const errores = [];
-  // Barra global: compromisos ÚNICOS de la quincena.
+  // Barra global: compromisos ÚNICOS del mes.
   const estadosUnicos = [];
   let asignaciones = 0;
   let compartidos = 0;
   ctx.compromisos.forEach((c) => {
     if (motivoBorrador(c, ctx.personasPorId)) return;
-    const qc = quincenaQueCuenta(c, ctx.corte);
+    const qc = periodoQueCuenta(c, ctx.corte);
     if (!qc || qc.id !== ctx.q.id) return;
     estadosUnicos.push(estadoEn(c, ctx.corte, { finDelDia: ctx.cerrada, config: ctx.cfg, personasPorId: ctx.personasPorId, feriados: ctx.feriados }).estado);
     const np = principales_(c).length;
@@ -667,9 +672,9 @@ function tablero(entrada) {
 /** resultados = resultados CERRADOS (congelados) de una persona; solo los con medición del trimestre. */
 function promedioTrimestral(resultados, idTrimestre, config) {
   const cfg = configurar(config);
-  const ids = quincenasDelTrimestre(idTrimestre).map((q) => q.id);
+  const ids = periodosDelTrimestre(idTrimestre).map((q) => q.id);
   const validos = (resultados || []).filter((r) => ids.indexOf(r.periodo_id) !== -1 && !r.provisional && r.pct_total !== null && r.pct_total !== undefined);
-  if (!validos.length) return { pct: null, quincenas: 0, sin_medicion: true };
+  if (!validos.length) return { pct: null, meses: 0, sin_medicion: true };
   let pct;
   if (cfg.promedio_trimestral === 'ponderado') {
     const peso = (r) => (r.n ? (r.n.compromisos || 0) + (r.n.funciones || 0) + (r.n.equipo || 0) : 1) || 1;
@@ -678,17 +683,17 @@ function promedioTrimestral(resultados, idTrimestre, config) {
   } else {
     pct = promedio_(validos.map((r) => r.pct_total));
   }
-  return { pct, pct_mostrado: mostrar(pct), quincenas: validos.length, sin_medicion: false };
+  return { pct, pct_mostrado: mostrar(pct), meses: validos.length, sin_medicion: false };
 }
 
 module.exports = {
   ESTADOS, ESTADOS_PUBLICADOS, ESTADOS_EN_CALCULO, CONFIG_DEFECTO,
   configurar,
   // fechas
-  dia, sumarDias, diaSemana, esHabil, quincenaDe, quincenaPorId, quincenaSiguiente, quincenaAnterior, trimestreDe, quincenasDelTrimestre,
+  dia, sumarDias, diaSemana, esHabil, periodoDe, periodoPorId, idPeriodo, periodoSiguiente, periodoAnterior, trimestreDe, periodosDelTrimestre,
   fechaDesdePlazo,
   // compromisos
-  fechaOriginal, fechaVigenteEn, motivoBorrador, estadoEn, quincenaQueCuenta, cuadratura,
+  fechaOriginal, fechaVigenteEn, motivoBorrador, estadoEn, periodoQueCuenta, cuadratura,
   // cálculo
   componenteCompromisos, componenteFunciones, componenteEquipo, equipoDe, combinar, semaforo, resultadoPersona, tablero, promedioTrimestral,
   r2, mostrar
