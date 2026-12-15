@@ -25,6 +25,7 @@
   var esc = function (s) { return U.esc(s); };
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  var DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   var ESTADO = {
     borrador: ['Borrador', 'neutro'], pendiente: ['Pendiente', 'info'], en_curso: ['En curso', 'primario'],
     cumplido_a_tiempo: ['Cumplido a tiempo', 'ok'], cumplido_con_atraso: ['Cumplido con atraso', 'alerta'],
@@ -108,10 +109,57 @@
     if (gestiona()) v.push({ id: 'ajustes', texto: 'Ajustes', icono: 'ajustes' });
     return v;
   }
+  // Encabezado oscuro (estilo intranet, paleta «petróleo profundo y mandarina").
   function cabecera(titulo, sub, acciones) {
-    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Cumplimiento de jefaturas</span>' +
-      '<h1>' + esc(titulo) + '</h1>' + (sub ? '<span class="sx2-tenue cj2-sub">' + sub + '</span>' : '') + '</div>' +
-      '<div class="sx2-cabecera__acciones">' + (acciones || '') + '</div></header>';
+    var hoy = ini_ && ini_.hoy ? DIAS_LARGOS[new Date(ini_.hoy + 'T12:00:00').getDay()] + ', ' + fechaLarga(ini_.hoy) : '';
+    return '<header class="cj2-hero sx2-entra"><div class="cj2-hero__txt">' +
+      '<span class="cj2-hero__pill">' + U.ico('diana', 12) + ' Cumplimiento de jefaturas</span>' + (hoy ? '<span class="cj2-hero__fecha">' + esc(hoy) + '</span>' : '') +
+      '<h1>' + esc(titulo) + '</h1>' + (sub ? '<p class="cj2-hero__sub">' + sub + '</p>' : '') + '</div>' +
+      '<div class="cj2-hero__acc">' + (acciones || '') + '</div></header>';
+  }
+  // Estado de un compromiso contra el día de hoy, como «Atrasada (45d)» de la intranet.
+  function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
+  function estadoHoy(c) {
+    var hoy = (ini_ && ini_.hoy) || '';
+    if (c.estado === 'vencido') return [c.fecha_limite && hoy ? 'Vencido (' + Math.max(1, diasEntre(c.fecha_limite, hoy)) + 'd)' : 'Vencido', 'critico', 'alerta'];
+    if (c.estado === 'cumplido_a_tiempo') return ['Cumplido a tiempo', 'ok', 'check'];
+    if (c.estado === 'cumplido_con_atraso') return ['Cumplido con atraso', 'alerta', 'check'];
+    if (c.estado === 'anulado') return ['Anulado', 'neutro', 'equis'];
+    if (c.estado === 'borrador') return [c.fecha_limite ? 'Borrador' : 'Sin fecha', 'neutro', 'editar'];
+    if (!c.fecha_limite || !hoy) return [(ESTADO[c.estado] || [c.estado])[0], 'info', 'reloj'];
+    var n = diasEntre(hoy, c.fecha_limite);
+    if (n <= 0) return ['Vence hoy', 'alerta', 'reloj'];
+    return ['En ' + n + (n === 1 ? ' día' : ' días'), n <= 3 ? 'alerta' : 'info', 'reloj'];
+  }
+  function chipHoy(c) { var e = estadoHoy(c); return '<span class="cj2-hoy sx2-tono-' + e[1] + '">' + U.ico(e[2], 12) + esc(e[0]) + '</span>'; }
+  // Tabla de compromisos (reemplaza las listas): código, compromiso, responsable, fecha, estado vs hoy, acción.
+  function tablaCompromisos(lista, opciones) {
+    var o = opciones || {};
+    if (!lista.length) return '';
+    return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-tabla--intra"><thead><tr><th>Código</th><th>Compromiso</th>' + (o.sinResponsable ? '' : '<th>Responsable</th>') +
+      '<th>Fecha límite</th><th>Estado vs hoy</th><th class="cj2-num">Acción</th></tr></thead><tbody>' +
+      lista.map(function (c) { return filaTabla(c, o); }).join('') + '</tbody></table></div>';
+  }
+  function filaTabla(c, o) {
+    var resp = c.responsables.map(function (x) { return esc(x.nombre) + (x.con_cuenta ? '' : ' <span class="sx2-tenue">(sin cuenta)</span>'); }).join('<br>');
+    var extra = [];
+    if (c.reprogramacion_pendiente) extra.push(U.badge('Reprogramación por aprobar', 'alerta'));
+    if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) extra.push(U.badge('Bloqueo por validar', 'alerta'));
+    if ((c.bloqueos || []).some(function (b) { return b.estado === 'VALIDADO'; })) extra.push(U.badge('Bloqueado', 'info'));
+    if (c.estado === 'borrador' && c.motivo_estado) extra.push('<span class="sx2-tenue">' + esc(c.motivo_estado) + '</span>');
+    var acc = U.boton({ texto: 'Ver', icono: 'ojo', variante: 'secundario', sm: true, clase: 'js-cj-ficha cj2-acc-btn', datos: { id: c.compromiso_id } });
+    if (o.propio && (c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido')) {
+      acc = U.boton({ texto: 'Cerrar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar cj2-acc-btn', datos: { id: c.compromiso_id } }) +
+        U.boton({ texto: 'Avance', variante: 'secundario', sm: true, clase: 'js-cj-avance cj2-acc-btn', datos: { id: c.compromiso_id } }) +
+        (c.reprogramacion_pendiente ? '' : U.boton({ texto: 'Reprogramar', variante: 'secundario', sm: true, clase: 'js-cj-reprog cj2-acc-btn', datos: { id: c.compromiso_id } }));
+    }
+    return '<tr class="cj2-fila js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' +
+      '<td class="cj2-codigo">' + esc(c.codigo) + '</td>' +
+      '<td class="cj2-txt"><b>' + esc(c.texto) + '</b><span class="cj2-ruta">' + esc(c.origen_ref || (ESTADO[c.estado] || [''])[0]) + '</span>' + (extra.length ? '<span class="cj2-item__extra">' + extra.join(' ') + '</span>' : '') + '</td>' +
+      (o.sinResponsable ? '' : '<td class="cj2-resp">' + resp + '</td>') +
+      '<td class="cj2-nowrap">' + (c.fecha_limite ? esc(fecha(c.fecha_limite)) : '<span class="sx2-tenue">—</span>') + (c.fecha_limite_original ? '<span class="cj2-ruta">era ' + esc(fecha(c.fecha_limite_original)) + '</span>' : '') + '</td>' +
+      '<td>' + chipHoy(c) + '</td>' +
+      '<td class="cj2-acc">' + acc + '</td></tr>';
   }
   function pestanas() {
     return '<nav class="cj2-tabs sx2-entra">' + U.segmento(vistas(), vista_, 'js-cj-vista') + '</nav>';
@@ -153,35 +201,6 @@
   }
 
   // ---------------------------------------------------------------- Tablero
-  function barraGlobal(cu) {
-    var u = cu.unicos || {};
-    var por = u.por_estado || {};
-    var total = u.total || 0;
-    var tramos = ORDEN_ESTADOS.filter(function (e) { return por[e]; }).map(function (e) {
-      return '<span class="cj2-tramo sx2-tono-' + ESTADO[e][1] + '" style="flex:' + por[e] + '" title="' + esc(ESTADO[e][0] + ': ' + por[e]) + '"></span>';
-    }).join('');
-    var leyenda = ORDEN_ESTADOS.map(function (e) {
-      return '<span class="cj2-leyenda__item"><span class="cj2-punto sx2-tono-' + ESTADO[e][1] + '"></span>' + esc(ESTADO[e][0]) + ' <b>' + (por[e] || 0) + '</b></span>';
-    }).join('');
-    return '<section class="sx2-card cj2-global sx2-entra">' +
-      '<div class="cj2-global__cab"><b>' + esc(cu.leyenda || '') + '</b>' +
-      (u.cuadra ? '<span class="cj2-cuadra">' + U.ico('check', 14) + ' Cuadra: ' + ORDEN_ESTADOS.map(function (e) { return por[e] || 0; }).join(' + ') + ' = ' + total + '</span>' : U.badge('No cuadra', 'critico')) + '</div>' +
-      '<div class="cj2-barra">' + (tramos || '<span class="cj2-tramo cj2-tramo--vacio" style="flex:1"></span>') + '</div>' +
-      '<div class="cj2-leyenda">' + leyenda + '</div></section>';
-  }
-  function tarjeta(t, i) {
-    var dif = t.diferencia === null || t.diferencia === undefined ? '' :
-      '<span class="cj2-dif sx2-tono-' + (t.diferencia > 0 ? 'ok' : t.diferencia < 0 ? 'critico' : 'neutro') + '">' + U.ico(t.diferencia > 0 ? 'arriba' : t.diferencia < 0 ? 'abajo' : 'derecha', 12) + (t.diferencia > 0 ? '+' : '') + t.diferencia + ' pts</span>';
-    var n = t.n || {};
-    return '<button type="button" class="cj2-tarjeta sx2-entra sx2-tono-' + tonoSemaforo(t.semaforo) + ' js-cj-detalle" data-email="' + esc(t.persona_id) + '" style="--i:' + i + '">' +
-      '<span class="cj2-tarjeta__cab">' + U.avatar({ nombre: t.nombre, email: t.persona_id }, 'lg') +
-        '<span class="cj2-tarjeta__nom"><b>' + esc(t.nombre) + '</b><span class="sx2-tenue">' + esc(t.area || '') + '</span></span></span>' +
-      '<span class="cj2-tarjeta__pct">' + (t.sin_medicion ? '<span class="cj2-sinmed">Sin medición</span>' : U.anillo(t.pct_total_mostrado, { tam: 84, grosor: 8, tono: tonoSemaforo(t.semaforo), texto: pct(t.pct_total) })) + '</span>' +
-      '<span class="cj2-tarjeta__pie">' + semaforoBadge(t.semaforo) + dif +
-        (t.vencidos ? U.badge(plural(t.vencidos, 'vencido', 'vencidos'), 'critico') : '') +
-        '<span class="sx2-tenue cj2-n">' + plural(n.compromisos || 0, 'compromiso', 'compromisos') + ' en cálculo</span></span>' +
-    '</button>';
-  }
   function navegadorQuincena() {
     var q = periodo_;
     return '<span class="cj2-nav-q">' + U.boton({ soloIcono: true, icono: 'izquierda', titulo: 'Quincena anterior', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: -1 } }) +
@@ -189,23 +208,111 @@
       U.boton({ soloIcono: true, icono: 'derecha', titulo: 'Quincena siguiente', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 1 } }) +
       (q !== ini_.quincena.id ? U.boton({ texto: 'Hoy', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 0 } }) : '') + '</span>';
   }
+  // Tarjeta de indicador (borde de color, ícono en cuadro tenue, número grande y pie con enlace).
+  function kpiIntra(o) {
+    return '<div class="cj2-kpi sx2-entra sx2-tono-' + o.tono + '" style="--i:' + (o.i || 0) + '">' +
+      '<div class="cj2-kpi__cab"><div><span class="cj2-kpi__tit">' + esc(o.titulo) + '</span><b class="cj2-kpi__num">' + o.valor + '</b>' +
+      '<span class="cj2-kpi__sub">' + U.ico(o.icoSub || 'info', 12) + esc(o.sub) + '</span></div><span class="cj2-kpi__ico">' + U.ico(o.icono, 20) + '</span></div>' +
+      '<div class="cj2-kpi__pie"><span>' + o.pie + '</span>' + (o.enlace ? '<button type="button" class="cj2-enlace ' + o.enlace.clase + '"' + (o.enlace.datos || '') + '>' + esc(o.enlace.texto) + ' →</button>' : (o.marca || '')) + '</div></div>';
+  }
+  // Anillo con un tramo por estado (SVG puro, colores del tono de cada estado).
+  function anilloEstados(por) {
+    var total = ORDEN_ESTADOS.reduce(function (s, e) { return s + (por[e] || 0); }, 0);
+    var R = 54, C = 2 * Math.PI * R, acum = 0;
+    var tramos = total ? ORDEN_ESTADOS.filter(function (e) { return por[e]; }).map(function (e) {
+      var largo = C * por[e] / total;
+      var s = '<circle class="sx2-tono-' + ESTADO[e][1] + '" r="' + R + '" cx="70" cy="70" fill="none" stroke-width="18" stroke-dasharray="' + largo.toFixed(2) + ' ' + (C - largo).toFixed(2) + '" stroke-dashoffset="' + (-acum).toFixed(2) + '"><title>' + esc(ESTADO[e][0] + ': ' + por[e]) + '</title></circle>';
+      acum += largo;
+      return s;
+    }).join('') : '';
+    return '<svg class="cj2-anillo" viewBox="0 0 140 140" role="img" aria-label="Compromisos por estado"><g transform="rotate(-90 70 70)">' +
+      '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke-width="18" class="cj2-anillo__fondo"></circle>' + tramos + '</g>' +
+      '<text x="70" y="68" text-anchor="middle" class="cj2-anillo__num">' + total + '</text><text x="70" y="86" text-anchor="middle" class="cj2-anillo__txt">compromisos</text></svg>';
+  }
+  function bloque(o) {
+    return '<section class="cj2-bloque sx2-entra"><header class="cj2-bloque__cab"><span class="cj2-bloque__ico">' + U.ico(o.icono, 16) + '</span>' +
+      '<div><b>' + esc(o.titulo) + '</b><span>' + esc(o.sub) + '</span></div>' + (o.accion || '') + '</header>' +
+      '<div class="cj2-bloque__cuerpo">' + o.cuerpo + '</div>' + (o.pie ? '<footer class="cj2-bloque__pie">' + o.pie + '</footer>' : '') + '</section>';
+  }
+  var pestTablero_ = 'quincena';
   function pintarTablero() {
     cargando('Tablero quincenal');
     var t = turno_;
-    api('cmpTablero', { periodo_id: periodo_ }).then(function (r) {
+    Promise.all([api('cmpTablero', { periodo_id: periodo_ }), api('cmpListarCompromisos', {})]).then(function (rs) {
+      var r = rs[0], l = rs[1];
       if (t !== turno_ || vista_ !== 'tablero' || detalle_) return;
       if (!r || !r.ok) { marco('Tablero quincenal', '', navegadorQuincena(), U.vacio({ icono: 'alerta', titulo: r && r.codigo === 'NO_CUADRA' ? 'El tablero no cuadra' : 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
-      var d = r.data;
+      var d = r.data, cu = d.cuadratura || {}, u = cu.unicos || {}, por = u.por_estado || {};
+      var todos = l && l.ok ? l.data.compromisos : [];
+      var hoy = ini_.hoy;
       var sub = 'Quincena del ' + esc(nombreQuincena(d.periodo)) + ' · ' + (d.provisional ? '<b>Provisional</b>: se congela el ' + esc(fechaLarga(siguienteDia(d.periodo.fin))) + ' a las 09:00' : 'Cerrada el ' + esc(instante(d.cerrado_en)));
       var errores = (d.errores || []).length ? '<div class="cj2-error sx2-entra">' + U.ico('alerta', 16) + '<div><b>No cuadra: no se publica.</b><br>' + d.errores.map(esc).join('<br>') + '</div></div>' : '';
-      var sinTarjeta = (d.responsables_sin_tarjeta || []).length ? '<p class="cj2-nota sx2-entra">' + U.ico('info', 14) + ' También tienen compromisos en esta quincena (sin tarjeta): ' +
-        d.responsables_sin_tarjeta.map(function (x) { return esc(x.nombre) + ' (' + x.compromisos + ')'; }).join(', ') + '.</p>' : '';
-      var tarjetas = (d.tarjetas || []).length ? '<div class="cj2-tarjetas">' + d.tarjetas.map(tarjeta).join('') + '</div>' :
-        U.vacio({ icono: 'equipo', titulo: 'Sin jefaturas en el módulo', texto: gestiona() ? 'Agrégalas en Ajustes › Personas (marcando «Es jefatura»).' : '' });
-      marco('Tablero quincenal', sub, navegadorQuincena(), errores + barraGlobal(d.cuadratura || {}) + tarjetas + sinTarjeta +
-        '<p class="cj2-nota">' + U.ico('info', 14) + ' Verde desde 90 %, amarillo desde 70 %. Toca una tarjeta para ver el detalle que se revisa en la reunión.</p>');
+
+      // Indicadores
+      var abiertos = todos.filter(function (c) { return c.estado === 'pendiente' || c.estado === 'en_curso'; });
+      var semana = abiertos.filter(function (c) { return c.fecha_limite && c.fecha_limite >= hoy && c.fecha_limite <= M7(hoy); });
+      var vencidos = todos.filter(function (c) { return c.estado === 'vencido'; });
+      var borradores = todos.filter(function (c) { return c.estado === 'borrador'; });
+      var reprogs = 0, bloqs = 0;
+      todos.forEach(function (c) { reprogs += c.reprogramaciones.filter(function (x) { return x.estado === 'PENDIENTE'; }).length; bloqs += c.bloqueos.filter(function (b) { return b.estado === 'PENDIENTE'; }).length; });
+      var medidas = (d.tarjetas || []).filter(function (x) { return !x.sin_medicion; });
+      var prom = medidas.length ? medidas.reduce(function (s, x) { return s + x.pct_total; }, 0) / medidas.length : null;
+      var tonoProm = prom === null ? 'neutro' : prom >= 90 ? 'ok' : prom >= 70 ? 'alerta' : 'critico';
+      var kpis = '<div class="cj2-kpis">' +
+        kpiIntra({ i: 0, tono: 'critico', titulo: 'Vencidos', valor: vencidos.length, icono: 'alerta', icoSub: 'alerta', sub: 'Fecha límite ya pasó', pie: 'En esta quincena: <b>' + (por.vencido || 0) + '</b>', enlace: { texto: 'Ver vencidos', clase: 'js-cj-ir', datos: ' data-vista="compromisos" data-estado="vencido"' } }) +
+        kpiIntra({ i: 1, tono: 'naranja', titulo: 'Vencen esta semana', valor: semana.length, icono: 'calendario', icoSub: 'calendario', sub: 'Próximos 7 días', pie: 'Abiertos en total: <b>' + abiertos.length + '</b>', enlace: { texto: 'Ver abiertos', clase: 'js-cj-ir', datos: ' data-vista="compromisos" data-estado="pendiente"' } }) +
+        kpiIntra({ i: 2, tono: tonoProm === 'neutro' ? 'ok' : tonoProm, titulo: 'Cumplimiento de jefaturas', valor: prom === null ? '—' : Math.round(prom) + '%', icono: 'grafico', icoSub: 'check', sub: 'Promedio de las medidas', pie: 'Medidas: <b>' + medidas.length + ' de ' + (d.tarjetas || []).length + '</b>', marca: prom !== null && prom < 70 ? U.badge('En riesgo', 'critico') : prom !== null && prom < 90 ? U.badge('Atención', 'alerta') : '' }) +
+        kpiIntra({ i: 3, tono: 'primario', titulo: gestiona() ? 'Por resolver' : 'Borradores', valor: gestiona() ? reprogs + bloqs : borradores.length, icono: gestiona() ? 'reloj' : 'editar', icoSub: 'reloj', sub: gestiona() ? 'Reprog. ' + reprogs + ' · Bloqueos ' + bloqs : 'Aún no cuentan', pie: 'Borradores sin fecha: <b>' + borradores.length + '</b>', enlace: gestiona() ? { texto: 'Resolver', clase: 'js-cj-ir', datos: ' data-vista="resolver"' } : null }) +
+        '</div>';
+
+      // Bloque: estado de los compromisos (anillo)
+      var leyenda = '<ul class="cj2-ley">' + ORDEN_ESTADOS.map(function (e) {
+        return '<li><span class="cj2-punto sx2-tono-' + ESTADO[e][1] + '"></span>' + esc(ESTADO[e][0]) + '<b' + (e === 'vencido' && por[e] ? ' class="cj2-rojo"' : '') + '>' + (por[e] || 0) + '</b></li>';
+      }).join('') + '</ul>';
+      var asig = cu.asignaciones || {};
+      var cifras = '<div class="cj2-cifras"><div><span>Compromisos</span><b>' + (u.total || 0) + '</b><em>Únicos</em></div>' +
+        '<div><span>Asignaciones</span><b class="cj2-azul">' + (asig.total || 0) + '</b><em>Por persona</em></div>' +
+        '<div><span>Compartidos</span><b class="cj2-naranja">' + (asig.compartidos || 0) + '</b><em>Dos responsables</em></div></div>';
+      var bloqueEstados = bloque({ icono: 'diana', titulo: 'Estado de los compromisos', sub: 'Quincena ' + nombreQuincena(d.periodo),
+        accion: U.boton({ texto: 'Ver compromisos', icono: 'derecha', variante: 'secundario', sm: true, clase: 'js-cj-ir cj2-btn-borde', datos: { vista: 'compromisos', estado: '' } }),
+        cuerpo: cifras + '<div class="cj2-graf">' + anilloEstados(por) + leyenda + '</div>',
+        pie: (u.cuadra ? '<span class="cj2-cuadra">' + U.ico('check', 14) + ' Cuadra: ' + ORDEN_ESTADOS.map(function (e) { return por[e] || 0; }).join(' + ') + ' = ' + (u.total || 0) + '</span>' : U.badge('No cuadra', 'critico')) +
+          '<span class="sx2-tenue">' + esc(cu.leyenda || '') + '</span>' });
+
+      // Bloque: cumplimiento por jefatura (barras)
+      var filas = (d.tarjetas || []).map(function (x) {
+        var tono = tonoSemaforo(x.semaforo);
+        return '<button type="button" class="cj2-barra-fila js-cj-detalle" data-email="' + esc(x.persona_id) + '">' +
+          '<span class="cj2-barra-fila__nom">' + U.avatar({ nombre: x.nombre, email: x.persona_id }, 'xs') + esc(x.nombre) + '</span>' +
+          '<span class="cj2-barra-fila__barra"><span class="sx2-tono-' + tono + '" style="width:' + (x.sin_medicion ? 0 : Math.max(2, Math.min(100, x.pct_total_mostrado))) + '%"></span></span>' +
+          '<b class="cj2-barra-fila__pct sx2-tono-' + tono + '">' + (x.sin_medicion ? '<span class="sx2-tenue">Sin medición</span>' : pct(x.pct_total)) + '</b>' +
+          (x.vencidos ? '<span class="cj2-mini-venc">' + x.vencidos + ' venc.</span>' : '<span class="cj2-mini-venc cj2-mini-venc--0"></span>') + '</button>';
+      }).join('');
+      var bloqueJef = bloque({ icono: 'equipo', titulo: 'Cumplimiento por jefatura', sub: 'Toca una para ver su detalle de la reunión',
+        cuerpo: filas || U.vacio({ icono: 'equipo', titulo: 'Sin jefaturas en el módulo', texto: gestiona() ? 'Agrégalas en Ajustes › Personas.' : '' }),
+        pie: '<span class="cj2-ley-sem"><span class="cj2-punto sx2-tono-ok"></span>Verde ≥ 90 %<span class="cj2-punto sx2-tono-alerta"></span>Amarillo ≥ 70 %<span class="cj2-punto sx2-tono-critico"></span>Rojo</span>' +
+          ((d.responsables_sin_tarjeta || []).length ? '<span class="sx2-tenue">Sin tarjeta: ' + d.responsables_sin_tarjeta.map(function (x) { return esc(x.nombre) + ' (' + x.compromisos + ')'; }).join(', ') + '</span>' : '') });
+
+      // Tabla con pestañas
+      var deQ = todos.filter(function (c) { return c.quincena === periodo_ && c.estado !== 'borrador'; });
+      var pest = [
+        { id: 'quincena', texto: 'Compromisos de la quincena', icono: 'lista', lista: deQ },
+        { id: 'vencidos', texto: 'Vencidos', icono: 'alerta', lista: vencidos, rojo: true },
+        { id: 'semana', texto: 'Vencen esta semana', icono: 'calendario', lista: semana }
+      ];
+      var act = pest.filter(function (p) { return p.id === pestTablero_; })[0] || pest[0];
+      var tabs = '<nav class="cj2-ptabs">' + pest.map(function (p) {
+        return '<button type="button" class="cj2-ptab js-cj-ptab' + (p.id === act.id ? ' is-activa' : '') + '" data-id="' + p.id + '">' + U.ico(p.icono, 14) + esc(p.texto) +
+          '<span class="cj2-ptab__n' + (p.rojo && p.lista.length ? ' cj2-ptab__n--rojo' : '') + '">' + p.lista.length + '</span></button>';
+      }).join('') + '</nav>';
+      var orden = act.lista.slice().sort(function (a, b) { return (a.fecha_limite || '9') < (b.fecha_limite || '9') ? -1 : 1; });
+      var tabla = '<section class="cj2-tabla-card sx2-entra">' + tabs + (tablaCompromisos(orden, {}) || '<div class="cj2-vacio-tab">' + U.ico('check', 18) + ' Nada en esta lista.</div>') + '</section>';
+
+      marco('Tablero de cumplimiento', sub, navegadorQuincena() + (roles().admin ? U.boton({ texto: 'Nuevo compromiso', icono: 'nueva', variante: 'primario', clase: 'js-cj-nuevo' }) : ''),
+        errores + kpis + '<div class="cj2-bloques">' + bloqueEstados + bloqueJef + '</div>' + tabla);
     });
   }
+  function M7(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 7); return x.toISOString().slice(0, 10); }
   function siguienteDia(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10); }
 
   // ---------------------------------------------------------------- Detalle de una persona
@@ -233,7 +340,7 @@
       var cu = d.cuadratura;
       var cuadra = cu ? '<p class="cj2-nota">' + (cu.cuadra ? U.ico('check', 14) + ' Cuadra: ' : U.ico('alerta', 14) + ' No cuadra: ') + plural(cu.total, 'compromiso', 'compromisos') + ' de la quincena = ' +
         cu.en_calculo + ' en el cálculo + ' + cu.fuera_del_calculo + ' fuera' + (cu.fuera_del_calculo ? ' (' + Object.keys(cu.fuera_por_motivo || {}).filter(function (k) { return cu.fuera_por_motivo[k]; }).map(function (k) { return (FUERA[k] || k).toLowerCase() + ' ' + cu.fuera_por_motivo[k]; }).join(', ') + ')' : '') + '.</p>' : '';
-      var tabla = d.compromisos.length ? '<div class="cj2-tabla-env"><table class="cj2-tabla"><thead><tr><th>Código</th><th>Compromiso</th><th>Fecha</th><th>Estado</th><th class="cj2-num">Puntaje</th></tr></thead><tbody>' +
+      var tabla = d.compromisos.length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-tabla--intra"><thead><tr><th>Código</th><th>Compromiso</th><th>Fecha</th><th>Estado</th><th class="cj2-num">Puntaje</th></tr></thead><tbody>' +
         d.compromisos.map(filaCompromisoDetalle).join('') + '</tbody></table></div>' : U.vacio({ icono: 'check', titulo: 'Sin compromisos en esta quincena' });
       var equipo = d.equipo.length ? '<ul class="cj2-lista">' + d.equipo.map(function (e) {
         return '<li><span>' + esc(e.nombre) + '</span><b>' + (e.sin_datos ? '<span class="sx2-tenue">sin datos</span>' : pct(e.pct_persona)) + '</b></li>';
@@ -256,32 +363,10 @@
   }
 
   // ---------------------------------------------------------------- filas de compromisos
-  function filaCompromiso(c, opciones) {
-    var o = opciones || {};
-    var resp = c.responsables.map(function (x) { return esc(x.nombre) + (x.con_cuenta ? '' : ' <span class="sx2-tenue">(sin cuenta)</span>'); }).join(' y ');
-    var extra = [];
-    if (c.reprogramacion_pendiente) extra.push(U.badge('Reprogramación por aprobar', 'alerta'));
-    if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) extra.push(U.badge('Bloqueo por validar', 'alerta'));
-    if ((c.bloqueos || []).some(function (b) { return b.estado === 'VALIDADO'; })) extra.push(U.badge('Bloqueado', 'info'));
-    if (c.estado === 'borrador' && c.motivo_estado) extra.push('<span class="sx2-tenue">' + esc(c.motivo_estado) + '</span>');
-    var acciones = '';
-    if (o.propio && (c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido')) {
-      acciones = U.boton({ texto: 'Cerrar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id } }) +
-        U.boton({ texto: 'Avance', variante: 'fantasma', sm: true, clase: 'js-cj-avance', datos: { id: c.compromiso_id } }) +
-        (c.reprogramacion_pendiente ? '' : U.boton({ texto: 'Reprogramar', variante: 'fantasma', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } }));
-    }
-    return '<li class="cj2-item sx2-entra sx2-tono-' + (ESTADO[c.estado] || ['', 'neutro'])[1] + '">' +
-      '<button type="button" class="cj2-item__cuerpo js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' +
-        '<span class="cj2-item__fila"><span class="cj2-cod">' + esc(c.codigo) + '</span>' + estadoBadge(c.estado) + '<span class="cj2-item__fecha">' + U.ico('calendario', 13) + esc(fecha(c.fecha_limite)) + (c.fecha_limite_original ? ' <span class="sx2-tenue">(era ' + esc(fecha(c.fecha_limite_original)) + ')</span>' : '') + '</span></span>' +
-        '<span class="cj2-item__texto">' + esc(c.texto) + '</span>' +
-        (o.sinResponsable ? '' : '<span class="cj2-item__resp">' + U.ico('persona', 13) + resp + '</span>') +
-        (extra.length ? '<span class="cj2-item__extra">' + extra.join(' ') + '</span>' : '') +
-      '</button>' + (acciones ? '<span class="cj2-item__acc">' + acciones + '</span>' : '') + '</li>';
-  }
   function grupo(titulo, lista, tono, opciones, vacioTxt) {
     if (!lista.length && !vacioTxt) return '';
     return '<section class="cj2-grupo sx2-entra"><h2 class="cj2-grupo__tit">' + (tono ? '<span class="cj2-punto sx2-tono-' + tono + '"></span>' : '') + esc(titulo) + ' <span class="sx2-tenue">' + lista.length + '</span></h2>' +
-      (lista.length ? '<ul class="cj2-items">' + lista.map(function (c) { return filaCompromiso(c, opciones); }).join('') + '</ul>' : '<p class="sx2-tenue cj2-vacio-grupo">' + esc(vacioTxt) + '</p>') + '</section>';
+      (lista.length ? '<div class="cj2-tabla-card">' + tablaCompromisos(lista, opciones) + '</div>' : '<p class="sx2-tenue cj2-vacio-grupo">' + esc(vacioTxt) + '</p>') + '</section>';
   }
 
   // ---------------------------------------------------------------- Mis compromisos
@@ -294,11 +379,11 @@
       var d = r.data;
       var op = { propio: true, sinResponsable: true };
       var abiertos = d.vencidos.length + d.esta_semana.length + d.proximas.length + d.mas_adelante.length;
-      var kpis = '<div class="sx2-fila-kpis">' +
-        U.kpi({ i: 0, icono: 'alerta', tono: d.vencidos.length ? 'critico' : 'ok', etiqueta: 'Vencidos', valor: d.vencidos.length }) +
-        U.kpi({ i: 1, icono: 'calendario', tono: d.esta_semana.length ? 'alerta' : 'neutro', etiqueta: 'Vencen esta semana', valor: d.esta_semana.length }) +
-        U.kpi({ i: 2, icono: 'lista', tono: 'primario', etiqueta: 'Abiertos', valor: abiertos }) +
-        U.kpi({ i: 3, icono: 'check', tono: 'ok', etiqueta: 'Cerrados (15 días)', valor: d.cerrados_recientes.length }) + '</div>';
+      var kpis = '<div class="cj2-kpis">' +
+        kpiIntra({ i: 0, tono: 'critico', titulo: 'Vencidos', valor: d.vencidos.length, icono: 'alerta', icoSub: 'alerta', sub: d.vencidos.length ? 'Ciérralos con evidencia' : 'Nada vencido', pie: 'Restan puntaje hasta cerrarse' }) +
+        kpiIntra({ i: 1, tono: 'naranja', titulo: 'Vencen esta semana', valor: d.esta_semana.length, icono: 'calendario', icoSub: 'calendario', sub: 'Hasta el domingo', pie: 'Próximas 3 semanas: <b>' + d.proximas.length + '</b>' }) +
+        kpiIntra({ i: 2, tono: 'primario', titulo: 'Abiertos', valor: abiertos, icono: 'lista', icoSub: 'reloj', sub: 'Pendientes y en curso', pie: 'En borrador: <b>' + d.borradores.length + '</b>' }) +
+        kpiIntra({ i: 3, tono: 'ok', titulo: 'Cerrados', valor: d.cerrados_recientes.length, icono: 'check', icoSub: 'check', sub: 'Últimos 15 días', pie: 'Con evidencia adjunta' }) + '</div>';
       var cuerpo = kpis +
         (abiertos ? '' : U.vacio({ icono: 'check', titulo: 'Nada pendiente', texto: 'No tienes compromisos abiertos.' })) +
         grupo('Vencidos', d.vencidos, 'critico', op) +
@@ -328,7 +413,7 @@
       var filtros = '<div class="cj2-filtros">' +
         (gestiona() || roles().jefatura ? '<select class="sx2-input js-cj-persona" aria-label="Persona">' + opcionesPersonas(filtro_.persona, false, 'Todas las personas') + '</select>' : '') +
         '<input class="sx2-input js-cj-buscar" type="search" placeholder="Buscar por código o texto" value="' + esc(filtro_.texto) + '"></div>';
-      var lista = d.compromisos.length ? '<ul class="cj2-items">' + d.compromisos.map(function (c) { return filaCompromiso(c, {}); }).join('') + '</ul>' :
+      var lista = d.compromisos.length ? '<div class="cj2-tabla-card">' + tablaCompromisos(d.compromisos, {}) + '</div>' :
         U.vacio({ icono: 'lista', titulo: 'Sin compromisos', texto: filtro_.estado || filtro_.persona || filtro_.texto ? 'Nada con este filtro.' : (roles().admin ? 'Regístralos con «Nuevo compromiso» o cárgalos en Ajustes › Carga inicial.' : '') });
       var acciones = roles().admin ? U.boton({ texto: 'Nuevo compromiso', icono: 'nueva', variante: 'primario', clase: 'js-cj-nuevo' }) : '';
       marco(titulo, 'Un compromiso existe una sola vez: si es de dos personas, cuenta para cada una pero se cierra una vez.', acciones, filtros + chips + cuadre + lista);
@@ -390,7 +475,7 @@
           '<td>' + (p.jefatura_email ? esc(nombreDe(p.jefatura_email)) : '<span class="sx2-tenue">—</span>') + '</td>' +
           '<td>' + (roles().admin ? U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', variante: 'fantasma', sm: true, clase: 'js-cj-persona-ed', datos: { email: p.email } }) : '') + '</td></tr>';
       }).join('');
-      var tablaPersonas = personas().length ? '<div class="cj2-tabla-env"><table class="cj2-tabla"><thead><tr><th>Persona</th><th>Cargo</th><th>Rol</th><th>Cuenta</th><th>Su jefatura (organigrama)</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' :
+      var tablaPersonas = personas().length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-tabla--intra"><thead><tr><th>Persona</th><th>Cargo</th><th>Rol</th><th>Cuenta</th><th>Su jefatura (organigrama)</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' :
         '<p class="sx2-tenue">Todavía no hay nadie en el módulo.</p>';
       var v = cfg && cfg.valores;
       var params = v ? '<dl class="cj2-dl">' +
@@ -675,6 +760,8 @@
       periodo_ = paso === 0 ? ini_.quincena.id : idQuincena(periodo_, paso);
       pintar(); return;
     }
+    if ((b = ev.target.closest('.js-cj-ptab'))) { pestTablero_ = b.getAttribute('data-id'); pintar(); return; }
+    if ((b = ev.target.closest('.js-cj-ir'))) { vista_ = b.getAttribute('data-vista'); if (b.hasAttribute('data-estado')) filtro_.estado = b.getAttribute('data-estado') || ''; detalle_ = ''; pintar(); window.scrollTo(0, 0); return; }
     if ((b = ev.target.closest('.js-cj-detalle'))) { detalle_ = b.getAttribute('data-email'); pintar(); window.scrollTo(0, 0); return; }
     if (ev.target.closest('.js-cj-volver')) { detalle_ = ''; pintar(); return; }
     if (ev.target.closest('.js-cj-imprimir')) { window.print(); return; }
