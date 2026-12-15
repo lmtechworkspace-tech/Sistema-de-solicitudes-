@@ -92,6 +92,21 @@ test('contratista nuevo: solo en la base, o creado y habilitado de una vez', asy
   r = await staff(db, SUPER, 'portalAdmGuardarFicha', { datos: { razon_social: 'Otra', rut: rut('78123456') } });
   assert.equal(r.status, 400, 'el RUT no se repite');
 
+  // Sin RUT por ahora: solo si se pide expresamente, sin repetir razón social, y el RUT se completa después.
+  r = await staff(db, SUPER, 'portalAdmGuardarFicha', { datos: { razon_social: 'Taller Sin Papeles SpA' } });
+  assert.equal(r.status, 400, 'sin pedirlo, el RUT sigue siendo obligatorio');
+  r = await staff(db, SUPER, 'portalAdmGuardarFicha', { datos: { razon_social: 'Taller Sin Papeles SpA', sin_rut: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.data.contratista.cliente_id, 'CLI-SINRUT');
+  assert.equal(r.body.data.contratista.rut, '');
+  r = await staff(db, SUPER, 'portalAdmGuardarFicha', { datos: { razon_social: 'TALLER SIN PAPELES SPA', sin_rut: true } });
+  assert.equal(r.status, 400, 'sin RUT no se repite la razón social');
+  r = await staff(db, SUPER, 'portalAdmGuardarFicha', { datos: { razon_social: 'Otro Taller SpA', sin_rut: true } });
+  assert.equal(r.body.data.contratista.cliente_id, 'CLI-SINRUT-2');
+  r = await staff(db, SUPER, 'portalAdmGuardarFicha', { cliente_id: 'CLI-SINRUT', cambios: { rut: rut('79333444') } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(cat(db).find((c) => c.cliente_id === 'CLI-SINRUT').rut, rut('79333444').replace(/^(\d{2})(\d{3})(\d{3})/, '$1.$2.$3'), 'el RUT se completa después');
+
   // Habilitar uno nuevo: si el encargado no es del área, no se crea nada.
   const antes = cat(db).length;
   r = await staff(db, SUPER, 'portalAdmGuardarCliente', { nuevo: { razon_social: 'Obras Norte SpA', rut: rut('79111222') }, servicios: ['RRHH'], encargados: { RRHH: 'nadie@x.cl' } });

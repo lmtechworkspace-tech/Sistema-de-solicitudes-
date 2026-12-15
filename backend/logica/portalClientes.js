@@ -786,10 +786,12 @@ function fichaPublica_(c, perfiles) {
     activo: v_(c.activo) || c.activo === '' || c.activo == null, portal: p ? (v_(p.habilitado) ? 'HABILITADO' : 'DESHABILITADO') : '' };
 }
 /** Revisa un campo de la ficha; devuelve [valor limpio] o un error de validación. */
-function validarCampoFicha_(db, campo, valor, clienteId) {
+function validarCampoFicha_(db, campo, valor, clienteId, opciones) {
   const def = CAMPOS_FICHA[campo];
   let v = txt_(valor, def[1]);
   if (campo === 'razon_social' && !v) return errorValidacion(campo, 'La razón social no puede quedar vacía.');
+  // Una ficha NUEVA puede quedar «sin RUT por ahora» solo si se pide expresamente (sin_rut); el RUT se completa al editarla.
+  if (campo === 'rut' && !v && opciones && opciones.sinRut) return [''];
   if (campo === 'rut') {
     if (!rutValido_(v)) return errorValidacion(campo, 'Ese RUT no es válido. Revísalo.');
     const otro = leer_(db, 'CAT_CLIENTES').find((c) => c.cliente_id !== clienteId && rutNorm_(c.rut) === rutNorm_(v));
@@ -801,7 +803,7 @@ function validarCampoFicha_(db, campo, valor, clienteId) {
 }
 function nuevoClienteId_(db, rut) {
   const ids = {}; leer_(db, 'CAT_CLIENTES').forEach((c) => { ids[c.cliente_id] = true; });
-  const base = 'CLI-' + rutNorm_(rut).slice(0, -1);
+  const base = rutNorm_(rut) ? 'CLI-' + rutNorm_(rut).slice(0, -1) : 'CLI-SINRUT';
   let id = base, n = 2;
   while (ids[id]) id = base + '-' + (n++);
   return id;
@@ -810,9 +812,15 @@ function nuevoClienteId_(db, rut) {
 function crearFicha_(db, datos, contexto) {
   const fila = { estado: 'ACTIVO', bloqueo: '', activo: true };
   for (const campo of Object.keys(CAMPOS_FICHA)) {
-    const r = validarCampoFicha_(db, campo, datos[campo], '');
+    const r = validarCampoFicha_(db, campo, datos[campo], '', { sinRut: datos.sin_rut === true });
     if (r._validationError) return r;
     fila[campo] = r[0];
+  }
+  if (!fila.rut) {
+    // Sin RUT no se puede detectar el repetido por RUT: la razón social no puede estar ya en la base.
+    const n = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const otro = leer_(db, 'CAT_CLIENTES').find((c) => n(c.razon_social) === n(fila.razon_social));
+    if (otro) return errorValidacion('razon_social', 'Ya hay un contratista con esa razón social (' + otro.cliente_id + ').');
   }
   fila.cliente_id = nuevoClienteId_(db, fila.rut);
   agregarFila_(db, 'CAT_CLIENTES', fila);
