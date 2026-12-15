@@ -67,15 +67,15 @@
       fila('Margen del mes', mg, 'fin4-res', '', true) +
       sec('Fondos de clientes (no son de la empresa)', 'caja') + fila('Recibido de clientes', d.fondos.recibido, '', 'info') + fila('Pagado por cuenta de clientes', d.fondos.pagado, '', 'info') + fila('Lo que sobró, cobrado como honorario', d.fondos.honorario, '', 'ok') + fila('Lo que sobró, a favor del cliente', d.fondos.a_favor, '', 'info') +
       sec('Otros (no son ingreso ni gasto)', 'capas') + fila('Traspasos entre cuentas', d.otros.traspasos, '', 'neutro') + fila('Préstamos recibidos', d.otros.prestamos_entran, '', 'neutro') + fila('Devoluciones de préstamos', d.otros.prestamos_salen, '', 'neutro') + fila('Aportes de socios', d.otros.aportes || {}, '', 'neutro') + fila('Sin completar', d.otros.sin_completar, '', 'alerta');
-    var comparar = rep_.flujoVista === 'comparar', proy = rep_.flujoVista === 'proyectos', prest = rep_.flujoVista === 'prestamos';
+    var comparar = rep_.flujoVista === 'comparar', proy = rep_.flujoVista === 'proyectos', prest = rep_.flujoVista === 'prestamos', grupo = rep_.flujoVista === 'grupo';
     paginaVista('flujo', x.cab('flujo') + '<div class="sx2-pagina__cuerpo fin4 fin5">' +
       '<div class="fin5-barra fin5-entra" style="--i:0">' + selectorMes('js-f4-hasta', rep_.hasta, ultimosMeses(18), 'Hasta') +
         '<div class="fin5-seg" role="group" aria-label="Meses">' + [3, 6, 12].map(function (n) { return '<button type="button" class="js-f5-nmeses" data-n="' + n + '" aria-pressed="' + (n === rep_.meses) + '">' + n + ' meses</button>'; }).join('') + '</div>' +
         '<label class="fin5-select">' + U.ico('caja', 15) + '<select class="js-f4-flujo-cuenta" aria-label="Cuenta"><option value="">Todas las cuentas</option>' + (d.cuentas || []).map(function (c) { return '<option value="' + H.txt(c.id) + '"' + (c.id === d.cuenta_ref ? ' selected' : '') + '>' + H.txt(c.nombre) + '</option>'; }).join('') + '</select></label>' +
         (d.cuenta_ref ? '' : '<label class="fin5-select">' + U.ico('empresa', 15) + '<select class="js-f4-empresa" aria-label="Empresa"><option value="">Todo el grupo</option>' + d.empresas.map(function (e) { return '<option' + (e === rep_.empresa ? ' selected' : '') + '>' + H.txt(e) + '</option>'; }).join('') + '</select></label>') +
-        U.segmento([{ id: 'real', texto: 'Real', icono: 'tabla' }, { id: 'comparar', texto: 'Proyectado vs real', icono: 'diana' }, { id: 'proyectos', texto: 'Proyectos', icono: 'bandera' }, { id: 'prestamos', texto: 'Préstamos y aportes', icono: 'dinero' }], rep_.flujoVista, 'js-f5-flujo-vista') +
-      '</div>' + (comparar ? flujoComparar(d, ti, te) + '</div>' : proy ? proyectosHtml() + '</div>' : prest ? prestamosHtml() + '</div>' : '') +
-      (comparar || proy || prest ? '' : '<section class="fin5-kpis" aria-label="Totales del período">' +
+        U.segmento([{ id: 'real', texto: 'Real', icono: 'tabla' }, { id: 'comparar', texto: 'Proyectado vs real', icono: 'diana' }, { id: 'proyectos', texto: 'Proyectos', icono: 'bandera' }, { id: 'grupo', texto: 'Entre empresas', icono: 'empresa' }, { id: 'prestamos', texto: 'Préstamos y aportes', icono: 'dinero' }], rep_.flujoVista, 'js-f5-flujo-vista') +
+      '</div>' + (comparar ? flujoComparar(d, ti, te) + '</div>' : proy ? proyectosHtml() + '</div>' : prest ? prestamosHtml() + '</div>' : grupo ? grupoHtml() + '</div>' : '') +
+      (comparar || proy || prest || grupo ? '' : '<section class="fin5-kpis" aria-label="Totales del período">' +
         H.kpi({ clave: 'fl-i', t: 'Ingresos', v: tI, ico: 'tendencia', tono: 'ok', sub: M.length + ' meses' }, 1) + H.kpi({ clave: 'fl-e', t: 'Egresos', v: -tE, ico: 'dinero', tono: 'critico', sub: 'gastos con plan de cuenta' }, 2) +
         H.kpi({ clave: 'fl-m', t: 'Margen', v: tM, ico: 'destello', tono: 'acento', sub: tI ? Math.round(tM / tI * 100) + '% de los ingresos' : '' }, 3) + H.kpi({ clave: 'fl-f', t: 'Fondos de clientes', v: tot(d.fondos.recibido), ico: 'caja', tono: 'info', sub: 'recibidos (aparte)' }, 4) +
       '</section>' +
@@ -204,6 +204,40 @@
             return '<tr><td class="fin2-num">' + H.txt(H.corta(m.fecha) + '-' + String(m.fecha).slice(2, 4)) + '</td><td>' + H.txt(m.tipo === 'entra' ? 'Préstamo recibido' : m.tipo === 'devuelve' ? 'Devolución' : 'Aporte') + '</td><td>' + H.txt(m.cuenta) + '</td><td class="fin4-n ' + (m.monto < 0 ? 'fin2-neg' : 'fin2-pos') + '">' + H.plata(m.monto) + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="fin5-nota">Sin movimientos en la planilla todavía.</p>') +
           (g.vencido ? '<div class="fin5-aviso fin5-aviso--alerta">' + U.ico('alerta', 15) + '<span>Pasó la fecha acordada y faltan ' + H.plata(g.saldo) + ' por devolver.</span></div>' : '') +
+        '</article>';
+      }).join('') + '</div>' + como;
+  }
+  // B2 (15-12-2026) · Cuenta corriente entre empresas del grupo: préstamos y lo pagado por cuenta de otra empresa.
+  function pedirGrupo() {
+    H.x_.api('finanzasEntreEmpresas', {}).then(function (r) {
+      if (!r || !r.ok) { H.error(r, 'No se pudo calcular la cuenta entre empresas.'); return; }
+      rep_.grupo = r.data; if (rep_.flujoVista === 'grupo') pintarFlujo();
+    });
+  }
+  function fechaCorta(f) { return f ? H.corta(f) + '-' + String(f).slice(2, 4) : ''; }
+  function grupoHtml() {
+    if (!rep_.grupo) { pedirGrupo(); return U.esqueleto('tabla', 6); }
+    var d = rep_.grupo, T = d.totales;
+    var como = '<p class="fin5-nota">' + U.ico('info', 13) + ' ' + H.txt(d.como) + '</p>';
+    if (!d.empresas.length) return '<div class="fin5-vacio fin5-entra"><span class="fin5-vacio__ico">' + U.ico('empresa', 26) + '</span><h3>No hay movimientos entre empresas</h3><p>' + H.txt(d.como) + '</p></div>';
+    return '<section class="fin5-kpis" aria-label="Cuenta entre empresas">' +
+        H.kpi({ clave: 'ge-d', t: 'Le deben', v: T.le_deben, ico: 'reloj', tono: T.le_deben ? 'alerta' : 'ok', sub: 'empresas del grupo que deben' }, 1) +
+        H.kpi({ clave: 'ge-p', t: 'Debe a otras', v: T.debe, ico: 'dinero', tono: 'neutro', sub: 'lo que entró y hay que devolver' }, 2) +
+        H.kpi({ clave: 'ge-n', t: 'Neto', v: -T.neto, ico: 'capas', tono: 'acento', sub: T.neto <= 0 ? 'a favor de la cuenta' : 'en contra de la cuenta' }, 3) +
+      '</section>' +
+      (T.sin_verificar ? '<div class="fin5-aviso fin5-aviso--info">' + U.ico('info', 15) + '<span>' + T.sin_verificar + ' movimiento(s) todavía esperan la cartola: el saldo puede cambiar.</span></div>' : '') +
+      '<div class="fin5-proy-lista">' + d.empresas.map(function (g, k) {
+        var debe = g.saldo < 0, txtSaldo = debe ? g.empresa + ' le debe a ' + g.de : g.saldo > 0 ? g.de + ' le debe a ' + g.empresa : 'Al día';
+        var est = !g.saldo ? ['Al día', 'ok'] : g.dias > 60 ? ['Más de 60 días', 'critico'] : g.dias > 30 ? ['Más de 30 días', 'alerta'] : ['Reciente', 'info'];
+        return '<article class="fin5-card fin5-proy fin5-entra" style="--i:' + (k + 4) + '"><header class="fin5-card__cab"><div><h2>' + H.txt(g.empresa) + ' ' + U.badge(est[0], est[1]) + '</h2><small class="fin5-tenue">' +
+            H.txt(txtSaldo + (g.desde && g.saldo ? ' · desde el ' + fechaCorta(g.desde) + ' (' + g.dias + ' días)' : '') + (g.ultimo_pago ? ' · último pago recibido ' + fechaCorta(g.ultimo_pago) : ' · nunca ha devuelto')) + '</small></div></header>' +
+          '<div class="fin5-proy__meta"><div><small>Saldo</small><b class="' + (debe ? 'fin2-neg' : '') + '">' + H.plata(Math.abs(g.saldo)) + '</b><span>salió ' + H.plata(g.salio) + ' · entró ' + H.plata(g.entro) + '</span></div></div>' +
+          '<table class="fin4-tab fin5-proy__cli"><thead><tr><th>De qué</th><th class="fin4-n">Salió</th><th class="fin4-n">Entró</th><th class="fin4-n">Saldo</th></tr></thead><tbody>' + g.conceptos.map(function (c) {
+            return '<tr><td>' + H.txt(c.concepto) + ' <small class="fin5-tenue">(' + c.n + ')</small></td><td class="fin4-n">' + H.plata(c.salio) + '</td><td class="fin4-n">' + H.plata(c.entro) + '</td><td class="fin4-n ' + (c.saldo < 0 ? 'fin2-neg' : 'fin2-pos') + '">' + H.plata(c.saldo) + '</td></tr>';
+          }).join('') + '</tbody></table>' +
+          '<details class="fin2-p"><summary>Ver los ' + g.movimientos.length + ' movimientos</summary><table class="fin4-tab fin5-proy__cli"><thead><tr><th>Fecha</th><th>De qué</th><th>Detalle</th><th class="fin4-n">Monto</th></tr></thead><tbody>' + g.movimientos.map(function (m) {
+            return '<tr><td class="fin2-num">' + H.txt(fechaCorta(m.fecha)) + (m.verificado ? '' : ' ' + U.badge('sin cartola', 'neutro')) + '</td><td>' + H.txt(m.concepto) + '</td><td>' + H.txt(m.nota || m.nombre || m.glosa) + '</td><td class="fin4-n ' + (m.monto < 0 ? 'fin2-neg' : 'fin2-pos') + '">' + H.plata(m.monto) + '</td></tr>';
+          }).join('') + '</tbody></table></details>' +
         '</article>';
       }).join('') + '</div>' + como;
   }

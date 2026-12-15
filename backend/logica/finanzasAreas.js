@@ -41,7 +41,7 @@ const POR_AREA = {
     'finanzasRobotBciUltimo', 'finanzasRobotBciArchivo', 'finanzasTraidos', 'finanzasTraidoArchivo', 'finanzasTraidoMarcar'],
   INFORMES: ['finanzasInforme', 'finanzasExportar', 'finanzasDescargarRespaldo'],
   FLUJO: ['finanzasHojaFlujo', 'finanzasFinanciamiento', 'finanzasGuardarMetaProyecto', 'finanzasPresupuesto', 'finanzasGuardarPresupuesto',
-    'finanzasAprobarPresupuesto', 'finanzasPrestamosSocios', 'finanzasGuardarPrestamista', 'finanzasProyectos', 'finanzasGuardarProyecto'],
+    'finanzasAprobarPresupuesto', 'finanzasPrestamosSocios', 'finanzasGuardarPrestamista', 'finanzasEntreEmpresas', 'finanzasProyectos', 'finanzasGuardarProyecto'],
   SALDOS: ['finanzasHojaClientes', 'finanzasLibroClientes', 'finanzasRevisarAperturas', 'finanzasProponerAperturas'],
   COBRANZA: ['finanzasHojaCobranza', 'finanzasDeudas', 'finanzasGuardarDeuda', 'finanzasBorrarDeuda', 'finanzasImportarDeudas',
     'finanzasPanoramaClientes', 'finanzasFacturas', 'finanzasRevisarVentas', 'finanzasImportarVentas', 'finanzasCotejoSiiResumen',
