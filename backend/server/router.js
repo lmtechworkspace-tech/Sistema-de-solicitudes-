@@ -723,6 +723,10 @@ const ACCIONES = {
   cmpCerrarPeriodo: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cerrarPeriodo(db, data, contexto),
   cmpPromedioTrimestral: (db, data, contexto) => require('../logica/cumplimientoJefaturas').promedioTrimestral(db, data, contexto),
   cmpBitacora: (db, data, contexto) => require('../logica/cumplimientoJefaturas').bitacora(db, data, contexto),
+  cmpDerivarCompromiso: (db, data, contexto) => require('../logica/cumplimientoJefaturas').derivarCompromiso(db, data, contexto),
+  cmpReuniones: (db, data, contexto) => require('../logica/cumplimientoJefaturas').reuniones(db, data, contexto),
+  cmpCrearVarios: (db, data, contexto) => require('../logica/cumplimientoJefaturas').crearVarios(db, data, contexto),
+  cmpTraerMinuta: (db, data, contexto) => require('../logica/cumplimientoJefaturas').traerMinuta(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Derivación a comercial de una minuta (podcast): Word editable / PDF.
   getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),

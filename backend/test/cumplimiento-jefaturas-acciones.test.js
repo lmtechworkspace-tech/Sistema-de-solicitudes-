@@ -263,3 +263,144 @@ test('A09 · parámetros: un cambio aplica desde la quincena siguiente y solo co
   assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q2' }, ctx(ADMIN)).valores.semaforo.base, 'mostrado');
   assert.equal(C.getConfig(db, { periodo_id: '2026-12-Q1' }, ctx(ADMIN)).valores.semaforo.base, 'decimal', 'la quincena en curso no cambia');
 });
+
+test('A10 · recordatorios de las 08:00: vence hoy, en 2 días y venció ayer; uno por persona, nada a quien no tiene nada', () => {
+  const N = require('../logica/notificaciones');
+  const original = N.enviarCorreoModulo;
+  const enviados = [];
+  N.enviarCorreoModulo = (db, o) => { enviados.push(o); return Promise.resolve({ enviado: true }); };
+  try {
+    const db = crearDb();
+    const A = ctx(ADMIN);
+    C.crearCompromiso(db, { texto: 'Matriz de riesgos', responsables: [ANA], fecha_limite: '2026-12-15' }, A); // vence hoy
+    C.crearCompromiso(db, { texto: 'Informe de visitas', responsables: [ANA], fecha_limite: '2026-12-17' }, A); // en 2 días
+    C.crearCompromiso(db, { texto: 'Planilla de turnos', responsables: [PEDRO], fecha_limite: '2026-12-14' }, A); // venció ayer
+    C.crearCompromiso(db, { texto: 'Cotización lejana', responsables: [HER], fecha_limite: '2026-12-29' }, A); // nada que avisar
+    const cerrado = C.crearCompromiso(db, { texto: 'Ya cerrado', responsables: [LIS], fecha_limite: '2026-12-15' }, A);
+    C.cerrarCompromiso(db, { compromiso_id: cerrado.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'https://drive/x' } }, ctx(LIS));
+    C.procesoDiario(db, enChile('2026-12-15T00:10:00')());
+    const r = C.recordatoriosDiarios(db, enChile('2026-12-15T08:00:00')());
+    assert.deepEqual(r.enviados.map((x) => x.email).sort(), [ANA, PEDRO].sort(), 'solo quien tiene algo que vence o venció');
+    const ana = enviados.find((o) => o.destinatario === ANA);
+    assert.match(ana.cuerpo, /Vence hoy:[\s\S]*Matriz de riesgos/);
+    assert.match(ana.cuerpo, /Vence en 2 días:[\s\S]*Informe de visitas/);
+    assert.equal(ana.solicitudId, 'CMP_RECORDATORIO:' + ANA + ':2026-12-15', 'clave diaria: repetirlo el mismo día no duplica');
+    assert.match(enviados.find((o) => o.destinatario === PEDRO).cuerpo, /Venció ayer[\s\S]*Planilla de turnos/);
+    assert.ok(!enviados.some((o) => o.destinatario === LIS || o.destinatario === HER));
+  } finally {
+    N.enviarCorreoModulo = original;
+  }
+});
+
+test('A11 · la evidencia pide un enlace o un comentario (no hay subida de archivos)', () => {
+  const db = crearDb();
+  const c = C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-18' }, ctx(ADMIN));
+  const r = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'enlace', contenido: '' } }, ctx(ANA));
+  assert.match(r.message, /enlace/);
+  assert.doesNotMatch(r.message, /un archivo,/);
+});
+
+test('A12 · el promedio trimestral trae el historial de quincenas congeladas de la persona', () => {
+  const db = crearDb();
+  const c = C.crearCompromiso(db, { texto: 'Matriz', responsables: [LIS], fecha_limite: '2026-12-15' }, ctx(ADMIN));
+  C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Entregada en la reunión' } }, ctx(LIS));
+  C.procesoDiario(db, enChile('2026-12-16T09:30:00')());
+  relojEn('2026-12-16T10:00:00');
+  const p = C.promedioTrimestral(db, { persona_email: LIS }, ctx(LIS));
+  assert.equal(p.historial.length, 1);
+  assert.equal(p.historial[0].periodo_id, '2026-12-Q1');
+  assert.equal(p.historial[0].pct_total_mostrado, 100);
+  assert.ok(C.promedioTrimestral(db, { persona_email: LIS }, ctx(HER))._forbidden, 'otra jefatura no lo ve');
+});
+
+// ---------------------------------------------------------------- tareas (2026-12-15)
+function conCorreos(fn) {
+  const N = require('../logica/notificaciones');
+  const original = N.enviarCorreoModulo;
+  const enviados = [];
+  N.enviarCorreoModulo = (db, o) => { enviados.push(o); return Promise.resolve({ enviado: true }); };
+  try { return fn(enviados); } finally { N.enviarCorreoModulo = original; }
+}
+
+test('A13 · agregar las tareas de una reunión: valida todo antes, crea todas y avisa a cada uno', () => conCorreos((enviados) => {
+  const db = crearDb();
+  assert.ok(C.crearVarios(db, { origen_ref: 'Reunión semanal 18-12', tareas: [{ texto: 'Cotizar', responsables: [ANA] }] }, ctx(LIS))._forbidden, 'solo el administrador');
+  const malo = C.crearVarios(db, { origen_ref: 'Reunión semanal 18-12', tareas: [
+    { texto: 'Enviar la cotización a Precon', responsables: [LIS], fecha_limite: '2026-12-18' },
+    { texto: 'Algo', responsables: [], fecha_limite: '2026-12-10' }
+  ] }, ctx(ADMIN));
+  assert.equal(malo.codigo, 'LINEAS_CON_ERROR');
+  assert.match(malo.message, /Línea 2/);
+  assert.equal(C.listarCompromisos(db, {}, ctx(ADMIN)).compromisos.length, 0, 'con un error no se crea ninguna');
+  const ok = C.crearVarios(db, { origen_ref: 'Reunión semanal 18-12', tareas: [
+    { texto: 'Enviar la cotización a Precon', responsables: [LIS], fecha_limite: '2026-12-18' },
+    { texto: 'Entregar el informe de visitas', responsables: [ANA, LIS], fecha_limite: '2026-12-22' },
+    { texto: 'Definir el plan de salida a terreno', responsables: [HER] }
+  ] }, ctx(ADMIN));
+  assert.equal(ok.creadas.length, 3);
+  assert.equal(ok.creadas[2].estado, 'borrador', 'sin fecha queda en borrador');
+  const lista = C.listarCompromisos(db, {}, ctx(ADMIN)).compromisos;
+  assert.ok(lista.every((v) => v.origen_ref === 'Reunión semanal 18-12'));
+  assert.deepEqual(enviados.map((o) => o.destinatario).sort(), [ANA, HER, LIS].sort(), 'un correo por persona');
+  assert.match(enviados.find((o) => o.destinatario === LIS).asunto, /2 tareas nuevas/);
+}));
+
+test('A14 · derivar: el responsable la pasa a otra persona; lo vencido no se deriva; avisa a quien la recibe', () => conCorreos((enviados) => {
+  const db = crearDb();
+  const c = C.crearCompromiso(db, { texto: 'Entregar la planificación 2027', responsables: [HER], fecha_limite: '2026-12-18' }, ctx(ADMIN));
+  assert.ok(C.derivarCompromiso(db, { compromiso_id: c.compromiso_id, a_email: LIS, motivo: 'vacaciones' }, ctx(ANA))._forbidden, 'otro no la deriva');
+  assert.ok(C.derivarCompromiso(db, { compromiso_id: c.compromiso_id, a_email: LIS, motivo: '' }, ctx(HER))._validationError, 'pide motivo');
+  const v = C.derivarCompromiso(db, { compromiso_id: c.compromiso_id, a_email: LIS, motivo: 'Vacaciones del 21-12 al 4-01' }, ctx(HER));
+  assert.deepEqual(v.responsables.map((x) => x.email), [LIS]);
+  assert.ok(bitacoraDe(db, c.compromiso_id).some((b) => b.accion === 'derivar'));
+  assert.ok(enviados.some((o) => o.destinatario === LIS && /derivaron/.test(o.asunto)));
+  const vieja = C.crearCompromiso(db, { texto: 'Listado de OT', responsables: [HER], fecha_limite: '2026-12-14' }, ctx(ADMIN));
+  C.procesoDiario(db, enChile('2026-12-15T00:10:00')());
+  relojEn('2026-12-15T10:00:00');
+  assert.match(C.derivarCompromiso(db, { compromiso_id: vieja.compromiso_id, a_email: LIS, motivo: 'vacaciones' }, ctx(HER)).message, /vencida ya contó/);
+}));
+
+test('A15 · conteos por persona y por reunión, y el detalle trae todas sus tareas', () => {
+  const db = crearDb();
+  const A = ctx(ADMIN);
+  const a = C.crearCompromiso(db, { texto: 'Listado de OT', responsables: [HER], fecha_limite: '2026-12-14', origen_ref: 'Reunión 14-12' }, A);
+  const b = C.crearCompromiso(db, { texto: 'Planificación 2027', responsables: [HER], fecha_limite: '2026-12-15', origen_ref: 'Reunión 14-12' }, A);
+  C.crearCompromiso(db, { texto: 'Demos de Gestión Integral', responsables: [HER], fecha_limite: '2026-12-29', origen_ref: 'Reunión 14-12' }, A);
+  C.crearCompromiso(db, { texto: 'Informe de herramientas', responsables: [HER], origen_ref: 'Reunión 11-12' }, A);
+  C.cerrarCompromiso(db, { compromiso_id: b.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Entregada al Director' } }, ctx(HER));
+  C.procesoDiario(db, enChile('2026-12-15T00:10:00')());
+  relojEn('2026-12-15T10:00:00');
+  assert.ok(a);
+  const t = C.tablero(db, {}, ctx(DIRECTOR));
+  const her = t.tarjetas.find((x) => x.persona_id === HER);
+  assert.deepEqual([her.tareas.total, her.tareas.cumplidas, her.tareas.atrasadas, her.tareas.por_venir, her.tareas.sin_fecha], [4, 1, 1, 1, 1]);
+  assert.equal(her.tareas.pct, 50, 'a tiempo 100 + vencido 0 → 50');
+  assert.equal(t.tareas.total, 4);
+  const det = C.detalleJefatura(db, { persona_email: HER }, ctx(LIS));
+  assert.equal(det.tareas.length, 4, 'otra jefatura ve todas sus tareas en la reunión');
+  const reu = C.reuniones(db, {}, ctx(ADMIN));
+  const r14 = reu.reuniones.find((x) => x.nombre === 'Reunión 14-12');
+  assert.deepEqual([r14.conteo.total, r14.conteo.cumplidas, r14.conteo.atrasadas], [3, 1, 1]);
+  assert.ok(reu.reuniones.some((x) => x.nombre === 'Reunión 11-12'));
+});
+
+test('A16 · traer los acuerdos de una minuta: solo con responsable del módulo, sin repetir y sin lo ya hecho', () => conCorreos(() => {
+  const db = crearDb();
+  agregarFila_(db, 'MINUTAS', { minuta_id: 'M1', correlativo: 'MIN-2026-04', titulo: 'Reunión semanal', fecha: '2026-12-11', activa: true });
+  [
+    { compromiso_id: 'K1', numero: 1, texto: 'Enviar la cotización a Precon', responsables: [{ email: LIS, nombre: 'Lisseth' }], fecha_limite: '2026-12-18' },
+    { compromiso_id: 'K2', numero: 2, texto: 'Comprar la pizarra', responsables: [{ nombre: 'Marisol' }], fecha_limite: '2026-12-18' },
+    { compromiso_id: 'K3', numero: 3, texto: 'Catálogo terminado', responsables: [{ email: LIS }], fecha_limite: '2026-12-12', hecho_en: '2026-12-12T10:00:00Z' },
+    { compromiso_id: 'K4', numero: 4, texto: 'Plan de salida a terreno', responsables: [{ email: HER }, { email: ANA }] }
+  ].forEach((c) => agregarFila_(db, 'MINUTA_COMPROMISOS', Object.assign({ minuta_id: 'M1', activa: true }, c)));
+  const lista = C.reuniones(db, {}, ctx(ADMIN)).minutas;
+  assert.deepEqual([lista[0].correlativo, lista[0].acuerdos, lista[0].ya_traidos], ['MIN-2026-04', 4, 0]);
+  const sim = C.traerMinuta(db, { minuta_id: 'M1', simular: true }, ctx(ADMIN));
+  assert.equal(sim.a_traer.length, 2);
+  assert.equal(sim.omitidos.length, 2);
+  const r = C.traerMinuta(db, { minuta_id: 'M1' }, ctx(ADMIN));
+  assert.equal(r.creadas.length, 2);
+  assert.equal(r.origen_ref, 'MIN-2026-04 · Reunión semanal · 2026-12-11');
+  assert.equal(C.traerMinuta(db, { minuta_id: 'M1' }, ctx(ADMIN)).creadas.length, 0, 'traerla de nuevo no duplica');
+  assert.equal(C.reuniones(db, {}, ctx(ADMIN)).minutas[0].ya_traidos, 2);
+}));

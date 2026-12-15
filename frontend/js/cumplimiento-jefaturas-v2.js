@@ -1,22 +1,21 @@
 /**
- * cumplimiento-jefaturas-v2.js — % de cumplimiento de jefaturas (2026-12-14,
- * pedido del Director; reemplaza a Minutas). Backend: cumplimientoJefaturas.js
- * (acciones cmp*), cálculo en cumplimientoJefaturasMotor.js.
+ * cumplimiento-jefaturas-v2.js — Tareas y % de cumplimiento de jefaturas
+ * (pedido del Director 14-12-2026; rehecho el 15-12 como lista de tareas).
+ * Backend: cumplimientoJefaturas.js (acciones cmp*), cálculo en
+ * cumplimientoJefaturasMotor.js. Cada «compromiso» del servidor es una tarea.
  *
  * Vistas:
- *   Tablero          una tarjeta por jefatura con su % de la quincena, semáforo,
- *                    diferencia con la anterior y la barra global que CUADRA
- *                    («N compromisos · M asignaciones (K compartidos)»).
- *   Detalle          lo que se proyecta en la reunión quincenal: los tres
- *                    componentes y la lista «primero lo que falló».
- *   Mis compromisos  lo de la persona: vencidos, esta semana, próximas…
- *   Compromisos      todos los que ve, con el conteo por estado cuadrado.
- *   Por resolver     reprogramaciones y bloqueos esperando aprobación.
- *   Ajustes          Director, administradores, personas, carga inicial,
- *                    parámetros y cierre de quincena (administrador).
- * Ficha del compromiso: drawer con su historia y las acciones que le tocan.
- * Los permisos los decide el servidor en cada acción; aquí solo se ocultan
- * los botones que no corresponden.
+ *   Resumen para la reunión  % de la quincena por jefatura, de menor a mayor,
+ *                            con cumplidas / atrasadas / por venir.
+ *   Ficha de una persona     sus tareas agrupadas (atrasadas, hoy, 7 días…),
+ *                            funciones del cargo, su gente y el trimestre.
+ *   Mis tareas               la misma ficha, de uno mismo.
+ *   Reuniones                cada reunión con sus tareas y su %; traer los
+ *                            acuerdos de una minuta de SIGSO.
+ *   Por aprobar              más plazo, bloqueos y tareas sin fecha.
+ *   Ajustes                  Director, administradores, personas, parámetros.
+ * «Agregar tareas de una reunión» crea varias a la vez (cmpCrearVarios).
+ * Los permisos los decide el servidor en cada acción.
  */
 (function () {
   'use strict';
@@ -37,7 +36,7 @@
   var COMPONENTE = { compromisos: 'Compromisos', funciones: 'Funciones del cargo', equipo: 'Equipo directo' };
 
   var ini_ = null;          // cmpInicio
-  var vista_ = '';          // tablero | mios | compromisos | resolver | ajustes
+  var vista_ = '';          // resumen | mias | reuniones | resolver | ajustes
   var periodo_ = '';        // quincena del tablero
   var detalle_ = '';        // correo de la persona abierta en Detalle
   var filtro_ = { estado: '', persona: '', texto: '' };
@@ -99,430 +98,497 @@
   }
   function respuestaError(r, def) { aviso((r && r.message) || def || 'No se pudo completar.', 'error'); }
 
-  // ---------------------------------------------------------------- marco
+
+  // ---------------------------------------------------------------- marco (dirección «Tareas», 15-12)
+  var PALABRA = { verde: 'En regla', amarillo: 'Atención', rojo: 'En riesgo', sin_medicion: 'Sin medición' };
   function vistas() {
     var v = [];
-    if (verTablero()) v.push({ id: 'tablero', texto: 'Tablero', icono: 'grafico' });
-    if (roles().persona) v.push({ id: 'mios', texto: 'Mis compromisos', icono: 'check' });
-    v.push({ id: 'compromisos', texto: verTablero() ? 'Compromisos' : 'Los que veo', icono: 'lista' });
-    if (gestiona()) v.push({ id: 'resolver', texto: 'Por resolver', icono: 'reloj' });
-    if (gestiona()) v.push({ id: 'ajustes', texto: 'Ajustes', icono: 'ajustes' });
+    if (verTablero()) v.push({ id: 'resumen', texto: 'Resumen para la reunión' });
+    if (roles().persona) v.push({ id: 'mias', texto: 'Mis tareas' });
+    v.push({ id: 'reuniones', texto: 'Reuniones' });
+    if (gestiona()) v.push({ id: 'resolver', texto: 'Por aprobar' });
+    if (gestiona()) v.push({ id: 'ajustes', texto: 'Ajustes' });
     return v;
   }
-  // Banda de la hoja (dirección «Libro de obra»): título, estado, acciones y,
-  // colgando de la banda, las lengüetas de las secciones del módulo.
-  function cabecera(titulo, sub, acciones, sufijo, extra) {
-    var hoy = ini_ && ini_.hoy ? DIAS_LARGOS[new Date(ini_.hoy + 'T12:00:00').getDay()] + ' ' + fechaLarga(ini_.hoy) : '';
-    return '<header class="cj2-banda">' +
-      '<div class="cj2-banda__fila"><div class="cj2-banda__txt">' +
-      '<h1>' + esc(titulo) + (sufijo ? ' <span class="cj2-banda__suf">' + esc(sufijo) + '</span>' : '') + '</h1>' +
-      '<p class="cj2-banda__sub">' + (sub ? '<span>' + sub + '</span>' : '') + (hoy ? '<span class="cj2-banda__hoy">Hoy es ' + esc(hoy.toLowerCase()) + '</span>' : '') + '</p></div>' +
-      '<div class="cj2-banda__acc">' + (acciones || '') + '</div></div>' + (extra || '') + lenguetas() + '</header>';
-  }
-  function lenguetas() {
-    return '<nav class="cj2-lenguetas" aria-label="Secciones del módulo">' + vistas().map(function (v) {
-      var act = !detalle_ && v.id === vista_;
-      return '<button type="button" class="cj2-lengueta js-cj-vista' + (act ? ' is-activa' : '') + '" data-id="' + v.id + '"' + (act ? ' aria-current="page"' : '') + '>' + esc(v.texto) + '</button>';
-    }).join('') + '</nav>';
-  }
-  // Estado de un compromiso contra el día de hoy.
-  function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
-  function estadoHoy(c) {
-    var hoy = (ini_ && ini_.hoy) || '';
-    if (c.estado === 'vencido') return [c.fecha_limite && hoy ? 'Vencido hace ' + plural(Math.max(1, diasEntre(c.fecha_limite, hoy)), 'día', 'días') : 'Vencido', 'critico'];
-    if (c.estado === 'cumplido_a_tiempo') return ['Cumplido', 'ok'];
-    if (c.estado === 'cumplido_con_atraso') return ['Con atraso', 'atraso'];
-    if (c.estado === 'anulado') return ['Anulado', 'neutro'];
-    if (c.estado === 'borrador') return [c.fecha_limite ? 'Borrador' : 'Sin fecha', 'neutro'];
-    if (!c.fecha_limite || !hoy) return [(ESTADO[c.estado] || [c.estado])[0], 'info'];
-    var n = diasEntre(hoy, c.fecha_limite);
-    if (n <= 0) return ['Vence hoy', 'activo'];
-    return ['En ' + plural(n, 'día', 'días'), n <= 7 ? 'activo' : 'info'];
-  }
-  function diaMes(d) { if (!d) return ''; var x = new Date(String(d).slice(0, 10) + 'T12:00:00'); return x.getDate() + ' ' + MESES[x.getMonth()]; }
-  // El timbre: solo marca lo cerrado con evidencia (o la hoja que cuadra).
-  function timbre(arriba, abajo, tono, clase) {
-    return '<span class="cj2-timbre cj2-timbre--' + (tono || 'ok') + (clase ? ' ' + clase : '') + '"><span>' + esc(arriba) + '</span>' + (abajo ? '<small>' + esc(abajo) + '</small>' : '') + '</span>';
-  }
-  function estadoSello(estado, cierre) {
-    if (estado === 'cumplido_a_tiempo') return timbre('Cumplido', diaMes(cierre), 'ok', 'cj2-timbre--fila');
-    if (estado === 'cumplido_con_atraso') return timbre('Con atraso', diaMes(cierre), 'atraso', 'cj2-timbre--fila');
-    var t = estado === 'vencido' ? 'critico' : estado === 'anulado' || estado === 'borrador' ? 'neutro' : 'info';
-    return '<span class="cj2-hoy cj2-hoy--' + t + '">' + esc((ESTADO[estado] || [estado])[0]) + '</span>';
-  }
-  function chipHoy(c) {
-    var e = estadoHoy(c);
-    if (e[1] === 'ok' || e[1] === 'atraso') return timbre(e[0], diaMes(c.fecha_cierre_real), e[1], 'cj2-timbre--fila');
-    return '<span class="cj2-hoy cj2-hoy--' + e[1] + '">' + esc(e[0]) + '</span>';
-  }
-  function esActivo(c) { var t = estadoHoy(c)[1]; return t === 'activo'; }
-  // Tabla de compromisos: código, compromiso, responsable, fecha, estado contra hoy, acción.
-  function tablaCompromisos(lista, opciones) {
-    var o = opciones || {};
-    if (!lista.length) return '';
-    return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Código</th><th>Compromiso</th>' + (o.sinResponsable ? '' : '<th>Responsable</th>') +
-      '<th>Fecha límite</th><th>Estado</th><th class="cj2-num"><span class="cj2-sr">Acción</span></th></tr></thead><tbody>' +
-      lista.map(function (c) { return filaTabla(c, o); }).join('') + '</tbody></table></div>';
-  }
-  function filaTabla(c, o) {
-    var resp = c.responsables.map(function (x) { return esc(x.nombre) + (x.con_cuenta ? '' : ' <span class="cj2-tenue">(sin cuenta)</span>'); }).join('<br>');
-    var extra = [];
-    if (c.reprogramacion_pendiente) extra.push('<span class="cj2-marca cj2-marca--activo">Reprogramación por aprobar</span>');
-    if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) extra.push('<span class="cj2-marca cj2-marca--activo">Bloqueo por validar</span>');
-    if ((c.bloqueos || []).some(function (b) { return b.estado === 'VALIDADO'; })) extra.push('<span class="cj2-marca">Bloqueado</span>');
-    if (c.estado === 'borrador' && c.motivo_estado) extra.push('<span class="cj2-tenue">' + esc(c.motivo_estado) + '</span>');
-    var acc = '<button type="button" class="cj2-ver js-cj-ficha" data-id="' + esc(c.compromiso_id) + '" aria-label="Abrir ' + esc(c.codigo) + '">' + U.ico('derecha', 16) + '</button>';
-    if (o.propio && (c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido')) {
-      acc = '<span class="cj2-acc-grupo">' + U.boton({ texto: 'Cerrar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id } }) +
-        U.boton({ texto: 'Avance', variante: 'secundario', sm: true, clase: 'js-cj-avance', datos: { id: c.compromiso_id } }) +
-        (c.reprogramacion_pendiente ? '' : U.boton({ texto: 'Reprogramar', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } })) + '</span>';
-    }
-    return '<tr class="cj2-fila js-cj-ficha' + (esActivo(c) ? ' is-activo' : '') + (c.estado === 'vencido' ? ' is-vencido' : '') + '" data-id="' + esc(c.compromiso_id) + '">' +
-      '<td class="cj2-codigo">' + esc(String(c.codigo || '').replace(/^CMP-\d{4}-/, '')) + '<span class="cj2-codigo__anio">' + esc(String(c.codigo || '').slice(0, 8)) + '</span></td>' +
-      '<td class="cj2-txt"><b>' + esc(c.texto) + '</b>' + (c.origen_ref ? '<span class="cj2-ruta">' + esc(c.origen_ref) + '</span>' : '') + (extra.length ? '<span class="cj2-extra">' + extra.join(' ') + '</span>' : '') + '</td>' +
-      (o.sinResponsable ? '' : '<td class="cj2-resp">' + resp + '</td>') +
-      '<td class="cj2-fecha">' + (c.fecha_limite ? esc(fecha(c.fecha_limite)) : '<span class="cj2-tenue">—</span>') + (c.fecha_limite_original ? '<span class="cj2-ruta">era ' + esc(fecha(c.fecha_limite_original)) + '</span>' : '') + '</td>' +
-      '<td class="cj2-estado">' + chipHoy(c) + '</td>' +
-      '<td class="cj2-acc">' + acc + '</td></tr>';
-  }
-  // Hoja: bloque blanco con filete, encabezado, cuerpo y, opcional, la línea de cierre.
-  function hoja(o) {
-    return '<section class="cj2-hoja' + (o.clase ? ' ' + o.clase : '') + '">' +
-      (o.titulo ? '<header class="cj2-hoja__cab"><div><h2>' + esc(o.titulo) + (o.n !== undefined ? ' <span class="cj2-hoja__n">' + o.n + '</span>' : '') + '</h2>' + (o.sub ? '<p>' + o.sub + '</p>' : '') + '</div>' + (o.accion || '') + '</header>' : '') +
-      '<div class="cj2-hoja__cuerpo">' + o.cuerpo + '</div>' + (o.cierre ? '<footer class="cj2-hoja__cierre">' + o.cierre + '</footer>' : '') + '</section>';
-  }
-  // Resumen de la hoja: cifras en fila, separadas por filetes (no tarjetas).
-  function resumen(items) {
-    return '<dl class="cj2-resumen">' + items.map(function (x) {
-      var cuerpo = '<dt>' + esc(x.titulo) + '</dt><dd class="cj2-resumen__num cj2-resumen__num--' + (x.tono || 'base') + '">' + x.valor + '</dd><dd class="cj2-resumen__pie">' + x.pie + '</dd>';
-      return x.ir ? '<div class="cj2-resumen__it"><button type="button" class="cj2-resumen__btn js-cj-ir"' + x.ir + '>' + cuerpo.replace(/<(\/?)d[td]/g, '<$1span') + '</button></div>' : '<div class="cj2-resumen__it">' + cuerpo + '</div>';
-    }).join('') + '</dl>';
-  }
-  function marco(titulo, sub, acciones, cuerpo, sufijo, extra) {
+  function botonAgregar() { return roles().admin ? U.boton({ texto: 'Agregar tareas de una reunión', icono: 'nueva', variante: 'primario', clase: 'js-cj-agregar' }) : ''; }
+  function marco(titulo, sub, acciones, cuerpo) {
     var c = contenedor();
     if (!c) return;
-    c.innerHTML = '<div class="cj2">' + cabecera(titulo, sub, acciones, sufijo, extra) + '<div class="cj2-papel">' + cuerpo + '</div></div>';
+    var pest = '<nav class="ct-pest" aria-label="Secciones del módulo">' + vistas().map(function (v) {
+      var act = !detalle_ && v.id === vista_;
+      return '<button type="button" class="ct-pest__b js-cj-vista' + (act ? ' is-activa' : '') + '" data-id="' + v.id + '"' + (act ? ' aria-current="page"' : '') + '>' + esc(v.texto) + '</button>';
+    }).join('') + '</nav>';
+    c.innerHTML = '<div class="ct"><header class="ct-cab"><div><h1>' + esc(titulo) + '</h1>' + (sub ? '<p class="ct-sub">' + sub + '</p>' : '') + '</div>' +
+      '<div class="ct-cab__acc">' + (acciones || '') + '</div></header>' + pest + '<div class="ct-cuerpo">' + cuerpo + '</div></div>';
   }
-  function cargando(titulo) { marco(titulo, '', '', '<div class="cj2-cargando">' + U.esqueleto('tabla', 6) + '</div>'); }
+  function cargando(titulo) { marco(titulo, '', '', '<div class="ct-cargando">' + U.esqueleto('tabla', 6) + '</div>'); }
+  function hoja(o) {
+    return '<section class="ct-card' + (o.clase ? ' ' + o.clase : '') + '">' +
+      (o.titulo ? '<header class="ct-card__cab"><h2>' + esc(o.titulo) + (o.n !== undefined ? ' <span class="ct-n">' + o.n + '</span>' : '') + '</h2>' + (o.sub ? '<p>' + o.sub + '</p>' : '') + (o.accion ? '<div class="ct-card__acc">' + o.accion + '</div>' : '') + '</header>' : '') +
+      '<div class="ct-card__cuerpo">' + o.cuerpo + '</div>' + (o.cierre ? '<footer class="ct-card__pie">' + o.cierre + '</footer>' : '') + '</section>';
+  }
 
   function pintar() {
     if (!ini_) return;
     if (!vistas().some(function (v) { return v.id === vista_; })) vista_ = vistas()[0].id;
-    if (detalle_) return pintarDetalle();
-    if (vista_ === 'tablero') return pintarTablero();
-    if (vista_ === 'mios') return pintarMios();
+    if (detalle_) return pintarPersona(detalle_, false);
+    if (vista_ === 'resumen') return pintarResumen();
+    if (vista_ === 'mias') return pintarPersona(roles().email, true);
     if (vista_ === 'resolver') return pintarResolver();
     if (vista_ === 'ajustes') return pintarAjustes();
-    return pintarCompromisos();
+    return pintarReuniones();
   }
-
   function cargar(silencioso) {
     var t = ++turno_;
-    if (!silencioso) { var c = contenedor(); if (c && !ini_) c.innerHTML = '<div class="sx2-pagina cj2">' + U.esqueleto('kpis', 4) + U.esqueleto('tarjetas', 6) + '</div>'; }
+    if (!silencioso) { var c = contenedor(); if (c && !ini_) c.innerHTML = '<div class="ct">' + U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6) + '</div>'; }
     return api('cmpInicio', {}).then(function (r) {
       if (t !== turno_) return;
       var c = contenedor();
       if (!r || !r.ok) {
-        if (c) c.innerHTML = '<div class="sx2-pagina cj2">' + U.vacio({ icono: 'candado', titulo: 'Sin acceso', texto: (r && r.message) || 'No se pudo cargar el módulo.' }) + '</div>';
+        if (c) c.innerHTML = '<div class="ct">' + U.vacio({ icono: 'candado', titulo: 'Sin acceso', texto: (r && r.message) || 'No se pudo cargar el módulo.' }) + '</div>';
         return;
       }
       ini_ = r.data;
       if (!periodo_) periodo_ = ini_.quincena.id;
-      if (!vista_) vista_ = verTablero() ? 'tablero' : (roles().persona ? 'mios' : (gestiona() ? 'ajustes' : 'compromisos'));
+      if (!vista_) vista_ = verTablero() ? 'resumen' : (roles().persona ? 'mias' : 'reuniones');
       pintar();
     });
   }
 
-  // ---------------------------------------------------------------- Tablero
+  // ---------------------------------------------------------------- piezas
+  function iniciales(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (s) { return s[0]; }).join('').toUpperCase(); }
+  function tono(sem) { return sem === 'verde' ? 'ok' : sem === 'amarillo' ? 'ojo' : sem === 'rojo' ? 'mal' : 'sin'; }
+  function cifra(valor, sem, clase) {
+    return '<span class="ct-pct ct-pct--' + tono(sem) + (clase ? ' ' + clase : '') + '">' + (valor === null || valor === undefined ? '—' : Math.round(valor) + '<small>%</small>') + '</span>';
+  }
   function navegadorQuincena() {
-    var q = periodo_;
-    return '<span class="cj2-nav-q">' + U.boton({ soloIcono: true, icono: 'izquierda', titulo: 'Quincena anterior', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: -1 } }) +
-      '<b class="js-cj-q-txt">' + esc(q) + '</b>' +
-      U.boton({ soloIcono: true, icono: 'derecha', titulo: 'Quincena siguiente', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 1 } }) +
-      (q !== ini_.quincena.id ? U.boton({ texto: 'Hoy', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 0 } }) : '') + '</span>';
+    return '<span class="ct-nav-q">' + U.boton({ soloIcono: true, icono: 'izquierda', titulo: 'Quincena anterior', variante: 'secundario', sm: true, clase: 'js-cj-q', datos: { paso: -1 } }) +
+      '<b>' + esc(nombreQuincena(datosQ_ || null) || periodo_) + '</b>' +
+      U.boton({ soloIcono: true, icono: 'derecha', titulo: 'Quincena siguiente', variante: 'secundario', sm: true, clase: 'js-cj-q', datos: { paso: 1 } }) +
+      (periodo_ !== ini_.quincena.id ? U.boton({ texto: 'Volver a hoy', variante: 'fantasma', sm: true, clase: 'js-cj-q', datos: { paso: 0 } }) : '') + '</span>';
   }
-  var PALABRA = { verde: 'En regla', amarillo: 'Atención', rojo: 'En riesgo', sin_medicion: 'Sin medición' };
-  function sufijoQuincena(q) {
-    if (!q) return '';
-    var ini = new Date(q.inicio + 'T12:00:00'), fin = new Date(q.fin + 'T12:00:00');
-    return '· ' + ini.getDate() + '–' + fin.getDate() + ' ' + MESES[fin.getMonth()];
+  var datosQ_ = null;
+  function abierta(c) { return c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido'; }
+  function esMia(c) { var yo = roles().email; return c.responsables.some(function (x) { return x.email === yo; }); }
+  function grupoDe(c) {
+    var hoy = ini_.hoy;
+    if (c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso') return 'hecha';
+    if (c.estado === 'vencido') return 'atrasada';
+    if (c.estado === 'borrador' || !c.fecha_limite) return 'sinfecha';
+    if (c.fecha_limite === hoy) return 'hoy';
+    return diasEntre(hoy, c.fecha_limite) <= 7 ? 'semana' : 'despues';
   }
-  // Una casilla por compromiso, pintada por su estado: el avance se ve aunque aún no haya %.
-  function tonoFolio(c) {
-    if (c.estado === 'cumplido_a_tiempo') return 'ok';
-    if (c.estado === 'cumplido_con_atraso') return 'atraso';
-    if (c.estado === 'vencido') return 'venc';
-    if (c.estado === 'en_curso') return 'curso';
-    if (c.estado === 'anulado') return 'anul';
-    return 'pend';
+  function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
+  function fechaTarea(c) {
+    var g = grupoDe(c);
+    if (c.estado === 'cumplido_a_tiempo') return '<span class="ct-fecha ct-fecha--ok">Cumplida ' + esc(fecha(c.fecha_cierre_real)) + '</span>';
+    if (c.estado === 'cumplido_con_atraso') return '<span class="ct-fecha ct-fecha--ojo">Cumplida con atraso ' + esc(fecha(c.fecha_cierre_real)) + '</span>';
+    if (g === 'atrasada') return '<span class="ct-fecha ct-fecha--mal">Venció ' + esc(fecha(c.fecha_limite)) + '</span>';
+    if (g === 'hoy') return '<span class="ct-fecha ct-fecha--hoy">Vence hoy</span>';
+    if (g === 'sinfecha') return '<span class="ct-fecha ct-fecha--sin">Sin fecha</span>';
+    return '<span class="ct-fecha">' + esc(fecha(c.fecha_limite)) + '</span>';
   }
-  var NOMBRE_FOLIO = { ok: 'cumplido', atraso: 'cumplido con atraso', venc: 'vencido', curso: 'en curso', anul: 'anulado', pend: 'pendiente' };
-  function casillas(lista) {
-    if (!lista.length) return '<span class="cj2-casillas cj2-casillas--vacia">Sin compromisos en la hoja</span>';
-    var orden = { venc: 0, ok: 1, atraso: 2, curso: 3, pend: 4, anul: 5 };
-    return '<span class="cj2-casillas" role="img" aria-label="' + esc(lista.map(function (c) { return c.codigo + ' ' + NOMBRE_FOLIO[tonoFolio(c)]; }).join(', ')) + '">' +
-      lista.slice().sort(function (a, b) { return orden[tonoFolio(a)] - orden[tonoFolio(b)]; }).map(function (c) {
-        var t = tonoFolio(c);
-        return '<i class="cj2-casilla cj2-casilla--' + t + '" title="' + esc(String(c.codigo).replace(/^CMP-\d{4}-/, '') + ' · ' + NOMBRE_FOLIO[t]) + '">' + (t === 'ok' || t === 'atraso' ? '✓' : t === 'venc' ? '!' : '') + '</i>';
-      }).join('') + '</span>';
+  // Una tarea: casilla para marcarla cumplida, de qué reunión salió, con quién la comparte y qué se puede hacer.
+  function tareaHtml(c, duenio) {
+    var hecha = grupoDe(c) === 'hecha';
+    var puede = (esMia(c) || roles().admin) && abierta(c);
+    var otros = !duenio ? [] : c.responsables.filter(function (x) { return x.email !== duenio; }).map(function (x) { return x.nombre.split(' ')[0]; });
+    var marcas = [];
+    if (c.reprogramacion_pendiente) marcas.push('<span class="ct-chip ct-chip--ojo">Más plazo por aprobar</span>');
+    if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) marcas.push('<span class="ct-chip ct-chip--ojo">Bloqueo por validar</span>');
+    if (c.fecha_limite_original) marcas.push('<span class="ct-chip ct-chip--gris">Era ' + esc(fecha(c.fecha_limite_original)) + '</span>');
+    if (c.estado === 'borrador' && c.motivo_estado && !/fecha/i.test(c.motivo_estado)) marcas.push('<span class="ct-chip ct-chip--gris">' + esc(c.motivo_estado) + '</span>');
+    var acc = puede ? '<span class="ct-acc">' +
+      '<button type="button" class="js-cj-avance" data-id="' + esc(c.compromiso_id) + '">Avance</button>' +
+      (c.reprogramacion_pendiente ? '' : '<button type="button" class="js-cj-reprog" data-id="' + esc(c.compromiso_id) + '">Pedir más plazo</button>') +
+      (c.estado !== 'vencido' ? '<button type="button" class="js-cj-derivar" data-id="' + esc(c.compromiso_id) + '">Derivar</button>' : '') + '</span>' : '';
+    var casilla = '<button type="button" class="ct-check' + (hecha ? ' is-hecha' : '') + (puede ? ' js-cj-cerrar' : '') + '" data-id="' + esc(c.compromiso_id) + '"' +
+      (puede ? ' aria-label="Marcar cumplida: ' + esc(c.texto) + '"' : ' disabled aria-label="' + (hecha ? 'Cumplida' : 'La marca su responsable') + '"') + '></button>';
+    return '<li class="ct-tarea' + (hecha ? ' is-hecha' : '') + '">' + casilla +
+      '<div class="ct-tarea__txt"><button type="button" class="ct-tarea__t js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + esc(c.texto) + '</button>' +
+      '<div class="ct-meta">' + (c.origen_ref ? '<span class="ct-chip ct-chip--reu" title="' + esc(c.origen_ref) + '">' + esc(c.origen_ref) + '</span>' : '') + (otros.length ? '<span class="ct-chip ct-chip--gris">con ' + esc(otros.join(' y ')) + '</span>' : '') +
+      marcas.join('') + '<span class="ct-cod">' + esc(c.codigo) + '</span></div>' + acc + '</div>' +
+      '<div class="ct-tarea__lado">' + fechaTarea(c) + '</div></li>';
   }
-  // Regla de la quincena: un día por columna, hoy en mandarina y los compromisos que vencen cada día.
-  function reglaQuincena(q, lista) {
-    if (!q || !q.inicio || !q.fin) return '';
-    var hoy = ini_.hoy, dias = [], d = new Date(q.inicio + 'T12:00:00'), fin = new Date(q.fin + 'T12:00:00');
-    var NOM = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-    while (d <= fin) {
-      var iso = d.toISOString().slice(0, 10);
-      var del = lista.filter(function (c) { return c.fecha_limite === iso; });
-      dias.push('<li class="cj2-regla__dia' + (iso === hoy ? ' is-hoy' : iso < hoy ? ' is-pasado' : '') + ([0, 6].indexOf(d.getDay()) >= 0 ? ' is-finde' : '') + '">' +
-        '<span class="cj2-regla__n"><small>' + NOM[d.getDay()] + '</small>' + d.getDate() + '</span>' +
-        '<span class="cj2-regla__puntos">' + del.map(function (c) { return '<i class="cj2-punto-f cj2-punto-f--' + tonoFolio(c) + '" title="' + esc(String(c.codigo).replace(/^CMP-\d{4}-/, '') + ' · ' + NOMBRE_FOLIO[tonoFolio(c)]) + '"></i>'; }).join('') + '</span>' +
-        (del.length ? '<span class="cj2-regla__cuenta">' + del.length + '</span>' : '') + '</li>');
-      d.setDate(d.getDate() + 1);
-    }
-    return '<div class="cj2-regla" aria-label="Vencimientos de la quincena por día"><ol>' + dias.join('') + '</ol>' +
-      '<p class="cj2-regla__ley"><span><i class="cj2-punto-f cj2-punto-f--ok"></i>Cumplido</span><span><i class="cj2-punto-f cj2-punto-f--curso"></i>En curso</span><span><i class="cj2-punto-f cj2-punto-f--pend"></i>Pendiente</span><span><i class="cj2-punto-f cj2-punto-f--venc"></i>Vencido</span></p></div>';
+  var GRUPOS = [['atrasada', 'Atrasadas', 'mal'], ['hoy', 'Vencen hoy', 'hoy'], ['semana', 'Próximos 7 días', ''], ['despues', 'Más adelante', ''], ['sinfecha', 'Sin fecha: no cuentan hasta tenerla', ''], ['hecha', 'Cumplidas', '']];
+  function listaTareas(lista, duenio) {
+    if (!lista.length) return '<p class="ct-vacio">Sin tareas asignadas todavía.</p>';
+    return GRUPOS.map(function (g) {
+      var xs = lista.filter(function (c) { return grupoDe(c) === g[0]; });
+      if (g[0] === 'hecha') xs.sort(function (a, b) { return (a.fecha_cierre_real || '') < (b.fecha_cierre_real || '') ? 1 : -1; });
+      if (!xs.length) return '';
+      return '<h3 class="ct-grupo' + (g[2] ? ' ct-grupo--' + g[2] : '') + '">' + esc(g[1]) + ' · ' + xs.length + '</h3><ul class="ct-tareas">' + xs.map(function (c) { return tareaHtml(c, duenio); }).join('') + '</ul>';
+    }).join('');
   }
-  function iniciales(n) { return String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join(''); }
-  var pestTablero_ = 'quincena';
-  function pintarTablero() {
-    cargando('Hoja ' + periodo_);
+  function barra(n) {
+    var tot = n.total || 1;
+    return '<span class="ct-barra" aria-hidden="true"><i class="ct-barra__ok" style="width:' + (n.cumplidas * 100 / tot) + '%"></i><i class="ct-barra__mal" style="width:' + (n.atrasadas * 100 / tot) + '%"></i></span>';
+  }
+  function leyenda(n) {
+    if (!n.total) return 'Sin tareas asignadas';
+    return [plural(n.cumplidas, 'cumplida', 'cumplidas'), plural(n.atrasadas, 'atrasada', 'atrasadas'), n.por_venir + ' por venir'].concat(n.sin_fecha ? [n.sin_fecha + ' sin fecha'] : []).join(' · ');
+  }
+
+  // ---------------------------------------------------------------- Resumen para la reunión
+  function pintarResumen() {
+    cargando('Resumen para la reunión');
     var t = turno_;
-    Promise.all([api('cmpTablero', { periodo_id: periodo_ }), api('cmpListarCompromisos', {})]).then(function (rs) {
-      var r = rs[0], l = rs[1];
-      if (t !== turno_ || vista_ !== 'tablero' || detalle_) return;
-      var acciones = navegadorQuincena() + (roles().admin ? U.boton({ texto: 'Nuevo compromiso', icono: 'nueva', variante: 'primario', clase: 'js-cj-nuevo cj2-btn-mandarina' }) : '');
-      if (!r || !r.ok) { marco('Hoja ' + periodo_, '', acciones, U.vacio({ icono: 'alerta', titulo: r && r.codigo === 'NO_CUADRA' ? 'La hoja no cuadra' : 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
-      var d = r.data, cu = d.cuadratura || {}, u = cu.unicos || {}, por = u.por_estado || {}, asig = cu.asignaciones || {};
-      var todos = l && l.ok ? l.data.compromisos : [];
-      var hoy = ini_.hoy;
-      var sub = (d.provisional ? '<b>Provisional</b> · se congela el ' + esc(fecha(siguienteDia(d.periodo.fin))) + ' a las 09:00' : '<b>Cerrada</b> el ' + esc(instante(d.cerrado_en))) +
-        ' · ' + plural(u.total || 0, 'compromiso', 'compromisos') + ' en la hoja';
-      var errores = (d.errores || []).length ? '<div class="cj2-error" role="alert">' + U.ico('alerta', 16) + '<div><b>La hoja no cuadra: no se publica.</b><br>' + d.errores.map(esc).join('<br>') + '</div></div>' : '';
-
-      var abiertos = todos.filter(function (c) { return c.estado === 'pendiente' || c.estado === 'en_curso'; });
-      var semana = abiertos.filter(function (c) { return c.fecha_limite && c.fecha_limite >= hoy && c.fecha_limite <= M7(hoy); });
-      var vencidos = todos.filter(function (c) { return c.estado === 'vencido'; });
-      var borradores = todos.filter(function (c) { return c.estado === 'borrador'; });
-      var reprogs = 0, bloqs = 0;
-      todos.forEach(function (c) { reprogs += c.reprogramaciones.filter(function (x) { return x.estado === 'PENDIENTE'; }).length; bloqs += c.bloqueos.filter(function (b) { return b.estado === 'PENDIENTE'; }).length; });
-      var medidas = (d.tarjetas || []).filter(function (x) { return !x.sin_medicion; });
-      var prom = medidas.length ? medidas.reduce(function (s, x) { return s + x.pct_total; }, 0) / medidas.length : null;
-
-      var cifras = resumen([
-        { titulo: 'Vencidos', valor: vencidos.length, tono: vencidos.length ? 'critico' : 'base', pie: vencidos.length ? 'Restan puntaje hasta cerrarse' : 'Nada vencido', ir: ' data-vista="compromisos" data-estado="vencido"' },
-        { titulo: 'Vencen esta semana', valor: semana.length, tono: semana.length ? 'activo' : 'base', pie: 'De ' + plural(abiertos.length, 'abierto', 'abiertos'), ir: ' data-vista="compromisos" data-estado="pendiente"' },
-        { titulo: 'Promedio de jefaturas', valor: prom === null ? '—' : Math.round(prom) + '<small>%</small>', pie: 'Medidas ' + medidas.length + ' de ' + (d.tarjetas || []).length },
-        gestiona() ? { titulo: 'Por resolver', valor: reprogs + bloqs, tono: reprogs + bloqs ? 'activo' : 'base', pie: plural(reprogs, 'reprogramación', 'reprogramaciones') + ' · ' + plural(bloqs, 'bloqueo', 'bloqueos'), ir: ' data-vista="resolver"' }
-          : { titulo: 'Borradores', valor: borradores.length, pie: 'Sin fecha: aún no cuentan' }
-      ]);
-
-      // La hoja: una fila por jefatura.
-      var deQ = todos.filter(function (c) { return c.quincena === periodo_ && c.estado !== 'borrador'; });
-      var filas = (d.tarjetas || []).map(function (x) {
-        var suyos = deQ.filter(function (c) { return c.responsables.some(function (p) { return p.email === x.persona_id; }); });
-        var cerr = suyos.filter(function (c) { return c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso'; }).length;
-        var sem = x.sin_medicion ? 'sin_medicion' : x.semaforo;
-        var dif = x.diferencia === null || x.diferencia === undefined || x.diferencia === 0 ? '' : '<span class="cj2-dif ' + (x.diferencia > 0 ? 'is-sube' : 'is-baja') + '" title="Diferencia con la quincena anterior">' + (x.diferencia > 0 ? '+' : '−') + Math.abs(x.diferencia) + '</span>';
-        return '<button type="button" class="cj2-jef js-cj-detalle cj2-jef--' + sem + '" data-email="' + esc(x.persona_id) + '">' +
-          '<span class="cj2-jef__mono" aria-hidden="true">' + esc(iniciales(x.nombre)) + '</span>' +
-          '<span class="cj2-jef__nom"><b>' + esc(x.nombre) + '</b><small>' + (x.area ? esc(x.area) + ' · ' : '') + cerr + ' de ' + plural(suyos.length, 'cerrado', 'cerrados') + '</small></span>' +
-          '<span class="cj2-jef__folios">' + casillas(suyos) + '</span>' +
-          '<span class="cj2-jef__pct">' + (x.sin_medicion ? '<span class="cj2-jef__aun">Aún sin %</span>' : Math.round(x.pct_total_mostrado) + '<small>%</small>') + dif + '</span>' +
-          '<span class="cj2-jef__est">' + esc(PALABRA[sem]) + (x.vencidos ? '<small>' + plural(x.vencidos, 'vencido', 'vencidos') + '</small>' : x.sin_medicion && suyos.length ? '<small class="cj2-tenue">Nada cerrado ni vencido</small>' : '') + '</span></button>';
-      }).join('');
-      var cuadraTxt = u.cuadra
-        ? '<p><b>Cierre de hoja</b> · ' + plural(u.total || 0, 'compromiso', 'compromisos') + ' = ' + ORDEN_ESTADOS.filter(function (e) { return por[e]; }).map(function (e) { return por[e] + ' ' + ESTADO[e][0].toLowerCase(); }).join(' + ') + (u.total ? '' : '0') +
-          '<span class="cj2-tenue"> · ' + plural(asig.total || 0, 'asignación', 'asignaciones') + (asig.compartidos ? ', ' + asig.compartidos + ' compartidos' : '') + '</span></p>'
-        : '<p class="cj2-rojo"><b>La hoja no cuadra.</b> No se publica hasta corregirla.</p>';
-      var hojaJef = hoja({ clase: 'cj2-hoja--jef', titulo: 'Cumplimiento por jefatura', sub: 'El % cuenta lo cerrado con evidencia y lo vencido; lo que aún no vence no suma ni resta. Toca una jefatura para ver su detalle.',
-        cuerpo: filas ? '<div class="cj2-jefs" role="list">' + filas + '</div>' : U.vacio({ icono: 'equipo', titulo: 'Sin jefaturas en el módulo', texto: gestiona() ? 'Agrégalas en Ajustes › Personas.' : '' }),
-        cierre: cuadraTxt + timbre(u.cuadra ? 'Cuadra' : 'No cuadra', diaMes(hoy), u.cuadra ? 'ok' : 'critico', 'cj2-timbre--cierre') });
-
-      // Lateral: lo que vence y lo último timbrado.
-      var activos = vencidos.concat(semana).sort(function (a, b) { return (a.fecha_limite || '9') < (b.fecha_limite || '9') ? -1 : 1; });
-      var lineas = activos.slice(0, 6).map(function (c) {
-        var e = estadoHoy(c);
-        return '<button type="button" class="cj2-linea js-cj-ficha cj2-linea--' + e[1] + '" data-id="' + esc(c.compromiso_id) + '">' +
-          '<span class="cj2-linea__cod">' + esc(String(c.codigo).replace(/^CMP-\d{4}-/, '')) + '</span>' +
-          '<span class="cj2-linea__txt"><b>' + esc(c.texto) + '</b><small>' + esc(c.responsables.map(function (p) { return p.nombre.split(' ')[0]; }).join(' y ')) + ' · ' + esc(e[0].toLowerCase()) + '</small></span></button>';
-      }).join('');
-      var hojaVence = hoja({ titulo: 'Vence esta semana', n: activos.length, cuerpo: lineas || '<p class="cj2-calma">Nada vence en los próximos 7 días.</p>',
-        cierre: activos.length > 6 ? '<button type="button" class="cj2-enlace js-cj-ir" data-vista="compromisos" data-estado="">Ver los ' + activos.length + ' →</button>' : '' });
-      var cerrados = todos.filter(function (c) { return c.fecha_cierre_real && (c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso'); })
-        .sort(function (a, b) { return a.fecha_cierre_real < b.fecha_cierre_real ? 1 : -1; }).slice(0, 3);
-      var hojaTimbres = hoja({ titulo: 'Últimos cerrados', cuerpo: cerrados.length ? cerrados.map(function (c) {
-        return '<button type="button" class="cj2-timbrado js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + timbre(c.estado === 'cumplido_a_tiempo' ? 'Cumplido' : 'Con atraso', diaMes(c.fecha_cierre_real), c.estado === 'cumplido_a_tiempo' ? 'ok' : 'atraso') +
-          '<span><b>' + esc(c.texto) + '</b><small>' + esc(c.codigo) + ' · ' + esc(c.responsables.map(function (p) { return p.nombre.split(' ')[0]; }).join(' y ')) + '</small></span></button>';
-      }).join('') : '<p class="cj2-calma">Todavía nadie cierra un compromiso con evidencia. Lo cerrado aparece aquí, timbrado.</p>' });
-
-      // Tabla con lengüetas.
-      var pest = [
-        { id: 'quincena', texto: 'De la quincena', lista: deQ },
-        { id: 'vencidos', texto: 'Vencidos', lista: vencidos, rojo: true },
-        { id: 'semana', texto: 'Vencen esta semana', lista: semana }
-      ];
-      var act = pest.filter(function (p) { return p.id === pestTablero_; })[0] || pest[0];
-      var tabs = '<nav class="cj2-ptabs" aria-label="Listas de compromisos">' + pest.map(function (p) {
-        return '<button type="button" class="cj2-ptab js-cj-ptab' + (p.id === act.id ? ' is-activa' : '') + '" data-id="' + p.id + '"' + (p.id === act.id ? ' aria-current="true"' : '') + '>' + esc(p.texto) +
-          '<span class="cj2-ptab__n' + (p.rojo && p.lista.length ? ' is-rojo' : '') + '">' + p.lista.length + '</span></button>';
-      }).join('') + '</nav>';
-      var orden = act.lista.slice().sort(function (a, b) { return (a.fecha_limite || '9') < (b.fecha_limite || '9') ? -1 : 1; });
-      var tabla = '<section class="cj2-hoja cj2-hoja--tabla">' + tabs + (tablaCompromisos(orden, {}) || '<p class="cj2-calma">Nada en esta lista.</p>') + '</section>';
-
-      marco('Hoja ' + periodo_.replace(/-/g, '\u2011'), sub, acciones,
-        errores + cifras + '<div class="cj2-tablero">' + hojaJef + '<div class="cj2-lateral">' + hojaVence + hojaTimbres + '</div></div>' + tabla, sufijoQuincena(d.periodo), reglaQuincena(d.periodo, deQ));
-      // En pantallas angostas la regla se desplaza: que parta mostrando hoy.
-      var regla = document.querySelector('#cj2 .cj2-regla'), hoyEl = regla && regla.querySelector('.is-hoy');
-      if (regla && hoyEl && regla.scrollWidth > regla.clientWidth) regla.scrollLeft = Math.max(0, hoyEl.offsetLeft - regla.clientWidth / 2);
+    api('cmpTablero', { periodo_id: periodo_ }).then(function (r) {
+      if (t !== turno_ || vista_ !== 'resumen' || detalle_) return;
+      if (!r || !r.ok) { marco('Resumen para la reunión', '', botonAgregar(), U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var d = r.data, n = d.tareas || {};
+      datosQ_ = d.periodo;
+      var filas = d.tarjetas.slice().sort(function (a, b) {
+        var x = a.sin_medicion ? 1000 : a.pct_total_mostrado, y = b.sin_medicion ? 1000 : b.pct_total_mostrado;
+        return x - y || ((b.tareas || {}).atrasadas || 0) - ((a.tareas || {}).atrasadas || 0);
+      });
+      var actual = periodo_ === ini_.quincena.id;
+      var kpis = '<div class="ct-kpis">' +
+        '<div class="ct-kpi"><b>' + (n.q_cumplidas || 0) + '</b><span>Cumplidas en la quincena</span></div>' +
+        '<div class="ct-kpi ct-kpi--mal"><b>' + (n.q_atrasadas || 0) + '</b><span>Vencieron sin cumplirse en la quincena</span></div>' +
+        '<div class="ct-kpi"><b>' + (n.vencen_semana || 0) + '</b><span>Vencen en los próximos 7 días</span></div>' +
+        '<div class="ct-kpi"><b>' + (n.sin_fecha || 0) + '</b><span>Sin fecha: hay que ponérsela</span></div></div>';
+      var lista = filas.length ? filas.map(function (x) {
+        var c = x.tareas || { total: 0, cumplidas: 0, atrasadas: 0, por_venir: 0, sin_fecha: 0 };
+        var estado = c.atrasadas ? '<span class="ct-estado ct-estado--mal">' + plural(c.atrasadas, 'atrasada', 'atrasadas') + '</span>' :
+          x.sin_medicion ? '<span class="ct-estado">' + (c.total ? 'Aún no le vence nada' : '—') + '</span>' : '<span class="ct-estado ct-estado--ok">Al día</span>';
+        var dif = x.diferencia === null || x.diferencia === undefined ? '' : '<span class="ct-dif">' + (x.diferencia > 0 ? '▲ +' : x.diferencia < 0 ? '▼ ' : '= ') + Math.round(x.diferencia) + ' vs. anterior</span>';
+        return '<button type="button" class="ct-fila js-cj-detalle" data-email="' + esc(x.persona_id) + '">' +
+          '<span class="ct-ava">' + esc(iniciales(x.nombre)) + '</span>' +
+          '<span class="ct-nom"><b>' + esc(x.nombre) + '</b><span>' + esc(x.area || cargoDe(x.persona_id)) + '</span></span>' +
+          '<span class="ct-fila__pct">' + cifra(x.sin_medicion ? null : x.pct_total_mostrado, x.sin_medicion ? 'sin_medicion' : x.semaforo) + dif + '</span>' +
+          '<span class="ct-fila__barra">' + barra(c) + '<span class="ct-leyenda">' + esc(leyenda(c)) + '</span></span>' +
+          estado + '<span class="ct-flecha" aria-hidden="true">' + U.ico('derecha', 18) + '</span></button>';
+      }).join('') : '<p class="ct-vacio">No hay jefaturas en el módulo: márcalas en Ajustes › Personas.</p>';
+      var aviso = d.publicable === false ? '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div><b>No cuadra:</b> ' + esc((d.errores || []).join(' · ')) + '. Las jefaturas no lo ven hasta corregirlo.</div></div>' : '';
+      marco('Resumen para la reunión', (d.provisional ? 'Quincena en curso: el % cambia hasta el cierre.' : 'Quincena cerrada: los resultados quedaron congelados.') + ' Arriba, lo que hay que revisar.',
+        navegadorQuincena() + botonAgregar(),
+        aviso + kpis + hoja({ titulo: 'Por jefatura', sub: 'de menor a mayor %. Haz clic en una persona para ver sus tareas.', cuerpo: '<div class="ct-filas">' + lista + '</div>' }) +
+        '<p class="ct-regla">' + U.ico('info', 14) + ' Cómo se calcula el %: cada tarea que vence (o se cumple) en la quincena vale 100 si se cumplió a tiempo, 50 si se cumplió con atraso y 0 si venció sin cumplirse. Lo que vence más adelante no baja el %. Si la persona tiene equipo, el de su gente también suma.' + (actual ? '' : '') + '</p>');
     });
   }
-  function M7(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 7); return x.toISOString().slice(0, 10); }
-  function siguienteDia(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10); }
+  function semDe(p) { return p === null || p === undefined ? 'sin_medicion' : p >= 90 ? 'verde' : p >= 70 ? 'amarillo' : 'rojo'; }
+  function cargoDe(email) { var p = personas().filter(function (x) { return x.email === email; })[0]; return p ? (p.cargo || '') : ''; }
 
-  // ---------------------------------------------------------------- Detalle de una persona
-  function filaCompromisoDetalle(f) {
-    var puntaje = f.en_calculo ? '<b>' + f.puntaje + '</b>' : '<span class="sx2-tenue">' + esc(FUERA[f.fuera] || 'Fuera') + '</span>';
-    return '<tr class="js-cj-ficha cj2-fila' + (f.estado === 'vencido' ? ' is-vencido' : '') + '" data-id="' + esc(f.compromiso_id || '') + '"><td class="cj2-codigo">' + esc(String(f.compromiso || '').replace(/^CMP-\d{4}-/, '')) + '<span class="cj2-codigo__anio">' + esc(String(f.compromiso || '').slice(0, 8)) + '</span></td>' +
-      '<td class="cj2-txt"><b>' + esc(f.texto || '') + '</b>' + (f.aviso ? '<div class="cj2-aviso-fila">' + esc(f.aviso) + '</div>' : '') + (f.motivo ? '<div class="cj2-aviso-fila">' + esc(f.motivo) + '</div>' : '') + '</td>' +
-      '<td class="cj2-nowrap">' + esc(fecha(f.fecha_limite)) + (f.reprogramaciones ? ' <span class="sx2-tenue" title="Reprogramaciones aprobadas">↻' + f.reprogramaciones + '</span>' : '') + '</td>' +
-      '<td class="cj2-estado">' + estadoSello(f.estado, f.fecha_cierre_real) + '</td><td class="cj2-num cj2-puntaje">' + puntaje + '</td></tr>';
-  }
-  function pintarDetalle() {
-    cargando('Detalle');
-    var t = turno_;
-    api('cmpDetalleJefatura', { persona_email: detalle_, periodo_id: periodo_ }).then(function (r) {
-      if (t !== turno_ || !detalle_) return;
-      var volver = U.boton({ texto: 'Volver al tablero', icono: 'izquierda', variante: 'secundario', clase: 'js-cj-volver' }) + U.boton({ texto: 'Imprimir', icono: 'imprimir', variante: 'secundario', clase: 'js-cj-imprimir' });
-      if (!r || !r.ok) { marco('Detalle', '', volver, U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
-      var d = r.data;
-      var comps = d.componentes.map(function (c, i) {
-        var sinDato = c.pct === null || c.pct === undefined;
-        return '<div class="cj2-comp"><div class="cj2-comp__cab"><span>' + esc(COMPONENTE[c.clave]) + '</span><b>' + pct(c.pct) + '</b></div>' +
-          (sinDato ? '<span class="sx2-tenue cj2-comp__peso">Sin datos: su peso se reparte entre los demás</span>' : '<span class="cj2-jef__barra cj2-comp__barra" aria-hidden="true"><i style="width:' + Math.max(2, Math.min(100, c.pct)) + '%"></i></span>' +
-          '<span class="sx2-tenue cj2-comp__peso">Peso ' + Math.round(c.peso * 100) + ' %' + (c.peso_aplicado !== null && Math.abs(c.peso_aplicado - c.peso) > 0.001 ? ' → aplicado ' + Math.round(c.peso_aplicado * 100) + ' %' : '') + '</span>') + '</div>';
-      }).join('');
-      var cu = d.cuadratura;
-      var cuadra = cu ? '<p>' + (cu.cuadra ? '<b>Cierre</b> · ' : '<b class="cj2-rojo">No cuadra</b> · ') + plural(cu.total, 'compromiso', 'compromisos') + ' de la quincena = ' +
-        cu.en_calculo + ' en el cálculo + ' + cu.fuera_del_calculo + ' fuera' + (cu.fuera_del_calculo ? ' (' + Object.keys(cu.fuera_por_motivo || {}).filter(function (k) { return cu.fuera_por_motivo[k]; }).map(function (k) { return (FUERA[k] || k).toLowerCase() + ' ' + cu.fuera_por_motivo[k]; }).join(', ') + ')' : '') + '.</p>' : '';
-      var tabla = d.compromisos.length ? '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Código</th><th>Compromiso</th><th>Fecha</th><th>Estado</th><th class="cj2-num">Puntaje</th></tr></thead><tbody>' +
-        d.compromisos.map(filaCompromisoDetalle).join('') + '</tbody></table></div>' : U.vacio({ icono: 'check', titulo: 'Sin compromisos en esta quincena' });
-      var equipo = d.equipo.length ? '<ul class="cj2-lista">' + d.equipo.map(function (e) {
-        return '<li><span>' + esc(e.nombre) + '</span><b>' + (e.sin_datos ? '<span class="sx2-tenue">sin datos</span>' : pct(e.pct_persona)) + '</b></li>';
-      }).join('') + '</ul>' : '<p class="sx2-tenue">Sin equipo directo con medición en esta quincena.</p>';
-      var funciones = d.funciones.length ? '<ul class="cj2-lista">' + d.funciones.map(function (f) {
-        return '<li><span>' + esc(f.nombre || f.funcion) + (f.evalua === false ? ' <span class="sx2-tenue">(' + esc(f.motivo || 'no se evalúa') + ')</span>' : '') + '</span><b>' + (f.evalua === false ? '—' : pct(f.logro)) + (f.meta ? ' <span class="sx2-tenue">' + f.realizado + '/' + f.meta + '</span>' : '') + '</b></li>';
-      }).join('') + '</ul>' : '<p class="sx2-tenue">Las funciones del cargo se cargan en la etapa 2, cuando el Director apruebe el catálogo.</p>';
-      var bloqueos = d.bloqueos.length ? '<ul class="cj2-lista">' + d.bloqueos.map(function (b) {
-        return '<li><span><b>' + esc(b.codigo) + '</b> ' + esc(b.texto) + '<br><span class="sx2-tenue">' + esc(b.responsable) + ' bloqueado por ' + esc(b.bloqueado_por) + ': ' + esc(b.motivo) + '</span></span>' + U.badge(b.estado === 'VALIDADO' ? 'Validado' : b.estado === 'PENDIENTE' ? 'Por validar' : 'Rechazado', b.estado === 'VALIDADO' ? 'info' : b.estado === 'PENDIENTE' ? 'alerta' : 'neutro') + '</li>';
-      }).join('') + '</ul>' : '';
-      var sub = esc((d.persona.cargo || '') + (d.persona.area ? ' · ' + d.persona.area : '')) + ' · Quincena del ' + esc(nombreQuincena(d.periodo)) + (d.provisional ? ' · <b>Provisional</b>' : ' · Cerrada');
-      var sem = d.sin_medicion ? 'sin_medicion' : d.semaforo;
-      marco(d.persona.nombre, sub, volver,
-        '<section class="cj2-hoja cj2-ficha-jef cj2-jef--' + sem + '"><div class="cj2-ficha-jef__total"><span class="cj2-ficha-jef__pct">' + (d.sin_medicion ? '—' : Math.round(d.pct_total_mostrado) + '<small>%</small>') + '</span>' +
-          '<span class="cj2-ficha-jef__est">' + esc(PALABRA[sem]) + '</span></div><div class="cj2-comps">' + comps + '</div></section>' +
-        hoja({ titulo: 'Compromisos de la quincena', sub: 'Primero lo que falló.', cuerpo: tabla, cierre: cuadra }) +
-        '<div class="cj2-dos">' + hoja({ titulo: 'Funciones del cargo', cuerpo: funciones }) + hoja({ titulo: 'Equipo directo', cuerpo: equipo }) + '</div>' +
-        (bloqueos ? hoja({ titulo: 'Bloqueos', cuerpo: bloqueos }) : ''));
-    });
-  }
-
-  // ---------------------------------------------------------------- filas de compromisos
-  function grupo(titulo, lista, tono, opciones, vacioTxt) {
-    if (!lista.length && !vacioTxt) return '';
-    return hoja({ clase: 'cj2-hoja--tabla cj2-grupo--' + (tono || 'neutro'), titulo: titulo, n: lista.length, cuerpo: lista.length ? tablaCompromisos(lista, opciones) : '<p class="cj2-calma">' + esc(vacioTxt) + '</p>' });
-  }
-
-  // ---------------------------------------------------------------- Mis compromisos
-  function pintarMios() {
-    cargando('Mis compromisos');
-    var t = turno_;
-    api('cmpMisCompromisos', {}).then(function (r) {
-      if (t !== turno_ || vista_ !== 'mios' || detalle_) return;
-      if (!r || !r.ok) { marco('Mis compromisos', '', '', U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
-      var d = r.data;
-      var op = { propio: true, sinResponsable: true };
-      var abiertos = d.vencidos.length + d.esta_semana.length + d.proximas.length + d.mas_adelante.length;
-      var kpis = resumen([
-        { titulo: 'Vencidos', valor: d.vencidos.length, tono: d.vencidos.length ? 'critico' : 'base', pie: d.vencidos.length ? 'Ciérralos con evidencia' : 'Nada vencido' },
-        { titulo: 'Vencen esta semana', valor: d.esta_semana.length, tono: d.esta_semana.length ? 'activo' : 'base', pie: 'Hasta el domingo' },
-        { titulo: 'Abiertos', valor: abiertos, pie: plural(d.proximas.length, 'en las próximas 3 semanas', 'en las próximas 3 semanas') },
-        { titulo: 'Cerrados', valor: d.cerrados_recientes.length, tono: d.cerrados_recientes.length ? 'ok' : 'base', pie: 'Últimos 15 días' }
-      ]);
-      var cuerpo = kpis +
-        (abiertos ? '' : U.vacio({ icono: 'check', titulo: 'Nada pendiente', texto: 'No tienes compromisos abiertos.' })) +
-        grupo('Vencidos', d.vencidos, 'critico', op) +
-        grupo('Esta semana', d.esta_semana, 'activo', op) +
-        grupo('Próximas tres semanas', d.proximas, 'info', op) +
-        grupo('Más adelante', d.mas_adelante, 'neutro', op) +
-        grupo('En borrador (aún no cuentan)', d.borradores, 'neutro', { sinResponsable: true }) +
-        grupo('Cerrados en los últimos 15 días', d.cerrados_recientes, 'ok', { sinResponsable: true });
-      marco('Mis compromisos', 'Para cerrar uno adjunta la evidencia: un enlace o un comentario verificable. La fecha de cierre la pone SIGSO.', '', cuerpo);
-    });
-  }
-
-  // ---------------------------------------------------------------- Compromisos (lista con conteo cuadrado)
-  function pintarCompromisos() {
-    var titulo = verTablero() ? 'Compromisos' : 'Compromisos que veo';
+  // ---------------------------------------------------------------- Ficha de una persona (y «Mis tareas»)
+  function pintarPersona(email, propia) {
+    var titulo = propia ? 'Mis tareas' : nombreDe(email);
     cargando(titulo);
     var t = turno_;
-    api('cmpListarCompromisos', { persona: filtro_.persona, texto: filtro_.texto, estado: filtro_.estado }).then(function (r) {
-      if (t !== turno_ || vista_ !== 'compromisos' || detalle_) return;
-      if (!r || !r.ok) { marco(titulo, '', '', U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
-      var d = r.data, cu = d.cuadratura, por = cu.por_estado || {};
-      var chips = '<div class="cj2-chips">' + U.chip({ texto: 'Todos', n: cu.total, activo: !filtro_.estado, clase: 'js-cj-filtro', datos: { estado: '' } }) +
-        ORDEN_ESTADOS.map(function (e) { return U.chip({ texto: ESTADO[e][0], n: por[e] || 0, tono: ESTADO[e][1], activo: filtro_.estado === e, clase: 'js-cj-filtro', datos: { estado: e } }); }).join('') +
-        U.chip({ texto: 'Borradores', n: cu.borradores_fuera_del_total, activo: filtro_.estado === 'borrador', clase: 'js-cj-filtro', datos: { estado: 'borrador' } }) + '</div>';
-      var cuadre = '<p class="cj2-nota">' + (cu.cuadra ? U.ico('check', 14) + ' Cuadra: ' : U.ico('alerta', 14) + ' No cuadra: ') +
-        ORDEN_ESTADOS.map(function (e) { return (por[e] || 0); }).join(' + ') + ' = ' + cu.total + ' publicados' + (cu.borradores_fuera_del_total ? ' · ' + plural(cu.borradores_fuera_del_total, 'borrador', 'borradores') + ' fuera del total' : '') + '.</p>';
-      var filtros = '<div class="cj2-filtros">' +
-        (gestiona() || roles().jefatura ? '<select class="sx2-input js-cj-persona" aria-label="Persona">' + opcionesPersonas(filtro_.persona, false, 'Todas las personas') + '</select>' : '') +
-        '<input class="sx2-input js-cj-buscar" type="search" placeholder="Buscar por código o texto" value="' + esc(filtro_.texto) + '"></div>';
-      var lista = d.compromisos.length ? '<div class="cj2-tabla-card">' + tablaCompromisos(d.compromisos, {}) + '</div>' :
-        U.vacio({ icono: 'lista', titulo: 'Sin compromisos', texto: filtro_.estado || filtro_.persona || filtro_.texto ? 'Nada con este filtro.' : (roles().admin ? 'Regístralos con «Nuevo compromiso» o cárgalos en Ajustes › Carga inicial.' : '') });
-      var acciones = roles().admin ? U.boton({ texto: 'Nuevo compromiso', icono: 'nueva', variante: 'primario', clase: 'js-cj-nuevo' }) : '';
-      marco(titulo, 'Un compromiso existe una sola vez: si es de dos personas, cuenta para cada una pero se cierra una vez.', acciones, filtros + chips + cuadre + lista);
+    api('cmpDetalleJefatura', { persona_email: email, periodo_id: propia ? ini_.quincena.id : periodo_ }).then(function (r) {
+      if (t !== turno_) return;
+      var volver = propia ? '' : U.boton({ texto: 'Volver al resumen', icono: 'izquierda', variante: 'secundario', clase: 'js-cj-volver' });
+      if (!r || !r.ok) { marco(titulo, '', volver, U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var d = r.data, p = d.persona, n = d.resumen_tareas || {};
+      var sem = d.sin_medicion ? 'sin_medicion' : d.semaforo;
+      var comps = (d.componentes || []).filter(function (x) { return x.pct !== null && x.pct !== undefined; });
+      var partes = comps.length > 1 ? '<p class="ct-partes">' + comps.map(function (x) { return (x.clave === 'compromisos' ? 'Tareas' : x.clave === 'funciones' ? 'Funciones' : 'Su gente') + ' ' + Math.round(x.pct) + ' %'; }).join(' · ') + '</p>' : '';
+      var lado = '<aside class="ct-card ct-lado">' +
+        '<span class="ct-ava ct-ava--g">' + esc(iniciales(p.nombre)) + '</span><h2>' + esc(p.nombre) + '</h2><p class="ct-sub">' + esc([p.cargo, p.area].filter(Boolean).join(' · ')) + '</p>' +
+        cifra(d.sin_medicion ? null : d.pct_total_mostrado, sem, 'ct-pct--g') +
+        '<p class="ct-sub">' + esc(PALABRA[sem]) + ' · quincena ' + esc(nombreQuincena(d.periodo)) + (d.provisional ? ' (en curso)' : ' (cerrada)') + '</p>' + partes +
+        '<dl class="ct-dl"><dt>Cumplidas</dt><dd>' + (n.cumplidas || 0) + '</dd><dt>Atrasadas</dt><dd class="ct-mal">' + (n.atrasadas || 0) + '</dd><dt>Por venir</dt><dd>' + (n.por_venir || 0) + '</dd>' +
+        '<dt>Sin fecha</dt><dd>' + (n.sin_fecha || 0) + '</dd><dt>Total asignadas</dt><dd>' + (n.total || 0) + '</dd></dl>' +
+        '<p class="ct-regla">A tiempo vale 100, con atraso 50 y vencida sin cumplir 0. Lo que vence más adelante no baja el %.</p>' +
+        '<div class="js-cj-trimestre"></div></aside>';
+      var funciones = (d.funciones || []).length ? '<ul class="ct-funcs">' + d.funciones.map(function (f) {
+        return '<li><b>' + esc(f.nombre || f.funcion || '') + '</b><span>' + (f.evalua ? Math.round(f.logro) + ' % de la meta' : esc(f.motivo || 'por definir')) + '</span></li>';
+      }).join('') + '</ul>' : '<p class="ct-vacio">Todavía no tiene funciones del cargo definidas (salidas a terreno, visitas, metas, capacitaciones). Se definen con su jefatura y las aprueba el Director; cuando estén, también se miden aquí.</p>';
+      var gente = (d.equipo || []).length ? '<div class="ct-filas">' + d.equipo.map(function (e) {
+        var c = e.tareas || { total: 0, cumplidas: 0, atrasadas: 0, por_venir: 0, sin_fecha: 0 };
+        return '<button type="button" class="ct-fila ct-fila--chica js-cj-detalle" data-email="' + esc(e.persona_id) + '"><span class="ct-ava">' + esc(iniciales(e.nombre)) + '</span>' +
+          '<span class="ct-nom"><b>' + esc(e.nombre) + '</b><span>' + esc(leyenda(c)) + '</span></span>' +
+          cifra(e.sin_datos || e.pct_persona === null || e.pct_persona === undefined ? null : e.pct_persona, e.sin_datos ? 'sin_medicion' : semDe(e.pct_persona)) + '<span class="ct-flecha" aria-hidden="true">' + U.ico('derecha', 18) + '</span></button>';
+      }).join('') + '</div>' : '<p class="ct-vacio">Sin personas a cargo en el organigrama.</p>';
+      var bloqueos = (d.bloqueos || []).length ? hoja({ titulo: 'Bloqueos', cuerpo: '<ul class="ct-lista">' + d.bloqueos.map(function (b) {
+        return '<li><b>' + esc(b.codigo) + '</b> ' + esc(b.texto) + '<span>' + esc(b.responsable) + ' depende de ' + esc(b.bloqueado_por) + ': ' + esc(b.motivo) + ' (' + esc(b.estado === 'VALIDADO' ? 'validado' : b.estado === 'PENDIENTE' ? 'por validar' : 'rechazado') + ')</span></li>';
+      }).join('') + '</ul>' }) : '';
+      ultimaLista_ = d.tareas || [];
+      var acciones = volver + ((d.tareas || []).length ? U.boton({ texto: 'Exportar planilla', icono: 'descargar', variante: 'secundario', clase: 'js-cj-exportar' }) : '') + (propia ? botonAgregar() : '');
+      marco(titulo, propia ? 'Lo que tienes asignado, de qué reunión salió y para cuándo. Marca la casilla cuando lo entregues.' : esc([p.cargo, p.area].filter(Boolean).join(' · ')), acciones,
+        '<div class="ct-ficha">' + lado + '<div class="ct-ficha__col">' +
+        hoja({ titulo: 'Tareas asignadas', n: (d.tareas || []).length, cuerpo: listaTareas(d.tareas || [], p.email) }) +
+        hoja({ titulo: 'Funciones del cargo', sub: 'lo que se le mide todos los meses', cuerpo: funciones }) +
+        (p.es_jefatura ? hoja({ titulo: 'Su gente', sub: 'su cumplimiento también suma al de ' + esc(p.nombre.split(' ')[0]), cuerpo: gente }) : '') +
+        bloqueos + '</div></div>');
+      api('cmpPromedioTrimestral', { persona_email: p.email }).then(function (rt) {
+        var caja = document.querySelector('#cj2 .js-cj-trimestre');
+        if (!caja || t !== turno_ || !rt || !rt.ok) return;
+        var x = rt.data;
+        var hist = (x.historial || []).map(function (h) {
+          var s = h.sin_medicion ? 'sin_medicion' : h.semaforo;
+          return '<li><span>' + esc(h.periodo_id.replace(/^\d{4}-/, '')) + '</span>' + cifra(h.sin_medicion ? null : h.pct_total_mostrado, s) + '</li>';
+        }).join('');
+        caja.innerHTML = '<h3 class="ct-lado__h">Trimestre ' + esc(x.trimestre) + '</h3><p class="ct-trim">' + (x.sin_medicion ? 'Aún no hay quincenas cerradas.' : 'Promedio ' + Math.round(x.pct_mostrado) + ' % en ' + plural(x.quincenas, 'quincena cerrada', 'quincenas cerradas') + '.') + '</p>' +
+          (hist ? '<ol class="ct-hist">' + hist + '</ol>' : '');
+      });
     });
   }
 
-  // ---------------------------------------------------------------- Por resolver
+  // ---------------------------------------------------------------- Reuniones
+  var abiertas_ = {};
+  function pintarReuniones() {
+    cargando('Reuniones');
+    var t = turno_;
+    api('cmpReuniones', {}).then(function (r) {
+      if (t !== turno_ || vista_ !== 'reuniones' || detalle_) return;
+      if (!r || !r.ok) { marco('Reuniones', '', botonAgregar(), U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var d = r.data;
+      var vistos = {};
+      ultimaLista_ = [];
+      d.reuniones.forEach(function (g) { g.tareas.forEach(function (c) { if (!vistos[c.compromiso_id]) { vistos[c.compromiso_id] = true; ultimaLista_.push(c); } }); });
+      var lista = d.reuniones.length ? d.reuniones.map(function (g, i) {
+        var n = g.conteo, abierta = !!abiertas_[g.nombre];
+        var tareas = abierta ? '<ul class="ct-tareas ct-tareas--reu">' + g.tareas.map(function (c) {
+          return tareaHtml(c, '').replace('<div class="ct-meta">', '<div class="ct-meta"><span class="ct-chip ct-chip--persona">' + esc(c.responsables.map(function (x) { return x.nombre; }).join(' y ')) + '</span>').replace(/<span class="ct-chip ct-chip--reu"[^>]*>[^<]*<\/span>/, '');
+        }).join('') + '</ul>' : '';
+        return '<div class="ct-reu' + (abierta ? ' is-abierta' : '') + '"><div class="ct-reu__fila"><div class="ct-reu__nom"><b>' + esc(g.nombre) + '</b><span>' + plural(n.total, 'tarea', 'tareas') + ' · ' + esc(g.personas.join(', ')) + '</span></div>' +
+          cifra(n.pct, semDe(n.pct)) +
+          '<span class="ct-fila__barra">' + barra(n) + '<span class="ct-leyenda">' + esc(leyenda(n)) + '</span></span>' +
+          U.boton({ texto: abierta ? 'Ocultar tareas' : 'Ver tareas', variante: 'secundario', sm: true, clase: 'js-cj-reu', datos: { i: i } }) + '</div>' + tareas + '</div>';
+      }).join('') : '<p class="ct-vacio">Todavía no hay tareas. ' + (roles().admin ? 'Agrégalas con «Agregar tareas de una reunión».' : '') + '</p>';
+      reuniones_ = d.reuniones;
+      var minutas = roles().admin && d.minutas.length ? hoja({ titulo: 'Minutas de SIGSO', sub: 'trae los acuerdos de una minuta (Calidad › Reuniones) como tareas; no se repiten los ya traídos', cuerpo:
+        '<ul class="ct-lista">' + d.minutas.map(function (m) {
+          var faltan = m.acuerdos - m.ya_traidos;
+          return '<li class="ct-lista__fila"><div><b>' + esc(m.correlativo + ' · ' + m.titulo) + '</b><span>' + esc(m.fecha ? fechaLarga(m.fecha) : '') + ' · ' + plural(m.acuerdos, 'acuerdo', 'acuerdos') + (m.ya_traidos ? ' · ' + m.ya_traidos + ' ya traídos' : '') + '</span></div>' +
+            (faltan > 0 ? U.boton({ texto: 'Traer acuerdos', icono: 'descargar', variante: 'secundario', sm: true, clase: 'js-cj-traer', datos: { id: m.minuta_id } }) : '<span class="ct-estado ct-estado--ok">Todo traído</span>') + '</li>';
+        }).join('') + '</ul>' }) : '';
+      var acciones = (ultimaLista_.length ? U.boton({ texto: 'Exportar planilla', icono: 'descargar', variante: 'secundario', clase: 'js-cj-exportar' }) : '') + botonAgregar();
+      marco('Reuniones', 'Cada reunión con lo que se acordó y cuánto se ha cumplido (de lo que ya venció).', acciones,
+        hoja({ titulo: 'Tareas por reunión', n: d.reuniones.length, cuerpo: '<div class="ct-reus">' + lista + '</div>' }) + minutas);
+    });
+  }
+  var reuniones_ = [];
+
+  // ---------------------------------------------------------------- Por aprobar
   function pintarResolver() {
-    cargando('Por resolver');
+    cargando('Por aprobar');
     var t = turno_;
     api('cmpListarCompromisos', {}).then(function (r) {
       if (t !== turno_ || vista_ !== 'resolver' || detalle_) return;
-      if (!r || !r.ok) { marco('Por resolver', '', '', U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      if (!r || !r.ok) { marco('Por aprobar', '', '', U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
       var reprogs = [], bloqueos = [], borradores = [];
       r.data.compromisos.forEach(function (c) {
         c.reprogramaciones.filter(function (x) { return x.estado === 'PENDIENTE'; }).forEach(function (x) { reprogs.push({ c: c, x: x }); });
         c.bloqueos.filter(function (b) { return b.estado === 'PENDIENTE'; }).forEach(function (b) { bloqueos.push({ c: c, b: b }); });
         if (c.estado === 'borrador') borradores.push(c);
       });
-      function caja(c, cuerpo, botones) {
-        return '<tr class="cj2-fila js-cj-ficha" data-id="' + esc(c.compromiso_id) + '"><td class="cj2-codigo">' + esc(String(c.codigo || '').replace(/^CMP-\d{4}-/, '')) + '<span class="cj2-codigo__anio">' + esc(String(c.codigo || '').slice(0, 8)) + '</span></td>' +
-          '<td class="cj2-txt"><b>' + esc(c.texto) + '</b><span class="cj2-ruta">' + c.responsables.map(function (x) { return esc(x.nombre); }).join(' y ') + '</span></td>' +
-          '<td class="cj2-pedido">' + cuerpo + '</td><td class="cj2-acc"><span class="cj2-acc-grupo">' + botones + '</span></td></tr>';
+      function fila(c, pedido, botones) {
+        return '<li class="ct-lista__fila"><div><button type="button" class="ct-tarea__t js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + esc(c.texto) + '</button>' +
+          '<span>' + esc(c.codigo) + ' · ' + esc(c.responsables.map(function (x) { return x.nombre; }).join(' y ')) + '</span><span class="ct-pedido">' + pedido + '</span></div><div class="ct-botones">' + botones + '</div></li>';
       }
-      function tablaPedidos(filas) { return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Código</th><th>Compromiso</th><th>Pedido</th><th class="cj2-num"><span class="cj2-sr">Acción</span></th></tr></thead><tbody>' + filas + '</tbody></table></div>'; }
       var htmlR = reprogs.map(function (p) {
-        return caja(p.c, '<span>Pide pasar del <b>' + esc(fecha(p.x.fecha_anterior)) + '</b> al <b>' + esc(fecha(p.x.fecha_nueva)) + '</b> (n.º ' + p.x.numero + '): ' + esc(p.x.motivo) + '</span>',
+        return fila(p.c, 'Pide pasar del <b>' + esc(fecha(p.x.fecha_anterior)) + '</b> al <b>' + esc(fecha(p.x.fecha_nueva)) + '</b> (n.º ' + p.x.numero + '): ' + esc(p.x.motivo),
           U.boton({ texto: 'Aprobar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-rep-ok', datos: { id: p.x.reprogramacion_id } }) +
-          U.boton({ texto: 'Rechazar', variante: 'fantasma', sm: true, clase: 'js-cj-rep-no', datos: { id: p.x.reprogramacion_id } }));
+          U.boton({ texto: 'Rechazar', variante: 'secundario', sm: true, clase: 'js-cj-rep-no', datos: { id: p.x.reprogramacion_id } }));
       }).join('');
       var htmlB = bloqueos.map(function (p) {
-        return caja(p.c, '<span>' + esc(nombreDe(p.b.responsable_email)) + ' dice que depende de <b>' + esc(p.b.bloqueado_por) + '</b>: ' + esc(p.b.motivo) + '</span>',
+        return fila(p.c, esc(nombreDe(p.b.responsable_email)) + ' dice que depende de <b>' + esc(p.b.bloqueado_por) + '</b>: ' + esc(p.b.motivo),
           U.boton({ texto: 'Validar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-blq-ok', datos: { id: p.b.bloqueo_id } }) +
-          U.boton({ texto: 'Rechazar', variante: 'fantasma', sm: true, clase: 'js-cj-blq-no', datos: { id: p.b.bloqueo_id } }));
+          U.boton({ texto: 'Rechazar', variante: 'secundario', sm: true, clase: 'js-cj-blq-no', datos: { id: p.b.bloqueo_id } }));
       }).join('');
-      var cuerpo = (reprogs.length + bloqueos.length === 0 ? U.vacio({ icono: 'check', titulo: 'Nada esperando', texto: 'No hay reprogramaciones ni bloqueos por resolver.' }) : '') +
-        (reprogs.length ? hoja({ clase: 'cj2-hoja--tabla', titulo: 'Reprogramaciones', n: reprogs.length, cuerpo: tablaPedidos(htmlR) }) : '') +
-        (bloqueos.length ? hoja({ clase: 'cj2-hoja--tabla', titulo: 'Bloqueos («bloqueado por»)', n: bloqueos.length, cuerpo: tablaPedidos(htmlB) }) : '') +
-        grupo('Borradores: les falta fecha o cuenta para publicarse', borradores, 'neutro', {});
-      marco('Por resolver', 'Nadie aprueba lo propio: lo de una jefatura o del administrador lo resuelve el Director.', '', cuerpo);
+      var htmlS = borradores.map(function (c) {
+        return fila(c, esc(c.motivo_estado || 'Le falta la fecha.'), roles().admin ? U.boton({ texto: 'Ponerle fecha', icono: 'editar', variante: 'secundario', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }) : '');
+      }).join('');
+      var cuerpo = (reprogs.length + bloqueos.length === 0 ? '<div class="ct-card"><p class="ct-vacio">' + U.ico('check', 16) + ' Nada esperando aprobación.</p></div>' : '') +
+        (reprogs.length ? hoja({ titulo: 'Pedidos de más plazo', n: reprogs.length, cuerpo: '<ul class="ct-lista">' + htmlR + '</ul>' }) : '') +
+        (bloqueos.length ? hoja({ titulo: 'Bloqueos («depende de otra persona»)', n: bloqueos.length, cuerpo: '<ul class="ct-lista">' + htmlB + '</ul>' }) : '') +
+        (borradores.length ? hoja({ titulo: 'Tareas sin fecha', n: borradores.length, sub: 'no cuentan en el % hasta tener fecha y responsable con cuenta', cuerpo: '<ul class="ct-lista">' + htmlS + '</ul>' }) : '');
+      marco('Por aprobar', 'Nadie aprueba lo propio: lo de una jefatura o del administrador lo resuelve el Director.', '', cuerpo);
+    });
+  }
+
+  // ---------------------------------------------------------------- Exportar planilla (lo que se está viendo)
+  var ultimaLista_ = [];
+  function exportarPlanilla() {
+    var col = ['Código', 'Tarea', 'Responsables', 'Reunión', 'Fecha límite', 'Fecha original', 'Estado', 'Quincena', 'Cumplida el', 'Más plazo aprobado'];
+    function celda(v) { v = String(v == null ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var filas = ultimaLista_.map(function (c) {
+      return [c.codigo, c.texto, c.responsables.map(function (x) { return x.nombre; }).join(' y '), c.origen_ref || '', c.fecha_limite || '', c.fecha_limite_original || '',
+        (ESTADO[c.estado] || [c.estado])[0], c.quincena || '', c.fecha_cierre_real ? String(c.fecha_cierre_real).slice(0, 10) : '', (c.reprogramaciones || []).filter(function (x) { return x.estado === 'APROBADA'; }).length].map(celda).join(';');
+    });
+    var blob = new Blob(['﻿' + [col.join(';')].concat(filas).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tareas-' + (ini_.hoy || 'hoy') + '.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // ---------------------------------------------------------------- Agregar tareas de una reunión
+  // Filas editables (tarea · responsable · segundo responsable · fecha) y un atajo para pegar varias líneas.
+  function filaAgregar(x) {
+    x = x || {};
+    return '<div class="ct-af js-cj-af"><input class="sx2-input" name="texto" maxlength="400" placeholder="Qué hay que entregar (verbo + resultado)" value="' + esc(x.texto || '') + '">' +
+      '<select class="sx2-input" name="r1" aria-label="Responsable">' + opcionesPersonas(x.r1 || '', false, 'Responsable…') + '</select>' +
+      '<select class="sx2-input" name="r2" aria-label="Segundo responsable">' + opcionesPersonas(x.r2 || '', false, '+ otro (opcional)') + '</select>' +
+      '<input class="sx2-input" type="date" name="fecha" min="' + hoyIso() + '" value="' + esc(x.fecha || '') + '" aria-label="Fecha límite">' +
+      '<button type="button" class="ct-af__x js-cj-af-quitar" aria-label="Quitar fila">' + '×' + '</button></div>';
+  }
+  // «Enviar la cotización · Lisseth · 22-12» → fila. Reconoce nombres por su primera palabra y fechas d-m, d/m o aaaa-mm-dd.
+  function leerLinea(linea) {
+    var partes = linea.split(/\s+[·|;]\s+|\t|\s+-\s+(?=[A-ZÁÉÍÓÚÑ0-9])/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!partes.length) return null;
+    var x = { texto: partes[0] };
+    partes.slice(1).forEach(function (p) {
+      var f = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p) || null, g = /^(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{2,4}))?$/.exec(p);
+      if (f) { x.fecha = p; return; }
+      if (g) {
+        var hoy = ini_.hoy, anio = g[3] ? (g[3].length === 2 ? '20' + g[3] : g[3]) : hoy.slice(0, 4);
+        var iso = anio + '-' + ('0' + g[2]).slice(-2) + '-' + ('0' + g[1]).slice(-2);
+        if (!g[3] && iso < hoy) iso = (Number(anio) + 1) + iso.slice(4);
+        x.fecha = iso; return;
+      }
+      p.split(/\s*(?:,|\by\b)\s*/).filter(Boolean).forEach(function (nom) {
+        var clave = nom.toLowerCase().split(' ')[0];
+        var q = personas().filter(function (pp) { return pp.nombre.toLowerCase().split(' ')[0] === clave; })[0];
+        if (q) { if (!x.r1) x.r1 = q.email; else if (!x.r2 && q.email !== x.r1) x.r2 = q.email; }
+      });
+    });
+    return x;
+  }
+  function panelAgregar() {
+    var nombres = (reuniones_ || []).map(function (g) { return g.nombre; });
+    var d = U.drawer({
+      titulo: 'Agregar tareas de una reunión',
+      cuerpo: '<div class="ct-agregar"><p class="ct-sub">Cada acuerdo queda como tarea de su responsable, ligada a la reunión donde se dijo. A cada uno le llega un correo con lo suyo.</p>' +
+        U.campo('Reunión', '<input class="sx2-input js-cj-af-reu" list="ct-reus" placeholder="Reunión semanal · viernes 18-12" value="">' +
+          '<datalist id="ct-reus">' + nombres.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>') +
+        '<div class="ct-af ct-af--cab"><span>Tarea</span><span>Responsable</span><span>Segundo (opcional)</span><span>Fecha límite</span><span></span></div>' +
+        '<div class="js-cj-af-filas">' + filaAgregar() + filaAgregar() + filaAgregar() + '</div>' +
+        U.boton({ texto: 'Otra fila', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-af-mas' }) +
+        '<details class="ct-pegar"><summary>Pegar varias líneas de una vez</summary><p class="ct-sub">Una por línea: <b>tarea · responsable · fecha</b>. Ejemplo: «Enviar la cotización a Precon · Lisseth · 22-12». Dos responsables: «Camila y Lisseth».</p>' +
+        '<textarea class="sx2-input js-cj-af-texto" rows="5"></textarea>' + U.boton({ texto: 'Pasar a las filas', variante: 'secundario', sm: true, clase: 'js-cj-af-leer' }) + '</details>' +
+        '<p class="ct-sub ct-sub--chica">Sin fecha quedan como «sin fecha» y no cuentan en el % hasta tenerla. Las fechas no pueden ser anteriores a hoy.</p><div class="js-cj-af-error"></div></div>',
+      pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Crear tareas', icono: 'check', variante: 'primario', clase: 'js-cj-af-ok' })
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    var filas = d.el.querySelector('.js-cj-af-filas');
+    d.el.addEventListener('click', function (ev) {
+      if (ev.target.closest('.js-cj-af-mas')) { filas.insertAdjacentHTML('beforeend', filaAgregar()); return; }
+      var q = ev.target.closest('.js-cj-af-quitar'); if (q) { q.closest('.js-cj-af').remove(); return; }
+      if (ev.target.closest('.js-cj-af-leer')) {
+        var lineas = d.el.querySelector('.js-cj-af-texto').value.split(/\r?\n/).map(function (l) { return l.replace(/^[\s•\-*\d.)]+/, '').trim(); }).filter(Boolean);
+        var leidas = lineas.map(leerLinea).filter(Boolean);
+        filas.querySelectorAll('.js-cj-af').forEach(function (f) { if (!f.querySelector('[name=texto]').value.trim()) f.remove(); });
+        filas.insertAdjacentHTML('beforeend', leidas.map(filaAgregar).join(''));
+        d.el.querySelector('.js-cj-af-texto').value = '';
+        d.el.querySelector('.ct-pegar').open = false;
+        aviso(plural(leidas.length, 'línea pasada', 'líneas pasadas') + ' a las filas: revisa responsables y fechas.');
+        return;
+      }
+      if (ev.target.closest('.js-cj-af-ok')) {
+        var err = d.el.querySelector('.js-cj-af-error');
+        var origen = d.el.querySelector('.js-cj-af-reu').value.trim();
+        var tareas = [], faltan = [];
+        filas.querySelectorAll('.js-cj-af').forEach(function (f, i) {
+          var tx = f.querySelector('[name=texto]').value.trim();
+          if (!tx) return;
+          var r1 = f.querySelector('[name=r1]').value, r2 = f.querySelector('[name=r2]').value;
+          if (!r1) faltan.push(i + 1);
+          tareas.push({ texto: tx, responsables: [r1, r2 && r2 !== r1 ? r2 : ''].filter(Boolean), fecha_limite: f.querySelector('[name=fecha]').value });
+        });
+        if (!origen) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>Indica de qué reunión salen.</div></div>'; return; }
+        if (!tareas.length) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>Escribe al menos una tarea.</div></div>'; return; }
+        if (faltan.length) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>Falta el responsable en la fila ' + faltan.join(', ') + '.</div></div>'; return; }
+        var b = ev.target.closest('.js-cj-af-ok'); b.disabled = true;
+        api('cmpCrearVarios', { origen_ref: origen, tareas: tareas }).then(function (r) {
+          b.disabled = false;
+          if (!r || !r.ok) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r && r.message) || 'No se pudo.') + '</div></div>'; return; }
+          aviso(plural(r.data.creadas.length, 'tarea creada', 'tareas creadas') + ' de «' + origen + '».');
+          d.cerrar(true); recargarTodo();
+        });
+      }
+    });
+  }
+  function traerMinuta(id) {
+    api('cmpTraerMinuta', { minuta_id: id, simular: true }).then(function (r) {
+      if (!r || !r.ok) return respuestaError(r);
+      var x = r.data;
+      var txt = (x.a_traer.length ? plural(x.a_traer.length, 'acuerdo pasa', 'acuerdos pasan') + ' a ser tareas de «' + x.origen_ref + '».' : 'No hay acuerdos nuevos para traer.') +
+        (x.omitidos.length ? ' No se traen ' + x.omitidos.length + ': ' + x.omitidos.map(function (o) { return '«' + o.texto + '» (' + o.motivo + ')'; }).join('; ') + '.' : '') +
+        (x.ya_traidos ? ' Ya estaban: ' + x.ya_traidos + '.' : '');
+      if (!x.a_traer.length) { aviso(txt, 'info'); return; }
+      U.confirmar({ titulo: 'Traer acuerdos de la minuta', texto: txt + ' A cada responsable le llega un correo.', boton: 'Traer ' + x.a_traer.length }).then(function (si) {
+        if (!si) return;
+        api('cmpTraerMinuta', { minuta_id: id }).then(function (r2) {
+          if (!r2 || !r2.ok) return respuestaError(r2);
+          aviso(plural(r2.data.creadas.length, 'tarea traída', 'tareas traídas') + '.'); pintar();
+        });
+      });
+    });
+  }
+  function formDerivar(id) {
+    api('cmpGetCompromiso', { compromiso_id: id }).then(function (r) {
+      if (!r || !r.ok) return respuestaError(r);
+      var c = r.data, yo = roles().email;
+      var mias = c.responsables.filter(function (x) { return x.email === yo; });
+      var de = mias.length ? mias[0].email : '';
+      var ya = c.responsables.map(function (x) { return x.email; });
+      var opciones = personas().filter(function (p) { return ya.indexOf(p.email) === -1; }).map(function (p) { return '<option value="' + esc(p.email) + '">' + esc(p.nombre) + (p.tiene_cuenta ? '' : ' (sin cuenta)') + '</option>'; }).join('');
+      formAccion('Derivar la tarea',
+        '<p class="ct-nota">' + U.ico('info', 14) + ' «' + esc(c.texto) + '». Desde ahora cuenta en el % de quien la recibe y le llega un correo. Antes de vacaciones, deja tus tareas cumplidas o derivadas.</p>' +
+        (!de && c.responsables.length > 1 ? U.campo('De', '<select class="sx2-input" name="de">' + c.responsables.map(function (x) { return '<option value="' + esc(x.email) + '">' + esc(x.nombre) + '</option>'; }).join('') + '</select>') : '') +
+        U.campo('A quién', '<select class="sx2-input" name="a" required><option value="">Elige…</option>' + opciones + '</select>') +
+        U.campo('Motivo', textarea('motivo', 'Por ejemplo: vacaciones del 4 al 18 de enero', true)),
+        'cmpDerivarCompromiso', function (dd) {
+          if (!dd.a) return 'Elige a quién se la derivas.';
+          return { compromiso_id: id, a_email: dd.a, de_email: dd.de || de || (c.responsables[0] && c.responsables[0].email), motivo: dd.motivo };
+        }, 'Tarea derivada.', 'Derivar');
     });
   }
 
   // ---------------------------------------------------------------- Ajustes
+  var cfgActual_ = null;
+  // Versiones de los parámetros: cuál rige, cuál espera al Director (y su botón para aprobarla).
+  function versionesConfig(lista) {
+    if (!lista.length) return '';
+    var actual = ini_.quincena.id;
+    var filas = lista.slice().sort(function (a, b) { return a.creado_en < b.creado_en ? 1 : -1; }).map(function (x) {
+      var futura = x.vigente_desde > actual;
+      var estado = x.aprobado_por_director ? '<span class="cj2-hoy cj2-hoy--ok">Aprobada</span>' : futura ? '<span class="cj2-hoy cj2-hoy--activo">Espera al Director</span>' : '<span class="cj2-hoy cj2-hoy--neutro">Vencida sin aprobar</span>';
+      var p = x.valores && x.valores.pesos ? x.valores.pesos : null;
+      var sm = x.valores && x.valores.semaforo, pt = x.valores && x.valores.puntajes;
+      var resumen = (p ? 'Pesos ' + Math.round(p.compromisos * 100) + ' / ' + Math.round(p.funciones * 100) + ' / ' + Math.round(p.equipo * 100) : 'Valores propuestos') +
+        (sm ? ' · verde desde ' + sm.verde_desde + ' %, amarillo desde ' + sm.amarillo_desde + ' %' : '') + (pt ? ' · con atraso ' + pt.cumplido_con_atraso : '');
+      var boton = !x.aprobado_por_director && futura && roles().director ? U.boton({ texto: 'Aprobar', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-config-aprobar', datos: { id: x.config_id } }) : '';
+      return '<tr><td class="cj2-fecha"><b>Desde ' + esc(x.vigente_desde) + '</b></td><td>' + esc(resumen) + (x.nota ? '<span class="cj2-ruta">' + esc(x.nota) + '</span>' : '') + '<span class="cj2-ruta">Propuso ' + esc(nombreDe(x.creado_por)) + '</span></td><td class="cj2-estado">' + estado + '</td><td class="cj2-acc">' + boton + '</td></tr>';
+    }).join('');
+    return '<div class="cj2-tabla-env"><table class="cj2-tabla cj2-folios"><thead><tr><th>Versión</th><th>Cambio</th><th>Estado</th><th class="cj2-num"><span class="cj2-sr">Acción</span></th></tr></thead><tbody>' + filas + '</tbody></table></div>';
+  }
+  function formConfig() {
+    var v = cfgActual_;
+    if (!v) return;
+    var q1 = idQuincena(ini_.quincena.id, 1), q2 = idQuincena(ini_.quincena.id, 2), q3 = idQuincena(ini_.quincena.id, 3);
+    function num(nombre, valor, extra) { return '<input class="sx2-input" type="number" name="' + nombre + '" value="' + esc(valor) + '" ' + (extra || 'min="0" max="100" step="1"') + '>'; }
+    U.formulario({
+      titulo: 'Proponer cambio de parámetros',
+      campos: '<p class="cj2-nota">' + U.ico('info', 14) + ' ' + (roles().director ? 'Como Director, tu cambio queda aprobado al guardarlo.' : 'Queda esperando la aprobación del Director.') + ' Rige desde la quincena que elijas (nunca la que está en curso).</p>' +
+        U.campo('Rige desde', '<select class="sx2-input" name="desde"><option value="' + q1 + '">' + q1 + ' (la siguiente)</option><option value="' + q2 + '">' + q2 + '</option><option value="' + q3 + '">' + q3 + '</option></select>') +
+        U.campo('Peso de compromisos (%)', num('p_comp', Math.round(v.pesos.compromisos * 100))) +
+        U.campo('Peso de funciones del cargo (%)', num('p_func', Math.round(v.pesos.funciones * 100))) +
+        U.campo('Peso de equipo directo (%)', num('p_equi', Math.round(v.pesos.equipo * 100)), 'Los tres deben sumar 100.') +
+        U.campo('Puntaje de un cumplido con atraso', num('pt_atraso', v.puntajes.cumplido_con_atraso), 'A tiempo vale 100 y vencido 0.') +
+        U.campo('Verde desde (%)', num('verde', v.semaforo.verde_desde)) +
+        U.campo('Amarillo desde (%)', num('amarillo', v.semaforo.amarillo_desde), 'Bajo el amarillo es rojo.') +
+        U.campo('Reprogramaciones sin castigo', num('reprog', v.max_reprogramaciones_sin_castigo, 'min="0" max="5" step="1"')) +
+        U.campo('Motivo del cambio', textarea('nota', 'Por qué se cambia (queda en la bitácora)', false)),
+      preparar: function (d) {
+        var pc = Number(d.p_comp), pf = Number(d.p_func), pe = Number(d.p_equi);
+        if (pc + pf + pe !== 100) return 'Los pesos suman ' + (pc + pf + pe) + ': deben sumar 100.';
+        if (!(Number(d.verde) > Number(d.amarillo))) return 'El verde debe partir más arriba que el amarillo.';
+        return { vigente_desde: d.desde, nota: d.nota, valores: {
+          pesos: { compromisos: pc / 100, funciones: pf / 100, equipo: pe / 100 },
+          puntajes: { cumplido_a_tiempo: 100, cumplido_con_atraso: Number(d.pt_atraso), vencido: 0 },
+          semaforo: { verde_desde: Number(d.verde), amarillo_desde: Number(d.amarillo), base: v.semaforo.base },
+          max_reprogramaciones_sin_castigo: Number(d.reprog)
+        } };
+      },
+      enviar: function (d) { return api('cmpGuardarConfig', d); },
+      aviso: roles().director ? 'Parámetros aprobados.' : 'Cambio propuesto: espera la aprobación del Director.', listo: recargarTodo
+    });
+  }
   function pintarAjustes() {
     cargando('Ajustes');
     var t = turno_;
@@ -551,10 +617,13 @@
         '<dt>Máximo de responsables principales</dt><dd>' + v.max_responsables_principales + '</dd>' +
         '<dt>Bloqueo por alguien del propio equipo</dt><dd>' + (v.bloqueo_propio_equipo === 'no_validar' ? 'Sigue contando para la jefatura' : 'Se puede validar') + '</dd>' +
         '<dt>Promedio trimestral</dt><dd>' + (v.promedio_trimestral === 'ponderado' ? 'Ponderado por cantidad' : 'Simple') + '</dd></dl>' +
-        ((cfg.versiones || []).length ? '<p class="cj2-nota">' + cfg.versiones.map(function (x) { return esc(x.vigente_desde) + ': ' + (x.aprobado_por_director ? 'aprobada' : 'esperando al Director') + (x.nota ? ' — ' + esc(x.nota) : ''); }).join('<br>') + '</p>' : '<p class="cj2-nota">' + U.ico('info', 14) + ' Son los del SPEC 1.0. Un cambio rige desde la quincena siguiente y solo con la aprobación del Director.</p>') : '';
+        '<p class="cj2-nota">' + U.ico('info', 14) + ' ' + (cfg.config_id ? 'Esta quincena usa la versión aprobada por el Director.' : 'Esta quincena usa los valores por defecto del SPEC 1.0: el Director todavía no aprueba otros.') + ' Un cambio rige desde la quincena siguiente y solo con su aprobación.</p>' +
+        versionesConfig(cfg.versiones || []) +
+        (gestiona() ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Proponer cambio', icono: 'editar', variante: 'secundario', sm: true, clase: 'js-cj-config-nueva' }) + '</div>' : '') : '';
+      cfgActual_ = v;
       var cuerpo = '<div class="cj2-dos">' + hoja({ titulo: 'Quién decide', cuerpo: quien }) +
         hoja({ titulo: 'Parámetros del cálculo', sub: 'quincena ' + (cfg ? cfg.periodo_id : ''), cuerpo: params }) + '</div>' +
-        hoja({ titulo: 'Personas del módulo', sub: 'el equipo sale del organigrama de SIGSO', cuerpo: tablaPersonas + (roles().admin ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Agregar persona', icono: 'mas', variante: 'secundario', sm: true, clase: 'js-cj-persona-nueva' }) + '</div>' : '') }) +
+        hoja({ titulo: 'Personas del módulo', sub: 'el equipo sale del organigrama de SIGSO', cuerpo: tablaPersonas + (roles().admin ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Agregar persona', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-persona-nueva' }) + '</div>' : '') }) +
         (roles().admin ? hoja({ titulo: 'Carga inicial de compromisos', cuerpo: '<p class="cj2-nota">Sube el archivo <b>compromisos_abiertos.json</b> del paquete y asigna el correo de cada persona (P01, P02…). Primero se simula: no se guarda nada hasta que confirmes. Cargarlo de nuevo no duplica.</p>' +
           U.boton({ texto: 'Cargar compromisos', icono: 'subir', variante: 'primario', sm: true, clase: 'js-cj-importar' }) }) : '') +
         (roles().admin ? hoja({ titulo: 'Cierre de quincena', cuerpo: '<p class="cj2-nota">SIGSO congela sola la quincena anterior el día 1 y 16 a las 09:00, si cuadra. Si quieres hacerlo antes (después del corte), usa este botón.</p>' +
@@ -567,7 +636,7 @@
   var drawer_ = null;
   function abrirFicha(id) {
     if (!id) return;
-    drawer_ = U.drawer({ titulo: 'Compromiso', cuerpo: U.esqueleto('tabla', 6) });
+    drawer_ = U.drawer({ titulo: 'Tarea', cuerpo: U.esqueleto('tabla', 6) });
     api('cmpGetCompromiso', { compromiso_id: id }).then(function (r) {
       if (!drawer_) return;
       if (!r || !r.ok) { drawer_.cuerpo(U.vacio({ icono: 'alerta', titulo: 'No se pudo abrir', texto: (r && r.message) || '' })); return; }
@@ -575,9 +644,10 @@
       var abierto = c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido';
       var cerrado = c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso';
       var acc = [];
-      if (abierto && p.cerrar) acc.push(U.boton({ texto: 'Cerrar con evidencia', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id } }));
+      if (abierto && p.cerrar) acc.push(U.boton({ texto: 'Marcar cumplida', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id } }));
       if (abierto && p.avanzar) acc.push(U.boton({ texto: 'Registrar avance', variante: 'secundario', sm: true, clase: 'js-cj-avance', datos: { id: c.compromiso_id } }));
-      if (abierto && p.reprogramar && !c.reprogramacion_pendiente) acc.push(U.boton({ texto: 'Pedir reprogramación', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } }));
+      if ((abierto || c.estado === 'borrador') && c.estado !== 'vencido' && p.cerrar) acc.push(U.boton({ texto: 'Derivar', variante: 'secundario', sm: true, clase: 'js-cj-derivar', datos: { id: c.compromiso_id } }));
+      if (abierto && p.reprogramar && !c.reprogramacion_pendiente) acc.push(U.boton({ texto: 'Pedir más plazo', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } }));
       if (abierto && p.bloquear) acc.push(U.boton({ texto: 'Bloqueado por…', icono: 'candado', variante: 'secundario', sm: true, clase: 'js-cj-bloq', datos: { id: c.compromiso_id } }));
       if (p.editar && c.estado !== 'anulado') acc.push(U.boton({ texto: 'Editar', icono: 'editar', variante: 'fantasma', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }));
       if (cerrado && p.aprobar) acc.push(U.boton({ texto: 'Objetar evidencia', variante: 'fantasma', sm: true, clase: 'js-cj-objetar', datos: { id: c.compromiso_id } }));
@@ -694,14 +764,14 @@
     });
   }
   function formCerrar(id) {
-    formAccion('Cerrar con evidencia',
-      '<p class="cj2-nota">' + U.ico('info', 14) + ' La fecha de cierre la pone SIGSO (hoy). Si la evidencia no sirve, el administrador o el Director pueden objetarla y el compromiso se reabre.</p>' +
-      U.campo('Tipo de evidencia', '<select class="sx2-input" name="tipo"><option value="enlace">Enlace (documento, carpeta, correo)</option><option value="comentario">Comentario verificable</option></select>') +
-      U.campo('Evidencia', textarea('contenido', 'https://… o qué se entregó, a quién y dónde se puede ver', true)),
+    formAccion('Marcar cumplida',
+      '<p class="cj2-nota">' + U.ico('info', 14) + ' Cuenta qué entregaste y dónde se puede ver (un enlace a Drive, un correo, a quién se lo entregaste). La fecha la pone SIGSO: hoy. Si no sirve, el administrador o el Director la objetan y la tarea se reabre.</p>' +
+      U.campo('¿Qué entregaste?', textarea('contenido', 'https://drive… o «Se la entregué al Director en la reunión del 18-12»', true)),
       'cmpCerrarCompromiso', function (d) {
-        if (d.tipo === 'enlace' && !/^https?:\/\//i.test(d.contenido)) return 'Pega un enlace que empiece con https://, o elige «Comentario verificable».';
-        return { compromiso_id: id, evidencia: { tipo: d.tipo, contenido: d.contenido } };
-      }, function (r) { var e = r.data && r.data.estado; return e === 'cumplido_a_tiempo' ? 'Cerrado a tiempo.' : 'Cerrado con atraso.'; }, 'Cerrar compromiso');
+        var txt = String(d.contenido || '').trim();
+        if (txt.length < 3) return 'Cuenta qué entregaste.';
+        return { compromiso_id: id, evidencia: { tipo: /^https?:\/\//i.test(txt) ? 'enlace' : 'comentario', contenido: txt } };
+      }, function (r) { var e = r.data && r.data.estado; return e === 'cumplido_a_tiempo' ? 'Cumplida a tiempo.' : 'Cumplida con atraso.'; }, 'Marcar cumplida');
   }
   function formAvance(id) {
     formAccion('Registrar avance', U.campo('¿Qué avanzaste?', textarea('comentario', 'Lo hecho hasta hoy', true)), 'cmpRegistrarAvance',
@@ -823,15 +893,29 @@
     if ((b = ev.target.closest('.js-cj-q'))) {
       var paso = Number(b.getAttribute('data-paso'));
       periodo_ = paso === 0 ? ini_.quincena.id : idQuincena(periodo_, paso);
+      if (periodo_ > ini_.quincena.id) periodo_ = ini_.quincena.id;
       pintar(); return;
     }
-    if ((b = ev.target.closest('.js-cj-ptab'))) { pestTablero_ = b.getAttribute('data-id'); pintar(); return; }
     if ((b = ev.target.closest('.js-cj-ir'))) { vista_ = b.getAttribute('data-vista'); if (b.hasAttribute('data-estado')) filtro_.estado = b.getAttribute('data-estado') || ''; detalle_ = ''; pintar(); window.scrollTo(0, 0); return; }
     if ((b = ev.target.closest('.js-cj-detalle'))) { detalle_ = b.getAttribute('data-email'); pintar(); window.scrollTo(0, 0); return; }
     if (ev.target.closest('.js-cj-volver')) { detalle_ = ''; pintar(); return; }
     if (ev.target.closest('.js-cj-imprimir')) { window.print(); return; }
+    if (ev.target.closest('.js-cj-exportar')) { exportarPlanilla(); return; }
+    if (ev.target.closest('.js-cj-config-nueva')) { formConfig(); return; }
+    if ((b = ev.target.closest('.js-cj-config-aprobar'))) {
+      var btnCfg = b;
+      btnCfg.disabled = true;
+      api('cmpAprobarConfig', { config_id: btnCfg.getAttribute('data-id') }).then(function (r) {
+        if (!r || !r.ok) { btnCfg.disabled = false; respuestaError(r, 'No se pudo aprobar.'); return; }
+        aviso('Parámetros aprobados: rigen desde su quincena.'); recargarTodo();
+      });
+      return;
+    }
     if ((b = ev.target.closest('.js-cj-filtro'))) { filtro_.estado = b.getAttribute('data-estado') || ''; pintar(); return; }
-    if (ev.target.closest('.js-cj-nuevo')) { formNuevo(); return; }
+    if (ev.target.closest('.js-cj-nuevo') || ev.target.closest('.js-cj-agregar')) { panelAgregar(); return; }
+    if ((b = ev.target.closest('.js-cj-derivar'))) { formDerivar(b.getAttribute('data-id')); return; }
+    if ((b = ev.target.closest('.js-cj-traer'))) { traerMinuta(b.getAttribute('data-id')); return; }
+    if ((b = ev.target.closest('.js-cj-reu'))) { var g = reuniones_[Number(b.getAttribute('data-i'))]; if (g) abiertas_[g.nombre] = !abiertas_[g.nombre]; pintar(); return; }
     if ((b = ev.target.closest('.js-cj-cerrar'))) { ev.stopPropagation(); formCerrar(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-avance'))) { formAvance(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-reprog'))) { formReprog(b.getAttribute('data-id')); return; }
