@@ -275,6 +275,7 @@
       '<p class="fin5-nota">' + intro + '</p>' +
       (bajos.length ? '<div class="fin2-tabla-envoltura"><table class="fin4-tab">' + cab + '<tbody>' + bajos.slice(0, 12).map(fila).join('') + '</tbody></table></div>' : '') +
       '<details class="fin2-p"><summary>Ver los ' + R.clientes.length + ' clientes</summary><div class="fin2-tabla-envoltura"><table class="fin4-tab">' + cab + '<tbody>' + R.clientes.map(fila).join('') + '</tbody></table></div></details>' +
+      (R.sin_ficha && R.sin_ficha.length ? '<p class="fin5-nota">Fuera de la lista por no tener ficha de cliente: ' + txt(R.sin_ficha.map(function (x) { return x.nombre; }).join(', ')) + '. Si alguno es cliente, créale su ficha o enséñale el nombre en Nombres.</p>' : '') +
       '<p class="fin5-nota">«Para llegar al promedio» es cuánto más tendría que pagar al mes para quedar en el promedio de la cartera. Es una referencia para conversar el precio, no un cálculo de costos: no mide el tiempo de cada trámite.</p></section>';
   }
   // E4: lo que hay que revisar, en una línea cada uno (los 3 primeros); el resto, en un cajón.

@@ -310,8 +310,11 @@ function comentariosRango_(todos) {
  * mes para quedar en el promedio de la cartera; es una referencia para conversar el precio, no un cálculo de costos.
  */
 const RENT_MESES = 6, RENT_MIN_PAGOS = 6;
-function rentabilidad_(acum, desde, hasta) {
-  const l = [...acum.values()].filter((c) => c.pagos >= 3 || c.honorarios > 0);
+function rentabilidad_(acum, desde, hasta, maestro) {
+  // Solo clientes del maestro: un nombre sin ficha (un trabajador, «ARRIENDO») no es un cliente al que subirle el precio.
+  const todos = [...acum.values()].filter((c) => c.pagos >= 3 || c.honorarios > 0);
+  const sinFicha = maestro && maestro.size ? todos.filter((c) => !maestro.has(N(c.cliente))) : [];
+  const l = todos.filter((c) => sinFicha.indexOf(c) === -1);
   const base = l.filter((c) => c.pagos >= RENT_MIN_PAGOS && c.honorarios > 0);
   const totH = base.reduce((a, c) => a + c.honorarios, 0), totP = base.reduce((a, c) => a + c.pagos, 0);
   const prom = totP ? Math.round(totH / totP) : 0;
@@ -332,7 +335,8 @@ function rentabilidad_(acum, desde, hasta) {
   clientes.sort((a, b) => orden[a.estado] - orden[b.estado] || b.diferencia_mensual - a.diferencia_mensual || b.honorarios - a.honorarios);
   const bajos = clientes.filter((c) => c.estado === 'BAJO' || c.estado === 'SIN_HONORARIO');
   return { desde, hasta, meses: RENT_MESES, min_pagos: RENT_MIN_PAGOS, promedio_por_pago: prom, clientes,
-    resumen: { clientes: clientes.length, bajos: bajos.length, potencial_mensual: bajos.reduce((a, c) => a + c.diferencia_mensual, 0) } };
+    resumen: { clientes: clientes.length, bajos: bajos.length, potencial_mensual: bajos.reduce((a, c) => a + c.diferencia_mensual, 0) },
+    sin_ficha: sinFicha.map((c) => ({ nombre: c.cliente, pagos: c.pagos, honorarios: c.honorarios })) };
 }
 
 // ---------------------------------------------------------------- tablero para decidir (B4, 15-12-2026)
@@ -552,7 +556,7 @@ const informe = B.conBoveda('VER_INFORME', function (db, data, contexto) {
     desde, hasta, empresa, empresas, disponibles, hoy, rango: sel,
     meses: serie, filas: filasSel.slice(0, 8000), filas_truncadas: filasSel.length > 8000,
     clientes: { deben: clientes.filter((c) => c.saldo < 0).slice(0, 15), a_favor: clientes.filter((c) => c.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 15), desde: primerDato },
-    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta),
+    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta, new Set(ctx.clientes.map((c) => c.n))),
     calidad: { estado: razones.length ? 'PROVISORIO' : 'COMPLETO', razones: razones.slice(0, 30) }
   };
 });

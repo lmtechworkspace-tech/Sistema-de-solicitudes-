@@ -214,3 +214,13 @@ test('informe · B5: rentabilidad por cliente — honorario por pago frente al p
   assert.equal(R.clientes[0].cliente, c(/NORTE/).cliente, 'los que cobran poco van primero');
   assert.deepEqual(R.resumen, { clientes: 2, bajos: 1, potencial_mensual: c(/NORTE/).diferencia_mensual });
 });
+
+test('informe · B5: un nombre sin ficha de cliente (un trabajador) no entra en la rentabilidad', (t) => {
+  const { db, ctx, D, g } = base(t);
+  [1, 2, 3, 4, 5, 6].forEach((k) => g({ fecha: '2026-09-1' + k, monto: -10000, nombre: 'JUANA PEREZ', obs: 'IMPOSICIONES' }));
+  g({ fecha: '2026-09-02', monto: 300000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+  const R = Inf.informe(db, D({ desde: '2026-09', hasta: '2026-09' }), ctx).rentabilidad;
+  assert.ok(!R.clientes.some((c) => /JUANA/.test(c.cliente)));
+  assert.deepEqual(R.sin_ficha.map((x) => x.nombre), ['JUANA PEREZ']);
+  assert.ok(R.clientes.some((c) => /ANDES/.test(c.cliente)));
+});
