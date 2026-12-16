@@ -688,8 +688,8 @@
     var ver = rep_.cobros.facturas.filter(function (f) { return !q || H.norm([f.folio, f.cliente, f.empresa].join(' ')).indexOf(q) !== -1; });
     if (!ver.length) return '<tr class="fin5-sin"><td colspan="9">' + U.ico('lupa', 16) + ' Ninguna factura coincide con «' + H.txt(rep_.buscaFact) + '».</td></tr>';
     return ver.map(function (f, i) {
-      var pct = f.total ? Math.min(100, f.pagado / f.total * 100) : 0, dias = f.estado === 'Vencida' ? diasDesde(f.vence) : 0;
-      return '<tr style="--i:' + Math.min(i, 24) + '"' + (f.estado === 'Vencida' ? ' class="fin5-fila-vencida"' : '') + '><th class="fin5-folio">' + H.txt(f.folio) + '</th>' +
+      var pct = f.total ? Math.min(100, f.pagado / f.total * 100) : 0, dias = f.vencida || f.estado === 'Vencida' ? diasDesde(f.vence) : 0;
+      return '<tr style="--i:' + Math.min(i, 24) + '"' + (dias ? ' class="fin5-fila-vencida"' : '') + '><th class="fin5-folio">' + H.txt(f.folio) + '</th>' +
         '<td><span class="fin5-cli"><span class="fin5-avatar" data-tono="' + (String(f.cliente || '?').charCodeAt(0) % 5) + '">' + H.txt(H.iniciales(f.cliente)) + '</span><span class="fin5-cli__n">' + H.txt(f.cliente) + '</span></span></td>' +
         '<td><span class="fin5-etq">' + H.txt(f.empresa) + '</span></td><td class="fin2-num">' + H.txt(H.corta(f.fecha) + '-' + String(f.fecha).slice(2, 4)) + '</td>' +
         '<td class="fin2-num">' + H.txt(f.vence ? H.corta(f.vence) + '-' + String(f.vence).slice(2, 4) : '') + (dias > 0 ? '<small class="fin5-atraso">hace ' + dias + ' d</small>' : '') + '</td>' +

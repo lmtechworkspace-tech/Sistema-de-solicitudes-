@@ -125,3 +125,38 @@ test('15-12 · cambiar el plan de un pago de fin de mes no lo mueve al mes del b
   assert.ok(ago, 'sigue en agosto');
   assert.equal(ago.plan, 'SUELDO');
 });
+
+test('15-12 · una factura con abono y fecha de pago pasada cuenta como vencida en Cobranza (igual que en el Informe)', (t) => {
+  const { db, ctx, D, g } = base(t);
+  const imp = C.importarVentas(db, D({ texto: VENTAS, nombre: 'RCV_VENTA_77000000-0_202609.csv', empresa: 'HomePymes' }), ctx);
+  assert.ok(!imp._validationError, imp.message);
+  g({ fecha: '2026-09-10', monto: 500000, nombre: 'PANADERIA SOL DE MAYO SPA', obs: 'ABONO', fact: '9016' });
+  const cob = H.cobranza(db, D({}), ctx);
+  const f = cob.facturas.find((x) => x.folio === '9016');
+  assert.deepEqual([f.estado, f.saldo, f.vencida], ['Parcial', 1000000, true], JSON.stringify(f));
+  assert.equal(cob.totales.vencido, 1000000 + 300000, 'el saldo de la parcial + la impaga');
+  const inf = ejecutar(db, 'finanzasInforme', D({ desde: '2026-09', hasta: '2026-09' }), ctx);
+  assert.equal(inf.cobranza.vencido, cob.totales.vencido, 'Informe y Cobranza dicen lo mismo');
+});
+
+test('15-12 · Presupuesto muestra lo real con las mismas cifras que el Informe del mes', (t) => {
+  const { db, ctx, D, g } = base(t);
+  g({ fecha: '2026-09-10', monto: 1500000, nombre: 'PANADERIA SOL DE MAYO SPA', obs: 'ABONO' });
+  g({ fecha: '2026-08-28', monto: -600000, nombre: 'ANA ROJAS', obs: 'ABONO', plan: 'SUELDO' });
+  // Septiembre sin plan: la planilla lo reconoce como sueldo por el historial (mismo nombre y monto).
+  g({ fecha: '2026-09-28', monto: -600000, nombre: 'ANA ROJAS', obs: 'ABONO' });
+  g({ fecha: '2026-09-29', monto: 400000, nombre: 'PANADERIA SOL DE MAYO SPA', obs: 'IVA' });
+  // Pagado el 30-09, contabilizado por el banco el 01-10: la planilla lo deja en septiembre.
+  g({ fecha: '2026-09-30', monto: -250000, nombre: 'PEDRO SOTO', obs: 'ABONO', plan: 'SUELDO' });
+  F.importarCartola(db, D({ empresa: 'HomePymes', filas: cartola([['01/10/2026', 'TRASPASO FONDOS OTRO BANCO', 250000, 0, '9']]) }), ctx);
+  const inf = ejecutar(db, 'finanzasInforme', D({ desde: '2026-09', hasta: '2026-09' }), ctx);
+  const m = inf.meses.find((x) => x.periodo === '2026-09');
+  const pp = ejecutar(db, 'finanzasPresupuesto', D({ anio: 2026 }), ctx);
+  const real = (tipo) => pp.filas.filter((f) => f.tipo === tipo).reduce((a, f) => a + f.real[8], 0);
+  assert.deepEqual([real('INGRESO'), real('EGRESO')], [m.honorarios, m.gastos], 'mismos totales de septiembre');
+  const sue = pp.filas.find((f) => f.cuenta === 'Sueldos');
+  assert.deepEqual([sue.real[8], sue.real[9]], [850000, 0], 'el sueldo del 30-09 va en septiembre, como en el Informe');
+  assert.equal(real('INGRESO'), 1500000, 'los fondos del cliente no son ingreso');
+  const otros = pp.filas.find((f) => f.cuenta === 'Otros Egresos');
+  assert.equal(otros ? otros.real[8] : 0, 0, 'nada queda en Otros Egresos');
+});

@@ -154,7 +154,7 @@ function datos_(db, tipo, f) {
   if (tipo === 'presupuesto') {
     const P = require('./finanzasPresupuesto');
     const anio = Number(f.anio) || Number((periodo || Base.hoy_()).slice(0, 4));
-    const ap = P.lineas_(anio, emp), bo = P.lineas_(anio, emp, { borrador: true }), re = P.real_(anio, emp, 'CASH_GROSS');
+    const ap = P.lineas_(anio, emp), bo = P.lineas_(anio, emp, { borrador: true }), re = P.real_(anio, emp, 'CASH_GROSS', db);
     const out = [];
     [...new Set(Object.keys(ap).concat(Object.keys(bo)).concat(Object.keys(re)))].sort().forEach((k) => {
       const [t, cuenta] = k.split('|');

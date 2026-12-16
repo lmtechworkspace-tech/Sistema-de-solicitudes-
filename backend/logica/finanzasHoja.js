@@ -715,7 +715,10 @@ function facturas_(db, x) {
     const pagado = Math.min(f.total, Math.max(f.aplicado_confirmado || 0, enHoja.get(f) || 0));
     const saldo = f.estado === 'INCOBRABLE' ? f.total : Math.max(0, f.total - pagado - (f.creditos || 0));
     const estado = f.estado === 'INCOBRABLE' ? 'Incobrable' : saldo === 0 ? 'Pagada' : pagado > 0 ? 'Parcial' : f.vence && f.vence < hoy ? 'Vencida' : 'Pendiente';
-    return { folio: f.folio, cliente: f.cliente, cliente_id: f.cliente_id, empresa: f.empresa, fecha: f.fecha, vence: f.vence, total: f.total, pagado, saldo, estado };
+    // 15-12-2026: «vencida» = queda saldo y ya pasó la fecha de pago, aunque tenga un abono (Parcial). Antes solo las
+    // sin ningún pago, y Cobranza mostraba menos vencido que el Informe del mes.
+    const vencida = estado !== 'Incobrable' && saldo > 0 && !!f.vence && f.vence < hoy;
+    return { folio: f.folio, cliente: f.cliente, cliente_id: f.cliente_id, empresa: f.empresa, fecha: f.fecha, vence: f.vence, total: f.total, pagado, saldo, estado, vencida };
   });
 }
 
@@ -772,9 +775,9 @@ const CONFIABLE_PCT_ = 80;
 const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   const l = facturas_(db, x);
   const T = { facturado: 0, pagado: 0, por_cobrar: 0, vencido: 0 };
-  l.forEach((f) => { if (f.estado === 'Incobrable') return; T.facturado += f.total; T.pagado += f.pagado; T.por_cobrar += f.saldo; if (f.estado === 'Vencida') T.vencido += f.saldo; });
+  l.forEach((f) => { if (f.estado === 'Incobrable') return; T.facturado += f.total; T.pagado += f.pagado; T.por_cobrar += f.saldo; if (f.vencida) T.vencido += f.saldo; });
   const ver = txt_(data && data.estado) === 'todas' ? l : l.filter((f) => f.saldo > 0);
-  ver.sort((a, b) => (a.estado === 'Vencida' ? 0 : 1) - (b.estado === 'Vencida' ? 0 : 1) || String(a.vence).localeCompare(String(b.vence)));
+  ver.sort((a, b) => (a.vencida ? 0 : 1) - (b.vencida ? 0 : 1) || String(a.vence).localeCompare(String(b.vence)));
   Object.assign(T, confianzaCobranza_(l));
   return { totales: T, facturas: ver, total_facturas: l.length };
 });

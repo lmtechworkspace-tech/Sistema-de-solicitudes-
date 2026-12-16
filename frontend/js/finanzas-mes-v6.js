@@ -82,7 +82,7 @@
     });
     // 6. La cobranza: informa, no bloquea el cierre.
     if (cob) {
-      var venc = cob.facturas.filter(function (f) { return f.estado === 'Vencida'; }).length;
+      var venc = cob.facturas.filter(function (f) { return f.vencida || f.estado === 'Vencida'; }).length;
       l.push({ id: 'cobranza', t: 'Revisar la cobranza', informativo: true, hecho: !cob.totales.vencido,
         sub: cob.totales.vencido ? venc + ' factura(s) vencida(s) por ' + plata(cob.totales.vencido) + ' · por cobrar en total ' + plata(cob.totales.por_cobrar) + '.' : cob.totales.por_cobrar ? 'Nada vencido. Por cobrar: ' + plata(cob.totales.por_cobrar) + '.' : 'No hay facturas por cobrar.',
         acciones: [['cobros', 'Ver lo por cobrar', !!cob.totales.vencido]] });

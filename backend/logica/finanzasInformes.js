@@ -525,7 +525,7 @@ function calcular_(db, data) {
     const l = facturas.filter((f) => String(f.fecha || '').slice(0, 7) === p && f.estado !== 'Incobrable');
     const porCli = {}; l.forEach((f) => sumar_(porCli, f.cliente || 'Sin cliente', f.total));
     ventas[p] = { periodo: p, facturado: l.reduce((a, f) => a + f.total, 0), n: l.length, pagado: l.reduce((a, f) => a + f.pagado, 0), por_cobrar: l.reduce((a, f) => a + f.saldo, 0),
-      vencido: l.filter((f) => f.estado === 'Vencida').reduce((a, f) => a + f.saldo, 0), clientes: top_(porCli, 6).map((x) => ({ cliente: x.k, total: x.v })),
+      vencido: l.filter((f) => f.vencida).reduce((a, f) => a + f.saldo, 0), clientes: top_(porCli, 6).map((x) => ({ cliente: x.k, total: x.v })),
       facturas: l.slice().sort((a, b) => b.total - a.total).slice(0, 40).map((f) => ({ folio: f.folio, cliente: f.cliente, fecha: f.fecha, total: f.total, pagado: f.pagado, saldo: f.saldo, estado: f.estado })) };
   });
   // Deudas anteriores (clientes de antes o que se fueron): lo que falta cobrar hoy.

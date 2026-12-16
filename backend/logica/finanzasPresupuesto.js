@@ -123,8 +123,34 @@ function porMes_(periodos, empresa) {
   return alguno ? res : null;
 }
 
-/** Lo real del año por concepto y mes en la base pedida. Con la parte de cada empresa de los gastos compartidos. */
-function real_(anio, empresa, base) {
+/**
+ * 15-12-2026: lo real en caja sale de la planilla del banco, igual que el Informe del mes (honorarios y gastos por
+ * plan de cuenta). Antes salía de la clasificación del banco y daba otras cifras para el mismo mes (contaba como
+ * ingreso o gasto plata entre empresas y fondos de clientes). null si la planilla no tiene nada ese año.
+ */
+function realPlanilla_(db, anio, empresa) {
+  const Inf = require('./finanzasInformes'), Hj = require('./finanzasHoja');
+  const ctx = Hj.contexto_(db);
+  const cuentas = [...ctx.cuentas.values()].filter((c) => !empresa || c.empresa === empresa);
+  if (!cuentas.length) return null;
+  const r = I.db_().prepare('SELECT MIN(periodo) AS a, MAX(periodo) AS b FROM FIN_MOVIMIENTOS').get();
+  if (!r || !r.a) return null;
+  const out = {};
+  let algo = false;
+  const sumar = (k, mes, v) => { if (!v) return; out[k] = out[k] || new Array(12).fill(0); out[k][mes] += v; };
+  for (let i = 0; i < 12; i++) {
+    const p = anio + '-' + String(i + 1).padStart(2, '0');
+    if (p < r.a || p > r.b) continue;
+    const m = Inf.mes_(db, ctx, cuentas, p).m;
+    Object.keys(m.hon_plan).forEach((k) => sumar('INGRESO|' + k, i, m.hon_plan[k]));
+    Object.keys(m.gas_plan).forEach((k) => sumar('EGRESO|' + k, i, m.gas_plan[k]));
+    if (m.honorarios || m.gastos) algo = true;
+  }
+  return algo ? out : null;
+}
+
+/** Lo real del año por concepto y mes en la base pedida. Con db y para el grupo, la caja sale de la planilla (como el Informe del mes). */
+function real_(anio, empresa, base, db) {
   const out = {};
   const sumar = (k, mes, v) => { out[k] = out[k] || new Array(12).fill(0); out[k][mes] += v; };
   if (base === 'DOCUMENT_NET') {
@@ -141,6 +167,9 @@ function real_(anio, empresa, base) {
     } catch (e) { /* sin facturas */ }
     return out;
   }
+  // El grupo (la vista por defecto) sale de la planilla. Por empresa se mantiene la clasificación, que reparte los
+  // gastos compartidos entre empresas (la planilla no sabe hacer ese reparto).
+  if (db && !empresa) { const pl = realPlanilla_(db, anio, ''); if (pl) return pl; }
   const H = require('./finanzasHechos');
   H.hechos_({ soloConfirmados: true }).forEach((m) => {
     if (!m.clasif || m.fecha.slice(0, 4) !== String(anio) || m.caja === false) return;
@@ -160,7 +189,7 @@ const ver = B.conBoveda('VER_PRESUPUESTO', function (db, data) {
   const ppto = lineas_(anio, empresa);
   const bor = lineas_(anio, empresa, { borrador: true });
   const basePpto = ppto._bases.length === 1 ? ppto._bases[0] : ppto._bases.length ? 'MIXTA' : 'CASH_GROSS';
-  const real = real_(anio, empresa, basePpto === 'MIXTA' ? 'CASH_GROSS' : basePpto);
+  const real = real_(anio, empresa, basePpto === 'MIXTA' ? 'CASH_GROSS' : basePpto, db);
   const filas = [];
   ['INGRESO', 'EGRESO'].forEach((tipo) => {
     const cuentas = new Set(FB.cuentasDe_(tipo));

@@ -54,7 +54,7 @@ const panorama = B.conBoveda('', function (db) {
     facs.forEach((f) => {
       if (!(f.saldo > 0) || f.estado === 'Incobrable' || internos.es(f)) return;
       const x = nodo(claveDe(f.cliente_id, f.cliente), { cliente: f.cliente });
-      x.por_cobrar += f.saldo; x.facturas_abiertas++; if (f.estado === 'Vencida') x.vencido += f.saldo; if (!x.empresa) x.empresa = f.empresa;
+      x.por_cobrar += f.saldo; x.facturas_abiertas++; if (f.vencida) x.vencido += f.saldo; if (!x.empresa) x.empresa = f.empresa;
     });
   } catch (e) { /* sin facturas */ }
   // Deudas anteriores (clientes de antes o que se fueron).
