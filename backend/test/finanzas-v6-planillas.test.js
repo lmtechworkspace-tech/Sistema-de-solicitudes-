@@ -112,3 +112,16 @@ test('15-12 · se puede corregir un pago de fin de mes que el banco contabilizó
   assert.equal(H.hoja(db, D({ periodo: '2026-08', cuenta_ref: cuenta }), ctx).filas.find((f) => f.id === fila.id).fact, '9016');
   assert.ok(r);
 });
+
+test('15-12 · cambiar el plan de un pago de fin de mes no lo mueve al mes del banco', (t) => {
+  const { db, ctx, D, g, cuenta } = base(t);
+  g({ fecha: '2026-08-31', monto: -600000, nombre: 'ANA ROJAS', obs: 'ABONO' });
+  F.importarCartola(db, D({ empresa: 'HomePymes', filas: cartola([['01/09/2026', 'TRANSFERENCIA A ANA ROJAS', 600000, 0, '3']]) }), ctx);
+  const fila = H.hoja(db, D({ periodo: '2026-08', cuenta_ref: cuenta }), ctx).filas.find((f) => f.monto === -600000);
+  assert.ok(fila, 'se ve en agosto');
+  const e = H.guardar(db, D({ id: fila.id, campos: { plan: 'SUELDO' } }), ctx);
+  assert.ok(!e._validationError, e.message);
+  const ago = H.hoja(db, D({ periodo: '2026-08', cuenta_ref: cuenta }), ctx).filas.find((f) => f.id === fila.id);
+  assert.ok(ago, 'sigue en agosto');
+  assert.equal(ago.plan, 'SUELDO');
+});

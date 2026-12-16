@@ -303,7 +303,7 @@ function clasificarYAgrupar_(db, data, contexto, P0) {
       const previo = !grupoDe.get(r.fila) && lote === 'registro' && antes.grupo && antes.grupo.cierre != null ? antes.grupo : null;
       const gg = grupoDe.get(r.fila) || (previo ? Object.assign({}, previo, { miembros: previo.miembros || [r.fila] }) : null);
       // fecha: la de la planilla (fecha de la transacción); el banco puede contabilizarla otro día u otro mes.
-      m.d.planilla = { alias: r.alias, obs: r.obs, plan: r.plan, glosa: r.banco, fila: r.fila, fecha: r.fecha, archivo: antes.registro || (lote === 'registro' && antes.archivo) ? antes.archivo : archivo, unitario: isFinite(r.unitario) ? r.unitario : null,
+      m.d.planilla = { alias: r.alias, obs: r.obs, plan: r.plan, glosa: r.banco, fila: r.fila, fecha: r.fecha_planilla || r.fecha, archivo: antes.registro || (lote === 'registro' && antes.archivo) ? antes.archivo : archivo, unitario: isFinite(r.unitario) ? r.unitario : null,
         grupo: previo || (gg ? { cierre: gg.cierre, miembros: gg.miembros, incompleto: gg.incompleto, remanente: gg.remanente_planilla, obs: gg.obs } : null) };
       // Lo anotado a mano en SIGSO (registro diario) conserva quién lo anotó y su nota.
       if (antes.registro) { m.d.planilla.registro = antes.registro; m.d.planilla.nota = antes.nota || ''; }

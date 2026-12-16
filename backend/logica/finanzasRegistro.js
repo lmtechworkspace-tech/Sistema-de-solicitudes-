@@ -85,7 +85,8 @@ function clasificar_(db, data, contexto, cuenta, items) {
     const r = I.db_().prepare('SELECT * FROM FIN_MOVIMIENTOS WHERE id = ?').get(it.id);
     if (!r) return;
     const d = I.des_(r.datos);
-    filas.push({ fila: d.planilla.fila, fecha: r.fecha, monto: (d.abono || 0) - (d.cargo || 0), alias: d.planilla.alias, plan: d.planilla.plan || '', obs: d.planilla.obs || '', banco: d.planilla.glosa || '', unitario: null });
+    // 15-12-2026: la fecha anotada (la de la transacción) se conserva; si no, un pago de fin de mes saltaba al mes del banco.
+    filas.push({ fila: d.planilla.fila, fecha: r.fecha, fecha_planilla: d.planilla.fecha || '', monto: (d.abono || 0) - (d.cargo || 0), alias: d.planilla.alias, plan: d.planilla.plan || '', obs: d.planilla.obs || '', banco: d.planilla.glosa || '', unitario: null });
     par.set(d.planilla.fila, { r, d });
   });
   if (!filas.length) return { clasificadas: 0, por_revisar: [] };
