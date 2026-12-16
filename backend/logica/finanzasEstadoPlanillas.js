@@ -35,6 +35,7 @@ function mesPasado_() {
  */
 function recorrer_(db, fn, vacios) {
   const ctx = H.contexto_(db);
+  const usados = new Set(); // N° de factura ya sugeridos o anotados en meses anteriores (se recorre del más antiguo al más nuevo)
   const conDatos = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS ORDER BY periodo').all().map((x) => x.periodo);
   const meses = vacios ? H.mesesVisibles_(conDatos, [mesPasado_()]) : conDatos;
   for (const cuenta of ctx.cuentas.values()) {
@@ -43,7 +44,7 @@ function recorrer_(db, fn, vacios) {
       const h = H.construir_(db, cuenta, periodo, ctx);
       if (h.filas.length && !desde) desde = periodo;
       if (!h.filas.length && !(vacios && desde && periodo <= mesPasado_())) continue;
-      try { H.sugerirFacturas_(db, h, cuenta); } catch (e) { /* sin facturas: sin sugerencias */ }
+      try { H.sugerirFacturas_(db, h, cuenta, usados); } catch (e) { /* sin facturas: sin sugerencias */ }
       fn(cuenta, periodo, h);
     }
   }

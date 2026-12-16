@@ -646,14 +646,16 @@ function nombreEn_(corto, largo) {
   const a = p(corto), b = p(largo);
   return a.length > 0 && b.length > 0 && a.every((w) => b.indexOf(w) !== -1);
 }
-function sugerirFacturas_(db, h, cuenta) {
+function sugerirFacturas_(db, h, cuenta, usados) {
   const cand = h.filas.filter((f) => f.monto > 0 && !f.fact && !f.grupo && /^ABONO/.test(f.obs || '') && f.banco !== 'falta');
   if (!cand.length) return;
   const Dd = require('./finanzasDeudas');
   const conDeuda = cand.some((f) => N(f.plan) === N(Dd.PLAN));
   const deudas = conDeuda ? Dd.lista_().deudas.filter((x) => x.saldo > 0) : [];
   const abiertas = facturas_(db, null).filter((f) => f.saldo > 0 && f.estado !== 'Incobrable');
-  const anotados = new Set(); h.filas.forEach((f) => folios_(f.fact).forEach((fo) => anotados.add(fo)));
+  // 15-12-2026: «usados» viene de los meses anteriores cuando se revisan varios de una vez (Poner los N° seguros): sin él,
+  // la factura más antigua del cliente quedaba sugerida en todos los meses (los 11 pagos de un cliente con la misma factura).
+  const anotados = usados || new Set(); h.filas.forEach((f) => folios_(f.fact).forEach((fo) => anotados.add(fo)));
   const libre = (f) => !anotados.has(N(f.folio));
   cand.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach((f) => {
     if (N(f.plan) === N(Dd.PLAN)) {

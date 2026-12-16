@@ -82,3 +82,19 @@ test('«Traer lo que falta» ve un mes sin cartola en medio (anotado en la plani
     assert.equal(f.cuentas[0].al_dia, false);
   } finally { Base.hoy_ = hoy; }
 });
+
+test('15-12 · un cliente que paga lo mismo cada mes: cada pago lleva su propia factura (antes todos la más antigua)', (t) => {
+  const { db, ctx, D, g, cuenta } = base(t);
+  const V = ['Nro;Tipo Doc;Tipo Venta;Rut cliente;Razon Social;Folio;Fecha Docto;Fecha Recepcion;Fecha Acuse Recibo;Fecha Reclamo;Monto Exento;Monto Neto;Monto IVA;Monto total',
+    '1;33;Del Giro;76543210-3;PANADERIA SOL DE MAYO SPA;101;02/08/2026;;;;0;1260504;239496;1500000',
+    '2;33;Del Giro;76543210-3;PANADERIA SOL DE MAYO SPA;102;02/09/2026;;;;0;1260504;239496;1500000',
+    '3;33;Del Giro;76543210-3;PANADERIA SOL DE MAYO SPA;103;02/10/2026;;;;0;1260504;239496;1500000'].join('\n');
+  assert.ok(!C.importarVentas(db, D({ texto: V, nombre: 'RCV_VENTA_77000000-0_202610.csv', empresa: 'HomePymes' }), ctx)._validationError);
+  ['2026-08-20', '2026-09-20', '2026-10-20'].forEach((f) => g({ fecha: f, monto: 1500000, nombre: 'PANADERIA SOL DE MAYO SPA', obs: 'ABONO' }));
+  const ap = ejecutar(db, 'finanzasFacturasSeguras', D({ aplicar: true }), ctx);
+  assert.equal(ap.puestas, 3, JSON.stringify(ap));
+  const fact = ['2026-08', '2026-09', '2026-10'].map((p) => H.hoja(db, D({ periodo: p, cuenta_ref: cuenta }), ctx).filas.find((f) => f.monto === 1500000).fact);
+  assert.deepEqual(fact, ['101', '102', '103']);
+  const T = H.cobranza(db, D({ estado: 'todas' }), ctx).totales;
+  assert.equal(T.por_cobrar, 0, 'las tres quedan pagadas');
+});
