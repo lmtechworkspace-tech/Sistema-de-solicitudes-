@@ -235,7 +235,7 @@ function comentariosMes_(m, ant, prom3, extra) {
   if (extra.cobranza && extra.cobranza.vencido > 0 && extra.cobranza.confiable === false) {
     const cb = extra.cobranza;
     out.push(c_('info', 'vencido', plata_(cb.vencido) + ' figuran vencidos, pero la cifra todavía no es real', 'Solo el ' + cb.pct_pagado + ' % de lo facturado aparece pagado: la mayoría de los pagos no lleva su N° de factura en la planilla. Se arregla en Planillas › Estado con «Poner los N° de factura seguros».',
-      'Una factura queda pagada cuando la fila del abono lleva su N° en la planilla. Mientras menos de la mitad de lo facturado esté unido a su pago, lo vencido no se toma como alerta.', { vista: 'cobranza' }));
+      'Una factura queda pagada cuando la fila del abono lleva su N° en la planilla. Mientras menos del 80 % de lo facturado esté unido a su pago, lo vencido no se toma como alerta.', { vista: 'cobranza' }));
   } else if (extra.cobranza && extra.cobranza.vencido > 0) {
     const cb = extra.cobranza, p = pct_(cb.vencido, cb.por_cobrar);
     out.push(c_(p >= 30 ? 'critico' : 'alerta', 'vencido', plata_(cb.vencido) + ' en facturas vencidas', 'Es el ' + p + ' % de lo por cobrar (' + plata_(cb.por_cobrar) + ').' + (cb.top ? ' El mayor deudor: ' + cb.top + '.' : ''),
@@ -434,7 +434,7 @@ function tablero_(db, porMes, hasta, cob, primerDato, hoy) {
 
   // 7. Cobranza: solo es confiable si los pagos están unidos a sus facturas.
   const unido = cob.facturado ? cob.pagado / cob.facturado : 0;
-  const confiable = cob.facturado > 0 && unido >= 0.5;
+  const confiable = cob.facturado > 0 && unido >= 0.8;
   out.push({ id: 'cobro', titulo: 'Días para cobrar', valor: confiable ? cob.dso : null, formato: 'dias', extra: confiable ? 'vencido ' + plata_(cob.vencido) : 'solo ' + Math.round(unido * 100) + ' % de lo facturado aparece pagado',
     nivel: !confiable ? 'info' : cob.dso > 60 ? 'critico' : cob.dso > 40 ? 'alerta' : 'ok',
     lectura: !confiable ? 'Todavía no es confiable: los pagos no están unidos a su factura, así que facturas pagadas se ven como deuda.' : 'En promedio, una factura se cobra en ' + cob.dso + ' días.',

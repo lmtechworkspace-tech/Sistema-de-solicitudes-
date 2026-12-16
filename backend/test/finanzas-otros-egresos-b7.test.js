@@ -50,9 +50,10 @@ test('B7 · sin plan, el mismo nombre por el mismo monto que un sueldo anotado a
   assert.match(JSON.stringify(fl), /Sueldos/);
 });
 
-test('revisión 15-12 · cobranza no confiable si menos de la mitad de lo facturado está unido a su pago', () => {
+test('revisión 15-12 · cobranza no confiable si menos del 80 % de lo facturado está unido a su pago', () => {
   assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 10 }, { total: 100, pagado: 0 }]), { confiable: false, pct_pagado: 5 });
-  assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 100 }, { total: 100, pagado: 0 }]), { confiable: true, pct_pagado: 50 });
+  assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 100 }, { total: 100, pagado: 22 }]), { confiable: false, pct_pagado: 61 });
+  assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 100 }, { total: 100, pagado: 60 }]), { confiable: true, pct_pagado: 80 });
   assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 0, estado: 'Incobrable' }]), { confiable: true, pct_pagado: 0 });
 });
 

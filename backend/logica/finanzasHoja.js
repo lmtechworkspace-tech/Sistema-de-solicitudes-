@@ -753,14 +753,17 @@ const clientes = B.conBoveda('', function (db, data, contexto, x) {
 
 /**
  * Si las cifras de cobranza se pueden creer (15-12-2026): una factura queda pagada solo cuando la fila del abono lleva su N°.
- * Con menos de la mitad de lo facturado unido a su pago, «vencido» y «lo que deben» son sobre todo pagos sin N° de factura.
+ * Con menos del 80 % de lo facturado unido a su pago, «vencido» y «lo que deben» son sobre todo pagos sin N° de factura: una
+ * cartera sana de un año, con pago a 30 días, tiene cerca del 90 % pagado (15-12-2026: muchos clientes pagan montos
+ * redondos a cuenta y esos abonos no llevan N° de factura).
  */
 function confianzaCobranza_(facturas) {
   let t = 0, p = 0;
   facturas.forEach((f) => { if (f.estado === 'Incobrable') return; t += f.total; p += f.pagado; });
   const pct = t ? Math.round((p / t) * 100) : 0;
-  return { confiable: !t || pct >= 50, pct_pagado: pct };
+  return { confiable: !t || pct >= CONFIABLE_PCT_, pct_pagado: pct };
 }
+const CONFIABLE_PCT_ = 80;
 /** Cobranza: las facturas con su estado según la hoja. data: { estado: 'abiertas'|'todas' } */
 const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   const l = facturas_(db, x);
