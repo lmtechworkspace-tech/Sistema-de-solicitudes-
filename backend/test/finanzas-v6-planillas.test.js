@@ -98,3 +98,17 @@ test('15-12 · un cliente que paga lo mismo cada mes: cada pago lleva su propia 
   const T = H.cobranza(db, D({ estado: 'todas' }), ctx).totales;
   assert.equal(T.por_cobrar, 0, 'las tres quedan pagadas');
 });
+
+test('15-12 · se puede corregir un pago de fin de mes que el banco contabilizó al mes siguiente', (t) => {
+  const { db, ctx, D, g, cuenta } = base(t);
+  const r = g({ fecha: '2026-08-31', monto: 450000, nombre: 'PANADERIA SOL DE MAYO SPA', obs: 'ABONO' });
+  F.importarCartola(db, D({ empresa: 'HomePymes', filas: cartola([['01/09/2026', 'TRANSFER DE PANADERIA SOL', 0, 450000, '2']]) }), ctx);
+  const fila = H.hoja(db, D({ periodo: '2026-08', cuenta_ref: cuenta }), ctx).filas.find((f) => f.monto === 450000);
+  assert.ok(fila, 'se ve en agosto');
+  const mov = B.dbFin().prepare('SELECT periodo FROM FIN_MOVIMIENTOS WHERE id = ?').get(fila.id);
+  assert.equal(mov.periodo, '2026-09', 'el banco lo contabilizó en septiembre');
+  const e = H.guardar(db, D({ id: fila.id, campos: { fact: '9016' } }), ctx);
+  assert.ok(!e._validationError, e.message);
+  assert.equal(H.hoja(db, D({ periodo: '2026-08', cuenta_ref: cuenta }), ctx).filas.find((f) => f.id === fila.id).fact, '9016');
+  assert.ok(r);
+});

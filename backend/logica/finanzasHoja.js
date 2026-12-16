@@ -458,7 +458,11 @@ const guardar = Base.conCapacidad('REGISTRAR', '', function (db, data, contexto)
   if (data.expected_version !== undefined && Number(data.expected_version) !== Number(row.version || 0)) return Base.errConflicto('Otra persona cambió esta fila mientras la editabas (' + (row.actualizado_por || '') + '). Se recargó la hoja.');
   const m = I.des_(row.datos);
   const cuenta = ctx.cuentas.get(row.cuenta_ref);
-  const actual = construir_(db, cuenta, row.periodo, ctx).filas.find((f) => f.id === id);
+  // 15-12-2026: un pago de fin de mes que el banco contabiliza al día hábil siguiente se ve en la hoja de su mes (el de la
+  // transacción), no en el de la cartola: se busca primero ahí. Antes «actual» quedaba vacío y guardar fallaba.
+  const mesHoja = String(fechaHoja_(row, m).fecha || row.fecha).slice(0, 7);
+  const actual = construir_(db, cuenta, mesHoja, ctx).filas.find((f) => f.id === id) || (mesHoja !== row.periodo ? construir_(db, cuenta, row.periodo, ctx).filas.find((f) => f.id === id) : null);
+  if (!actual) return errorValidacion('id', 'No se encontró la fila en la hoja: recárgala.');
   const v = nueva(actual);
   // Todo se valida antes de tocar nada: sacar la fila de su grupo o reabrir su clasificación no se deshace si
   // después la anotación no se puede guardar (mes cerrado, OBS o monto que no sirven).
