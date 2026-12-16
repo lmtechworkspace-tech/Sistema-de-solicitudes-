@@ -47,9 +47,11 @@ const panorama = B.conBoveda('', function (db) {
     Cl.fichas_().forEach((f, id) => { if (lista.has(id)) { const x = lista.get(id); x.ficha_estado = f.estado || ''; x.empresa = f.empresa_facturadora || x.empresa; } });
     I.db_().prepare("SELECT datos FROM FIN_SERVICIOS WHERE estado = 'VIGENTE'").all().forEach((r) => { const s = I.des_(r.datos); if (lista.has(s.cliente_id) && s.modalidad === 'MENSUAL') lista.get(s.cliente_id).mensual += s.monto_neto || 0; });
   } catch (e) { /* sin fichas */ }
+  let facs = [];
   // Facturas por cobrar (a hoy).
   try {
-    H.facturas_(db, null).forEach((f) => {
+    facs = H.facturas_(db, null);
+    facs.forEach((f) => {
       if (!(f.saldo > 0) || f.estado === 'Incobrable' || internos.es(f)) return;
       const x = nodo(claveDe(f.cliente_id, f.cliente), { cliente: f.cliente });
       x.por_cobrar += f.saldo; x.facturas_abiertas++; if (f.estado === 'Vencida') x.vencido += f.saldo; if (!x.empresa) x.empresa = f.empresa;
@@ -85,7 +87,7 @@ const panorama = B.conBoveda('', function (db) {
     return Object.assign(x, { debe, estado, sin_ficha: !x.en_maestro });
   }).filter((x) => x.en_maestro || x.debe > 0);
   out.sort((a, b) => b.debe - a.debe || a.cliente.localeCompare(b.cliente, 'es'));
-  const T = { clientes: out.length, activos: 0, se_fueron: 0, sin_movimiento: 0, deben: 0, total_debe: 0, debe_se_fueron: 0, vencido: 0, anterior: 0 };
+  const T = Object.assign({ clientes: out.length, activos: 0, se_fueron: 0, sin_movimiento: 0, deben: 0, total_debe: 0, debe_se_fueron: 0, vencido: 0, anterior: 0 }, H.confianzaCobranza_(facs));
   out.forEach((x) => {
     if (x.estado === 'ACTIVO') T.activos++; else if (x.estado === 'SE_FUE') T.se_fueron++; else if (x.estado === 'SIN_MOVIMIENTO') T.sin_movimiento++;
     if (x.debe > 0) { T.deben++; T.total_debe += x.debe; T.vencido += x.vencido; T.anterior += x.deuda_anterior; if (x.estado === 'SE_FUE') T.debe_se_fueron += x.debe; }

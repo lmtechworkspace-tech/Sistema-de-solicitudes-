@@ -336,11 +336,12 @@
       var porVencer = Math.max(0, T.por_cobrar - T.vencido), base = T.pagado + T.por_cobrar || 1;
       var seg = function (cl, v, clave) { return v ? '<span class="fin5-pila__' + cl + '"' + H.crece(clave, v / base * 100, 'width') + ' title="' + H.plata(v) + '"></span>' : ''; };
       paginaVista('cobros', x.cab('cobros', U.boton({ texto: 'Subir facturas o ventas del SII', icono: 'subir', sm: true, variante: 'primario', clase: 'js-f4-cargar', datos: { cap: 'REGISTRAR' } })) + '<div class="sx2-pagina__cuerpo fin4 fin5">' + segCobros() +
+        noConfiable(T) +
         '<section class="fin5-kpis" aria-label="Totales de cobranza">' +
           H.kpi({ clave: 'co-f', t: 'Facturado', v: T.facturado, ico: 'recibo', tono: 'neutro', sub: d.total_facturas + ' factura(s)' }, 1) +
           H.kpi({ clave: 'co-p', t: 'Pagado', v: T.pagado, ico: 'check', tono: 'ok', sub: T.facturado ? Math.round(T.pagado / T.facturado * 100) + '% de lo facturado' : '' }, 2) +
           H.kpi({ clave: 'co-c', t: 'Por cobrar', v: T.por_cobrar, ico: 'reloj', tono: 'acento' }, 3) +
-          H.kpi({ clave: 'co-v', t: 'Vencido', v: T.vencido, ico: 'alerta', tono: T.vencido ? 'critico' : 'neutro', sub: T.por_cobrar ? Math.round(T.vencido / T.por_cobrar * 100) + '% de lo por cobrar' : '' }, 4) +
+          H.kpi({ clave: 'co-v', t: 'Vencido', v: T.vencido, ico: 'alerta', tono: T.vencido && T.confiable !== false ? 'critico' : 'neutro', sub: T.por_cobrar ? Math.round(T.vencido / T.por_cobrar * 100) + '% de lo por cobrar' : '' }, 4) +
         '</section>' +
         (T.facturado ? '<section class="fin5-card fin5-entra" style="--i:5"><header class="fin5-card__cab"><h2>Estado de lo facturado</h2><div class="fin5-leyenda"><span><i class="fin5-pt fin5-pt--ok"></i>Pagado ' + H.plata(T.pagado) + '</span><span><i class="fin5-pt fin5-pt--info"></i>Por vencer ' + H.plata(porVencer) + '</span><span><i class="fin5-pt fin5-pt--critico"></i>Vencido ' + H.plata(T.vencido) + '</span></div></header>' +
           '<div class="fin5-pila" role="img" aria-label="Pagado ' + H.plata(T.pagado) + ', por vencer ' + H.plata(porVencer) + ', vencido ' + H.plata(T.vencido) + '">' + seg('ok', T.pagado, 'pila-p') + seg('info', porVencer, 'pila-v') + seg('critico', T.vencido, 'pila-x') + '</div></section>' : '') +
@@ -505,12 +506,19 @@
       rep_.pano = r.data; pintarPanorama(x);
     });
   }
+  // 15-12-2026: mientras los pagos no lleven su N° de factura, lo «vencido» y «lo que deben» no son reales: se dice arriba.
+  function noConfiable(T) {
+    if (!T || T.confiable !== false) return '';
+    return '<div class="fin5-inf-calidad fin5-inf-calidad--prov fin5-entra" role="note">' + U.ico('info', 16) + '<span><b>Estas cifras todavía no son reales.</b> Solo el ' + T.pct_pagado +
+      ' % de lo facturado aparece pagado: la mayoría de los pagos no lleva su N° de factura en la planilla. Se arregla en Planillas › Estado con «Poner los N° de factura seguros».</span></div>';
+  }
   function pintarPanorama(x) {
     var d = rep_.pano, T = d.totales;
     var filtros = [['todos', 'Todos'], ['deben', 'Deben'], ['ACTIVO', 'Activos'], ['SIN_MOVIMIENTO', 'Sin movimiento'], ['SE_FUE', 'Se fueron']];
     paginaVista('cobros', x.cab('cobros') + '<div class="sx2-pagina__cuerpo fin4 fin5">' + segCobros() +
+      noConfiable(T) +
       '<section class="fin5-kpis" aria-label="Clientes">' +
-        H.kpi({ clave: 'pa-d', t: 'Lo que deben', v: T.total_debe, ico: 'reloj', tono: T.total_debe ? 'critico' : 'ok', sub: T.deben + ' cliente(s) · vencido ' + H.plata(T.vencido) }, 1) +
+        H.kpi({ clave: 'pa-d', t: 'Lo que deben', v: T.total_debe, ico: 'reloj', tono: T.confiable === false ? 'neutro' : T.total_debe ? 'critico' : 'ok', sub: T.deben + ' cliente(s) · vencido ' + H.plata(T.vencido) }, 1) +
         H.kpi({ clave: 'pa-f', t: 'De clientes que se fueron', v: T.debe_se_fueron, ico: 'salir', tono: 'alerta', sub: T.se_fueron + ' se fueron' + (T.anterior ? ' · deudas anteriores ' + H.plata(T.anterior) : '') }, 2) +
         H.kpi({ clave: 'pa-a', t: 'Clientes activos', v: T.activos, fmt: 'n', ico: 'equipo', tono: 'ok', sub: 'pagaron en ' + d.meses_actividad.map(H.mesCorto).join(', ') + ' o tienen servicio vigente' }, 3) +
         H.kpi({ clave: 'pa-s', t: 'Sin movimiento', v: T.sin_movimiento, fmt: 'n', ico: 'pausado', tono: 'neutro', sub: 'sin pagos en esos meses' }, 4) +

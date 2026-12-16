@@ -57,12 +57,18 @@ function dias_(a, b) { return Math.abs(Date.parse(a) - Date.parse(b)) / 864e5; }
  *   hon (honorario), hon_grupo (sobrante de un grupo cobrado), gas (gasto), fon_rec / fon_pag (fondos de clientes),
  *   favor (sobrante que queda a favor del cliente), pend (grupo abierto), tra (traspaso o préstamo), sin (sin completar).
  */
+/** Un nombre de la planilla es cliente si tiene ficha en el maestro (un «ARRIENDO» que entra no es un cliente). */
+function esCliente_(ctx, n) {
+  if (!ctx.clientes || !ctx.clientes.length) return true;
+  if (!ctx.maestro_) ctx.maestro_ = new Set(ctx.clientes.map((c) => c.n));
+  return !!n && ctx.maestro_.has(N(n));
+}
 function mes_(db, ctx, cuentas, periodo) {
   const filas = [];
   const m = {
     periodo, honorarios: 0, gastos: 0, resultado: 0, fondos_recibidos: 0, fondos_pagados: 0, traspasos: 0, sin_completar: 0, n_sin_completar: 0,
     planilla: { honorarios: 0, gastos: 0, resultado: 0 }, entre_empresas: 0,
-    a_favor: 0, pendiente: 0, neto: 0, deuda_anterior: 0, hon_plan: {}, hon_cliente: {}, gas_plan: {}, recurrentes: 0, gastos_fijos: 0, n_filas: 0,
+    a_favor: 0, pendiente: 0, neto: 0, deuda_anterior: 0, hon_plan: {}, hon_cliente: {}, ing_otros: {}, gas_plan: {}, recurrentes: 0, gastos_fijos: 0, n_filas: 0,
     banco: { saldo_inicial: 0, saldo_final: 0, movimientos: 0, cuadra: true, cortes: 0, repetidos: 0, cuentas_sin_cartola: [], cuentas: 0 },
     verif: { ok: 0, esperando: 0, falta: 0, por_completar: 0, m_ok: 0, m_esperando: 0, m_falta: 0, diferencias: [] }
   };
@@ -113,7 +119,7 @@ function mes_(db, ctx, cuentas, periodo) {
     if (sp === 'hon' || sp === 'hon_grupo') m.planilla.honorarios += x.m; else if (sp === 'gas') m.planilla.gastos -= x.m;
     if (x.int && x.c === 'tra') m.entre_empresas += x.m;
     if (x.c === 'hon' || x.c === 'hon_grupo') {
-      m.honorarios += x.m; sumar_(m.hon_plan, x.pl, x.m); if (!x.int) sumar_(m.hon_cliente, x.n || 'Sin nombre', x.m);
+      m.honorarios += x.m; sumar_(m.hon_plan, x.pl, x.m); if (!x.int) { if (esCliente_(ctx, x.n)) sumar_(m.hon_cliente, x.n, x.m); else sumar_(m.ing_otros, x.n || 'Sin nombre', x.m); }
       if (N(x.pl) === N(DEUDA_PLAN_)) m.deuda_anterior += x.m; // ingreso sin factura del mes: cobro de una deuda de antes
       if (RECURRENTES_.test(N(x.pl))) m.recurrentes += x.m;
     } else if (x.c === 'gas') { m.gastos -= x.m; sumar_(m.gas_plan, x.pl, -x.m); if (FIJOS_.test(N(x.pl))) m.gastos_fijos -= x.m; }
@@ -226,7 +232,11 @@ function comentariosMes_(m, ant, prom3, extra) {
       'Meses de caja = caja libre ÷ gastos promedio de los últimos 3 meses.', null));
   }
   // Cobranza
-  if (extra.cobranza && extra.cobranza.vencido > 0) {
+  if (extra.cobranza && extra.cobranza.vencido > 0 && extra.cobranza.confiable === false) {
+    const cb = extra.cobranza;
+    out.push(c_('info', 'vencido', plata_(cb.vencido) + ' figuran vencidos, pero la cifra todavía no es real', 'Solo el ' + cb.pct_pagado + ' % de lo facturado aparece pagado: la mayoría de los pagos no lleva su N° de factura en la planilla. Se arregla en Planillas › Estado con «Poner los N° de factura seguros».',
+      'Una factura queda pagada cuando la fila del abono lleva su N° en la planilla. Mientras menos de la mitad de lo facturado esté unido a su pago, lo vencido no se toma como alerta.', { vista: 'cobranza' }));
+  } else if (extra.cobranza && extra.cobranza.vencido > 0) {
     const cb = extra.cobranza, p = pct_(cb.vencido, cb.por_cobrar);
     out.push(c_(p >= 30 ? 'critico' : 'alerta', 'vencido', plata_(cb.vencido) + ' en facturas vencidas', 'Es el ' + p + ' % de lo por cobrar (' + plata_(cb.por_cobrar) + ').' + (cb.top ? ' El mayor deudor: ' + cb.top + '.' : ''),
       'Facturas con saldo cuya fecha de vencimiento ya pasó (corte: hoy). Una factura queda pagada cuando la fila del abono lleva su N° en la planilla.', { vista: 'cobranza' }));
@@ -527,7 +537,7 @@ function calcular_(db, data) {
   const extra = {
     deudores: fin.n_clientes_deben ? { n: fin.n_clientes_deben, monto: fin.clientes_deben, top: clientes[0] ? clientes[0].cliente + ' (' + plata_(clientes[0].saldo) + ')' : '', desde: primerDato } : null,
     caja_libre: fin.caja_libre, saldo: fin.banco.saldo_final, custodia: fin.custodia, meses_caja: fin.meses_caja, gasto_prom: fin.gasto_prom,
-    cobranza: { vencido: cob.vencido, por_cobrar: cob.por_cobrar, top: topDeudores[0] ? topDeudores[0].cliente + ' (' + plata_(topDeudores[0].saldo) + ')' : '' }
+    cobranza: Object.assign({ vencido: cob.vencido, por_cobrar: cob.por_cobrar }, H.confianzaCobranza_(facturas), { top: topDeudores[0] ? topDeudores[0].cliente + ' (' + plata_(topDeudores[0].saldo) + ')' : '' })
   };
   let comentarios;
   if (sel.length === 1) {

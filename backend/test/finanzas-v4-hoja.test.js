@@ -137,7 +137,7 @@ test('hoja · cobranza: una factura queda pagada con su N° en la fila del abono
   const C = require('../logica/finanzasCobranza');
   const imp = C.importarFacturasPlanilla ? C.importarFacturasPlanilla : null;
   const cob = H.cobranza(db, D({}), ctx);
-  assert.deepEqual(cob.totales, { facturado: 0, pagado: 0, por_cobrar: 0, vencido: 0 });
+  assert.deepEqual(cob.totales, { facturado: 0, pagado: 0, por_cobrar: 0, vencido: 0, confiable: true, pct_pagado: 0 });
   assert.ok(imp === null || typeof imp === 'function');
   H.guardar(db, D({ cuenta_ref: cuenta, campos: { fecha: '2026-09-02', monto: 100000, nombre: 'ANDES MONTAJES', obs: 'ABONO', fact: '9001' } }), ctx);
   assert.equal(H.hoja(db, D({ periodo: '2026-09', cuenta_ref: cuenta }), ctx).filas[0].fact, '9001');

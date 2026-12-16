@@ -2550,3 +2550,9 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin8-ind li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-top: 1px solid var(--sx-borde-suave, var(--sx-borde)); }
 .fin8-ind li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fin8-ind li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Rentabilidad por cliente (15-12-2026): el nombre se parte en dos líneas para que la tabla quepa sin desplazarse. */
+.fin8-rent { min-width: 0; }
+.fin8-rent td:first-child { white-space: normal; min-width: 200px; line-height: 1.35; }
+.fin8-rent td:first-child .sx2-badge, .fin8-rent td:first-child [class*="badge"] { margin-top: 4px; }
+.fin8-rent th { white-space: normal; }

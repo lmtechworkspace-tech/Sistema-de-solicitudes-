@@ -49,3 +49,22 @@ test('B7 · sin plan, el mismo nombre por el mismo monto que un sueldo anotado a
   assert.ok(!fl._validationError, fl.message);
   assert.match(JSON.stringify(fl), /Sueldos/);
 });
+
+test('revisión 15-12 · cobranza no confiable si menos de la mitad de lo facturado está unido a su pago', () => {
+  assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 10 }, { total: 100, pagado: 0 }]), { confiable: false, pct_pagado: 5 });
+  assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 100 }, { total: 100, pagado: 0 }]), { confiable: true, pct_pagado: 50 });
+  assert.deepEqual(H.confianzaCobranza_([{ total: 100, pagado: 0, estado: 'Incobrable' }]), { confiable: true, pct_pagado: 0 });
+});
+
+test('revisión 15-12 · un ingreso de un nombre sin ficha (ARRIENDO) no entra al ranking de clientes, pero sí a los honorarios', (t) => {
+  const { db, ctx, D } = preparar(t);
+  F.importarCartola(db, D({ empresa: 'HomePymes', filas: cartola([['04/08/2026', 'TRANSFER DE ELECTRICA PACIF', 0, 88000, '1']]) }), ctx);
+  const cuenta = B.dbFin().prepare('SELECT id FROM FIN_CUENTAS').get().id;
+  const g = (campos) => { const r = H.guardar(db, D({ cuenta_ref: cuenta, campos }), ctx); assert.ok(!r._validationError, r.message); };
+  g({ fecha: '2026-09-05', monto: 300000, nombre: 'ANDES MONTAJES', obs: 'ABONO', plan: 'Servicio Mensual' });
+  g({ fecha: '2026-09-06', monto: 200000, nombre: 'ARRIENDO', obs: 'ABONO', plan: 'Otros Ingresos' });
+  const m = Inf.informe(db, D({ desde: '2026-09', hasta: '2026-09' }), ctx).meses.find((x) => x.periodo === '2026-09');
+  assert.equal(m.honorarios, 500000);
+  assert.ok(!Object.keys(m.hon_cliente).some((k) => /ARRIENDO/.test(k)));
+  assert.equal(m.ing_otros.ARRIENDO, 200000);
+});

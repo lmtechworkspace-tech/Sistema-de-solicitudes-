@@ -225,7 +225,7 @@
     var nG = topObj(m.gas_plan).length, nH = topObj(m.hon_cliente).length;
     html += '<div class="fin5-inf-grid">' +
       seccion('En qué se gastó', 'Toca una barra para ver sus filas.', gastosBarras(m, av, 5) + (nG > 5 ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-todos" data-q="gastos">Ver los ' + nG + ' planes</button>' : ''), 6) +
-      seccion('Quién generó los ingresos', concentracion(m), honorariosBarras(m, 5) + (nH > 5 ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-todos" data-q="honorarios">Ver los ' + nH + ' clientes</button>' : ''), 7) +
+      seccion('Quién generó los ingresos', concentracion(m), honorariosBarras(m, 5) + otrosIngresos(m) + (nH > 5 ? '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-todos" data-q="honorarios">Ver los ' + nH + ' clientes</button>' : ''), 7) +
     '</div>';
     html += rentabilidad(d.rentabilidad, 8);
     html += '<section class="fin5-card fin5-inf-sec fin7-ppto js-inf-ppto fin5-entra" style="--i:8" aria-busy="true"><header class="fin5-card__cab"><div><h2>Presupuesto del mes</h2><p class="fin5-inf-sub">Cargando…</p></div></header></section>';
@@ -233,6 +233,10 @@
     return html;
   }
   function gastosBarras(m, av, n) { return barrasH(topObj(m.gas_plan, n).map(function (x) { return conDelta(x, av && av.gas_plan, true); }), m.gastos, function (x) { return { c: ['gas'], pl: x.k }; }, 'critico', { vacio: 'Sin gastos anotados.' }); }
+  function otrosIngresos(m) {
+    var l = topObj(m.ing_otros || {}, 4);
+    return l.length ? '<p class="fin5-nota">Fuera de la lista porque no son clientes: ' + l.map(function (x) { return txt(x.k || 'Sin nombre') + ' ' + plata(x.v); }).join(', ') + '. Sí suman en los honorarios del mes.</p>' : '';
+  }
   function honorariosBarras(m, n) { return barrasH(topObj(m.hon_cliente, n), m.honorarios, function (x) { return { c: ['hon', 'hon_grupo'], n: x.k }; }, 'ok', { vacio: 'Sin honorarios anotados.' }); }
   // B4 (15-12-2026): siete indicadores para decidir, cada uno con su semáforo, lo que dice y qué hacer.
   var NIV_TAB_ = { ok: 'Bien', alerta: 'Atención', critico: 'Crítico', info: 'Ojo' };
@@ -263,7 +267,7 @@
     if (!R || !R.clientes || !R.clientes.length) return '';
     var fila = function (c) {
       var e = EST_RENT_[c.estado] || ['', 'neutro'];
-      return '<tr><td>' + txt(c.cliente) + ' ' + U.badge(e[0], e[1]) + '</td><td class="fin4-n">' + (c.pagos ? String(c.pagos_mes).replace('.', ',') : '—') + '</td><td class="fin4-n">' + plata(c.mensual) + '</td><td class="fin4-n">' + (c.por_pago === null ? '—' : plata(c.por_pago)) + '</td>' +
+      return '<tr><td>' + txt(c.cliente) + '<br>' + U.badge(e[0], e[1]) + '</td><td class="fin4-n">' + (c.pagos ? String(c.pagos_mes).replace('.', ',') : '—') + '</td><td class="fin4-n">' + plata(c.mensual) + '</td><td class="fin4-n">' + (c.por_pago === null ? '—' : plata(c.por_pago)) + '</td>' +
         '<td class="fin4-n">' + (c.diferencia_mensual ? '<b class="fin2-pos">+' + plata(c.diferencia_mensual) + '</b>' : '—') + '</td></tr>';
     };
     var cab = '<thead><tr><th>Cliente</th><th class="fin4-n">Pagos al mes</th><th class="fin4-n">Honorario al mes</th><th class="fin4-n">Por pago</th><th class="fin4-n">Para llegar al promedio</th></tr></thead>';
@@ -273,8 +277,8 @@
       (bajos.length ? '<b>' + bajos.length + '</b> cliente(s) dejan menos de la mitad; si llegaran al promedio serían <b class="fin2-pos">+' + plata(S.potencial_mensual) + '</b> al mes.' : 'Ningún cliente queda muy por debajo del promedio.');
     return '<section class="fin5-card fin5-inf-sec fin5-entra" style="--i:' + i + '" aria-label="Rentabilidad por cliente"><header class="fin5-card__cab"><div><h2>Rentabilidad por cliente</h2><p class="fin5-inf-sub">Últimos ' + R.meses + ' meses: honorarios frente a los pagos que se hacen por cada cliente (IVA, imposiciones, sueldos…).</p></div></header>' +
       '<p class="fin5-nota">' + intro + '</p>' +
-      (bajos.length ? '<div class="fin2-tabla-envoltura"><table class="fin4-tab">' + cab + '<tbody>' + bajos.slice(0, 12).map(fila).join('') + '</tbody></table></div>' : '') +
-      '<details class="fin2-p"><summary>Ver los ' + R.clientes.length + ' clientes</summary><div class="fin2-tabla-envoltura"><table class="fin4-tab">' + cab + '<tbody>' + R.clientes.map(fila).join('') + '</tbody></table></div></details>' +
+      (bajos.length ? '<div class="fin2-tabla-envoltura"><table class="fin4-tab fin8-rent">' + cab + '<tbody>' + bajos.slice(0, 12).map(fila).join('') + '</tbody></table></div>' : '') +
+      '<details class="fin2-p"><summary>Ver los ' + R.clientes.length + ' clientes</summary><div class="fin2-tabla-envoltura"><table class="fin4-tab fin8-rent">' + cab + '<tbody>' + R.clientes.map(fila).join('') + '</tbody></table></div></details>' +
       (R.sin_ficha && R.sin_ficha.length ? '<p class="fin5-nota">Fuera de la lista por no tener ficha de cliente: ' + txt(R.sin_ficha.map(function (x) { return x.nombre; }).join(', ')) + '. Si alguno es cliente, créale su ficha o enséñale el nombre en Nombres.</p>' : '') +
       '<p class="fin5-nota">«Para llegar al promedio» es cuánto más tendría que pagar al mes para quedar en el promedio de la cartera. Es una referencia para conversar el precio, no un cálculo de costos: no mide el tiempo de cada trámite.</p></section>';
   }

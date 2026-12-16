@@ -749,6 +749,16 @@ const clientes = B.conBoveda('', function (db, data, contexto, x) {
   return { periodo, desde: meses[0] || periodo, clientes: lista };
 });
 
+/**
+ * Si las cifras de cobranza se pueden creer (15-12-2026): una factura queda pagada solo cuando la fila del abono lleva su N°.
+ * Con menos de la mitad de lo facturado unido a su pago, «vencido» y «lo que deben» son sobre todo pagos sin N° de factura.
+ */
+function confianzaCobranza_(facturas) {
+  let t = 0, p = 0;
+  facturas.forEach((f) => { if (f.estado === 'Incobrable') return; t += f.total; p += f.pagado; });
+  const pct = t ? Math.round((p / t) * 100) : 0;
+  return { confiable: !t || pct >= 50, pct_pagado: pct };
+}
 /** Cobranza: las facturas con su estado según la hoja. data: { estado: 'abiertas'|'todas' } */
 const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   const l = facturas_(db, x);
@@ -756,7 +766,8 @@ const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   l.forEach((f) => { if (f.estado === 'Incobrable') return; T.facturado += f.total; T.pagado += f.pagado; T.por_cobrar += f.saldo; if (f.estado === 'Vencida') T.vencido += f.saldo; });
   const ver = txt_(data && data.estado) === 'todas' ? l : l.filter((f) => f.saldo > 0);
   ver.sort((a, b) => (a.estado === 'Vencida' ? 0 : 1) - (b.estado === 'Vencida' ? 0 : 1) || String(a.vence).localeCompare(String(b.vence)));
+  Object.assign(T, confianzaCobranza_(l));
   return { totales: T, facturas: ver, total_facturas: l.length };
 });
 
-module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, aprendidoGastos_, gastoDe_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };
+module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, confianzaCobranza_, aprendidoGastos_, gastoDe_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };

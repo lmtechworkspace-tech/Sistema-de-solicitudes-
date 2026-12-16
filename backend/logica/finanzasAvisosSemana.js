@@ -36,7 +36,10 @@ function avisos_(db, hoy) {
   // 1. Facturas vencidas.
   let vencidas = 0;
   try { vencidas = require('./finanzasHoja').facturas_(db).filter((f) => f.estado === 'Vencida' && f.saldo > 0).length; } catch (e) { vencidas = 0; }
-  if (vencidas) l.push({ id: 'vencidas', n: vencidas, texto: vencidas + (vencidas === 1 ? ' factura vencida' : ' facturas vencidas') + ' sin pagar (Cobranza → Por cobrar).' });
+  let fiable = true;
+  try { fiable = require('./finanzasHoja').confianzaCobranza_(require('./finanzasHoja').facturas_(db)).confiable; } catch (e) { fiable = true; }
+  if (vencidas && !fiable) l.push({ id: 'vencidas', n: vencidas, texto: vencidas + ' facturas aparecen vencidas, pero la mayoría es porque los pagos no llevan su N° de factura (Planillas → Estado: «Poner los N° de factura seguros»).' });
+  else if (vencidas) l.push({ id: 'vencidas', n: vencidas, texto: vencidas + (vencidas === 1 ? ' factura vencida' : ' facturas vencidas') + ' sin pagar (Cobranza → Por cobrar).' });
   // 2. Movimientos del banco sin anotar hace más de 7 días.
   const limite = sumarDias_(hoy, -7);
   let sinAnotar = 0;
