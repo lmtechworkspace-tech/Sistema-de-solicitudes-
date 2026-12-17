@@ -7,6 +7,8 @@
  * cada tipo se sigue abriendo en su pantalla):
  *   - minuta:    Minutas (cualquier reunión; la forma única de registrar, E3-b)
  *   - semanal:   la Reunión semanal de coordinación (plan de control P5)
+ *                (solo las antiguas: desde E3-b la semanal es una minuta «Semanal» y
+ *                reunionCoordinacion.listar ya no devuelve su agenda, así no sale dos veces)
  *   - proyecto:  las reuniones de cada proyecto
  *   - direccion: la Revisión por la dirección (ISO 9001 §9.3)
  *
