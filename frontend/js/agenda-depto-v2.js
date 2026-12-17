@@ -576,7 +576,9 @@
   function avisoDelDia(detalle) {
     var hoyK = hoyClave(), clave = 'sigso-agenda-aviso-' + hoyK;
     try { if (localStorage.getItem(clave)) return; } catch (e) { /* sin almacenamiento: se muestra */ }
-    var areas = Object.keys(detalle || {}).map(function (k) { return Object.assign({ modulo: k }, detalle[k]); }).filter(function (a) { return a.por_enviar + a.atrasados > 0 || (a.proximo && a.proximo.dias_habiles <= 3 && a.proximo.pendientes); });
+    var areas = Object.keys(detalle || {}).map(function (k) { return Object.assign({ modulo: k }, detalle[k]); }).filter(function (a) { return a.por_enviar + a.atrasados > 0 || (a.proximo && a.proximo.dias_habiles <= 3 && a.proximo.pendientes); })
+      // Un área retirada de la barra (16-12) no avisa: llevaría a una pantalla que ya no está.
+      .filter(function (a) { return !window.SigsoShell || !SigsoShell.tieneModulo || SigsoShell.tieneModulo(a.modulo); });
     if (!areas.length) return;
     try { localStorage.setItem(clave, '1'); } catch (e) { /* sin almacenamiento */ }
     var hayAtraso = areas.some(function (a) { return a.atrasados; });

@@ -1389,8 +1389,12 @@
     if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('podcast') === -1) propios.push('podcast');
     // Oficina virtual: ya no se fuerza; es un módulo de la cuenta (activo en
     // todas desde el 26-11 y el Admin lo pone o lo quita en Administración).
-    return propios;
+    return propios.filter(function (m) { return MODULOS_RETIRADOS.indexOf(m) === -1; });
   }
+  // 2026-12-16: el dueño retiró los módulos que no se ocupan. Desaparecen de la
+  // barra, del buscador Ctrl K, de Inicio y de los avisos; sus datos y su código
+  // siguen intactos (para volver uno, basta sacarlo de esta lista).
+  var MODULOS_RETIRADOS = IDS_DEPARTAMENTO.concat(['portal_clientes', 'gerencia', 'jefatura', 'bandeja']);
 
   // v13.0: el nav del sidebar deja de ser una lista plana de módulos y pasa a
   // ser el ÁRBOL de navegación de SIGSO (SigsoNav.renderArbol). Cada módulo
@@ -1418,12 +1422,10 @@
   // la comunicación del grupo y el sistema.
   var GRUPOS_SIDEBAR = [
     { titulo: '', modulos: ['home'] },
-    { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'bandeja', 'novedades'] },
-    { titulo: 'Gestión', modulos: ['cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'gerencia', 'jefatura', 'pausas_coordinacion'] },
-    // Cada persona ve solo su(s) área(s); el orden es el del organigrama.
-    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.slice() },
+    { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
+    { titulo: 'Gestión', modulos: ['cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
-    { titulo: 'Sistema', modulos: ['finanzas', 'credenciales', 'portal_clientes', 'administracion'] }
+    { titulo: 'Sistema', modulos: ['finanzas', 'credenciales', 'administracion'] }
   ];
   var FUERA_DEL_RIEL = ['mis_solicitudes', 'pausas'];
 
