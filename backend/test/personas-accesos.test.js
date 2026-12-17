@@ -83,3 +83,104 @@ test('cada persona trae su acceso real, su jefatura y sus alertas', async () => 
   // Nunca viajan hash ni sal.
   r.body.data.personas.forEach((p) => { assert.equal(p.hash_password, undefined); assert.equal(p.salt, undefined); });
 });
+
+// ============================================================ E1.2 · la grilla manda
+const { leerFilas_ } = require('../db/sqliteRepo');
+function filas(db, h) { return leerFilas_(db, h, COLUMNAS[h]); }
+async function nivel(db, email, modulo) {
+  const r = await como(db, ADM, 'getPersonasAccesos');
+  return r.body.data.personas.find((p) => p.emails[0] === email).accesos[modulo].n;
+}
+async function cambiar(db, email, cambios) {
+  return como(db, ADM, 'guardarAccesosPersona', { cuenta_id: 'c-' + email, cambios: cambios });
+}
+
+test('solo un administrador cambia accesos', async () => {
+  const db = db_();
+  const r = await como(db, JEFE, 'guardarAccesosPersona', { cuenta_id: 'c-' + ANA, cambios: [{ modulo: 'hompy', nivel: 1 }] });
+  assert.equal(r.status, 403);
+});
+
+test('módulos de la cuenta: dar y quitar se cumple en el servidor del módulo', async () => {
+  const db = db_();
+  // Hompy: sin el módulo el servidor la rechaza; con el módulo la deja pasar.
+  assert.equal(await nivel(db, SOLA, 'hompy'), 0);
+  assert.equal((await como(db, SOLA, 'hompyDatos')).status, 403, 'sin el módulo, Hompy la rechaza');
+  let r = await cambiar(db, SOLA, [{ modulo: 'hompy', nivel: 1 }, { modulo: 'proyectos', nivel: 1 }]);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.data.aplicados.length, 2);
+  assert.equal(await nivel(db, SOLA, 'hompy'), 1);
+  assert.equal((await como(db, SOLA, 'hompyDatos')).status, 200, 'con el módulo, Hompy la deja pasar');
+  assert.equal(await nivel(db, SOLA, 'proyectos'), 1);
+  const cuenta = filas(db, 'CUENTAS_PORTAL').find((c) => c.cuenta_id === 'c-' + SOLA);
+  assert.ok(JSON.parse(cuenta.modulos).includes('hompy'));
+  r = await cambiar(db, SOLA, [{ modulo: 'proyectos', nivel: 0 }]);
+  assert.equal(await nivel(db, SOLA, 'proyectos'), 0);
+  // Historial: cada cambio, con antes y después.
+  const h = await como(db, ADM, 'getHistorialAccesos', { cuenta_id: 'c-' + SOLA });
+  assert.equal(h.body.data.cambios.length, 3);
+  assert.deepEqual(h.body.data.cambios.map((x) => x.modulo + ':' + x.nivel_antes + '>' + x.nivel_despues).sort(), ['hompy:0>1', 'proyectos:0>1', 'proyectos:1>0']);
+  assert.equal(h.body.data.cambios[0].por_nombre, 'Admin Prueba');
+});
+
+test('Calidad: Administra la deja como Encargada del SGC y gobierna; bajar le quita el rol', async () => {
+  const db = db_();
+  const Calidad = require('../logica/calidadSgc');
+  const ctxJefe = { email: JEFE, emails: [JEFE], rol: 'DEV', modulos: ['calidad'] };
+  assert.equal(Calidad.gobiernaSgc_(db, ctxJefe), false);
+  let r = await cambiar(db, JEFE, [{ modulo: 'calidad', nivel: 3 }]);
+  assert.equal(r.status, 200);
+  assert.equal(Calidad.gobiernaSgc_(db, ctxJefe), true);
+  assert.equal(await nivel(db, JEFE, 'calidad'), 3);
+  r = await cambiar(db, JEFE, [{ modulo: 'calidad', nivel: 1 }]);
+  assert.equal(Calidad.gobiernaSgc_(db, ctxJefe), false);
+  assert.equal(await nivel(db, JEFE, 'calidad'), 1);
+});
+
+test('Plataformas: Edita la suma al equipo; Ve la saca', async () => {
+  const db = db_();
+  let r = await cambiar(db, ANA, [{ modulo: 'biblioteca', nivel: 2 }]);
+  assert.equal(r.status, 200);
+  assert.ok(filas(db, 'PLAT_EQUIPO').some((e) => e.usuario_email === ANA && (e.activo === true || e.activo === 'TRUE' || e.activo === 1)));
+  r = await cambiar(db, PLAT, [{ modulo: 'biblioteca', nivel: 1 }]);
+  assert.equal(await nivel(db, PLAT, 'biblioteca'), 1);
+});
+
+test('Pausas: Edita la deja coordinadora titular de su empresa; Ve deja de coordinar', async () => {
+  const db = db_();
+  let r = await cambiar(db, JEFE, [{ modulo: 'pausas_coordinacion', nivel: 2 }]);
+  assert.equal(r.status, 200);
+  assert.equal(await nivel(db, JEFE, 'pausas_coordinacion'), 2);
+  assert.ok(filas(db, 'PAUSAS_COORDINADORES').some((x) => x.email === JEFE && x.empresa_id === 'E1'));
+  r = await cambiar(db, ANA, [{ modulo: 'pausas_coordinacion', nivel: 1 }]);
+  assert.equal(await nivel(db, ANA, 'pausas_coordinacion'), 1);
+});
+
+test('Administración: dar y quitar cambia el tipo de cuenta; nadie se la quita a sí mismo', async () => {
+  const db = db_();
+  let r = await cambiar(db, JEFE, [{ modulo: 'administracion', nivel: 3 }]);
+  assert.equal(r.status, 200);
+  assert.equal(filas(db, 'CUENTAS_PORTAL').find((c) => c.cuenta_id === 'c-' + JEFE).rol, 'ADM');
+  r = await como(db, ADM, 'guardarAccesosPersona', { cuenta_id: 'c-' + ADM, cambios: [{ modulo: 'administracion', nivel: 0 }] });
+  assert.notEqual(r.status, 200);
+  r = await cambiar(db, JEFE, [{ modulo: 'administracion', nivel: 0 }]);
+  assert.equal(filas(db, 'CUENTAS_PORTAL').find((c) => c.cuenta_id === 'c-' + JEFE).rol, 'DEV');
+});
+
+test('lo que no se cambia desde aquí se rechaza: bóvedas, Cumplimiento, Mi trabajo', async () => {
+  const db = db_();
+  for (const m of ['finanzas', 'credenciales', 'cumplimiento_jefaturas', 'mi_trabajo', 'novedades']) {
+    const r = await cambiar(db, ANA, [{ modulo: m, nivel: 3 }]);
+    assert.notEqual(r.status, 200, m + ' no debería cambiarse desde la grilla');
+  }
+  assert.equal(filas(db, 'ACCESOS_HISTORIAL').length, 0);
+});
+
+test('un cambio que otro del mismo guardado ya cubre se informa, no falla', async () => {
+  const db = db_();
+  const r = await cambiar(db, ANA, [{ modulo: 'calidad', nivel: 3 }, { modulo: 'biblioteca', nivel: 2 }]);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.data.omitidos.length, 1);
+  assert.equal(r.body.data.omitidos[0].modulo, 'biblioteca');
+  assert.equal(await nivel(db, ANA, 'biblioteca'), 3);
+});

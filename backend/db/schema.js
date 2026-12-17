@@ -211,6 +211,10 @@ const COLUMNAS = {
     'activo', 'ultimo_acceso', 'creado_por'
   ],
   JEFATURAS: ['jefatura_id', 'jefe_email', 'subordinado_email', 'activo'],
+  // E1.2 (16-12-2026): cada cambio de acceso hecho desde Administración ›
+  // Personas y accesos (personasAccesos.js): quién, cuándo, qué módulo y de qué
+  // nivel a cuál (0 No ve · 1 Ve · 2 Edita · 3 Administra).
+  ACCESOS_HISTORIAL: ['historial_id', 'cuenta_id', 'persona_nombre', 'modulo', 'nivel_antes', 'nivel_despues', 'detalle', 'por_email', 'fecha'],
   COMENTARIOS: ['comentario_id', 'solicitud_id', 'subsolicitud_id', 'usuario', 'texto', 'es_interno', 'timestamp'],
 
   // Modulo Novedades (v6.5-v6.9). Mismas columnas que en

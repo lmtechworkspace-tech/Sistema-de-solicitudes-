@@ -215,6 +215,9 @@ const ACCIONES = {
   gestionarCuentaPortal: (db, data, contexto) => CuentasPortal.gestionar(db, data, contexto),
   // E1.1 (16-12-2026): Administración › Personas y accesos (solo lectura, solo ADM).
   getPersonasAccesos: (db, data, contexto) => PersonasAccesos.resumen(db, data, contexto),
+  // E1.2: la grilla manda -- cada nivel se escribe en la fuente que revisa el módulo.
+  guardarAccesosPersona: (db, data, contexto) => PersonasAccesos.guardar(db, data, contexto),
+  getHistorialAccesos: (db, data, contexto) => PersonasAccesos.historial(db, data, contexto),
 
   guardarCatalogo: (db, data, contexto) => Catalogos.guardar(db, data, contexto),
   listarCatalogo: (db, data, contexto) => Catalogos.listar(db, data, contexto),

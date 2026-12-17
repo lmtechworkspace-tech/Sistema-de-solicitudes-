@@ -26,16 +26,16 @@
   var CORTO = { mi_trabajo: 'MT', novedades: 'NO', cumplimiento_jefaturas: 'CU', proyectos: 'PR', calidad: 'CA', biblioteca: 'PL',
     pausas_coordinacion: 'PA', podcast: 'PO', hompy: 'HO', oficina: 'OF', finanzas: 'FI', credenciales: 'CR', administracion: 'AD' };
   var NIV = ['No ve', 'Ve', 'Edita', 'Administra'];
-  // Dónde se cambia hoy lo que no decide la lista de la cuenta (en E1.2 todo pasa a esta grilla).
+  // E1.2: qué significa cada nivel (cuando se cambia aquí) o dónde se cambia (cuando no).
   var DONDE = {
     novedades: 'Administra quien tiene cuenta de Administrador.',
-    cumplimiento_jefaturas: 'Se cambia en Cumplimiento de jefaturas › Ajustes (personas y administradores).',
-    calidad: 'Administrar se da en Calidad › Administración › Accesos.',
-    biblioteca: 'Todos lo ven; el equipo se arma en Plataformas › Configuración.',
-    pausas_coordinacion: 'Coordinar se da en Administración › Pausas activas (coordinadoras).',
-    finanzas: 'La bóveda tiene su propia lista y pide el código del autenticador.',
-    credenciales: 'Las categorías se reparten en Credenciales.',
-    administracion: 'Se da con el tipo de cuenta Administrador (pestaña Cuenta).'
+    cumplimiento_jefaturas: 'Es la lista de a quién se mide: la maneja el Director del módulo (Cumplimiento › Ajustes).',
+    calidad: 'Administra = Encargado del SGC. Otros roles (Dirección, Auditor…) se dan en Calidad › Administración › Accesos.',
+    biblioteca: 'Edita = equipo del Departamento de Plataformas.',
+    pausas_coordinacion: 'Edita = coordinadora titular de pausas de su empresa.',
+    finanzas: 'Bóveda: tiene su propia lista y pide el código del autenticador.',
+    credenciales: 'Bóveda: las categorías se reparten en Credenciales.',
+    administracion: 'Administra = cuenta de tipo Administrador.'
   };
   // Los que hoy decide la lista `modulos` de la cuenta: estos sí se cambian aquí.
   var EDITABLES = ['proyectos', 'calidad', 'pausas_coordinacion', 'podcast', 'hompy', 'oficina'];
@@ -45,15 +45,14 @@
     { id: 'personal', nombre: 'Personal', desc: 'Analistas, asistentes y apoyo', rol: 'DEV', mods: ['proyectos', 'calidad', 'oficina'] },
     { id: 'jefatura', nombre: 'Jefatura', desc: 'Lidera un equipo o un área', rol: 'DEV', mods: ['proyectos', 'calidad', 'oficina', 'podcast'] },
     { id: 'gerencia', nombre: 'Gerencia', desc: 'Ve todo; edita lo de gestión', rol: 'GERENCIA', mods: ['proyectos', 'calidad', 'oficina', 'podcast', 'hompy'] },
-    { id: 'plataformas', nombre: 'Plataformas', desc: 'Equipo del Departamento de Plataformas', rol: 'DEV', mods: ['proyectos', 'calidad', 'oficina'],
-      nota: 'Después súmala al equipo en Plataformas › Configuración.' },
-    { id: 'admin', nombre: 'Administrador', desc: 'Configura SIGSO', rol: 'ADM', mods: ['proyectos', 'calidad', 'pausas_coordinacion', 'podcast', 'hompy', 'oficina'] },
+    { id: 'plataformas', nombre: 'Plataformas', desc: 'Equipo del Departamento de Plataformas', rol: 'DEV', mods: ['proyectos', 'calidad', 'oficina'], niv: { biblioteca: 2 } },
+    { id: 'admin', nombre: 'Administrador', desc: 'Configura SIGSO', rol: 'ADM', mods: ['proyectos', 'calidad', 'pausas_coordinacion', 'podcast', 'hompy', 'oficina'], niv: { administracion: 3 } },
     { id: 'lectura', nombre: 'Solo lectura', desc: 'Practicantes o externos', rol: 'DEV', mods: ['oficina'] }
   ];
   var TIPOS = [{ v: 'DEV', t: 'Personal' }, { v: 'GERENCIA', t: 'Gerencia' }, { v: 'ADM', t: 'Administrador' }];
   var ROL_VIEJO = { ANA: 'Gestor/Analista', DEV: 'Personal', SOLICITANTE: 'Solicitante', JEFATURA: 'Jefatura', GERENCIA: 'Gerencia', ADM: 'Administrador' };
 
-  var datos_ = null, turno_ = 0, tab_ = 'lista', filtro_ = 'activas', q_ = '';
+  var datos_ = null, turno_ = 0, tab_ = 'lista', filtro_ = 'activas', q_ = '', histGeneral_ = null;
 
   // --- utilidades ---------------------------------------------------------------------
   function api(accion, datos) {
@@ -120,6 +119,7 @@
         return;
       }
       datos_ = r.data;
+      histGeneral_ = null;
       pintar();
     });
   }
@@ -152,10 +152,11 @@
       gk({ f: 'sin_modulos', tono: cuenta('sin_modulos') ? 'mal' : 'sin', et: 'Sin módulos propios', v: cuenta('sin_modulos'), sub: 'solo ven Inicio, Mi trabajo y Novedades', ico: 'alerta' }) +
       gk({ f: 'sin_jefatura', tono: cuenta('sin_jefatura') ? 'ojo' : 'sin', et: 'Sin jefatura', v: cuenta('sin_jefatura'), sub: 'no aparecen en ningún equipo', ico: 'persona' }) +
       gk({ f: 'nunca_entro', tono: cuenta('nunca_entro') ? 'ojo' : 'sin', et: 'Nunca entraron', v: cuenta('nunca_entro'), sub: 'la clave temporal sigue sin usar', ico: 'llave' }) + '</div>';
-    var pest = '<nav class="ap2-pest" aria-label="Vistas">' + [['lista', 'Personas'], ['matriz', 'Quién ve qué'], ['plantillas', 'Plantillas por cargo']].map(function (x) {
+    var pest = '<nav class="ap2-pest" aria-label="Vistas">' + [['lista', 'Personas'], ['matriz', 'Quién ve qué'], ['plantillas', 'Plantillas por cargo'], ['historial', 'Historial de cambios']].map(function (x) {
       return '<button type="button" class="ap2-pest__b js-ap2-tab' + (tab_ === x[0] ? ' is-activa' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</nav>';
-    var cuerpo = tab_ === 'matriz' ? matriz() : tab_ === 'plantillas' ? plantillas() : lista();
+    var cuerpo = tab_ === 'matriz' ? matriz() : tab_ === 'plantillas' ? plantillas() : tab_ === 'historial' ? '<div class="ap2-hist-pag">' + (histGeneral_ ? historialHtml(histGeneral_, true) : U.esqueleto('tabla', 4)) + '</div>' : lista();
+    if (tab_ === 'historial' && !histGeneral_) api('getHistorialAccesos', {}).then(function (r) { histGeneral_ = (r && r.ok && r.data.cambios) || []; if (tab_ === 'historial' && activa()) pintar(); });
     c.innerHTML = '<div class="sx2-pagina ap2">' + banda(U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-ap2-recargar' }) +
       U.boton({ texto: 'Nueva persona', icono: 'nueva', variante: 'primario', clase: 'js-ap2-nueva' })) + kpis +
       '<section class="sx2-card ap2-card">' + pest + cuerpo + '</section></div>';
@@ -188,18 +189,22 @@
   function matriz() {
     var mods = datos_.modulos || [], l = filtradas();
     return barraFiltros() + '<div class="ap2-leyenda">' + [0, 1, 2, 3].map(function (n) { return '<span>' + celda(n) + ' ' + NIV[n] + '</span>'; }).join('') +
-      '<span class="ap2-pista">Pasa el mouse sobre una celda para ver de dónde sale · clic en la persona para cambiarlo</span></div>' +
+      '<span class="ap2-pista">Pasa el mouse sobre una celda para ver de dónde sale · clic en una celda para cambiarla · clic en el nombre abre la ficha</span></div>' +
       '<div class="sx2-tabla-wrap"><table class="sx2-tabla ap2-matriz"><thead><tr><th>Persona</th>' + mods.map(function (m) { return '<th title="' + esc(NOMBRE[m.id]) + '">' + CORTO[m.id] + '</th>'; }).join('') + '</tr></thead><tbody>' +
       l.map(function (p) {
         return '<tr class="ap2-fila js-ap2-fila" tabindex="0" data-id="' + esc(p.cuenta_id) + '"><td><span class="ap2-per">' + persona(p, 'xs') + '<span>' + esc(p.nombre) + '</span></span></td>' +
-          mods.map(function (m) { var a = p.accesos[m.id] || { n: 0, de: '' }; return '<td title="' + esc(NOMBRE[m.id] + ': ' + NIV[a.n] + ' — ' + a.de) + '">' + celda(a.n) + '</td>'; }).join('') + '</tr>';
+          mods.map(function (m) {
+            var a = p.accesos[m.id] || { n: 0, de: '', op: [] }, ed = a.op && a.op.length;
+            return '<td' + (ed ? ' class="ap2-celda js-ap2-celda" data-id="' + esc(p.cuenta_id) + '" data-mod="' + m.id + '"' : '') + ' title="' + esc(NOMBRE[m.id] + ': ' + NIV[a.n] + ' — ' + a.de + (ed ? ' · clic para cambiar' : '')) + '">' + celda(a.n) + '</td>';
+          }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';
   }
   function plantillas() {
-    return '<p class="ap2-nota">Al crear a alguien se elige una plantilla y queda con esos accesos; después se ajusta persona por persona. En esta etapa las plantillas marcan los módulos de la cuenta (Proyectos, Calidad, Pausas, Podcast, Hompy y Oficina) y el tipo de cuenta. Mi trabajo, Novedades y Plataformas los tienen todos.</p>' +
+    return '<p class="ap2-nota">Al crear a alguien se elige una plantilla y queda con esos accesos; después se ajusta persona por persona. Una plantilla nunca le quita a nadie lo que administra. Mi trabajo, Novedades y Plataformas los tienen todos.</p>' +
       '<div class="ap2-plantillas">' + PLANTILLAS.map(function (pl) {
         return '<div class="ap2-pl"><h3>' + esc(pl.nombre) + '</h3><p>' + esc(pl.desc) + ' · tipo de cuenta ' + esc(TIPOS.filter(function (t) { return t.v === pl.rol; })[0].t) + '</p><span class="ap2-mods">' +
-          pl.mods.map(function (k) { return '<i class="ap2-n ap2-n1" title="' + esc(NOMBRE[k]) + '">' + CORTO[k] + '</i>'; }).join('') + (pl.rol === 'ADM' ? '<i class="ap2-n ap2-n3" title="Administración">AD</i>' : '') + '</span>' +
+          pl.mods.map(function (k) { return '<i class="ap2-n ap2-n1" title="' + esc(NOMBRE[k]) + '">' + CORTO[k] + '</i>'; }).join('') +
+          Object.keys(pl.niv || {}).map(function (k) { return '<i class="ap2-n ap2-n' + pl.niv[k] + '" title="' + esc(NOMBRE[k] + ': ' + NIV[pl.niv[k]]) + '">' + CORTO[k] + '</i>'; }).join('') + '</span>' +
           (pl.nota ? '<small>' + esc(pl.nota) + '</small>' : '') + '</div>';
       }).join('') + '</div>';
   }
@@ -210,31 +215,59 @@
     if (base.indexOf('mi_trabajo') === -1) base.push('mi_trabajo');
     return base.concat(elegidos.filter(function (m) { return EDITABLES.indexOf(m) !== -1; }));
   }
-  function grilla(accesos, elegidos) {
+  // E1.2: cada módulo muestra los niveles a los que se puede llevar desde aquí (a.op, los
+  // decide el servidor); pend = cambios marcados y aún sin guardar.
+  function grilla(accesos, pend) {
     var grupos = [];
     (datos_.modulos || []).forEach(function (m) { var g = grupos.filter(function (x) { return x.n === m.grupo; })[0]; if (!g) grupos.push(g = { n: m.grupo, l: [] }); g.l.push(m); });
     return '<div class="ap2-grilla">' + grupos.map(function (g) {
       return '<div class="ap2-grilla__g">' + esc(g.n) + '</div>' + g.l.map(function (m) {
-        var a = accesos[m.id] || { n: 0, de: '' }, ed = EDITABLES.indexOf(m.id) !== -1;
-        var nivel = ed ? Math.max(elegidos.indexOf(m.id) !== -1 ? 1 : 0, a.n > 1 ? a.n : 0) : a.n;
-        var control = ed && a.n < 2
-          ? U.segmento([{ id: '0', texto: 'No ve' }, { id: '1', texto: 'Ve' }], elegidos.indexOf(m.id) !== -1 ? '1' : '0', 'js-ap2-mod" data-mod="' + m.id)
+        var a = accesos[m.id] || { n: 0, de: '', op: [] }, ed = a.op && a.op.length;
+        var nivel = pend[m.id] !== undefined ? pend[m.id] : a.n;
+        var control = ed
+          ? U.segmento(a.op.map(function (n) { return { id: String(n), texto: NIV[n] }; }), String(nivel), 'js-ap2-niv" data-mod="' + m.id)
           : '<span class="ap2-nivel ap2-nivel' + nivel + '">' + NIV[nivel] + '</span>';
-        return '<div class="ap2-grilla__f"><div><b>' + esc(NOMBRE[m.id]) + '</b><small>' + esc(a.de) + (!ed || a.n >= 2 ? (DONDE[m.id] ? ' · ' + esc(DONDE[m.id]) : '') : '') + '</small></div>' + control + '</div>';
+        var cambio = pend[m.id] !== undefined ? '<em class="ap2-cambio">' + NIV[a.n] + ' → ' + NIV[nivel] + ' · sin guardar</em>' : '';
+        return '<div class="ap2-grilla__f' + (cambio ? ' is-cambio' : '') + '"><div><b>' + esc(NOMBRE[m.id]) + '</b>' + cambio + '<small>' + esc(a.de) + (DONDE[m.id] ? ' · ' + esc(DONDE[m.id]) : '') + '</small></div>' + control + '</div>';
       }).join('');
     }).join('') + '</div>';
+  }
+  // Una plantilla marca sus módulos en Ve (o el nivel que diga) y los demás en No ve,
+  // solo donde se puede; nunca baja a alguien que hoy Administra.
+  function pendDePlantilla(accesos, pl) {
+    var pend = {};
+    (datos_.modulos || []).forEach(function (m) {
+      var a = accesos[m.id]; if (!a || !a.op || !a.op.length) return;
+      var meta = (pl.niv && pl.niv[m.id] !== undefined) ? pl.niv[m.id] : pl.mods.indexOf(m.id) !== -1 ? 1 : (m.id === 'administracion' ? a.n : Math.min.apply(null, a.op));
+      if (a.n === 3 && meta < 3) return;
+      if (a.op.indexOf(meta) === -1 || meta === a.n) return;
+      pend[m.id] = meta;
+    });
+    return pend;
+  }
+  function textoCambios(r) {
+    return (r.data && r.data.aplicados || []).map(function (x) { return NOMBRE[x.modulo] + ': ' + NIV[x.antes] + ' → ' + NIV[x.despues]; })
+      .concat((r.data && r.data.omitidos || []).map(function (x) { return NOMBRE[x.modulo] + ' ya queda en ' + NIV[x.nivel] + ' (' + x.motivo + ')'; })).join(' · ');
+  }
+  function historialHtml(lista, conPersona) {
+    if (!lista.length) return U.vacio({ icono: 'reloj', titulo: 'Sin cambios todavía', texto: 'Cada cambio de acceso hecho desde aquí queda anotado: quién, cuándo y qué.' });
+    return '<ol class="ap2-hist">' + lista.map(function (h) {
+      return '<li><time>' + esc(new Date(h.fecha).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) + '</time><div>' +
+        (conPersona ? '<b>' + esc(h.persona_nombre) + '</b> · ' : '') + esc(NOMBRE[h.modulo] || h.modulo) + ': ' + celda(h.nivel_antes) + ' → ' + celda(h.nivel_despues) +
+        '<small>' + esc(h.detalle) + ' · por ' + esc(h.por_nombre || h.por_email) + '</small></div></li>';
+    }).join('') + '</ol>';
   }
 
   function abrirFicha(id, pestana) {
     var p = porId(id);
     if (!p) return;
     var pest = pestana || 'datos';
-    var elegidos = EDITABLES.filter(function (k) { return (p.modulos || []).indexOf(k) !== -1; });
+    var pend = {}, hist_ = null;
     var d = U.drawer({ titulo: p.nombre, subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">' + esc([p.cargo, p.area].filter(Boolean).join(' · ') || p.usuario) + '</span>', cuerpo: '', pie: ' ' });
     d.el.classList.add('ap2-drawer');
     function pie(html) { d.el.querySelector('.sx2-drawer__pie').innerHTML = html; }
     function pintarD() {
-      var h = U.segmento([{ id: 'datos', texto: 'Datos' }, { id: 'accesos', texto: 'Accesos' }, { id: 'cuenta', texto: 'Cuenta' }], pest, 'js-ap2-dtab');
+      var h = U.segmento([{ id: 'datos', texto: 'Datos' }, { id: 'accesos', texto: 'Accesos' }, { id: 'cuenta', texto: 'Cuenta' }, { id: 'historial', texto: 'Historial' }], pest, 'js-ap2-dtab');
       var alertas = [];
       if (p.alertas.sin_modulos) alertas.push('Hoy solo ve Inicio, Mi trabajo y Novedades. Usaba Solicitudes, que se retiró: en Accesos puedes aplicarle una plantilla.');
       if (p.alertas.sin_jefatura) alertas.push('No tiene jefatura: no aparece en ningún equipo.');
@@ -254,10 +287,16 @@
         pie(U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Guardar datos', icono: 'check', variante: 'primario', clase: 'js-ap2-guardar-datos' }));
       } else if (pest === 'accesos') {
         h += '<div class="ap2-plant">' + campo('Aplicar plantilla de cargo', '<select class="sx2-select js-ap2-plantilla">' + opciones(PLANTILLAS.map(function (x) { return { v: x.id, t: x.nombre + ' — ' + x.desc }; }), '', 'Elegir…') + '</select>',
-          'Marca los módulos de la plantilla; después puedes ajustar uno por uno. No cambia el tipo de cuenta.') + '</div>' +
-          grilla(p.accesos, elegidos) +
-          '<p class="ap2-nota">Por ahora aquí se cambian Proyectos, Calidad (ver), Pausas (ver), Podcast, Hompy y Oficina. El resto dice dónde se cambia hoy; en la próxima entrega todo se maneja desde esta grilla.</p>';
-        pie(U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Guardar accesos', icono: 'check', variante: 'primario', clase: 'js-ap2-guardar-accesos' }));
+          'Marca los niveles de la plantilla; después puedes ajustar uno por uno. Nunca le quita lo que administra.') + '</div>' +
+          grilla(p.accesos, pend) +
+          '<p class="ap2-nota">Lo que cambias aquí rige desde que guardas: cada módulo lo revisa en su servidor. Queda en el Historial. Finanzas y Credenciales tienen su propia llave y Cumplimiento lo maneja su Director.</p>';
+        var n = Object.keys(pend).length;
+        pie((n ? '<span class="sx2-tenue ap2-paso">' + n + (n === 1 ? ' cambio sin guardar' : ' cambios sin guardar') + '</span>' : '') +
+          U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Guardar accesos', icono: 'check', variante: 'primario', clase: 'js-ap2-guardar-accesos', deshabilitado: !n }));
+      } else if (pest === 'historial') {
+        h += hist_ ? historialHtml(hist_, false) : U.esqueleto('tabla', 3);
+        pie(U.boton({ texto: 'Cerrar', clase: 'js-sx2-drawer-cerrar' }));
+        if (!hist_) api('getHistorialAccesos', { cuenta_id: p.cuenta_id }).then(function (r) { hist_ = (r && r.ok && r.data.cambios) || []; if (pest === 'historial') pintarD(); });
       } else {
         var tipo = tipoDe(p.rol);
         h += '<dl class="sx2-dato"><dt>Usuario</dt><dd><strong>' + esc(p.usuario) + '</strong></dd>' +
@@ -279,23 +318,26 @@
     d.el.addEventListener('change', function (ev) {
       if (ev.target.classList.contains('js-ap2-plantilla') && ev.target.value) {
         var pl = PLANTILLAS.filter(function (x) { return x.id === ev.target.value; })[0];
-        elegidos = pl.mods.slice();
+        pend = pendDePlantilla(p.accesos, pl);
         pintarD();
-        aviso('Plantilla «' + pl.nombre + '» marcada. Revisa y guarda.', 'info');
+        aviso(Object.keys(pend).length ? 'Plantilla «' + pl.nombre + '» marcada. Revisa y guarda.' : 'Ya tiene lo que da la plantilla «' + pl.nombre + '».', 'info');
       }
     });
     d.el.addEventListener('click', function (ev) {
       var t = ev.target, b;
       if ((b = t.closest('.js-ap2-dtab'))) { pest = b.getAttribute('data-id'); pintarD(); return; }
-      if ((b = t.closest('.js-ap2-mod'))) {
-        var m = b.getAttribute('data-mod'), on = b.getAttribute('data-id') === '1';
-        elegidos = elegidos.filter(function (x) { return x !== m; }); if (on) elegidos.push(m);
+      if ((b = t.closest('.js-ap2-niv'))) {
+        var m = b.getAttribute('data-mod'), nv = Number(b.getAttribute('data-id'));
+        if (nv === (p.accesos[m] || {}).n) delete pend[m]; else pend[m] = nv;
         pintarD(); return;
       }
       if (t.closest('.js-ap2-guardar-accesos')) {
-        api('gestionarCuentaPortal', { operacion: 'actualizar', cuenta_id: p.cuenta_id, modulos: modulosConEditables(p.modulos, elegidos) }).then(function (r) {
-          if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return; }
-          trasGuardar('Accesos de ' + p.nombre + ' guardados.');
+        var cambios = Object.keys(pend).map(function (k) { return { modulo: k, nivel: pend[k] }; });
+        if (!cambios.length) return;
+        b = t.closest('.js-ap2-guardar-accesos'); b.disabled = true;
+        api('guardarAccesosPersona', { cuenta_id: p.cuenta_id, cambios: cambios }).then(function (r) {
+          if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); d.cerrar(true); cargar(true); return; }
+          trasGuardar('Accesos de ' + p.nombre + ' guardados. ' + textoCambios(r));
         });
         return;
       }
@@ -430,10 +472,15 @@
           if (window.SigsoAdminV2 && SigsoAdminV2.mostrarClave) SigsoAdminV2.mostrarClave({ usuario: r.data.usuario, password_temporal: r.data.password_temporal, correo: r.data.correo });
           cargar(true);
         };
-        if (!x.jefe) return fin();
-        api('gestionarJefatura', { operacion: 'crear', jefe_email: x.jefe, subordinado_email: correos[0] }).then(function (r2) {
-          if (!r2 || !r2.ok) aviso('La cuenta se creó, pero no se pudo asignar la jefatura: ' + ((r2 && r2.message) || ''), 'error');
-          fin();
+        var extra = Object.keys(pl.niv || {}).filter(function (k) { return k !== 'administracion'; }).map(function (k) { return { modulo: k, nivel: pl.niv[k] }; });
+        var niveles = extra.length ? api('guardarAccesosPersona', { cuenta_id: r.data.cuenta_id, cambios: extra }) : Promise.resolve({ ok: true });
+        niveles.then(function (rn) {
+          if (!rn || !rn.ok) aviso('La cuenta se creó, pero no se pudo aplicar todo lo de la plantilla: ' + ((rn && rn.message) || ''), 'error');
+          if (!x.jefe) return fin();
+          api('gestionarJefatura', { operacion: 'crear', jefe_email: x.jefe, subordinado_email: correos[0] }).then(function (r2) {
+            if (!r2 || !r2.ok) aviso('La cuenta se creó, pero no se pudo asignar la jefatura: ' + ((r2 && r2.message) || ''), 'error');
+            fin();
+          });
         });
       });
     }
@@ -474,8 +521,24 @@
     if ((b = t.closest('.js-ap2-tab'))) { tab_ = b.getAttribute('data-t'); pintar(); return; }
     if (t.closest('.js-ap2-recargar')) { cargar(false); return; }
     if (t.closest('.js-ap2-nueva')) { nuevaPersona(); return; }
+    if ((b = t.closest('.js-ap2-celda'))) { cambiarCelda(b.getAttribute('data-id'), b.getAttribute('data-mod')); return; }
     if ((b = t.closest('.js-ap2-fila'))) abrirFicha(b.getAttribute('data-id'));
   });
+  // Quién ve qué: un clic lleva la celda al siguiente nivel posible (con confirmación).
+  function cambiarCelda(id, modulo) {
+    var p = porId(id), a = p && p.accesos[modulo];
+    if (!a || !a.op || !a.op.length) return;
+    var i = a.op.indexOf(a.n), nv = a.op[(i + 1) % a.op.length];
+    if (i === -1) nv = a.op[0];
+    U.confirmar({ titulo: '¿' + NOMBRE[modulo] + ': ' + NIV[a.n] + ' → ' + NIV[nv] + '?', texto: p.nombre + '. ' + (DONDE[modulo] || '') + ' Rige desde que confirmas y queda en el historial.', boton: 'Cambiar', peligro: nv < a.n }).then(function (si) {
+      if (!si) return;
+      api('guardarAccesosPersona', { cuenta_id: id, cambios: [{ modulo: modulo, nivel: nv }] }).then(function (r) {
+        if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo cambiar.', 'error'); return; }
+        aviso(p.nombre + ' · ' + textoCambios(r));
+        cargar(true);
+      });
+    });
+  }
   document.addEventListener('keydown', function (ev) {
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#admin-v2 .js-ap2-fila')) { ev.preventDefault(); ev.target.click(); }
   });

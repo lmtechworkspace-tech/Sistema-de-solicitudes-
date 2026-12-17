@@ -439,6 +439,19 @@
 .ap2-nivel1 { background: var(--primario-suave); color: var(--primario); }
 .ap2-nivel2 { background: color-mix(in srgb, var(--primario) 28%, var(--superficie)); color: var(--primario); }
 .ap2-nivel3 { background: var(--primario); color: #fff; }
+/* E1.2: la grilla manda */
+.ap2-grilla__f.is-cambio { background: color-mix(in srgb, var(--primario) 6%, transparent); }
+.ap2-cambio { display: block; font-style: normal; font-size: .75rem; font-weight: 600; color: var(--primario); margin-top: 2px; }
+.ap2-grilla__f .sx2-segmento { flex-wrap: nowrap; }
+.ap2-celda { cursor: pointer; }
+.ap2-celda .ap2-n { outline: 1px dashed transparent; outline-offset: 2px; }
+.ap2-celda:hover .ap2-n, .ap2-celda:focus-visible .ap2-n { outline-color: var(--primario); }
+.ap2-hist { list-style: none; margin: 0; padding: 0; }
+.ap2-hist li { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--borde); font-size: .875rem; }
+.ap2-hist time { color: var(--texto-tenue, #667); font-variant-numeric: tabular-nums; font-size: .8125rem; }
+.ap2-hist small { display: block; color: var(--texto-tenue, #667); margin-top: 2px; }
+.ap2-hist .ap2-n { vertical-align: middle; }
+.ap2-hist-pag { background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: 4px 16px; }
 .ap2-pasos { display: flex; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
 .ap2-pasos li { flex: 1; padding-top: 6px; border-top: 3px solid var(--borde); font: 600 12px/1.3 var(--fuente); color: var(--texto-3); }
 .ap2-pasos li.is-activo { color: var(--primario); border-top-color: var(--primario); }
