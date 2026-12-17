@@ -48,8 +48,8 @@ const MODULOS = [
   { id: 'podcast', grupo: 'Comunicación' },
   { id: 'hompy', grupo: 'Comunicación' },
   { id: 'oficina', grupo: 'Comunicación' },
-  { id: 'finanzas', grupo: 'Sistema' },
-  { id: 'credenciales', grupo: 'Sistema' },
+  { id: 'finanzas', grupo: 'Bóvedas' },
+  { id: 'credenciales', grupo: 'Bóvedas' },
   { id: 'administracion', grupo: 'Sistema' }
 ];
 // Los que todos tienen: no cuentan como «módulos propios».

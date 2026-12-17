@@ -24,8 +24,6 @@ const Proveedores = require('../logica/proveedoresSgc');
 const RevisionDireccion = require('../logica/revisionDireccionSgc');
 const Objetivos = require('../logica/objetivosSgc');
 const MatrizCobertura = require('../logica/matrizCoberturaSgc');
-const CierreAutomatico = require('../logica/cierreAutomaticoSolicitudes');
-const AgendaDepto = require('../logica/agendaDepto');
 const FinanzasRespaldo = require('../logica/finanzasRespaldo');
 const FinanzasAvisosSemana = require('../logica/finanzasAvisosSemana');
 const AvisoCumplimiento = require('../logica/avisoCumplimiento');
@@ -77,11 +75,11 @@ function enVentanaDiaria_(ahora, hora) {
 }
 const intervaloTriggersDiarios = setInterval(() => {
   const ahora = new Date();
-  if (enVentanaDiaria_(ahora, 9)) {
-    Notificaciones.detectarPatrones(db).catch((err) => {
-      console.error('error detectando patrones:', err);
-    });
-  }
+  // E5 (17-12-2026): Solicitudes, Jefatura y los departamentos se retiraron el 16-12.
+  // Sus procesos diarios (patrones de solicitudes 09:00, resumen de Jefatura 18:00,
+  // alertas de la agenda de departamentos y cierre automático de solicitudes 08:00)
+  // quedan APAGADOS: trabajaban sobre módulos que nadie ve. El código sigue en
+  // logica/; si un módulo vuelve, se vuelve a llamar aquí.
   // Plan de control (P4): aviso semanal del índice de cumplimiento, los lunes a
   // las 08:00. Dedup por semana (clave CUMPLIMIENTO:<lunes>): revisarlo de más
   // dentro de la ventana no repite correos.
@@ -95,11 +93,6 @@ const intervaloTriggersDiarios = setInterval(() => {
     FinanzasRespaldo.programado(db, ahora).catch((err) => { console.error('error en el respaldo semanal de Finanzas:', err); });
     // Finanzas v6: lo que hay que mirar esta semana (vencidas, sin anotar, cartolas, SII, cierre), a la campana.
     FinanzasAvisosSemana.programado(db, ahora).catch((err) => { console.error('error en los avisos semanales de Finanzas:', err); });
-  }
-  if (enVentanaDiaria_(ahora, 18)) {
-    Notificaciones.enviarDigestJefatura(db).catch((err) => {
-      console.error('error enviando el digest de Jefatura:', err);
-    });
   }
   // Recordatorio diario de novedades pendientes de acuse (09:00 America/
   // Santiago). Dedup por evento+dia (NOVEDAD_RECORDATORIO:fecha), igual que
@@ -178,14 +171,9 @@ const intervaloTriggersDiarios = setInterval(() => {
   if (enVentanaDiaria_(ahora, 23)) {
     try { Pausas.cerrarPausasAbiertas(db); } catch (err) { console.error('error cerrando pausas del dia:', err); }
   }
-  // Agenda de los departamentos (2026-10-04): a las 08:00 de cada día hábil,
-  // cuántos recordatorios tiene hoy cada persona y, a la jefatura, los
-  // atrasados y los clientes sin respuesta. Una vez por día (dedup interno).
+  // (Las alertas de la agenda de departamentos y el cierre automático de solicitudes,
+  // que también corrían a las 08:00, se apagaron en E5: ver arriba.)
   if (enVentanaDiaria_(ahora, 8)) {
-    try { AgendaDepto.alertasDiarias(db); } catch (err) { console.error('error en las alertas de la agenda:', err); }
-    // Solicitudes (2026-10-05): lo terminado que el solicitante no confirma se
-    // avisa a los 3 días hábiles y se cierra a los 5 (nunca sin aviso previo).
-    try { CierreAutomatico.revisar(db); } catch (err) { console.error('error en el cierre automático de solicitudes:', err); }
     // % de cumplimiento de jefaturas (§10): recordatorio a cada responsable de lo que
     // vence hoy, en 2 días o venció ayer. Un correo por persona y día (dedup).
     try { require('../logica/cumplimientoJefaturas').recordatoriosDiarios(db); } catch (err) { console.error('error en los recordatorios de cumplimiento:', err); }

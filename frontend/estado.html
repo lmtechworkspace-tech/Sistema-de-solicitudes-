@@ -3,113 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <!-- Abre la conexión con el servidor (Helsinki: ~3 viajes de ida y vuelta de
-       TLS) mientras se descargan los scripts, no después: la primera llamada
-       deja de pagar ese saludo. crossorigin = mismo modo que usa fetch. -->
-  <link rel="preconnect" href="https://api.ctrly.cl" crossorigin />
   <title>SIGSO — Consulta de estado</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27><rect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2314213D%27/><text x=%2716%27 y=%2723%27 font-family=%27Arial,sans-serif%27 font-weight=%27700%27 font-size=%2720%27 fill=%27white%27 text-anchor=%27middle%27>S</text></svg>" />
-  <!-- v4.0: la marca declara Inter desde §12.3 pero nunca se cargaba: todos
-       veian la fuente por defecto del sistema. display=swap evita el bloqueo
-       de render. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/main.css" />
-  <link rel="stylesheet" href="css/components.css" />
-  <link rel="stylesheet" href="css/formulario.css" />
+  <!-- E5 (17-12-2026): Solicitudes se retiró de SIGSO el 16-12; la consulta por número
+       ya no se usa. Los datos siguen guardados. -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27><rect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%231D4E89%27/><text x=%2716%27 y=%2723%27 font-family=%27Arial,sans-serif%27 font-weight=%27700%27 font-size=%2720%27 fill=%27white%27 text-anchor=%27middle%27>S</text></svg>" />
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #F4F6FA; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #1B2430; }
+    .aviso { max-width: 440px; margin: 24px; padding: 32px; background: #fff; border: 1px solid #E1E6EE; border-radius: 12px; }
+    .aviso b.marca { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: #1D4E89; color: #fff; font-weight: 700; margin-bottom: 16px; }
+    h1 { font-size: 1.25rem; margin: 0 0 8px; }
+    p { margin: 0 0 20px; line-height: 1.5; color: #4A5565; }
+    a.boton { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #1D4E89; color: #fff; text-decoration: none; font-weight: 600; }
+    a.boton:focus-visible { outline: 3px solid #9DBCE3; outline-offset: 2px; }
+    a.otro { margin-left: 16px; color: #1D4E89; }
+  </style>
 </head>
 <body>
-  <header id="sigso-header" class="sigso-header"></header>
-
-  <main class="sigso-contenido">
-    <div class="sigso-tabs" role="tablist">
-      <button type="button" class="sigso-tabs__boton sigso-tabs__boton--activo" id="tab-numero" data-tab="numero">Por n&uacute;mero</button>
-      <button type="button" class="sigso-tabs__boton" id="tab-mis-solicitudes" data-tab="mis-solicitudes">Mis solicitudes</button>
-    </div>
-
-    <div id="panel-numero" class="sigso-tab-panel">
-      <form id="form-estado" class="sigso-card" novalidate>
-        <h1>Consultar estado de una solicitud</h1>
-        <p>Ingresa el n&uacute;mero de tu solicitud y el correo con el que la registraste.</p>
-
-        <div class="sigso-campo">
-          <label for="campo-numero-solicitud">N&uacute;mero de solicitud</label>
-          <input type="text" id="campo-numero-solicitud" placeholder="SOL-2026-HP-0001" required />
-        </div>
-
-        <div class="sigso-campo">
-          <label for="campo-email-consulta">Correo</label>
-          <input type="email" id="campo-email-consulta" required />
-        </div>
-
-        <button type="submit" class="sigso-boton" id="btn-consultar">Consultar</button>
-      </form>
-
-      <div id="resultado" class="sigso-card sigso-oculto"></div>
-    </div>
-
-    <div id="panel-mis-solicitudes" class="sigso-tab-panel sigso-oculto">
-      <form id="form-pedir-codigo" class="sigso-card" novalidate>
-        <h1>Mis solicitudes</h1>
-        <p>Ingresa tu correo y te enviaremos un c&oacute;digo para ver todas tus solicitudes.</p>
-        <div class="sigso-campo">
-          <label for="campo-email-mis-solicitudes">Correo</label>
-          <input type="email" id="campo-email-mis-solicitudes" required />
-        </div>
-        <button type="submit" class="sigso-boton" id="btn-pedir-codigo">Enviar c&oacute;digo</button>
-      </form>
-
-      <form id="form-verificar-codigo" class="sigso-card sigso-oculto" novalidate>
-        <h1>Ingresa el c&oacute;digo</h1>
-        <p id="texto-codigo-enviado" class="sigso-ayuda"></p>
-        <div class="sigso-campo">
-          <label for="campo-codigo-acceso">C&oacute;digo</label>
-          <input type="text" id="campo-codigo-acceso" inputmode="numeric" maxlength="6" required />
-        </div>
-        <button type="submit" class="sigso-boton" id="btn-verificar-codigo">Ingresar</button>
-        <button type="button" class="sigso-boton--secundario" id="btn-reenviar-codigo">Reenviar c&oacute;digo</button>
-        <div id="resultado-verificar-codigo"></div>
-      </form>
-
-      <div id="panel-lista-mis-solicitudes" class="sigso-oculto">
-        <div class="sigso-card">
-          <div id="resumen-mis-solicitudes"></div>
-          <div class="sigso-filtros">
-            <div class="sigso-campo">
-              <label for="filtro-mis-buscador">Buscar</label>
-              <input type="text" id="filtro-mis-buscador" placeholder="N&uacute;mero, empresa..." />
-            </div>
-            <div class="sigso-campo">
-              <label for="filtro-mis-estado">Estado</label>
-              <select id="filtro-mis-estado"><option value="">Todos</option></select>
-            </div>
-            <div class="sigso-campo">
-              <label for="filtro-mis-desde">Desde</label>
-              <input type="date" id="filtro-mis-desde" />
-            </div>
-            <div class="sigso-campo">
-              <label for="filtro-mis-hasta">Hasta</label>
-              <input type="date" id="filtro-mis-hasta" />
-            </div>
-          </div>
-        </div>
-
-        <div class="sigso-bandeja">
-          <div id="lista-mis-solicitudes" class="sigso-bandeja__lista"></div>
-          <div id="detalle-mis-solicitudes" class="sigso-bandeja__detalle sigso-card sigso-oculto"></div>
-        </div>
-      </div>
-    </div>
+  <main class="aviso">
+    <b class="marca" aria-hidden="true">S</b>
+    <h1>Este formulario ya no se usa</h1>
+    <p>La consulta de solicitudes por número se retiró de SIGSO. Si trabajas en el grupo, entra a SIGSO con tu cuenta.</p>
+    <a class="boton" href="plataforma.html">Entrar a SIGSO</a><a class="otro" href="quejas.html">Quejas y consultas</a>
   </main>
-
-  <script src="js/config.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/utils.js"></script>
-  <script src="js/ui-components.js"></script>
-  <script src="js/components.js"></script>
-  <script src="js/iconos.js"></script>
-  <script src="js/estado.js"></script>
 </body>
 </html>

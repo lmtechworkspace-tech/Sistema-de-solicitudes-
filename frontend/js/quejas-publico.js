@@ -77,7 +77,7 @@
       '<p>Recibimos tu ' + esc_(tipo) + ' con el número <strong>' + esc_(data.correlativo) + '</strong>.</p>' +
       '<p>Te enviamos una confirmación a tu correo. Nuestro equipo la revisará y te dará respuesta ' +
       'en un plazo máximo de 30 días corridos.</p>' +
-      '<p><a href="index.html">Volver al inicio</a></p>';
+      '<p><a href="landing.html">Volver al inicio</a></p>';
     resultado.classList.remove('sigso-oculto');
     resultado.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

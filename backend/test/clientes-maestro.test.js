@@ -121,7 +121,7 @@ test('E4-05 Plataformas cuelga del maestro: enlace por RUT, nombre del maestro y
   assert.ok(cat(db).some((c) => c.razon_social === 'Manual Demo' && c.estado === 'Activo'));
   // Dónde aparece.
   const k1 = M.listar(db, {}, ADM).clientes.find((c) => c.cliente_id === 'k1');
-  assert.deepEqual(k1.aparece, [{ modulo: 'Plataformas', n: 1 }]);
+  assert.deepEqual(k1.aparece, [{ modulo: 'Clientes y plataformas', n: 1 }]);
 });
 
 test('E4-06 acciones en el router y el prospecto del Podcast enlazado', () => {

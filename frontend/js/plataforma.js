@@ -56,7 +56,7 @@
     // 2026-12-01: Biblioteca de material (biblioteca-v2.js). CORE como novedades:
     // todo el personal, y quien recién ingresa, ve y comparte el material del grupo.
     // 2026-12-08: módulo del Departamento de Plataformas (clientes y traspaso + la Biblioteca como «Material»).
-    biblioteca: { icono: 'libro', nombre: 'Plataformas', descripcion: 'Clientes y plataformas, y el material del grupo: mira, aprende y comparte' },
+    biblioteca: { icono: 'libro', nombre: 'Clientes y plataformas', descripcion: 'Clientes y plataformas, y el material del grupo: mira, aprende y comparte' },
     // v7.0 (Fase 2, modulo de Gestion Operacional): compromisos con
     // check-in de 1 clic (documentacion/SIGSO-v7.0-propuesta-modulo-
     // gestion-operacional.md §4.4/§5.1). No es core como 'novedades' --
@@ -1442,7 +1442,9 @@
     { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
     { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
-    { titulo: 'Sistema', modulos: ['finanzas', 'credenciales', 'administracion'] }
+    // E5 (17-12-2026): Finanzas y Credenciales no son configuración: van en «Bóvedas».
+    { titulo: 'Bóvedas', modulos: ['finanzas', 'credenciales'] },
+    { titulo: 'Sistema', modulos: ['administracion'] }
   ];
   var FUERA_DEL_RIEL = ['mis_solicitudes', 'pausas'];
 

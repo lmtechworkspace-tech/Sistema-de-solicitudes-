@@ -38,25 +38,25 @@
     certificados: { titulo: 'Mis capacitaciones', sub: 'Mira el video, rinde su evaluación y descarga tu certificado de Gestión Integral.' },
     evaluaciones: { titulo: 'Evaluaciones', sub: 'Quién rindió y aprobó cada capacitación, con su nota y su certificado.' },
     // Módulo Plataformas, etapa 1 (2026-12-08, plataformas-clientes-v2.js + backend/logica/plataformas.js).
-    equipoform: { titulo: 'Formación del equipo', sub: 'La ruta de videos de cada integrante (su avance sale solo de la Biblioteca) y sus sesiones de capacitación interna con nota.', migas: 'Plataformas · Formación' },
-    hoyplat: { titulo: 'Hoy en Plataformas', sub: 'Cómo va el traspaso y qué toca hoy. Cada número lleva a su pantalla.', migas: 'Plataformas' },
-    checklist: { titulo: 'Módulos de clientes', sub: 'Qué módulos probó cada cliente. Arriba, el % de uso de cada módulo; las fallas van a desarrollo.', migas: 'Plataformas · Clientes' },
-    reporteplat: { titulo: 'Reporte del mes', sub: 'Por encargado, por plataforma, avance semanal del traspaso y % de uso por módulo.', migas: 'Plataformas · Reportes' },
-    capacitaciones: { titulo: 'Capacitaciones', sub: 'Cada capacitación a un cliente: quién asistió, evaluación y certificado. Al quedar realizada, el cliente pasa a «Capacitado».', migas: 'Plataformas · Clientes' },
-    soporte: { titulo: 'Soporte', sub: 'Cada consulta atendida: cliente, canal, qué se envió y n.º de ticket (las de RLD ya están en la intranet).', migas: 'Plataformas · Clientes' },
-    practicantes: { titulo: 'Practicantes', sub: 'Tareas, evaluaciones y nota de práctica (40 % material · 30 % tareas · 30 % encargada). Y la formación del equipo.', migas: 'Plataformas · Formación' },
-    plataformas: { titulo: 'Traspaso de clientes', sub: 'En qué va el traspaso de cada cliente. Toca una etapa para ver solo esos clientes, y un nombre para abrir su ficha.', migas: 'Plataformas · Clientes' },
+    equipoform: { titulo: 'Formación del equipo', sub: 'La ruta de videos de cada integrante (su avance sale solo de la Biblioteca) y sus sesiones de capacitación interna con nota.', migas: 'Clientes y plataformas · Formación' },
+    hoyplat: { titulo: 'Hoy en Clientes y plataformas', sub: 'Cómo va el traspaso y qué toca hoy. Cada número lleva a su pantalla.', migas: 'Clientes y plataformas' },
+    checklist: { titulo: 'Módulos de clientes', sub: 'Qué módulos probó cada cliente. Arriba, el % de uso de cada módulo; las fallas van a desarrollo.', migas: 'Clientes y plataformas · Clientes' },
+    reporteplat: { titulo: 'Reporte del mes', sub: 'Por encargado, por plataforma, avance semanal del traspaso y % de uso por módulo.', migas: 'Clientes y plataformas · Reportes' },
+    capacitaciones: { titulo: 'Capacitaciones', sub: 'Cada capacitación a un cliente: quién asistió, evaluación y certificado. Al quedar realizada, el cliente pasa a «Capacitado».', migas: 'Clientes y plataformas · Clientes' },
+    soporte: { titulo: 'Soporte', sub: 'Cada consulta atendida: cliente, canal, qué se envió y n.º de ticket (las de RLD ya están en la intranet).', migas: 'Clientes y plataformas · Clientes' },
+    practicantes: { titulo: 'Practicantes', sub: 'Tareas, evaluaciones y nota de práctica (40 % material · 30 % tareas · 30 % encargada). Y la formación del equipo.', migas: 'Clientes y plataformas · Formación' },
+    plataformas: { titulo: 'Traspaso de clientes', sub: 'En qué va el traspaso de cada cliente. Toca una etapa para ver solo esos clientes, y un nombre para abrir su ficha.', migas: 'Clientes y plataformas · Clientes' },
     // Plataformas 2.0, etapa 1 (2026-12-09, plataformas-pedidos-v2.js + backend/logica/plataformasPedidos.js).
-    midia: { titulo: 'Mi día', sub: 'Lo que toca hoy en el departamento, por orden de plazo.', migas: 'Plataformas · Pedidos' },
-    bandejaped: { titulo: 'Bandeja de pedidos', sub: 'Todo lo que se le pidió al departamento: quién lo tiene, en qué va y cuánto le queda. Toca un pedido para trabajarlo.', migas: 'Plataformas · Pedidos' },
-    nuevopedido: { titulo: 'Nuevo pedido', sub: '¿Qué necesitas del Departamento de Plataformas? Elige el tipo: cada uno tiene su plazo y alguien a cargo.', migas: 'Plataformas · Pedidos' },
-    mispedidos: { titulo: 'Mis pedidos', sub: 'Lo que le pediste al departamento: en qué va, sus preguntas y confirmar cuando quede listo.', migas: 'Plataformas · Pedidos' },
+    midia: { titulo: 'Mi día', sub: 'Lo que toca hoy en el departamento, por orden de plazo.', migas: 'Clientes y plataformas · Pedidos' },
+    bandejaped: { titulo: 'Bandeja de pedidos', sub: 'Todo lo que se le pidió al departamento: quién lo tiene, en qué va y cuánto le queda. Toca un pedido para trabajarlo.', migas: 'Clientes y plataformas · Pedidos' },
+    nuevopedido: { titulo: 'Nuevo pedido', sub: '¿Qué necesitas del Departamento de Plataformas? Elige el tipo: cada uno tiene su plazo y alguien a cargo.', migas: 'Clientes y plataformas · Pedidos' },
+    mispedidos: { titulo: 'Mis pedidos', sub: 'Lo que le pediste al departamento: en qué va, sus preguntas y confirmar cuando quede listo.', migas: 'Clientes y plataformas · Pedidos' },
     // Formación y habilitación por plataforma (2026-12-09, plataformas-cursos-v2.js + backend/logica/plataformasCursos.js).
-    formplat: { titulo: 'Mi formación por plataforma', sub: 'Tus cursos de cada plataforma, lo que te falta para habilitarte y tus inducciones internas.', migas: 'Plataformas · Mi formación' },
-    matrizform: { titulo: 'Formación por plataforma', sub: 'El nivel de cada persona en cada plataforma, lo que está listo para confirmar y lo que necesita atención.', migas: 'Plataformas · Equipo' },
-    cursosplat: { titulo: 'Cursos', sub: 'Los cursos de cada plataforma: módulos, videos y banco de preguntas. Se habilita con 85 % (70 % evaluaciones + 30 % práctica) y 10 pedidos con visto bueno.', migas: 'Plataformas · Configuración' },
-    tipospedido: { titulo: 'Tipos y plazos', sub: 'Los 9 tipos de pedido, su plazo de primera respuesta y de cierre, y quién los recibe.', migas: 'Plataformas · Configuración' },
-    cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Plataformas · Clientes' }
+    formplat: { titulo: 'Mi formación por plataforma', sub: 'Tus cursos de cada plataforma, lo que te falta para habilitarte y tus inducciones internas.', migas: 'Clientes y plataformas · Mi formación' },
+    matrizform: { titulo: 'Formación por plataforma', sub: 'El nivel de cada persona en cada plataforma, lo que está listo para confirmar y lo que necesita atención.', migas: 'Clientes y plataformas · Equipo' },
+    cursosplat: { titulo: 'Cursos', sub: 'Los cursos de cada plataforma: módulos, videos y banco de preguntas. Se habilita con 85 % (70 % evaluaciones + 30 % práctica) y 10 pedidos con visto bueno.', migas: 'Clientes y plataformas · Configuración' },
+    tipospedido: { titulo: 'Tipos y plazos', sub: 'Los 9 tipos de pedido, su plazo de primera respuesta y de cierre, y quién los recibe.', migas: 'Clientes y plataformas · Configuración' },
+    cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Clientes y plataformas · Clientes' }
   };
   // Vistas que solo ve quien administra la Biblioteca.
   var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
@@ -175,7 +175,8 @@
     SigsoNav.registrar('biblioteca', {
       // 2026-12-08: la Biblioteca pasa a ser el módulo del Departamento de Plataformas.
       // 2026-12-09: el árbol sigue las mismas áreas que las pestañas de la página.
-      nombre: 'Plataformas',
+      // E5 (17-12-2026): el módulo se llama «Clientes y plataformas».
+      nombre: 'Clientes y plataformas',
       submodulos: AREAS.map(function (a) {
         return { id: a.id, nombre: a.nombre, icono: a.icono, descripcion: a.descripcion, plano: a.vistas.length === 1 ? true : false,
           items: a.vistas.map(function (v) {
@@ -200,7 +201,7 @@
     if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
     // v4 (2026-12-09): las pestañas y vistas viven en la barra lateral (tres niveles);
     // la página solo dice dónde estás: «Plataformas · Clientes» y el nombre de la pantalla.
-    var modulo = vePlat() || esPed(vista_) ? 'Plataformas' : 'Material';
+    var modulo = vePlat() || esPed(vista_) ? 'Clientes y plataformas' : 'Material';
     var vs = vistasDe(area);
     var nombre = vs.length > 1 ? (vs.filter(function (x) { return x[0] === vista_; })[0] || [0, v.titulo])[1] : area.nombre;
     var migas = modulo + (vs.length > 1 && area.nombre !== modulo ? ' · ' + area.nombre : '');

@@ -111,7 +111,7 @@ function apariciones_(db) {
     const m = (mapa[id] = mapa[id] || {});
     m[modulo] = (m[modulo] || 0) + 1;
   };
-  leer_(db, 'PLAT_CLIENTES').filter(vivo_).forEach((p) => sumar(p.cat_cliente_id, 'Plataformas'));
+  leer_(db, 'PLAT_CLIENTES').filter(vivo_).forEach((p) => sumar(p.cat_cliente_id, 'Clientes y plataformas'));
   leer_(db, 'PORTAL_CLIENTES').forEach((p) => sumar(p.cliente_id, 'Portal del contratista'));
   leer_(db, 'PROYECTOS').forEach((p) => sumar(p.cliente_id, 'Proyectos'));
   leer_(db, 'CI_CONVENIOS').forEach((p) => sumar(p.cliente_id, 'Control interno'));

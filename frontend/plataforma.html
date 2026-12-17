@@ -136,8 +136,6 @@
         </form>
         <p class="sx2-acceso__pie">
           &iquest;No tienes cuenta? P&iacute;dela al administrador del sistema.
-          Tambi&eacute;n puedes <a href="index.html">ingresar una solicitud sin cuenta</a> o
-          <a href="estado.html">consultar por n&uacute;mero</a>.
         </p>
       </section>
 
@@ -656,7 +654,6 @@
   <script src="js/reportes-v2.js"></script>
   <script src="js/reporte-servicio-v2.js"></script>
   <script src="js/reporte-pausas-v2.js"></script>
-  <script src="js/formulario.js"></script>
   <!-- v6.4: panel "Mi perfil" + gestion de la foto. Antes de plataforma.js,
        que lo invoca desde el menu de usuario. -->
   <script src="js/perfil-v2.js"></script>
@@ -690,17 +687,15 @@
        (renderHome_) pasandole la sesion y la navegacion. -->
   <script src="js/inicio-v2.js"></script>
   <!-- SIGSO v2, Módulo 3A: Bandeja por ítem (usa PYv2, va después de proyectos-v2/*). -->
+  <!-- E5 (17-12-2026): la página ya no carga el código de los módulos retirados el 16-12
+       (Nueva y Mis solicitudes, Gerencia, Jefatura, Portal de clientes y los departamentos).
+       Los archivos siguen en js/: para volver un módulo, se vuelve a poner su <script> aquí.
+       bandeja-v2.js se queda: Inicio, Mi trabajo y Administración usan sus funciones. -->
   <script src="js/bandeja-v2.js"></script>
   <!-- Módulo 3C: Mis solicitudes v2 (solo plataforma; estado.html sigue con estado.js). -->
-  <script src="js/mis-solicitudes-v2.js"></script>
   <!-- Módulo 3D: piel v2 del formulario (la lógica sigue en formulario.js). -->
-  <script src="js/nueva-solicitud-v2.js"></script>
   <!-- Módulo 4A + R6: Panel de gerencia 100 % v2 (Resumen ejecutivo + resto de las vistas; gerencia.js queda solo para app.html). -->
-  <script src="js/gerencia-v2.js"></script>
-  <script src="js/gerencia-vistas-v2.js"></script>
   <!-- Módulo 4B: Mi equipo (después de jefatura.js y PYv2). -->
-  <script src="js/jefatura-v2.js"></script>
-  <script src="js/jefatura-vistas-v2.js"></script>
   <!-- Módulo 5A: Coordinación de pausas "Hoy" v2. -->
   <script src="js/coordinacion-v2.js"></script>
   <script src="js/coordinacion-vistas-v2.js"></script>
@@ -735,7 +730,6 @@
   <script src="js/finanzas-cargas-v2.js"></script>
   <script src="js/finanzas-config-v2.js"></script>
   <script src="js/credenciales-v2.js"></script>
-  <script src="js/portal-clientes-admin-v2.js"></script>
   <script src="js/hompy-v2.js"></script>
   <script src="js/hompy-estudio-v2.js"></script>
   <script src="js/podcast-v2.js"></script>
@@ -777,15 +771,7 @@
   <script src="js/calidad-admin-v2.js"></script>
   <script src="js/calidad-nucleo-v2.js"></script>
   <script src="js/lector-xlsx.js"></script>
-  <script src="js/control-interno-v2.js"></script>
-  <script src="js/control-interno-reportes-v2.js"></script>
-  <script src="js/control-interno-convenios-v2.js"></script>
-  <script src="js/control-interno-sii-v2.js"></script>
-  <script src="js/rrhh-informes-v2.js"></script>
   <script src="js/indicadores-v2.js"></script>
-  <script src="js/departamentos-reportes-v2.js"></script>
-  <script src="js/informe-gestion-v2.js"></script>
-  <script src="js/agenda-depto-v2.js"></script>
   <script src="js/plataforma.js"></script>
 </body>
 </html>

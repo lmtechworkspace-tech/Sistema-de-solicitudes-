@@ -16,16 +16,13 @@ function renderHeaderSigso(paginaActiva) {
 
   var cfg = window.SIGSO_CONFIG || {};
   var sitioPublico = cfg.SITIO_PUBLICO || '';
-  var backofficeUrl = cfg.BACKOFFICE_URL || '';
 
+  // E5 (17-12-2026): Solicitudes se retiró; «Nueva solicitud» y «Consultar estado»
+  // salen del menú público, y también los accesos viejos de Apps Script (?page=app/admin).
+  // v10.0 Fase 4 (PRO-07): formulario público de quejas -- sin cuenta.
   var paginas = [
-    { href: sitioPublico + 'index.html', id: 'formulario', texto: 'Nueva solicitud' },
-    { href: sitioPublico + 'estado.html', id: 'estado', texto: 'Consultar estado' },
-    // v10.0 Fase 4 (PRO-07): formulario publico de quejas -- sin cuenta,
-    // igual criterio que "Nueva solicitud".
     { href: sitioPublico + 'quejas.html', id: 'quejas', texto: 'Quejas y consultas' },
-    { href: backofficeUrl + '?page=app', id: 'app', texto: 'Backoffice' },
-    { href: backofficeUrl + '?page=admin', id: 'admin', texto: 'Administración' }
+    { href: sitioPublico + 'plataforma.html', id: 'plataforma', texto: 'Entrar a SIGSO' }
   ];
 
   var enlaces = paginas
