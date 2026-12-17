@@ -79,6 +79,8 @@ function autoDe_(db, capituloId) {
 
 // La ficha de prospecto de un capítulo (`c` es la vista del capítulo de podcast.js).
 // Lo que no se anotó en la ficha se completa con el formulario del invitado y la derivación.
+// E4-d: nombre del cliente en el maestro.
+function nombreMaestro_(db, id) { const m = leer_(db, 'CAT_CLIENTES').find((x) => x.cliente_id === id); return m ? (m.razon_social || id) : ''; }
 function ficha_(db, c, fila, postulaciones, equipo) {
   const f = fila || {};
   const inv = c.invitacion || {};
@@ -108,6 +110,7 @@ function ficha_(db, c, fila, postulaciones, equipo) {
     empresa_capitulo: c.empresa || '',
     rubro: f.rubro || inv.rubro || dInv.rubro || '', telefono: f.telefono || inv.telefono || dInv.telefono || '', correo: f.correo || inv.correo || dInv.correo || '',
     es_cliente: SI_NO.indexOf(f.es_cliente) !== -1 ? f.es_cliente : '',
+    cliente_id: f.es_cliente === 'si' ? (f.cliente_id || '') : '', cliente_nombre: f.es_cliente === 'si' && f.cliente_id ? nombreMaestro_(db, f.cliente_id) : '',
     estado, cerrado: CERRADOS.indexOf(estado) !== -1, lineas,
     proxima_accion: f.proxima_accion || '', proxima_fecha: fecha_(f.proxima_fecha), nota: f.nota || '',
     responsable: resp, responsable_nombre: respM ? respM.nombre : '',
@@ -183,6 +186,13 @@ function guardar(db, data, contexto) {
   if (d.tipo !== undefined) cambios.tipo = esDe_(CLASES, d.tipo) ? d.tipo : '';
   if (d.potencial !== undefined) cambios.potencial = esDe_(POTENCIAL, d.potencial) ? d.potencial : '';
   if (d.es_cliente !== undefined) cambios.es_cliente = SI_NO.indexOf(d.es_cliente) !== -1 ? d.es_cliente : '';
+  // E4-d: si ya es cliente, cuál es en el maestro; si deja de serlo, se suelta el enlace.
+  if (d.cliente_id !== undefined) {
+    const id = t_(d.cliente_id, 80);
+    if (id && !leer_(db, 'CAT_CLIENTES').some((x) => x.cliente_id === id)) return errorValidacion_('cliente_id', 'Ese cliente no está en el maestro.');
+    cambios.cliente_id = id;
+  }
+  if (cambios.es_cliente !== undefined && cambios.es_cliente !== 'si') cambios.cliente_id = '';
   if (d.lineas !== undefined) cambios.lineas = JSON.stringify((Array.isArray(d.lineas) ? d.lineas : []).filter((l) => lineas_().indexOf(l) !== -1));
   if (d.proxima_accion !== undefined) cambios.proxima_accion = t_(d.proxima_accion, 300);
   if (d.proxima_fecha !== undefined) cambios.proxima_fecha = fecha_(d.proxima_fecha);

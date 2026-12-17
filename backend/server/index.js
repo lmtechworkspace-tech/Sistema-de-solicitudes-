@@ -36,6 +36,8 @@ const db = abrirDbProduccion();
 // Arreglos de datos idempotentes (montos en notación científica, feriados de
 // Chile): ver logica/calidadDatos.js. Nunca impiden que el servidor arranque.
 console.log('calidad de datos al arrancar:', JSON.stringify(require('../logica/calidadDatos').corregirAlArrancar(db)));
+// E4: estados del maestro de clientes en una sola forma y Plataformas enlazada al maestro (idempotente).
+try { console.log('maestro de clientes:', JSON.stringify(require('../logica/clientesMaestro').ordenarAlArrancar(db))); } catch (err) { console.error('maestro de clientes:', err.message); }
 // Oficina virtual: el módulo se activa una sola vez en todas las cuentas (después manda el Admin).
 try { console.log('módulo oficina:', JSON.stringify(require('../logica/oficinaVirtual').activarModuloEnCuentas_(db))); } catch (err) { console.error('módulo oficina:', err.message); }
 const server = crearServidor(db);

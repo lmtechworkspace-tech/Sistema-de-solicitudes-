@@ -71,13 +71,15 @@
     x_.pagina(x_.cab('clientes') + modos() +
       '<div class="fin2-ctx"><label class="fin2-busca">' + U.ico('lupa', 14) + '<input class="js-fcl-busca" type="search" placeholder="Nombre, RUT, alias o código" value="' + txt(est_.busca) + '" aria-label="Buscar cliente"></label>' +
         '<label class="fin2-campo fin2-campo--fila"><span>Estado</span><select class="fin2-input fin2-input--sm js-fcl-estado">' + opciones(d.estados, est_.filtro, 'Todos') + '</select></label>' +
-        '<span class="fin2-ayuda">' + d.total + ' cliente(s) de SIGSO</span></div>' +
+        '<span class="fin2-ayuda">' + d.total + ' cliente(s) de SIGSO</span>' +
+        // E4-a (17-12-2026): el cliente que falta se crea en el maestro de clientes de SIGSO.
+        (window.SigsoAdminClientes ? U.boton({ texto: 'Cliente nuevo', icono: 'nueva', sm: true, clase: 'js-fcl-nuevo' }) : '') + '</div>' +
       U.card({ sinRelleno: true, cuerpo: d.clientes.length ? '<div class="fin2-tabla-envoltura"><table class="fin2-tabla fin2-tabla--clic"><thead><tr><th>Cliente</th><th>RUT</th><th>Alias / código</th><th>Factura</th><th>Canal · vendedor</th><th class="fin2-der">Mensual neto</th><th>Estado</th></tr></thead><tbody>' +
         d.clientes.map(function (c) {
           return '<tr class="js-fcl-cli" data-id="' + txt(c.cliente_id) + '" tabindex="0"><td><b>' + txt(c.cliente) + '</b></td><td class="fin2-num">' + txt(c.rut) + (c.rut_valido ? '' : ' ' + U.badge('RUT no válido', 'alerta')) + '</td>' +
             '<td>' + txt(c.alias.slice(0, 3).join(', ')) + (c.codigo_legado ? ' <small class="fin2-ayuda">' + txt(c.codigo_legado) + '</small>' : '') + '</td><td>' + txt(c.empresa_facturadora || '—') + '</td>' +
             '<td>' + txt([c.canal, c.vendedor].filter(Boolean).join(' · ') || '—') + '</td><td class="fin2-der fin2-num">' + (c.mensual_neto ? plata(c.mensual_neto) : '—') + '</td><td>' + (c.estado ? U.badge(c.estado, c.estado === 'Activo' ? 'ok' : 'neutro') : '<span class="fin2-ayuda">sin ficha</span>') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : U.vacio({ icono: 'persona', titulo: 'Sin clientes', texto: 'Ajusta la búsqueda. Los clientes se crean en SIGSO; aquí se completa lo comercial.' }) }));
+        }).join('') + '</tbody></table></div>' : U.vacio({ icono: 'persona', titulo: 'Sin clientes', texto: 'Ajusta la búsqueda o crea el cliente con «Cliente nuevo»: queda en el maestro de SIGSO y aquí completas lo comercial.' }) }));
   }
 
   // ---- ficha 360 ---------------------------------------------------------------------------
@@ -264,6 +266,7 @@
     });
     raiz.addEventListener('click', function (ev) {
       var m = ev.target.closest('.js-fcl-modo'); if (m) { est_.modo = m.dataset.id; pintar(); return; }
+      if (ev.target.closest('.js-fcl-nuevo')) { SigsoAdminClientes.nuevo(function (c) { ver(x_); ficha(c.cliente_id); }, est_.busca); return; }
       var tr = ev.target.closest('.js-fcl-cli'); if (tr) ficha(tr.dataset.id);
     });
     raiz.addEventListener('keydown', function (ev) { var tr = ev.target.closest && ev.target.closest('.js-fcl-cli'); if (tr && ev.key === 'Enter') ficha(tr.dataset.id); });

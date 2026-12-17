@@ -279,3 +279,23 @@ test('podcast comercial: «Completar» llena las 6 fichas con lo del capítulo, 
   assert.equal(d.comercial.totales.por_clase.cliente, 2);
   assert.equal(C.completar(db, {}, VALE).fichas, 0, 'una segunda vez no hace nada');
 });
+
+test('podcast comercial (E4-d): el prospecto que ya es cliente se enlaza al maestro de clientes', () => {
+  const db = crearDbConVale();
+  P.datos(db, {}, CAMILA);
+  agregarFila_(db, 'CAT_CLIENTES', { cliente_id: 'CLI-76546752', razon_social: 'Constructora Andes Demo SpA', rut: '76.546.752-7', estado: 'Activo', activo: true });
+  const r = P.nuevo(db, { invitado: 'Juan Demo', empresa: 'Andes', fecha_grabacion: '2026-12-01' }, CAMILA);
+  assert.ok(C.guardar(db, { capitulo_id: r.capitulo_id, es_cliente: 'si', cliente_id: 'CLI-NO-EXISTE' }, VALE)._validationError, 'solo clientes del maestro');
+  C.guardar(db, { capitulo_id: r.capitulo_id, es_cliente: 'si', cliente_id: 'CLI-76546752' }, VALE);
+  let f = P.datos(db, {}, VALE).comercial.fichas.find((x) => x.capitulo_id === r.capitulo_id);
+  assert.equal(f.cliente_id, 'CLI-76546752');
+  assert.equal(f.cliente_nombre, 'Constructora Andes Demo SpA');
+  assert.equal(f.empresa, 'Andes', 'la empresa del prospecto sigue siendo texto libre');
+  // Aparece en el maestro como «Podcast».
+  const m = require('../logica/clientesMaestro').listar(db, {}, Object.assign({}, CAMILA, { rol: 'ADM' }));
+  assert.deepEqual(m.clientes.find((c) => c.cliente_id === 'CLI-76546752').aparece, [{ modulo: 'Podcast', n: 1 }]);
+  // Si deja de ser cliente, se suelta el enlace.
+  C.guardar(db, { capitulo_id: r.capitulo_id, es_cliente: 'no' }, VALE);
+  f = P.datos(db, {}, VALE).comercial.fichas.find((x) => x.capitulo_id === r.capitulo_id);
+  assert.equal(f.cliente_id, '');
+});

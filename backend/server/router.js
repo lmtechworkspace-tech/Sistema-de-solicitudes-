@@ -230,6 +230,9 @@ const ACCIONES = {
   },
   getCatalogos: (db) => Catalogos.getCatalogosPublicos(db),
   getClientes: (db) => Catalogos.getClientes(db),
+  // E4 (17-12-2026): el maestro de clientes (Administración › Organización › Clientes).
+  clientesMaestro: (db, data, contexto) => require('../logica/clientesMaestro').listar(db, data, contexto),
+  guardarClienteMaestro: (db, data, contexto) => require('../logica/clientesMaestro').guardar(db, data, contexto),
   subirArchivo: conCorreoVerificado_('subirArchivo', (db, data) => ArchivosSolicitud.subirArchivo(db, data)),
   crearQuejaSgc: (db, data) => Quejas.crearPublica(db, data),
 

@@ -93,10 +93,19 @@ function acceso_(db, contexto) {
 function prohibido_(msg) { return { _forbidden: true, message: msg || 'Esta sección es del Departamento de Plataformas.' }; }
 
 // --- Lectura ------------------------------------------------------------------------------
-function clientes_(db) { return leer_(db, 'PLAT_CLIENTES').filter((c) => c.activo === undefined || c.activo === null || c.activo === '' || esVerdadero_(c.activo)); }
+// E4-b: el nombre y el RUT vienen del maestro de clientes cuando el cliente está enlazado.
+function clientes_(db) {
+  const cat = new Map(leer_(db, 'CAT_CLIENTES').map((m) => [m.cliente_id, m]));
+  return leer_(db, 'PLAT_CLIENTES').filter((c) => c.activo === undefined || c.activo === null || c.activo === '' || esVerdadero_(c.activo)).map((c) => {
+    const m = c.cat_cliente_id && cat.get(c.cat_cliente_id);
+    if (!m) return c;
+    const nombre = texto_(m.razon_social, 200) || c.nombre;
+    return Object.assign({}, c, { nombre, nombre_norm: normNombre_(nombre), rut: normRut_(m.rut) || c.rut });
+  });
+}
 function publico_(c) {
   return {
-    cliente_id: c.cliente_id, rut: c.rut || '', nombre: c.nombre || '',
+    cliente_id: c.cliente_id, rut: c.rut || '', nombre: c.nombre || '', cat_cliente_id: c.cat_cliente_id || '',
     plataformas: listaJson_(c.plataformas).filter((p) => PLATAFORMAS.some((x) => x[0] === p)),
     plataforma_otra: c.plataforma_otra || '', estado: c.estado || 'PENDIENTE',
     encargado_email: c.encargado_email || '', nota: c.nota || '',
@@ -191,9 +200,11 @@ function guardarCliente(db, data, contexto) {
     if (data.rut && !rut) return { _validationError: true, message: 'El RUT no es válido (revisa el dígito verificador).' };
     const repetido = clientes_(db).find((c) => (rut && c.rut === rut) || (!rut && c.nombre_norm === normNombre_(nombre)));
     if (repetido) return { _validationError: true, message: 'Ese cliente ya está en la lista: ' + repetido.nombre + '.' };
+    // E4-b: el cliente nace (o se encuentra) en el maestro; Plataformas guarda lo suyo y el enlace.
+    const maestro = require('./clientesMaestro').encontrarOCrear_(db, { razon_social: nombre, rut, estado: 'Activo', origen: 'Plataformas' }, contexto.email);
     const fila = Object.assign({
       cliente_id: id_('PC'), rut, nombre, nombre_norm: normNombre_(nombre), plataformas: '[]', plataforma_otra: '', estado: 'PENDIENTE',
-      encargado_email: '', nota: '', en_sigso: false, en_hp: false, en_rld: false, nombres_fuente: '{}',
+      encargado_email: '', nota: '', en_sigso: false, en_hp: false, en_rld: false, nombres_fuente: '{}', cat_cliente_id: maestro ? maestro.cliente_id : '',
       creado_en: ahora_(), actualizado_en: ahora_(), actualizado_por: correo_(contexto.email), activo: true
     }, cambios);
     agregarFila_(db, 'PLAT_CLIENTES', fila);
@@ -275,7 +286,11 @@ function fusionar_(db, fuente, filas, contexto) {
     let c = (f.rut && porRut.get(f.rut)) || (norm && porNombre.get(norm));
     if (c && vistos.has(c.cliente_id)) return; // repetido en la misma lista
     if (!c) {
+      // E4-b: de SIGSO ya viene su id del maestro; de HomePymes o RLD, se busca o nace en el maestro («Sin asignar»).
+      const maestro = f.cat_cliente_id ? { cliente_id: f.cat_cliente_id }
+        : require('./clientesMaestro').encontrarOCrear_(db, { razon_social: f.nombre, rut: f.rut, estado: 'Sin asignar', origen: FUENTES.find((x) => x[0] === fuente)[1] }, yo);
       c = {
+        cat_cliente_id: maestro ? maestro.cliente_id : '',
         cliente_id: id_('PC'), rut: f.rut || '', nombre: f.nombre, nombre_norm: norm, plataformas: '[]', plataforma_otra: '', estado: 'PENDIENTE',
         encargado_email: '', nota: '', en_sigso: false, en_hp: false, en_rld: false, nombres_fuente: JSON.stringify({ [fuente]: f.nombre }),
         creado_en: ahora_(), actualizado_en: ahora_(), actualizado_por: yo, activo: true
@@ -304,7 +319,9 @@ function fusionar_(db, fuente, filas, contexto) {
   agregarFila_(db, 'PLAT_IMPORTACIONES', {
     importacion_id: id_('PI'), fuente, fecha: ahora_(), usuario_email: yo, leidos: filas.length, nuevos, actualizados, archivo: ''
   });
-  return { leidos: filas.length, nuevos, actualizados, quitados, sin_rut: sinRut };
+  // E4-b: los que ya estaban sin enlace quedan enlazados al maestro.
+  const enlace = require('./clientesMaestro').enlazarPlataformas(db, yo);
+  return { leidos: filas.length, nuevos, actualizados, quitados, sin_rut: sinRut, nuevos_en_maestro: enlace.creados };
 }
 
 function importarLista(db, data, contexto) {
@@ -321,15 +338,12 @@ function importarLista(db, data, contexto) {
 
 // Clientes de SIGSO (CAT_CLIENTES) vigentes: no bloqueados y con Estado «Activo» (sin Estado,
 // manda «activo»), la misma regla de Credenciales › Claves de clientes.
-function vigente_(c) {
-  if (String(c.bloqueo || '').trim().toLowerCase() === 'bloqueado') return false;
-  const estado = String(c.estado || '').trim().toLowerCase();
-  return estado ? estado === 'activo' : esVerdadero_(c.activo);
-}
+// E4-c: la regla única vive en el maestro de clientes.
+function vigente_(c) { return require('./clientesMaestro').vigente_(c); }
 function traerSigso(db, data, contexto) {
   const a = acceso_(db, contexto);
   if (!a.edita) return prohibido_('Solo el Departamento de Plataformas actualiza la lista.');
-  const filas = leer_(db, 'CAT_CLIENTES').filter(vigente_).map((c) => ({ nombre: texto_(c.razon_social, 200) || texto_(c.rut, 20), rut: normRut_(c.rut) }))
+  const filas = leer_(db, 'CAT_CLIENTES').filter(vigente_).map((c) => ({ nombre: texto_(c.razon_social, 200) || texto_(c.rut, 20), rut: normRut_(c.rut), cat_cliente_id: c.cliente_id }))
     .filter((f) => f.nombre);
   return fusionar_(db, 'SIGSO', filas, contexto);
 }

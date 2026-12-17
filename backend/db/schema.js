@@ -1004,7 +1004,9 @@ const COLUMNAS = {
     'nota', 'responsable', 'gestiones', 'ventas', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa',
     // 2026-12-07: clasificación (tipo de prospecto y potencial) y lo que se sabe de él
     // por su capítulo (perfil, necesidades, cómo abordarlo, redes); `fuente` = de dónde salió.
-    'empresa', 'tipo', 'potencial', 'perfil', 'necesidades', 'abordaje', 'redes', 'fuente'
+    'empresa', 'tipo', 'potencial', 'perfil', 'necesidades', 'abordaje', 'redes', 'fuente',
+    // E4-d (17-12-2026): si ya es cliente, cuál es en el maestro (CAT_CLIENTES).
+    'cliente_id'
   ],
   MINUTA_DERIVACIONES: [
     'derivacion_id', 'minuta_id', 'datos', 'version', 'firma', 'envios', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en', 'activa'

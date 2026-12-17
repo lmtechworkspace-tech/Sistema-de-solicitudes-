@@ -1129,7 +1129,7 @@
     var datos = [['Empresa', esc(x.empresa)], ['Rubro', esc(x.rubro)],
       ['Teléfono', x.telefono ? '<a href="tel:' + esc(x.telefono.replace(/\s+/g, '')) + '">' + esc(x.telefono) + '</a>' + (tel.length >= 8 ? ' · <a href="https://wa.me/' + tel + '" target="_blank" rel="noopener">WhatsApp</a>' : '') : ''],
       ['Correo', x.correo ? '<a href="mailto:' + esc(x.correo) + '">' + esc(x.correo) + '</a>' : ''],
-      ['¿Ya era cliente?', x.es_cliente === 'si' ? 'Sí' : x.es_cliente === 'no' ? 'No' : ''],
+      ['¿Ya era cliente?', x.es_cliente === 'si' ? 'Sí' + (x.cliente_nombre ? ' · ' + esc(x.cliente_nombre) : ' <span class="sx2-tenue">(falta elegir cuál en el maestro)</span>') : x.es_cliente === 'no' ? 'No' : ''],
       ['Responsable', esc(x.responsable_nombre || x.responsable)],
       ['Próxima acción', x.cerrado ? '' : esc([x.proxima_accion, x.proxima_fecha ? fechaCorta(x.proxima_fecha) : ''].filter(Boolean).join(' · ')) + (x.proxima_vencida ? ' <b class="pc2-rojo">atrasada</b>' : '')]]
       .filter(function (d) { return d[1]; }).map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>'; }).join('');
@@ -1237,6 +1237,10 @@
           U.campo('Potencial', '<select class="sx2-select" name="potencial"><option value="">Sin clasificar</option>' + opciones(C.potenciales || [], x.potencial) + '</select>') + '</div>' +
         '<div class="pc2-form-fila">' + U.campo('Estado', '<select class="sx2-select" name="estado">' + opciones(C.estados, x.estado) + '</select>') +
           U.campo('¿Ya era cliente?', '<select class="sx2-select" name="es_cliente"><option value="">Sin revisar</option><option value="si"' + (x.es_cliente === 'si' ? ' selected' : '') + '>Sí</option><option value="no"' + (x.es_cliente === 'no' ? ' selected' : '') + '>No</option></select>', 'Lo que se revisa antes de la grabación para Felipe.') + '</div>' +
+        // E4-d (17-12-2026): si ya es cliente, cuál es en el maestro de clientes de SIGSO.
+        '<div class="js-pc2-maestro"' + (x.es_cliente === 'si' ? '' : ' hidden') + '>' + U.campo('Cliente en el maestro',
+          '<select class="sx2-select" name="cliente_id"><option value="">— Elegir —</option>' + (x.cliente_id ? '<option value="' + esc(x.cliente_id) + '" selected>' + esc(x.cliente_nombre || x.cliente_id) + '</option>' : '') + '</select>',
+          (window.SigsoAdminClientes ? '¿No está? <a href="#" class="js-pc2-maestro-nuevo">Créalo en el maestro</a> (se guarda la ficha y queda enlazado).' : '')) + '</div>' +
         '<fieldset class="pc2-fieldset"><legend>Líneas de interés</legend>' + (C.lineas || []).map(function (l) {
           return '<label class="pc2-opcion"><input type="checkbox" name="linea" value="' + esc(l) + '"' + (x.lineas.indexOf(l) !== -1 ? ' checked' : '') + '> ' + esc(l) + '</label>'; }).join('') + '</fieldset>' +
         '<div class="pc2-form-fila">' + U.campo('Próxima acción', '<input class="sx2-input" name="proxima_accion" maxlength="300" value="' + esc(x.proxima_accion) + '">') +
@@ -1256,7 +1260,24 @@
         v.capitulo_id = x.capitulo_id;
         v.lineas = [].slice.call(form.querySelectorAll('input[name=linea]:checked')).map(function (i) { return i.value; });
         delete v.linea;
+        if (v.es_cliente !== 'si') v.cliente_id = '';
         return api('podcastGuardarProspecto', v);
+      },
+      alMontar: function (form, d) {
+        var caja = form.querySelector('.js-pc2-maestro'), sel = form.querySelector('[name=cliente_id]');
+        form.querySelector('[name=es_cliente]').addEventListener('change', function (ev) { caja.hidden = ev.target.value !== 'si'; });
+        if (window.SigsoAdminClientes) SigsoAdminClientes.lista().then(function (l) {
+          sel.innerHTML = '<option value="">— Elegir —</option>' + l.filter(function (c) { return c.activo || c.cliente_id === x.cliente_id; }).map(function (c) {
+            return '<option value="' + esc(c.cliente_id) + '"' + (c.cliente_id === x.cliente_id ? ' selected' : '') + '>' + esc(c.razon_social + (c.rut ? ' · ' + c.rut : '')) + '</option>'; }).join('');
+        });
+        var nuevo = form.querySelector('.js-pc2-maestro-nuevo');
+        if (nuevo) nuevo.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          d.cerrar();
+          SigsoAdminClientes.nuevo(function (c) {
+            api('podcastGuardarProspecto', { capitulo_id: x.capitulo_id, es_cliente: 'si', cliente_id: c.cliente_id }).then(function () { cargar(true).then(function () { abrirProspecto(x.capitulo_id); }); });
+          }, x.empresa);
+        });
       },
       aviso: 'Ficha guardada.', listo: function () { cargar(true).then(function () { abrirProspecto(x.capitulo_id); }); }
     });

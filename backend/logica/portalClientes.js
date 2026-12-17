@@ -810,7 +810,8 @@ function nuevoClienteId_(db, rut) {
 }
 /** Crea la ficha en la base de clientes. Devuelve la fila o un error de validación. */
 function crearFicha_(db, datos, contexto) {
-  const fila = { estado: 'ACTIVO', bloqueo: '', activo: true };
+  // E4-c: el estado se escribe como en el maestro («Activo», no «ACTIVO»).
+  const fila = { estado: 'Activo', bloqueo: '', activo: true };
   for (const campo of Object.keys(CAMPOS_FICHA)) {
     const r = validarCampoFicha_(db, campo, datos[campo], '', { sinRut: datos.sin_rut === true });
     if (r._validationError) return r;

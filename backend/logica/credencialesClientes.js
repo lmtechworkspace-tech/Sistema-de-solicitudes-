@@ -78,9 +78,10 @@ function bloqueada_(c) { return texto0_(c.bloqueo) === 'bloqueado'; }
  * Estado (fichas creadas a mano en SIGSO), manda el `activo` de la ficha.
  */
 function vigente_(c) {
+  // E4-c: la regla única vive en el maestro de clientes.
   if (bloqueada_(c)) return false;
   const estado = texto0_(c.estado);
-  return estado ? estado === 'activo' : activo_(c);
+  return estado ? estado === 'activo' && require('./clientesMaestro').vigente_(c) : activo_(c);
 }
 function puede_(contexto) { return C.puedeCategoria_(contexto, C.CAT_CLIENTES); }
 function publica_(f) {

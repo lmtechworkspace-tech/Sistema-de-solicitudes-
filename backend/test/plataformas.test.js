@@ -98,7 +98,7 @@ test('importar: rechaza una planilla sin columna de nombre o de fuente desconoci
 
 test('cliente: plataformas, estado con historial y avance semanal', () => {
   const db = db_();
-  const n = P.guardarCliente(db, { nombre: 'Agrícola Norte', rut: '76.546.752-7' }, ADM);
+  const n = P.guardarCliente(db, { nombre: 'Agrícola Norte', rut: '77.123.456-9' }, ADM);
   assert.equal(n.creado, true);
   assert.equal(P.guardarCliente(db, { nombre: 'Agricola Norte SpA' }, ADM)._validationError, true, 'repetido por nombre... o RUT');
   assert.equal(P.guardarCliente(db, { nombre: 'Otra', rut: '76.546.752-8' }, ADM)._validationError, true, 'RUT malo');

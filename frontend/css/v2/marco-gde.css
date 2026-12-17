@@ -509,3 +509,23 @@
   .reu-fila__cuerpo .sx2-cortar { white-space: normal; }
   .reu-buscar { margin-left: 0; max-width: none; width: 100%; }
 }
+
+/* E4 (17-12-2026): Administración › Organización › Clientes — el maestro de clientes (admin-clientes-v2.js). */
+.mc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sx-e-3); margin-bottom: var(--sx-e-4); }
+.mc-filtros { margin-bottom: var(--sx-e-3); }
+.mc-buscar { margin-left: auto; max-width: 280px; min-height: 34px; }
+.mc-fila { cursor: pointer; }
+.mc-fila:hover td, .mc-fila:focus-visible td { background: var(--sx-primario-suave); }
+.mc-fila:focus-visible { outline: none; }
+.mc-fila td b { display: block; font-weight: 600; }
+.mc-rut { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mc-revisar { display: block; color: var(--sx-critico); font-size: .75rem; margin-top: 2px; }
+.mc-mod { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border-radius: 999px; background: var(--sx-neutro-suave); color: var(--sx-texto-2); font-size: .75rem; white-space: nowrap; }
+.mc-mas { display: flex; justify-content: center; padding: var(--sx-e-3) 0 0; }
+.mc-check { display: flex; gap: var(--sx-e-2); align-items: center; margin: var(--sx-e-2) 0; font-size: .875rem; color: var(--sx-texto); }
+.mc-aviso { display: flex; gap: var(--sx-e-2); align-items: flex-start; padding: var(--sx-e-3); border-radius: 8px; background: var(--sx-critico-suave); color: var(--sx-critico); font-size: .8125rem; margin: 0 0 var(--sx-e-3); }
+@media (max-width: 760px) {
+  .mc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mc-buscar { margin-left: 0; max-width: none; width: 100%; }
+  .mc-tabla th:nth-child(4), .mc-tabla td:nth-child(4) { display: none; }
+}
