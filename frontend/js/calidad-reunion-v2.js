@@ -39,8 +39,8 @@
   function aExplicar(i) { return i.tipo === 'ATRASO' || i.tipo === 'COMPROMISO'; }
 
   function cabecera(acciones) {
-    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Calidad · Control de gestión</span>' +
-      '<h1>Reunión semanal</h1><span class="sx2-tenue" style="font-size:.875rem">Lunes 9:00, 30 minutos: cada atraso con su causa y cómo se cubre, y acuerdos con responsable y fecha.</span></div>' +
+    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Reuniones</span>' +
+      '<h1>Reunión semanal (anteriores)</h1><span class="sx2-tenue" style="font-size:.875rem">Solo lectura. Las nuevas se registran como minuta «Semanal» en Reuniones › Minutas, con la misma agenda de atrasos.</span></div>' +
       '<div class="sx2-cabecera__acciones">' + (acciones || '') + U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-rc2-recargar' }) + '</div></header>';
   }
   function pagina(html, silencioso) {
@@ -112,15 +112,13 @@
 
   function pintar(silencioso) {
     var L = st_.lista, d = st_.datos;
-    var abierta = (L.reuniones || []).some(function (r) { return r.estado === 'ABIERTA'; });
     var sel = L.reuniones.length > 1 ? '<select class="sx2-select js-rc2-reunion" aria-label="Reunión">' + L.reuniones.map(function (r) {
       return '<option value="' + esc(r.reunion_id) + '"' + (d && d.reunion && r.reunion_id === d.reunion.reunion_id ? ' selected' : '') + '>' + esc(fecha(r.fecha) + ' · ' + r.correlativo + (r.estado === 'ABIERTA' ? ' (abierta)' : '')) + '</option>';
     }).join('') + '</select>' : '';
-    var acciones = sel + (L.puede_gestionar && !abierta ? U.boton({ texto: 'Abrir la reunión de hoy', icono: 'nueva', variante: 'primario', clase: 'js-rc2-abrir' }) : '');
+    var acciones = sel + U.boton({ texto: 'Ir a Minutas', icono: 'documento', variante: 'primario', clase: 'js-rc2-a-minutas' });
     if (!d || !d.reunion) {
-      pagina(cabecera(acciones) + U.card({ i: 1, cuerpo: U.vacio({ icono: 'equipo', titulo: 'Todavía no hay reuniones',
-        texto: 'Al abrir la reunión, SIGSO arma la agenda sola: los atrasos (contra la fecha original), lo que vence esta semana, las tareas dormidas, las no conformidades vencidas y los compromisos de la reunión anterior que no se cumplieron.',
-        accion: L.puede_gestionar ? U.boton({ texto: 'Abrir la reunión de hoy', icono: 'nueva', variante: 'primario', clase: 'js-rc2-abrir' }) : '' }) }) + causas(L.estadistica), silencioso);
+      pagina(cabecera(acciones) + U.card({ i: 1, cuerpo: U.vacio({ icono: 'equipo', titulo: 'No hay reuniones semanales anteriores',
+        texto: 'Las reuniones semanales se registran como minuta «Semanal» (Reuniones › Minutas › Nueva semanal): SIGSO arma la agenda sola con los atrasos, lo que vence esta semana, lo dormido y los compromisos que volvieron a vencer.' }) }) + causas(L.estadistica), silencioso);
       return;
     }
     var r = d.reunion;
@@ -226,6 +224,7 @@
     if (!raiz || raiz.getAttribute('data-vista') !== VISTA || !raiz.contains(ev.target)) return;
     var t = ev.target, b;
     if (t.closest('.js-rc2-recargar')) { cargar(true); return; }
+    if (t.closest('.js-rc2-a-minutas')) { if (window.SigsoShell) SigsoShell.irAItem('reuniones', 'minutas'); return; }
     if ((b = t.closest('.js-rc2-abrir'))) {
       b.disabled = true;
       api('crearReunionCoordinacion', {}).then(function (r) {

@@ -26,12 +26,7 @@
     { id: 'inicio', nombre: 'Inicio', icono: 'estado', plano: true, items: [{ id: 'inicio', nombre: 'Inicio', permiso: 'inicio' }] },
     // Plan de control (P6): la evaluación antes de la auditoría de certificación. Solo quien supervisa el SGC.
     { id: 'preparacion', nombre: '¿Listos para certificar?', icono: 'escudo', plano: true, items: [{ id: 'preparacion', nombre: '¿Listos para certificar?', permiso: 'tablero' }] },
-    // Plan de control (P5): la reunión de coordinación de los lunes.
-    { id: 'reunion', nombre: 'Reuniones', icono: 'equipo', descripcion: 'Coordinación y minutas', items: [
-      { id: 'reunion', nombre: 'Reunión semanal', permiso: 'tablero' },
-      // Minutas de reunión con su checklist de compromisos (cada uno, tarea en Mi trabajo).
-      { id: 'minutas', nombre: 'Minutas', permiso: 'tablero' }
-    ] },
+    // E3 (17-12-2026): Reunión semanal y Minutas se mudaron al módulo Reuniones (ver irA).
     { id: 'documentos', nombre: 'Documentos', icono: 'documento', plano: true, items: [{ id: 'documentos', nombre: 'Documentos', permiso: 'documentos' }] },
     { id: 'personas', nombre: 'Personas', icono: 'persona', items: [
       { id: 'personas', nombre: 'Personal', permiso: 'personas' }, { id: 'capacitaciones', nombre: 'Capacitaciones' },
@@ -109,6 +104,7 @@
     pintarNav();
     var v2 = window.SigsoCalidadV2;
     if (!v2) return;
+    if (v2.util && v2.util.anfitrion) v2.util.anfitrion(null);
     var s = seccion_;
     if (s === 'inicio' || s === 'tablero') { v2.mostrarInicio(); return; }
     if (s === 'documentos') { v2.mostrarDocumentos({ tipo: tipo_ }); return; }
@@ -126,7 +122,10 @@
     }
     v2.mostrarInicio();
   }
+  // Enlaces viejos (#/calidad/minutas, #/calidad/reunion) llegan a Reuniones.
+  var MUDADAS = { minutas: 'minutas', reunion: 'semanal' };
   function irA(seccion, argumento) {
+    if (MUDADAS[seccion] && window.SigsoShell && SigsoShell.irAItem) { SigsoShell.irAItem('reuniones', MUDADAS[seccion]); return; }
     var sec = seccion === 'tablero' ? 'inicio' : seccion;
     seccion_ = SECCIONES[sec] ? sec : 'inicio';
     tipo_ = seccion_ === 'documentos' ? (argumento || '') : '';

@@ -159,11 +159,15 @@ function estadisticaCausas_(db, semanas) {
     .filter((c) => c.n).sort((a, b) => b.n - a.n) };
 }
 
+/** E3-b: la semanal que nació de una minuta «Semanal» (su agenda) se ve en la minuta, no aquí. */
+function deMinuta_(r) { return String(r.minuta || '').indexOf('MINUTA:') === 0; }
+
 function listar(db, data, contexto) {
   const p = permisos_(db, contexto);
   if (!p.ve) return { _forbidden: true, message: 'La reunión de coordinación es para jefaturas, Control y gerencia.' };
-  const reuniones = leer_(db, 'REUNIONES_COORD').filter(activa_).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map(resumenReunion_);
-  return { reuniones, puede_gestionar: p.gestiona, causas: CAUSAS, estadistica: estadisticaCausas_(db, 8) };
+  const reuniones = leer_(db, 'REUNIONES_COORD').filter((r) => activa_(r) && !deMinuta_(r)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map(resumenReunion_);
+  // E3-b (17-12-2026): las nuevas se registran como minuta «Semanal»; aquí quedan las antiguas, solo lectura.
+  return { reuniones, puede_gestionar: false, solo_lectura: true, causas: CAUSAS, estadistica: estadisticaCausas_(db, 8) };
 }
 
 function obtener(db, data, contexto) {
@@ -171,8 +175,8 @@ function obtener(db, data, contexto) {
   if (!p.ve) return { _forbidden: true, message: 'La reunión de coordinación es para jefaturas, Control y gerencia.' };
   const d = data || {};
   const r = d.reunion_id ? leer_(db, 'REUNIONES_COORD').find((x) => x.reunion_id === d.reunion_id && activa_(x))
-    : leer_(db, 'REUNIONES_COORD').filter(activa_).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
-  if (!r) return { reunion: null, puede_gestionar: p.gestiona, causas: CAUSAS };
+    : leer_(db, 'REUNIONES_COORD').filter((x) => activa_(x) && !deMinuta_(x)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
+  if (!r) return { reunion: null, puede_gestionar: false, solo_lectura: true, causas: CAUSAS };
   const nombres = nombres_(db);
   const items = leer_(db, 'REUNION_COORD_ITEMS').filter((i) => activa_(i) && i.reunion_id === r.reunion_id)
     .map((i) => Object.assign({}, i, { responsable_nombre: i.responsable_email ? (nombres[i.responsable_email] || i.responsable_email) : (i.area || '') }));
@@ -180,7 +184,7 @@ function obtener(db, data, contexto) {
     .map((a) => Object.assign({}, a, { responsable_nombre: nombres[norm_(a.responsable_email)] || a.responsable_email }));
   const pendientes = items.filter((i) => TIPOS_A_EXPLICAR.indexOf(i.tipo) !== -1 && (!i.causa || !(i.como_se_cubre || i.nueva_fecha))).length;
   return { reunion: resumenReunion_(r), items, acuerdos, pendientes_de_explicar: pendientes, causas: CAUSAS,
-    puede_gestionar: p.gestiona && r.estado === ESTADOS.ABIERTA, personas: Object.keys(nombres).sort().map((e) => ({ email: e, nombre: nombres[e] })) };
+    puede_gestionar: false, solo_lectura: true, personas: Object.keys(nombres).sort().map((e) => ({ email: e, nombre: nombres[e] })) };
 }
 
 // --- escritura ------------------------------------------------------------------------------

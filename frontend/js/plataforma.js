@@ -91,7 +91,9 @@
     podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' },
     // 2026-12-14: % de cumplimiento de jefaturas (cumplimiento-jefaturas-v2.js; reemplaza a Minutas).
     // Lo pinta cuenta.cumplimiento_jefaturas (personas del módulo, Director y administradores).
-    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento de jefaturas', descripcion: 'Compromisos y % de cumplimiento mensual de las jefaturas' }
+    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento de jefaturas', descripcion: 'Compromisos y % de cumplimiento mensual de las jefaturas' },
+    // E3 (17-12-2026): todas las reuniones en un solo lugar (reuniones-v2.js); Minutas y Reunión semanal salieron de Calidad.
+    reuniones: { icono: 'equipo', nombre: 'Reuniones', descripcion: 'Minutas, reunión semanal y lo que se acordó' }
   };
 
   // 2026-10-03: los DEPARTAMENTOS del organigrama, un módulo cada uno
@@ -152,7 +154,8 @@
     oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
     biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' },
     podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' },
-    cumplimiento_jefaturas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' }
+    cumplimiento_jefaturas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
+    reuniones: { acento: '#1D4E89', suave: 'rgba(29,78,137,.12)' }
   };
   // Barra lateral, segunda versión (2026-10-05): cada área con su color, para reconocerla de lejos.
   var COLOR_AREA = { dep_contabilidad: 'contab', dep_rrhh: 'rrhh', dep_prevencion: 'prev', dep_marketing: 'mkt', dep_cobranzas: 'fact', dep_administracion: 'admarea' };
@@ -638,6 +641,9 @@
         break;
       case 'cumplimiento_jefaturas':
         if (window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.refrescar();
+        break;
+      case 'reuniones':
+        if (window.SigsoReuniones) window.SigsoReuniones.refrescar();
         break;
       default:
         break; // nueva_solicitud / administracion: sin auto-refresco
@@ -1390,6 +1396,8 @@
     if (propios.indexOf('mi_trabajo') === -1) propios = ['mi_trabajo'].concat(propios);
     // Biblioteca (2026-12-01): también core, para todo el personal y quien ingresa.
     if (propios.indexOf('biblioteca') === -1) propios.push('biblioteca');
+    // E3-d (17-12-2026): Reuniones para todos -- cada uno ve las suyas (lo filtra el servidor).
+    if (propios.indexOf('reuniones') === -1) propios.push('reuniones');
     // Podcast (2026-12-05): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).
     if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('podcast') === -1) propios.push('podcast');
     // E1.3 (16-12-2026): la configuración de pausas salió de Administración a su módulo,
@@ -1432,7 +1440,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: '', modulos: ['home'] },
     { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
-    { titulo: 'Gestión', modulos: ['cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'pausas_coordinacion'] },
+    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
     { titulo: 'Sistema', modulos: ['finanzas', 'credenciales', 'administracion'] }
   ];
@@ -1498,6 +1506,7 @@
     proyectos: function (id) { var m = moduloProyectos_(); return m && m.irAItem && m.irAItem(id); },
     novedades: function (id) { return window.SigsoNovedades && window.SigsoNovedades.irAItem && window.SigsoNovedades.irAItem(id); },
     pausas_coordinacion: function (id) { return window.SigsoCoordinacion && window.SigsoCoordinacion.irAItem && window.SigsoCoordinacion.irAItem(id); },
+    reuniones: function (id) { return window.SigsoReuniones && window.SigsoReuniones.irAItem(id); },
     hompy: function (id) { return window.SigsoHompy && window.SigsoHompy.irAItem(id); },
     finanzas: function (id) { return window.SigsoFinanzas && window.SigsoFinanzas.irAItem && window.SigsoFinanzas.irAItem(id); },
     // Biblioteca (2026-12-02): sin esto, el menú marcaba la vista pero la pantalla no cambiaba.
@@ -1641,7 +1650,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'cumplimiento_jefaturas', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'cumplimiento_jefaturas', 'reuniones', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1825,6 +1834,7 @@
     if (id === 'hompy' && window.SigsoHompy) window.SigsoHompy.cargar();
     if (id === 'podcast' && window.SigsoPodcast) window.SigsoPodcast.cargar();
     if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
+    if (id === 'reuniones' && window.SigsoReuniones) window.SigsoReuniones.cargar();
     if (id === 'pausas' && moduloImpl_('pausas')) {
       moduloImpl_('pausas').cargar();
     }

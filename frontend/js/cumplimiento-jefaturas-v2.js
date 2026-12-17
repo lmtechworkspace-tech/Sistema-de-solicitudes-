@@ -415,10 +415,11 @@
         return '<div class="ct-reu' + (abierta ? ' is-abierta' : '') + '"><div class="ct-reu__fila"><div class="ct-reu__nom"><b>' + esc(g.nombre) + '</b><span>' + plural(n.total, 'tarea', 'tareas') + ' · ' + esc(g.personas.join(', ')) + '</span></div>' +
           cifra(n.pct, semDe(n.pct)) +
           '<span class="ct-fila__barra">' + barra(n) + '<span class="ct-leyenda">' + esc(leyenda(n)) + '</span></span>' +
+          (g.minuta_id ? U.boton({ texto: 'Ver minuta', icono: 'documento', variante: 'fantasma', sm: true, clase: 'js-cj-minuta', datos: { id: g.minuta_id } }) : '') +
           U.boton({ texto: abierta ? 'Ocultar tareas' : 'Ver tareas', variante: 'secundario', sm: true, clase: 'js-cj-reu', datos: { i: i } }) + '</div>' + tareas + '</div>';
       }).join('') : '<p class="ct-vacio">Todavía no hay tareas. ' + (roles().admin ? 'Agrégalas con «Agregar tareas de una reunión».' : '') + '</p>';
       reuniones_ = d.reuniones;
-      var minutas = roles().admin && d.minutas.length ? hoja({ titulo: 'Minutas de SIGSO', sub: 'trae los acuerdos de una minuta (Calidad › Reuniones) como tareas; no se repiten los ya traídos', cuerpo:
+      var minutas = roles().admin && d.minutas.length ? hoja({ titulo: 'Minutas de SIGSO', sub: 'trae los acuerdos de una minuta antigua (Reuniones › Minutas) como tareas; no se repiten los ya traídos. En las nuevas, marca «Se mide en Cumplimiento» en cada acuerdo', cuerpo:
         '<ul class="ct-lista">' + d.minutas.map(function (m) {
           var faltan = m.acuerdos - m.ya_traidos;
           return '<li class="ct-lista__fila"><div><b>' + esc(m.correlativo + ' · ' + m.titulo) + '</b><span>' + esc(m.fecha ? fechaLarga(m.fecha) : '') + ' · ' + plural(m.acuerdos, 'acuerdo', 'acuerdos') + (m.ya_traidos ? ' · ' + m.ya_traidos + ' ya traídos' : '') + '</span></div>' +
@@ -1014,6 +1015,7 @@
     if (ev.target.closest('.js-cj-nuevo') || ev.target.closest('.js-cj-agregar')) { panelAgregar(); return; }
     if ((b = ev.target.closest('.js-cj-derivar'))) { formDerivar(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-traer'))) { traerMinuta(b.getAttribute('data-id')); return; }
+    if ((b = ev.target.closest('.js-cj-minuta'))) { if (window.SigsoReuniones) SigsoReuniones.abrirMinuta(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-reu'))) { var g = reuniones_[Number(b.getAttribute('data-i'))]; if (g) abiertas_[g.nombre] = !abiertas_[g.nombre]; pintar(); return; }
     if ((b = ev.target.closest('.js-cj-cerrar'))) { ev.stopPropagation(); formCerrar(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-avance'))) { formAvance(b.getAttribute('data-id')); return; }

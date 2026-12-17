@@ -331,6 +331,8 @@ const ACCIONES = {
   getInicio: (db, data, contexto) => Inicio.getResumen(db, data, contexto),
   // E2 «Una sola lista de tareas»: lo mío que vive fuera de ACTIVIDADES (solo lee).
   getMiTrabajoOtros: (db, data, contexto) => require('../logica/miTrabajoOtros').listar(db, data, contexto),
+  // E3 «Reuniones: un solo lugar»: todas las reuniones que la persona puede ver (solo lee).
+  listarReunionesTodas: (db, data, contexto) => require('../logica/reuniones').listar(db, data, contexto),
 
   // Fase 3c del plan post-migracion: gestion de cuentas de staff (USUARIOS,
   // RN-030) y perfil propio -- ver auth.js/perfiles.js. suspenderInactivos
@@ -695,6 +697,9 @@ const ACCIONES = {
   cerrarReunionCoordinacion: (db, data, contexto) => ReunionCoord.cerrar(db, data, contexto),
   listarMinutas: (db, data, contexto) => Minutas.listar(db, data, contexto),
   getMinuta: (db, data, contexto) => Minutas.obtener(db, data, contexto),
+  // E3-b: la reunión semanal como minuta (agenda automática de atrasos).
+  crearMinutaSemanal: (db, data, contexto) => Minutas.crearSemanal(db, data, contexto),
+  guardarPuntoSemanalMinuta: (db, data, contexto) => Minutas.guardarPuntoSemanal(db, data, contexto),
   crearMinuta: (db, data, contexto) => Minutas.crear(db, data, contexto),
   guardarMinuta: (db, data, contexto) => Minutas.guardar(db, data, contexto),
   guardarCompromisoMinuta: (db, data, contexto) => Minutas.guardarCompromiso(db, data, contexto),
@@ -736,6 +741,8 @@ const ACCIONES = {
   cmpReuniones: (db, data, contexto) => require('../logica/cumplimientoJefaturas').reuniones(db, data, contexto),
   cmpCrearVarios: (db, data, contexto) => require('../logica/cumplimientoJefaturas').crearVarios(db, data, contexto),
   cmpTraerMinuta: (db, data, contexto) => require('../logica/cumplimientoJefaturas').traerMinuta(db, data, contexto),
+  // E3-c: medir en Cumplimiento un acuerdo desde la minuta (= traer ese acuerdo).
+  cmpMedirCompromisoMinuta: (db, data, contexto) => require('../logica/cumplimientoJefaturas').medirCompromisoMinuta(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Derivación a comercial de una minuta (podcast): Word editable / PDF.
   getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),

@@ -1192,18 +1192,23 @@ function reuniones(db, data, ctx) {
   const hoy = hoy_();
   const visibles = (r.gestiona || r.jefatura) ? d.filas : visiblesPara_(db, r, d);
   const grupos = {};
+  const minutaDe_ = {};
+  leer_(db, 'MINUTA_COMPROMISOS').forEach((c) => { minutaDe_[c.compromiso_id] = c.minuta_id; });
   visibles.forEach((f) => {
     const v = vistaCompromiso_(f, d.motor.find((x) => x.id === f.compromiso_id), d);
     if (v.estado === 'anulado') return;
     const clave = v.origen_ref || 'Sin reunión indicada';
-    const g = (grupos[clave] = grupos[clave] || { nombre: clave, tareas: [], personas: {}, desde: f.creado_en || '' });
+    const g = (grupos[clave] = grupos[clave] || { nombre: clave, tareas: [], personas: {}, desde: f.creado_en || '', minuta_id: '' });
     g.tareas.push(v);
+    // E3-c: el grupo que vino de una minuta enlaza de vuelta a ella (módulo Reuniones).
+    const rel = String(f.relacionado_con || '');
+    if (!g.minuta_id && rel.indexOf('MINUTA:') === 0) { const mc = minutaDe_[rel.slice(7)]; if (mc) g.minuta_id = mc; }
     v.responsables.forEach((x) => { g.personas[x.email] = x.nombre; });
     if (f.creado_en && f.creado_en < g.desde) g.desde = f.creado_en;
   });
   const lista = Object.keys(grupos).map((k) => {
     const g = grupos[k];
-    return { nombre: g.nombre, creada_en: g.desde, personas: Object.keys(g.personas).map((e) => g.personas[e]), conteo: contar_(g.tareas, hoy, d.cfg),
+    return { nombre: g.nombre, creada_en: g.desde, minuta_id: g.minuta_id, personas: Object.keys(g.personas).map((e) => g.personas[e]), conteo: contar_(g.tareas, hoy, d.cfg),
       tareas: g.tareas.sort((a, b) => ((a.fecha_limite || '9999') < (b.fecha_limite || '9999') ? -1 : 1)) };
   }).sort((a, b) => (a.creada_en < b.creada_en ? 1 : -1));
   let minutas = [];
@@ -1329,6 +1334,37 @@ function parecidaA_(d, texto) {
   });
   return mejor ? { codigo: mejor.codigo, texto: mejor.texto } : null;
 }
+/**
+ * E3-c (17-12-2026): qué acuerdos de una minuta ya se miden en Cumplimiento y
+ * cuáles se podrían medir (su responsable está en el módulo). La minuta lo
+ * muestra en cada acuerdo; marcar uno = traerlo (traerMinuta con ese id).
+ */
+function medicionDeMinuta_(db, ctx, minutaId) {
+  const r = roles_(db, ctx);
+  const d = datos_(db);
+  const buscar = buscadorPersonas_(db);
+  const medidos = {};
+  d.filas.forEach((f) => {
+    const rel = String(f.relacionado_con || '');
+    if (rel.indexOf('MINUTA:') !== 0 || !activa_(f)) return;
+    const v = vistaCompromiso_(f, d.motor.find((x) => x.id === f.compromiso_id), d);
+    if (v.estado !== 'anulado') medidos[rel.slice(7)] = { codigo: v.codigo, estado: v.estado, compromiso_id: f.compromiso_id };
+  });
+  const compromisos = {};
+  leer_(db, 'MINUTA_COMPROMISOS').filter((c) => c.minuta_id === minutaId && activa_(c)).forEach((c) => {
+    compromisos[c.compromiso_id] = medidos[c.compromiso_id] || { medible: arreglo_(c.responsables).some((x) => !!buscar(x)) };
+  });
+  return { puede: !!r.admin, compromisos };
+}
+function medirCompromisoMinuta(db, data, ctx) {
+  const c = leer_(db, 'MINUTA_COMPROMISOS').find((x) => x.compromiso_id === data.compromiso_id && activa_(x));
+  if (!c) return errorValidacion('compromiso_id', 'No existe el acuerdo.');
+  const r = traerMinuta(db, { minuta_id: c.minuta_id, ids: [c.compromiso_id] }, ctx);
+  if (!r || r._forbidden || r._validationError) return r;
+  if (!r.creadas.length) return errorValidacion('compromiso_id', r.omitidos.length ? 'Su responsable no está en el módulo de Cumplimiento: ' + r.omitidos[0].motivo + '.' : 'Ese acuerdo ya se mide en Cumplimiento.');
+  return r.creadas[0];
+}
+
 function traerMinuta(db, data, ctx) {
   const r = roles_(db, ctx);
   if (!r.admin) return errorForbidden('Lo hace el administrador del módulo.');
@@ -1507,6 +1543,6 @@ module.exports = {
   crearCompromiso, actualizarCompromiso, registrarAvance, cerrarCompromiso, objetarCierre,
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
-  tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
+  tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
   accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_
 };

@@ -488,3 +488,24 @@
 .ap2-org__plano li { padding: 0; }
 .ap2-org__grupo { margin-top: 10px; }
 .ap2-org__grupo small { color: var(--texto-3); font-family: ui-monospace, monospace; }
+
+/* E3 (17-12-2026) · Reuniones: la lista única de todas las reuniones. */
+#modulo-reuniones > [hidden] { display: none !important; }
+.reu-filtros { align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.reu-buscar { margin-left: auto; max-width: 260px; min-height: 34px; }
+.reu-lista { list-style: none; margin: 0; padding: 0; }
+.reu-fila { display: grid; grid-template-columns: 36px minmax(0, 1fr) 110px 220px 16px; align-items: center; gap: 14px;
+  padding: 12px 8px; border-bottom: 1px solid var(--sx-borde, #E2E8F0); cursor: pointer; border-radius: 8px; }
+.reu-fila:last-child { border-bottom: 0; }
+.reu-fila:hover, .reu-fila:focus-visible { background: var(--sx-fondo-2, #F8FAFC); outline: none; }
+.reu-fila__ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--sx-tono-suave, rgba(29,78,137,.10)); color: var(--sx-tono, #1D4E89); }
+.reu-fila__cuerpo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.reu-fila__meta { font-size: .75rem; color: var(--sx-texto-3, #64748B); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reu-fila__fecha { font-size: .8125rem; color: var(--sx-texto-2, #475569); font-variant-numeric: tabular-nums; }
+.reu-fila__avance { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; }
+@media (max-width: 760px) {
+  .reu-fila { grid-template-columns: 36px minmax(0, 1fr) 16px; }
+  .reu-fila__fecha, .reu-fila__avance { grid-column: 2; }
+  .reu-fila__cuerpo .sx2-cortar { white-space: normal; }
+  .reu-buscar { margin-left: 0; max-width: none; width: 100%; }
+}

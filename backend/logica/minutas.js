@@ -217,6 +217,10 @@ function obtener(db, data, contexto) {
   const participa = arreglo_(m.participantes).some((x) => norm_(x.email) && norm_(x.email) === norm_(contexto && contexto.email));
   v.derivacion = require('./minutasDerivacion').vista_(db, m.minuta_id, p.gestiona || participa);
   v.puede_derivar = !!(p.gestiona || participa);
+  v.semanal = v.secciones && v.secciones.semanal ? agendaSemanal_(db, v.secciones.semanal.reunion_id, p.gestiona) : null;
+  // E3-c: cada acuerdo dice si se mide en Cumplimiento (y si se puede medir). No en las del Podcast.
+  v.medicion = null;
+  try { if (!require('./podcast').esMinutaDeCapitulo_(db, m.minuta_id)) v.medicion = require('./cumplimientoJefaturas').medicionDeMinuta_(db, contexto, m.minuta_id); } catch (e) { v.medicion = null; }
   return v;
 }
 
@@ -262,7 +266,9 @@ function limpiarSecciones_(v) {
     dudas: arreglo_(s.dudas).map((x) => texto_(typeof x === 'string' ? x : x && x.texto, 400)).filter(Boolean).slice(0, 60),
     avance: { titulo: texto_(av.titulo, 160), intro: texto_(av.intro, 600),
       filas: arreglo_(av.filas).map((x) => ({ acuerdo: texto_(x && x.acuerdo, 300), estado: texto_(x && x.estado, 600) })).filter((x) => x.acuerdo).slice(0, 60) },
-    cierre: texto_(s.cierre, 2000)
+    cierre: texto_(s.cierre, 2000),
+    // E3-b: la minuta «Semanal» guarda dónde está su agenda automática (tablas de la reunión semanal).
+    semanal: s.semanal && s.semanal.reunion_id ? { reunion_id: texto_(s.semanal.reunion_id, 60) } : null
   };
 }
 function limpiarResponsables_(lista) {
@@ -287,6 +293,53 @@ function crear(db, data, contexto) {
   };
   agregarFila_(db, 'MINUTAS', m);
   return { minuta_id: m.minuta_id, correlativo: m.correlativo };
+}
+
+// --- E3-b (17-12-2026): la reunión semanal como minuta ------------------------------------------
+// Al crearla, SIGSO arma la agenda sola (reunionCoordinacion.armarAgenda_: atrasos contra la fecha
+// original, compromisos que volvieron a vencer, lo de la semana y lo dormido) y la guarda en las
+// tablas de siempre; la minuta la muestra y en cada atraso se anota POR QUÉ y CÓMO SE CUBRE. Los
+// acuerdos son los compromisos de la minuta (con «Se mide en Cumplimiento»). La semanal anterior
+// que siga abierta se cierra sin correo: así sus «cómo se cubre» con fecha nueva se vigilan
+// en la siguiente y sus causas entran a «Por qué no se cumple».
+function crearSemanal(db, data, contexto) {
+  if (!permisos_(db, contexto).gestiona) return { _forbidden: true, message: 'Las minutas las crea Control de Gestión, ADM o gerencia.' };
+  const RC = require('./reunionCoordinacion');
+  const fecha = fecha_(data && data.fecha) || hoy_();
+  leer_(db, 'REUNIONES_COORD').filter((r) => activa_(r) && r.estado === 'ABIERTA').forEach((r) => {
+    actualizarFilaPorId_(db, 'REUNIONES_COORD', 'reunion_id', r.reunion_id, { estado: 'CERRADA', cerrada_por: norm_(contexto.email), fecha_cierre: ahora_() });
+  });
+  const rc = RC.crear(db, { fecha }, contexto);
+  if (!rc || !rc.reunion) return rc;
+  const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const r = crear(db, {
+    titulo: 'Reunión semanal · ' + Number(fecha.slice(8, 10)) + ' de ' + meses[Number(fecha.slice(5, 7)) - 1], fecha,
+    objetivo: 'Revisar los atrasos de la semana: por qué no se cumplieron y cómo se cubren; acordar lo siguiente con responsable y fecha.',
+    participantes: rc.reunion.participantes.map((x) => ({ email: x.email, nombre: x.nombre })),
+    secciones: { semanal: { reunion_id: rc.reunion.reunion_id } }
+  }, contexto);
+  if (!r || !r.minuta_id) return r;
+  actualizarFilaPorId_(db, 'REUNIONES_COORD', 'reunion_id', rc.reunion.reunion_id, { minuta: 'MINUTA:' + r.minuta_id, titulo: 'Reunión semanal (' + r.correlativo + ')' });
+  return Object.assign({ puntos: rc.items }, r);
+}
+function agendaSemanal_(db, reunionId, gestiona) {
+  const RC = require('./reunionCoordinacion');
+  const rc = leer_(db, 'REUNIONES_COORD').find((x) => x.reunion_id === reunionId && activa_(x));
+  if (!rc) return null;
+  const nombres = usuarios_(db);
+  const items = leer_(db, 'REUNION_COORD_ITEMS').filter((i) => activa_(i) && i.reunion_id === reunionId).map((i) => ({
+    item_id: i.item_id, tipo: i.tipo, origen: i.origen, titulo: i.titulo, detalle: i.detalle || '', meta: i.meta || '', dias: Number(i.dias) || 0,
+    responsable: i.responsable_email ? (nombres[norm_(i.responsable_email)] || i.responsable_email) : (i.area || ''),
+    causa: i.causa || '', como_se_cubre: i.como_se_cubre || '', nueva_fecha: i.nueva_fecha || '',
+    nuevo_responsable: i.nuevo_responsable ? (nombres[norm_(i.nuevo_responsable)] || i.nuevo_responsable) : ''
+  }));
+  const explicar = items.filter((i) => i.tipo === 'ATRASO' || i.tipo === 'COMPROMISO');
+  return { reunion_id: reunionId, abierta: rc.estado === 'ABIERTA', puede: !!gestiona && rc.estado === 'ABIERTA', causas: RC.CAUSAS, items,
+    pendientes: explicar.filter((i) => !i.causa || !(i.como_se_cubre || i.nueva_fecha)).length };
+}
+function guardarPuntoSemanal(db, data, contexto) {
+  if (!permisos_(db, contexto).gestiona) return { _forbidden: true, message: 'La agenda la responde quien conduce la reunión.' };
+  return require('./reunionCoordinacion').guardarItem(db, data, contexto);
 }
 
 function guardar(db, data, contexto) {
@@ -515,6 +568,6 @@ async function crearDesdePlantilla(db, data, contexto) {
 
 module.exports = {
   listar, obtener, crear, guardar, guardarCompromiso, marcarCompromiso, eliminarCompromiso, vincularPersonas, eliminar, importar,
-  plantillas, crearDesdePlantilla,
+  plantillas, crearDesdePlantilla, crearSemanal, guardarPuntoSemanal, agendaSemanal_,
   estadoCompromiso_, sugerirCuenta_, vistaMinuta_, limpiarSecciones_, permisos_, permisosMinuta_, involucrado_, ESTADO, ORIGEN_TAREA
 };

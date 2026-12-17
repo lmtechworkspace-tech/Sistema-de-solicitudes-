@@ -139,6 +139,8 @@
     var nueva = L.puede_gestionar ? U.boton({ texto: 'Cargar desde archivo', icono: 'subir', clase: 'js-mn2-archivo' }) +
       // «Desde plantilla» se quitó (05-12): su única plantilla era el podcast, que ahora va aparte en su módulo.
       '<input type="file" accept=".json,application/json" class="js-mn2-archivo-input" hidden>' +
+      // E3-b: la reunión semanal es una minuta «Semanal» con la agenda de atrasos armada sola.
+      U.boton({ texto: 'Nueva semanal', icono: 'calendario', clase: 'js-mn2-semanal' }) +
       U.boton({ texto: 'Nueva minuta', icono: 'nueva', variante: 'primario', clase: 'js-mn2-nueva' }) : '';
     if (!L.minutas.length) {
       pagina(cabecera(nueva) + U.card({ i: 1, cuerpo: U.vacio({ icono: 'documento', titulo: 'Todavía no hay minutas',
@@ -207,6 +209,9 @@
       etiquetas += '<span class="mn2-etq mn2-etq--tarea">' + esc(t) + '</span>';
     }
     if (c.estado === 'EN_CURSO' && !(c.tarea && c.tarea.avance)) etiquetas += '<span class="mn2-etq mn2-etq--curso">en curso</span>';
+    // E3-c: el acuerdo que se mide en Cumplimiento lo dice (no sale en el PDF).
+    var med = medicion(c.compromiso_id);
+    if (med && med.codigo) etiquetas += '<span class="mn2-etq mn2-etq--cmp js-no-pdf" title="Cuenta para el % de cumplimiento de su responsable">se mide en Cumplimiento · ' + esc(med.codigo) + '</span>';
     var ppl = c.responsables.map(function (r) {
       return '<span class="mn2-pp ' + color(r.nombre) + (r.con_cuenta ? '' : ' mn2-pp--sin') + '" title="' + esc(r.nombre + (r.con_cuenta ? '' : ' (sin cuenta en SIGSO)')) + '">' + esc(corto(r.nombre)) + '</span>';
     }).join('');
@@ -217,6 +222,58 @@
       '<span class="mn2-num">' + c.numero + '</span>' +
       '<div class="mn2-txt">' + (c.tema ? '<span class="mn2-area">' + esc(c.tema) + '</span>' : '') + linea(c.texto) + etiquetas + (c.nota ? '<small>' + linea(c.nota) + '</small>' : '') + '</div>' +
       '<div class="mn2-ppl">' + ppl + '</div>' + plazo(c, hoy) + '</div>';
+  }
+
+  // --- E3-b: agenda automática de la minuta «Semanal» -------------------------------------
+  var TIPO_PUNTO = { COMPROMISO: 'Compromiso que volvió a vencer', ATRASO: 'Atrasado', SEMANA: 'Vence esta semana', DORMIDA: 'Sin movimiento' };
+  function nombreCausa(s, clave) { var c = (s.causas || []).filter(function (x) { return x.clave === clave; })[0]; return c ? c.nombre : clave; }
+  function agendaSemanal(s) {
+    var explicar = s.items.filter(function (i) { return i.tipo === 'ATRASO' || i.tipo === 'COMPROMISO'; });
+    var mirar = s.items.filter(function (i) { return i.tipo === 'SEMANA' || i.tipo === 'DORMIDA'; });
+    var h = '<div class="mn2-h2"><h2>Agenda de la semana</h2><span>' + (explicar.length
+      ? (s.pendientes ? (s.pendientes === explicar.length ? (explicar.length === 1 ? 'Falta explicar el atraso' : 'Faltan explicar los ' + explicar.length + ' atrasos') : s.pendientes + ' de ' + explicar.length + ' atrasos sin explicar')
+        : (explicar.length === 1 ? 'El atraso tiene por qué y cómo se cubre' : 'Los ' + explicar.length + ' atrasos tienen por qué y cómo se cubre'))
+      : 'Sin atrasos esta semana') + '</span></div>';
+    if (explicar.length) {
+      h += '<div class="mn2-tabla mn2-agenda"><table><thead><tr><th>Atraso</th><th>Responsable</th><th>Por qué</th><th>Cómo se cubre</th></tr></thead><tbody>' + explicar.map(function (i) {
+        var falta = !i.causa || !(i.como_se_cubre || i.nueva_fecha);
+        var cubre = [i.como_se_cubre, i.nueva_fecha ? 'nueva fecha ' + f3(i.nueva_fecha) : '', i.nuevo_responsable ? 'ahora ' + i.nuevo_responsable : ''].filter(Boolean).join(' · ');
+        return '<tr class="' + (s.puede ? 'mn2-agenda__fila js-mn2-punto' : '') + (falta ? ' mn2-agenda--falta' : '') + '" data-id="' + esc(i.item_id) + '"' + (s.puede ? ' role="button" tabindex="0"' : '') + '>' +
+          '<td>' + linea(i.titulo) + '<small>' + esc(TIPO_PUNTO[i.tipo]) + ' · ' + plural(i.dias, 'día', 'días') + (i.detalle ? ' · ' + esc(i.detalle) : '') + '</small></td>' +
+          '<td>' + esc(i.responsable || '—') + '</td>' +
+          '<td>' + (i.causa ? esc(nombreCausa(s, i.causa)) : '<span class="mn2-etq mn2-etq--nueva">falta</span>') + '</td>' +
+          '<td>' + (cubre ? esc(cubre) : '<span class="mn2-etq mn2-etq--nueva">falta</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    }
+    if (mirar.length) {
+      h += '<div class="mn2-tabla mn2-agenda"><table><thead><tr><th>Para mirar</th><th>Responsable</th><th>Cuándo</th></tr></thead><tbody>' + mirar.map(function (i) {
+        return '<tr><td>' + linea(i.titulo) + '<small>' + esc(TIPO_PUNTO[i.tipo]) + '</small></td><td>' + esc(i.responsable || '—') + '</td><td>' +
+          esc(i.tipo === 'SEMANA' ? f3(i.meta) : 'hace ' + plural(i.dias, 'día', 'días')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    }
+    if (!s.abierta) h += '<p class="mn2-ayuda">Agenda cerrada: se abrió la reunión semanal siguiente. Sus causas cuentan en «Por qué no se cumple».</p>';
+    return h;
+  }
+  function formPunto(id) {
+    var s = st_.datos.semanal, i = s && s.items.filter(function (x) { return x.item_id === id; })[0];
+    if (!i) return;
+    var personas = '<option value="">— Sigue el mismo —</option>' + (st_.datos.personas || []).map(function (p) { return '<option value="' + esc(p.email) + '">' + esc(p.nombre) + '</option>'; }).join('');
+    U.formulario({
+      titulo: i.titulo, boton: 'Guardar', subtitulo: U.badge(TIPO_PUNTO[i.tipo] + ' · ' + plural(i.dias, 'día', 'días'), 'peligro'),
+      campos: U.campo('Por qué no se cumplió', '<select class="sx2-select" name="causa" required><option value="">Elige una causa</option>' + s.causas.map(function (c) {
+          return '<option value="' + esc(c.clave) + '"' + (c.clave === i.causa ? ' selected' : '') + '>' + esc(c.nombre) + '</option>';
+        }).join('') + '</select>') +
+        U.campo('Cómo se cubre', '<textarea class="sx2-input" name="como_se_cubre" rows="2" maxlength="600" placeholder="Ej.: entra un practicante; lo apoya Contabilidad">' + esc(i.como_se_cubre) + '</textarea>') +
+        U.campo('Nueva fecha', '<input class="sx2-input" type="date" name="nueva_fecha" value="' + esc(i.nueva_fecha) + '">', 'Si se vuelve a vencer, aparece en la próxima semanal como compromiso.') +
+        U.campo('Otro responsable', '<select class="sx2-select" name="nuevo_responsable">' + personas + '</select>'),
+      enviar: function (x) {
+        if (!x.como_se_cubre && !x.nueva_fecha) return Promise.resolve({ ok: false, message: 'Di cómo se cubre o pon una nueva fecha.' });
+        var datos = { item_id: i.item_id, causa: x.causa, como_se_cubre: x.como_se_cubre || '', nueva_fecha: x.nueva_fecha || '' };
+        if (x.nuevo_responsable) datos.nuevo_responsable = x.nuevo_responsable;
+        return api('guardarPuntoSemanalMinuta', datos);
+      },
+      aviso: 'Guardado.', listo: function () { cargar(true); }
+    });
   }
 
   function anilloDoc(pct) {
@@ -268,6 +325,8 @@
       });
     });
     if (S.cierre) html += '<div class="mn2-cierre"><div class="mn2-cierre__cab"><span class="mn2-cierre__k">Cierre</span>' + (puede() ? '<span class="mn2-tema__editar js-no-pdf js-mn2-secciones" role="button" tabindex="0">Editar</span>' : '') + '</div>' + rico(S.cierre) + '</div>';
+
+    if (d.semanal) html += agendaSemanal(d.semanal);
 
     // Acuerdos (checklist)
     html += '<div class="mn2-h2"><h2>Acuerdos y responsables</h2><span>Con tarea en Mi trabajo se marca solo; sin cuenta, se marca a mano</span></div>';
@@ -476,6 +535,20 @@
     });
   }
 
+  // E3-c: cómo está este acuerdo en Cumplimiento ({codigo,estado} si ya se mide; {medible} si no).
+  function medicion(id) {
+    var m = st_.datos && st_.datos.medicion;
+    return (m && id && m.compromisos[id]) || null;
+  }
+  function campoMedir(c) {
+    var m = st_.datos && st_.datos.medicion;
+    if (!m) return '';
+    var med = medicion(c.compromiso_id);
+    if (med && med.codigo) return '<p class="mn2-ayuda">' + U.ico('diana', 13) + ' Se mide en Cumplimiento como <b>' + esc(med.codigo) + '</b>: se cierra allá y la minuta se marca sola.</p>';
+    if (!m.puede) return '';
+    var nota = c.compromiso_id && med && !med.medible ? ' <small>(su responsable aún no está en el módulo de Cumplimiento)</small>' : ' <small>(solo si el responsable está en el módulo de Cumplimiento)</small>';
+    return '<label class="mn2-check-campo"><input type="checkbox" name="medir" value="1"> Se mide en Cumplimiento' + nota + '</label>';
+  }
   function formCompromiso(c) {
     var nuevo = !c;
     c = c || {};
@@ -501,6 +574,7 @@
         (ses.length > 1 ? U.campo('Sesión', '<select class="sx2-select" name="sesion_id">' + opcionesSesion(c.sesion_id || ses[ses.length - 1].sesion_id) + '</select>') : '') +
         U.campo('Nota', '<input class="sx2-input" name="nota" maxlength="600" value="' + esc(c.nota || '') + '" placeholder="Opcional">') +
         (conTarea ? '' : '<label class="mn2-check-campo"><input type="checkbox" name="en_curso" value="1"' + (c.en_curso ? ' checked' : '') + '> Ya está en curso</label>') +
+        campoMedir(c) +
         (nuevo ? '' : '<label class="mn2-check-campo"><input type="checkbox" name="quitar" value="1"> Quitar este compromiso de la minuta' + (conTarea ? ' (la tarea sigue en Mi trabajo)' : '') + '</label>'),
       enviar: function (x) {
         if (x.quitar) return api('eliminarCompromisoMinuta', { compromiso_id: c.compromiso_id });
@@ -515,7 +589,16 @@
         var datos = { minuta_id: d.minuta_id, compromiso_id: c.compromiso_id || '', texto: x.texto, responsables: lista, plazo_texto: x.plazo_texto, nota: x.nota, tema: x.tema || '', en_curso: !!x.en_curso };
         if (!conTarea) datos.fecha_limite = x.fecha_limite || '';
         if (x.sesion_id) datos.sesion_id = x.sesion_id;
-        return api('guardarCompromisoMinuta', datos);
+        var guardado = api('guardarCompromisoMinuta', datos);
+        if (!x.medir) return guardado;
+        // E3-c: guardado el acuerdo, entra a Cumplimiento enlazado. Si no se puede, el acuerdo queda guardado igual.
+        return guardado.then(function (r) {
+          if (!r || !r.ok || !r.data || !r.data.compromiso_id) return r;
+          return api('cmpMedirCompromisoMinuta', { compromiso_id: r.data.compromiso_id }).then(function (m) {
+            r.data.aviso = (m && m.ok && m.data) ? 'Guardado y se mide en Cumplimiento como ' + m.data.codigo + '.' : 'Guardado, pero no entró a Cumplimiento: ' + ((m && m.message) || 'inténtalo de nuevo.');
+            return r;
+          });
+        });
       },
       aviso: function (r) { return (r.data && r.data.aviso) || (r.data && r.data.actividad_id && !c.actividad_id ? 'Guardado: ya está en Mi trabajo del responsable.' : 'Guardado.'); },
       listo: function () { cargar(true); }
@@ -813,6 +896,19 @@
     if ((b = t.closest('.js-mn2-abrir'))) { st_.minuta = b.getAttribute('data-id'); window.scrollTo(0, 0); cargar(false); return; }
     if (t.closest('.js-mn2-volver')) { if (host_.volver) { host_.volver(); return; } st_.minuta = ''; st_.datos = null; cargar(false); return; }
     if (t.closest('.js-mn2-nueva')) { formMinuta(null); return; }
+    if (t.closest('.js-mn2-semanal')) {
+      U.confirmar({ titulo: 'Nueva reunión semanal', texto: 'SIGSO arma la agenda sola: lo atrasado (contra la fecha original), los compromisos que volvieron a vencer, lo que vence esta semana y lo dormido. Si hay una semanal anterior abierta, se cierra.', boton: 'Crear' }).then(function (si) {
+        if (!si) return;
+        PY.aviso('Armando la agenda…', 'info');
+        api('crearMinutaSemanal', {}).then(function (r) {
+          if (!r || !r.ok) { PY.aviso((r && r.message) || 'No se pudo crear.', 'error'); return; }
+          PY.aviso('Reunión semanal ' + r.data.correlativo + ' creada con ' + plural(r.data.puntos, 'punto', 'puntos') + ' en la agenda.', 'exito');
+          st_.minuta = r.data.minuta_id; cargar(false);
+        });
+      });
+      return;
+    }
+    if ((b = t.closest('.js-mn2-punto'))) { formPunto(b.getAttribute('data-id')); return; }
     if (t.closest('.js-mn2-plantilla')) { formPlantilla(); return; }
     if (t.closest('.js-mn2-archivo')) { var inp = raiz.querySelector('.js-mn2-archivo-input'); if (inp) { inp.value = ''; inp.click(); } return; }
     if (!st_.datos) return;
@@ -879,7 +975,7 @@
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     var el = ev.target;
     if (!el.closest || !el.closest('#calidad-v2[data-vista="' + VISTA + '"], #podcast-mn2[data-vista="' + VISTA + '"]')) return;
-    if (el.classList.contains('js-mn2-comp') || el.classList.contains('js-mn2-tema') || el.classList.contains('js-mn2-secciones')) { ev.preventDefault(); el.click(); }
+    if (el.classList.contains('js-mn2-comp') || el.classList.contains('js-mn2-punto') || el.classList.contains('js-mn2-tema') || el.classList.contains('js-mn2-secciones')) { ev.preventDefault(); el.click(); }
   });
 
   window.SigsoCalidadMinutasV2 = {

@@ -39,6 +39,7 @@ const { parsearListaPortal } = require('./portal');
 const MODULOS = [
   { id: 'mi_trabajo', grupo: 'Mi espacio' },
   { id: 'novedades', grupo: 'Mi espacio' },
+  { id: 'reuniones', grupo: 'Gestión' },
   { id: 'cumplimiento_jefaturas', grupo: 'Gestión' },
   { id: 'proyectos', grupo: 'Gestión' },
   { id: 'calidad', grupo: 'Gestión' },
@@ -52,7 +53,7 @@ const MODULOS = [
   { id: 'administracion', grupo: 'Sistema' }
 ];
 // Los que todos tienen: no cuentan como «módulos propios».
-const COMUNES = ['mi_trabajo', 'novedades', 'biblioteca', 'oficina'];
+const COMUNES = ['mi_trabajo', 'novedades', 'biblioteca', 'oficina', 'reuniones'];
 
 function leer_(db, hoja) { try { return leerFilas_(db, hoja, COLUMNAS[hoja]); } catch (e) { return []; } }
 function si_(v) { return v === true || v === 'TRUE' || v === 'true' || v === 1 || v === '1'; }
@@ -91,6 +92,11 @@ function accesos_(db, c, ctx, ayuda) {
 
   pon('mi_trabajo', 2, 'Todos tienen Mi trabajo');
   pon('novedades', adm ? 3 : 1, adm ? 'Administrador de SIGSO' : 'Todos ven Novedades');
+
+  // E3-d (17-12-2026): Reuniones es de todos; crea y edita quien gestiona las minutas.
+  const reu = intentar_(() => require('./minutas').permisos_(db, ctx), { gestiona: false, ve: false });
+  if (reu.gestiona) pon('reuniones', 3, adm ? 'Administrador de SIGSO' : (ger ? 'Gerencia' : 'Encargado del SGC: crea y edita reuniones'));
+  else pon('reuniones', 1, reu.ve ? 'Ve todas las reuniones (jefatura o ve todo el SGC)' : 'Ve las reuniones en que participa o tiene un acuerdo');
 
   const cmp = intentar_(() => ayuda.Cumplimiento.roles_(db, ctx), null);
   if (cmp && cmp.gestiona) pon('cumplimiento_jefaturas', 3, cmp.director ? 'Es el Director en el módulo' : 'Administrador del módulo (Ajustes)');

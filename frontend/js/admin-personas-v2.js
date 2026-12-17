@@ -19,16 +19,17 @@
   var U = UIv2;
   var VISTA = 'PERSONAS';
   var NOMBRE = {
-    mi_trabajo: 'Mi trabajo', novedades: 'Novedades', cumplimiento_jefaturas: 'Cumplimiento de jefaturas', proyectos: 'Proyectos',
+    mi_trabajo: 'Mi trabajo', novedades: 'Novedades', reuniones: 'Reuniones', cumplimiento_jefaturas: 'Cumplimiento de jefaturas', proyectos: 'Proyectos',
     calidad: 'Calidad', biblioteca: 'Plataformas', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy',
     oficina: 'Oficina virtual', finanzas: 'Finanzas', credenciales: 'Credenciales', administracion: 'Administración'
   };
-  var CORTO = { mi_trabajo: 'MT', novedades: 'NO', cumplimiento_jefaturas: 'CU', proyectos: 'PR', calidad: 'CA', biblioteca: 'PL',
+  var CORTO = { mi_trabajo: 'MT', novedades: 'NO', reuniones: 'RE', cumplimiento_jefaturas: 'CU', proyectos: 'PR', calidad: 'CA', biblioteca: 'PL',
     pausas_coordinacion: 'PA', podcast: 'PO', hompy: 'HO', oficina: 'OF', finanzas: 'FI', credenciales: 'CR', administracion: 'AD' };
   var NIV = ['No ve', 'Ve', 'Edita', 'Administra'];
   // E1.2: qué significa cada nivel (cuando se cambia aquí) o dónde se cambia (cuando no).
   var DONDE = {
     novedades: 'Administra quien tiene cuenta de Administrador.',
+    reuniones: 'Todos ven las suyas. Crean y editan Administrador, Gerencia y el Encargado del SGC (nivel Administra de Calidad).',
     cumplimiento_jefaturas: 'Es la lista de a quién se mide: la maneja el Director del módulo (Cumplimiento › Ajustes).',
     calidad: 'Administra = Encargado del SGC. Otros roles (Dirección, Auditor…) se dan en Calidad › Administración › Accesos.',
     biblioteca: 'Edita = equipo del Departamento de Plataformas.',

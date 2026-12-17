@@ -104,7 +104,18 @@
   }
 
   // --- Montaje ----------------------------------------------------------------------
-  function seccion() { return document.getElementById('modulo-calidad'); }
+  // E3 (17-12-2026): la Reunión semanal se muda al módulo Reuniones, que le presta
+  // su sección (anfitrion). Calidad vuelve a la suya al pintar cualquier vista propia.
+  var anfitrion_ = null;
+  function seccion() { return (anfitrion_ && document.body.contains(anfitrion_)) ? anfitrion_ : document.getElementById('modulo-calidad'); }
+  function anfitrion(el) {
+    if (el === anfitrion_) return;
+    var c = document.getElementById('calidad-v2');
+    if (c) c.remove();
+    var s = document.getElementById('modulo-calidad');
+    if (s) s.classList.remove('calidad-v2-activa');
+    anfitrion_ = el || null;
+  }
   // #calidad-v2 lo comparten el Inicio y Documentos (8B): data-vista dice quién
   // lo ocupa, para que una respuesta tardía de una vista no pinte sobre la otra.
   function contenedor(vista) {
@@ -378,7 +389,7 @@
     // 8C: Personas (calidad-personas-v2.js).
     mostrarPersonas: function () { if (window.SigsoCalidadPersonasV2) SigsoCalidadPersonasV2.mostrar(); },
     // Lo compartido con calidad-documentos-v2.js.
-    util: { api: api, TIPO: TIPO, plazo: plazo, fechaChile: fechaChile, diasHasta: diasHasta, contenedor: contenedor, ocupa: ocupa, desmontar: desmontar,
+    util: { api: api, TIPO: TIPO, plazo: plazo, fechaChile: fechaChile, diasHasta: diasHasta, contenedor: contenedor, ocupa: ocupa, desmontar: desmontar, anfitrion: anfitrion,
       verArchivo: verArchivo, descargarArchivo: descargarArchivo, errorSubida: errorSubida },
     cargar: function () { if (window.SigsoCalidad) SigsoCalidad.recargar(); },
     refrescar: function () {

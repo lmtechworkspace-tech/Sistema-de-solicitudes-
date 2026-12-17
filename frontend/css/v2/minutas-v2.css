@@ -105,6 +105,13 @@
 .mn2-etq { display: inline-block; white-space: nowrap; font: 600 .625rem/1.4 var(--fuente); border-radius: 99px; padding: 1px 7px; margin-left: 5px; vertical-align: 1px; }
 .mn2-etq--curso { background: var(--was); color: var(--wa); }
 .mn2-etq--tarea { background: var(--sf2); color: var(--nv); }
+.mn2-etq--cmp { background: rgba(11,100,120,.12); color: #0B6478; }
+/* E3-b: agenda de la minuta «Semanal». */
+.mn2-agenda td small { display: block; font-weight: 400; color: var(--mut); font-size: .71875rem; margin-top: 2px; }
+.mn2-agenda td:first-child { width: 42%; }
+.mn2-agenda__fila { cursor: pointer; }
+.mn2-agenda__fila:hover td { background: var(--sf) !important; }
+.mn2-agenda--falta td:first-child { box-shadow: inset 3px 0 0 var(--nw); }
 .mn2-etq--nueva { background: var(--nws); color: var(--nw); }
 .mn2-ppl { display: flex; flex-wrap: wrap; gap: 4px; }
 .mn2-pp { font: 600 .65625rem/1.5 var(--fuente); border-radius: 99px; padding: 0 7px; white-space: nowrap; }
