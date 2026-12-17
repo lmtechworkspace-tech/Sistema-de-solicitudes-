@@ -329,6 +329,8 @@ const ACCIONES = {
   // Fase 3b: un solo viaje para la pantalla de Inicio (M-02) -- ver la
   // cabecera de inicio.js para el gate de modulo que NO se porta a proposito.
   getInicio: (db, data, contexto) => Inicio.getResumen(db, data, contexto),
+  // E2 «Una sola lista de tareas»: lo mío que vive fuera de ACTIVIDADES (solo lee).
+  getMiTrabajoOtros: (db, data, contexto) => require('../logica/miTrabajoOtros').listar(db, data, contexto),
 
   // Fase 3c del plan post-migracion: gestion de cuentas de staff (USUARIOS,
   // RN-030) y perfil propio -- ver auth.js/perfiles.js. suspenderInactivos

@@ -80,9 +80,14 @@
       PY.api('listarProyectos', {}),
       PY.cargarMiPerfil(),
       // Módulo 3B: los ítems de solicitudes a mi cargo (abiertos).
-      PY.api('getColaSolicitudes', { solo_mios: true })
+      PY.api('getColaSolicitudes', { solo_mios: true }),
+      // E2 «Una sola lista»: compromisos de Cumplimiento, formación y pedidos a mi cargo.
+      PY.api('getMiTrabajoOtros', {})
     ]).then(function (r) {
       var d = (r[0] && r[0].ok && r[0].data) || { tareas: [], entregables: [] };
+      var otros = (r[5] && r[5].ok && r[5].data) || { items: [], ocultar_actividades: [], fallas: [] };
+      var ocultar = {};
+      (otros.ocultar_actividades || []).forEach(function (id) { ocultar[id] = true; });
       var yo = PY.miEmail();
       // Proyectos donde puedo crearme una tarea: activos y donde participo
       // (ADM puede en cualquiera, igual que en el backend).
@@ -94,12 +99,70 @@
         return (p.integrantes || []).some(function (i) { return String(i.email || '').toLowerCase() === yo; });
       }).map(function (p) { return { id: p.proyecto_id, nombre: p.nombre }; });
       return {
-        tareas: d.tareas || [], entregables: d.entregables || [], proyectos: proyectos,
+        // Las tareas de minuta que ya están en Cumplimiento se ven una sola vez: como compromiso (E2-b).
+        tareas: (d.tareas || []).filter(function (a) { return !ocultar[a.actividad_id]; }), entregables: d.entregables || [], proyectos: proyectos,
+        otros: (otros.items || []).map(otroComoTarea),
+        fallasOtros: !(r[5] && r[5].ok) ? ['Cumplimiento, formación y pedidos'] : (otros.fallas || []),
         bitacora: (r[1] && r[1].ok) ? (r[1].data || []) : [],
         solicitudes: (r[4] && r[4].ok && r[4].data && r[4].data.items) || [],
         errorSolicitudes: !(r[4] && r[4].ok),
         error: !(r[0] && r[0].ok) ? ((r[0] && r[0].message) || 'No se pudo cargar tu trabajo.') : ''
       };
+    });
+  }
+
+  // --- E2: lo que vive fuera de las tareas ---------------------------------------------
+  // Cada origen conserva sus reglas: aquí solo se ve y se llega a su lugar. Lo único que
+  // se hace desde Mi trabajo es cerrar un compromiso con su evidencia (mismo diálogo).
+  var ORIGEN_OTRO = {
+    cumplimiento: { nombre: 'Cumplimiento', icono: 'diana', ir: 'Abrir en Cumplimiento' },
+    formacion: { nombre: 'Formación', icono: 'medalla', ir: 'Entregar' },
+    pedido: { nombre: 'Pedido', icono: 'bandeja', ir: 'Abrir el pedido' }
+  };
+  function otroComoTarea(x) {
+    return { _otro: x, actividad_id: 'otro:' + x.origen + ':' + x.id, titulo: x.titulo, estado: 'EN_CURSO',
+      fecha_compromiso: x.fecha || '', semaforo: x.vencido ? 'atrasada' : '' };
+  }
+  function esOtro(a) { return !!(a && a._otro); }
+  function filaOtro(a) {
+    var x = a._otro, o = ORIGEN_OTRO[x.origen] || { nombre: x.origen, icono: 'info', ir: 'Abrir' };
+    var tono = a._dd !== null && a._dd < 0 || x.vencido ? 'critico' : (a._dd === 0 ? 'alerta' : (x.borrador ? 'neutro' : 'primario'));
+    var meta = ['<span class="sx2-py-mt-meta__proy sx2-py-mt-meta__origen">' + U.ico(o.icono, 11) + '<span class="sx2-cortar">' + U.esc(o.nombre + (x.codigo ? ' · ' + x.codigo : '')) + '</span></span>'];
+    meta.push(U.esc(x.estado_txt || ''));
+    if (x.origen === 'pedido' && x.detalle) meta.push('<span class="sx2-cortar">' + U.esc(x.detalle) + '</span>');
+    if (x.nota) meta.push('<span class="sx2-cortar">' + U.esc(x.nota) + '</span>');
+    var botones = (x.origen === 'cumplimiento' && !x.borrador
+      ? U.boton({ texto: 'Marcar cumplida', icono: 'check', sm: true, variante: 'secundario', clase: 'js-py2m-cmp-cerrar', datos: { id: x.id } }) : '') +
+      U.boton({ soloIcono: true, icono: 'derecha', sm: true, variante: 'fantasma', titulo: o.ir, clase: 'js-py2m-otro', datos: { id: a.actividad_id } });
+    var cuando = x.origen === 'pedido' && x.nota ? x.nota : (x.borrador ? 'Sin fecha' : cuandoCorto(a._dd));
+    return '<li class="sx2-py-mt-fila sx2-py-mt-fila--otro sx2-tono-' + tono + '" data-py2-otro="' + U.esc(a.actividad_id) + '" tabindex="0" title="' + U.esc(x.titulo) + '">' +
+      '<span class="sx2-py-punto"></span>' +
+      '<span class="sx2-py-mt-cuerpo"><strong class="sx2-cortar">' + U.esc(x.titulo) + '</strong>' +
+        '<span class="sx2-py-mt-meta">' + meta.join('<span class="sx2-py-mt-meta__sep" aria-hidden="true">·</span>') + '</span></span>' +
+      '<span class="sx2-py-mt-cuando' + (tono === 'critico' ? ' sx2-delta--mal' : '') + '">' + U.esc(cuando) + '</span>' +
+      '<span class="sx2-flex sx2-py-mt-acciones">' + botones + '</span>' +
+    '</li>';
+  }
+  function irAOtro(a) {
+    var x = a && a._otro;
+    if (!x || !window.SigsoShell) return;
+    if (x.origen === 'cumplimiento') SigsoShell.irAItem('cumplimiento_jefaturas', 'mias');
+    else SigsoShell.irAItem(x.ir.modulo, x.ir.item);
+  }
+  // E2-a: cerrar un compromiso desde Mi trabajo, con la misma regla de Cumplimiento (evidencia).
+  function cerrarCompromiso(id) {
+    U.formulario({
+      titulo: 'Marcar cumplida', boton: 'Marcar cumplida',
+      campos: '<p class="sx2-tenue" style="margin:0 0 10px;font-size:.8125rem">Cuenta qué entregaste y dónde se puede ver (un enlace a Drive, un correo, a quién se lo entregaste). La fecha la pone SIGSO: hoy. Si no sirve, el administrador o el Director la objetan y se reabre.</p>' +
+        U.campo('¿Qué entregaste?', '<textarea class="sx2-input" name="contenido" rows="3" required placeholder="https://drive… o «Se la entregué al Director en la reunión del 18-12»"></textarea>'),
+      preparar: function (dd) {
+        var txt = String(dd.contenido || '').trim();
+        if (txt.length < 3) return 'Cuenta qué entregaste.';
+        return { compromiso_id: id, evidencia: { tipo: /^https?:\/\//i.test(txt) ? 'enlace' : 'comentario', contenido: txt } };
+      },
+      enviar: function (datos) { return PY.api('cmpCerrarCompromiso', datos); },
+      aviso: 'Compromiso cumplido. Ya cuenta en tu % de cumplimiento.',
+      listo: function () { host_.recargar(); }
     });
   }
 
@@ -165,6 +228,7 @@
     return 'En ' + dd + ' días';
   }
   function fila(a) {
+    if (esOtro(a)) return filaOtro(a);
     var tono = PY.tonoTarea(a);
     var av = Math.round(Number(a.avance_pct) || 0);
     var confirmar = porConfirmar(a);
@@ -238,8 +302,11 @@
     '</section>';
   }
 
+  function todasAbiertas(d) { return d.tareas.filter(abierta).concat(d.otros || []); }
   function filtrar(d) {
-    return d.tareas.filter(abierta).filter(function (a) {
+    return todasAbiertas(d).filter(function (a) {
+      if (ORIGEN_OTRO[f.filtro]) return esOtro(a) && a._otro.origen === f.filtro;
+      if (esOtro(a)) return !f.proyecto && f.filtro !== 'bloqueadas' && f.filtro !== 'confirmar';
       if (f.proyecto && grupoDe(a) !== f.proyecto) return false;
       if (f.filtro === 'bloqueadas') return a.estado === 'BLOQUEADA';
       if (f.filtro === 'confirmar') return porConfirmar(a);
@@ -255,7 +322,9 @@
     var cuerpo;
     if (f.filtro === 'solicitudes') {
       cuerpo = tarjetaSolicitudes(d, 2, true) || U.card({ cuerpo: U.vacio({ icono: 'check', texto: 'No tienes solicitudes a tu cargo.' }) });
-    } else if (!d.tareas.filter(abierta).length) {
+    } else if (ORIGEN_OTRO[f.filtro]) {
+      cuerpo = tarjetaGrupo(ORIGEN_OTRO[f.filtro].nombre, ORIGEN_OTRO[f.filtro].icono, 'primario', lista, 2, 'Nada pendiente aquí.', 'o-' + f.filtro);
+    } else if (!todasAbiertas(d).length) {
       cuerpo = U.card({ cuerpo: U.vacio({ icono: 'check', titulo: 'No tienes tareas abiertas',
         texto: 'Cuando te asignen una tarea aparecerá aquí. También puedes anotar un compromiso propio con "Nueva tarea".' }) }) +
         (!f.proyecto && !f.filtro ? tarjetaSolicitudes(d, 3) : '');
@@ -432,7 +501,10 @@
     var hoy = PY.hoyClave();
     var yo = PY.persona(PY.miEmail(), PY.miNombre());
     var abiertas = d.tareas.filter(abierta);
-    var g = grupos(abiertas.slice(), hoy);
+    var otros = d.otros || [];
+    var g = grupos(abiertas.concat(otros), hoy);
+    var nOrigen = {};
+    otros.forEach(function (a) { nOrigen[a._otro.origen] = (nOrigen[a._otro.origen] || 0) + 1; });
     var frentes = {};
     abiertas.forEach(function (a) { frentes[grupoDe(a)] = nombreGrupo(a); });
     var nProy = Object.keys(frentes).filter(function (k) { return k !== PERSONAL; }).length;
@@ -446,6 +518,11 @@
         (nProy ? ' en ' + nProy + (nProy === 1 ? ' proyecto' : ' proyectos') : '') +
         (nPers ? (nProy ? ' y ' : ': ') + nPers + (nPers === 1 ? ' personal' : ' personales') : '') +
         (g.atrasadas.length ? ' · ' + g.atrasadas.length + ' atrasada' + (g.atrasadas.length === 1 ? '' : 's') : '') + '.';
+    var masTxt = [];
+    if (nOrigen.cumplimiento) masTxt.push(nOrigen.cumplimiento + (nOrigen.cumplimiento === 1 ? ' compromiso' : ' compromisos') + ' de Cumplimiento');
+    if (nOrigen.formacion) masTxt.push(nOrigen.formacion + (nOrigen.formacion === 1 ? ' tarea' : ' tareas') + ' de formación');
+    if (nOrigen.pedido) masTxt.push(nOrigen.pedido + (nOrigen.pedido === 1 ? ' pedido' : ' pedidos') + ' a tu cargo');
+    if (masTxt.length) resumen = (abiertas.length ? resumen.replace(/\.$/, '') + ' · ' : '') + masTxt.join(' · ') + '.';
     var nSol = (d.solicitudes || []).length;
     if (nSol) resumen = (abiertas.length ? resumen.replace(/\.$/, '') + ' · ' : 'Sin tareas abiertas · ') + nSol + (nSol === 1 ? ' ítem de solicitud' : ' ítems de solicitudes') + ' a tu cargo.';
 
@@ -457,7 +534,7 @@
         '</div></div>' +
       '<div class="sx2-cabecera__acciones">' +
         U.segmento([{ id: 'lista', texto: 'Mis tareas', icono: 'tareas' }, { id: 'horas', texto: 'Mis horas', icono: 'reloj' },
-          { id: 'cumplimiento', texto: 'Mi cumplimiento', icono: 'grafico' }, { id: 'responsabilidades', texto: 'Mis responsabilidades', icono: 'lista' }], f.modo, 'js-py2m-modo') +
+          { id: 'cumplimiento', texto: 'Mi puntualidad', icono: 'grafico' }, { id: 'responsabilidades', texto: 'Mis responsabilidades', icono: 'lista' }], f.modo, 'js-py2m-modo') +
         U.boton({ texto: 'No planificado', icono: 'rayo', variante: 'fantasma', clase: 'js-py2m-emergente', titulo: 'Anotar algo que surgió y te tomó tiempo' }) +
         U.boton({ texto: 'Nueva tarea', icono: 'nueva', variante: 'primario', clase: 'js-py2m-nueva' }) +
       '</div>' +
@@ -484,7 +561,11 @@
       stat('bloqueadas', 'candado', 'hito', bloqueadas, bloqueadas === 1 ? 'bloqueada' : 'bloqueadas') +
       (confirmar ? stat('confirmar', 'check', 'info', confirmar, 'por confirmar') : '') +
       (nSol ? stat('solicitudes', 'bandeja', 'hito', nSol, 'de solicitudes') : '') +
-    '</div>';
+      (nOrigen.cumplimiento ? stat('cumplimiento', 'diana', 'info', nOrigen.cumplimiento, 'de Cumplimiento') : '') +
+      (nOrigen.formacion ? stat('formacion', 'medalla', 'info', nOrigen.formacion, 'de formación') : '') +
+      (nOrigen.pedido ? stat('pedido', 'bandeja', 'info', nOrigen.pedido, nOrigen.pedido === 1 ? 'pedido' : 'pedidos') : '') +
+    '</div>' +
+    (d.fallasOtros && d.fallasOtros.length ? '<p class="sx2-tenue sx2-entra" style="--i:1;margin:0 0 8px;font-size:.8125rem">' + U.ico('alerta', 13) + ' No se pudo revisar: ' + U.esc(d.fallasOtros.join(', ')) + '. Lo demás está al día.</p>' : '');
     // Filtros activos a la vista, con su forma de quitarlos.
     var activos = [];
     if (f.proyecto) activos.push(U.chip({ texto: (frentes[f.proyecto] || 'Proyecto') + '  ✕', icono: f.proyecto === PERSONAL ? 'persona' : 'carpeta', activo: true, clase: 'js-py2m-proy', datos: { id: f.proyecto }, titulo: 'Quitar este filtro' }));
@@ -527,6 +608,7 @@
 
   // --- Acciones ----------------------------------------------------------------------
   function tarea(d, id) { return d.tareas.filter(function (a) { return a.actividad_id === id; })[0]; }
+  function otro(d, id) { return (d.otros || []).filter(function (a) { return a.actividad_id === id; })[0]; }
 
   // Una tarea de proyecto se abre cargando su proyecto por detrás; un
   // compromiso personal, con su propio detalle. Mismo panel en los dos casos.
@@ -735,10 +817,12 @@
       if ((b = t.closest('.js-py2m-otra'))) { ev.stopPropagation(); proponerOtraFecha(tarea(d, b.getAttribute('data-id'))); return; }
       if ((b = t.closest('.js-py2m-actualizar'))) { ev.stopPropagation(); abrir(tarea(d, b.getAttribute('data-id')), { actualizar: true }); return; }
       if ((b = t.closest('[data-py2m-celda]'))) { var p = b.getAttribute('data-py2m-celda').split('|'); abrirDia(d, p[0], p[1]); return; }
+      if ((b = t.closest('.js-py2m-cmp-cerrar'))) { ev.stopPropagation(); cerrarCompromiso(b.getAttribute('data-id')); return; }
+      if ((b = t.closest('.js-py2m-otro, [data-py2-otro]'))) { irAOtro(otro(d, b.getAttribute('data-id') || b.getAttribute('data-py2-otro'))); return; }
       if ((b = t.closest('[data-py2-mt]'))) abrir(tarea(d, b.getAttribute('data-py2-mt')));
     });
     raiz.addEventListener('keydown', function (ev) {
-      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-py2-mt]')) { ev.preventDefault(); ev.target.click(); }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-py2-mt], [data-py2-otro]')) { ev.preventDefault(); ev.target.click(); }
     });
     var calor = raiz.querySelector('.sx2-py-calor');
     if (calor) calor.scrollLeft = calor.scrollWidth;

@@ -144,6 +144,9 @@
   }
   function cargar(silencioso) {
     var t = ++turno_;
+    // E2: un enlace directo (#/cumplimiento_jefaturas/mias, desde Mi trabajo) abre esa vista.
+    var pedida = (window.SigsoShell && SigsoShell.tomarItemDeRuta) ? SigsoShell.tomarItemDeRuta() : '';
+    if (pedida) { vista_ = pedida; detalle_ = ''; }
     if (!silencioso) { var c = contenedor(); if (c && !ini_) c.innerHTML = '<div class="ct">' + U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6) + '</div>'; }
     return api('cmpInicio', {}).then(function (r) {
       if (t !== turno_) return;

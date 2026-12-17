@@ -81,6 +81,9 @@ function getResumen(db, data, contexto) {
   bloque('proyectos', () => Proyectos.listar(db, {}, contexto));
   // Módulo 3B: los ítems de solicitudes asignados a mí (abiertos), aunque no
   // tenga el módulo Bandeja -- es mi trabajo igual que una tarea.
+  // E2: compromisos de Cumplimiento, formación y pedidos a mi cargo, para que
+  // «Todo al día» cuente todo lo mío y no solo las tareas.
+  bloque('mi_trabajo_otros', () => require('./miTrabajoOtros').listar(db, {}, contexto));
   bloque('mis_items', () => Dashboard.getCola(db, { solo_mios: true }, contexto));
 
   return salida;

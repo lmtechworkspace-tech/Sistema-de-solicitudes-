@@ -3,7 +3,8 @@
  * (Plan de control y certificación, P3; backend getCumplimientoResponsables).
  *
  * Un solo componente que se pinta en tres lugares:
- *  - Mi trabajo → «Mi cumplimiento» (alcance 'yo'): cada persona ve su número
+ *  - Mi trabajo → «Mi puntualidad» (alcance 'yo', E2-e 16-12: el único «% de cumplimiento»
+ *    es el de Cumplimiento de jefaturas; este se llama «Puntualidad de mis tareas»): cada persona ve su número
  *    antes que nadie, con qué lo sube y qué lo baja.
  *  - Mi departamento / Equipo del área → «Cumplimiento del equipo» ('equipo').
  *  - Panel de gerencia → «Cumplimiento por responsable» ('empresa').
@@ -285,7 +286,7 @@
     var previo = hist.length > 1 ? hist[hist.length - 2] : null;
     var cab = (st.volver ? '<div class="cu2-volver">' + U.boton({ texto: 'Volver a la lista', icono: 'izquierda', variante: 'fantasma', sm: true, clase: 'js-cu2-volver' }) + '</div>' : '') +
       '<div class="cu2-barra sx2-entra">' +
-        (st.volver || st.alcance !== 'yo' ? U.persona({ nombre: r.nombre, email: r.email }, 'lg') : '<span class="cu2-barra__txt">Tu índice de cumplimiento</span>') +
+        (st.volver || st.alcance !== 'yo' ? U.persona({ nombre: r.nombre, email: r.email }, 'lg') : '<span class="cu2-barra__txt" title="Mide si tus tareas se terminan a tiempo. El % de cumplimiento que se revisa en la reunión es el del módulo Cumplimiento de jefaturas.">Puntualidad de mis tareas</span>') +
         selectorPeriodo(st) +
       '</div>';
     var titular = '<section class="sx2-card cu2-hero sx2-entra sx2-tono-' + tono + '" style="--i:1">' +

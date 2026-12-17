@@ -36,7 +36,8 @@
     a_cargo: { titulo: 'Solicitudes a tu cargo', icono: 'bandeja', tono: 'hito' },
     equipo: { titulo: 'Mi equipo', icono: 'equipo', tono: 'hito' },
     novedades: { titulo: 'Novedades', icono: 'campana', tono: 'alerta' },
-    novedades_dev: { titulo: 'Tus publicaciones devueltas', icono: 'editar', tono: 'alerta' }
+    novedades_dev: { titulo: 'Tus publicaciones devueltas', icono: 'editar', tono: 'alerta' },
+    otros: { titulo: 'Compromisos, formación y pedidos', icono: 'diana', tono: 'info' }
   };
 
   function tiene(m) { return (ctx_.modulos || []).indexOf(m) !== -1; }
@@ -98,7 +99,8 @@
     if (!datos_) c.innerHTML = '<div class="sx2-pagina">' + cabecera(null) + U.esqueleto('kpis', 5) + U.esqueleto('tarjetas', 3) + '</div>';
 
     // mis_items (Módulo 3B): ítems de solicitudes asignados a mí, siempre.
-    var bloques = ['mis_tareas', 'mi_bitacora', 'mis_items'];
+    // E2: mi_trabajo_otros = compromisos de Cumplimiento, formación y pedidos a mi cargo.
+    var bloques = ['mis_tareas', 'mi_bitacora', 'mis_items', 'mi_trabajo_otros'];
     if (tiene('proyectos')) bloques.push('proyectos');
     if (tiene('calidad')) bloques.push('calidad');
     var bandejaOk = tiene('bandeja') && (!ctx_.backofficeDisponible || ctx_.backofficeDisponible());
@@ -141,11 +143,20 @@
       var bloque = function (n) { return b ? (b[n] || { ok: false }) : { ok: false }; };
       var d = {
         fallas: [], cargando: [],
-        tareas: [], bitacora: [], misItems: [], proyectos: null, calidad: null, bandeja: null, jefatura: null, pausa: null,
+        tareas: [], bitacora: [], misItems: [], otros: [], proyectos: null, calidad: null, bandeja: null, jefatura: null, pausa: null,
         solicitudes: null, novedades: null
       };
       var mt = bloque('mis_tareas');
       if (mt.ok) d.tareas = mt.data.tareas || []; else d.fallas.push('Mi trabajo');
+      // E2: lo de otros módulos cuenta para «Todo al día»; la tarea de minuta que ya está en Cumplimiento, una sola vez.
+      var mo = bloque('mi_trabajo_otros');
+      if (mo.ok) {
+        var oc = {};
+        (mo.data.ocultar_actividades || []).forEach(function (id) { oc[id] = true; });
+        d.tareas = d.tareas.filter(function (a) { return !oc[a.actividad_id]; });
+        d.otros = mo.data.items || [];
+        if ((mo.data.fallas || []).length) d.fallas = d.fallas.concat(mo.data.fallas);
+      } else d.fallas.push('Cumplimiento, formación y pedidos');
       var mi = bloque('mis_items');
       if (mi.ok) d.misItems = (mi.data && mi.data.items) || []; else d.fallas.push('Solicitudes a tu cargo');
       var bi = bloque('mi_bitacora');
@@ -242,6 +253,32 @@
       if (t.confirmar.length && top.indexOf(t.confirmar[0]) === -1 && top.length === TOP) top[TOP - 1] = t.confirmar[0];
       gs.push({ id: 'mi_trabajo', resumen: partes.join(' · '), urgentes: t.atrasadas.length + t.pronto.length,
         total: t.atrasadas.length + t.pronto.length + t.confirmar.length + t.bloqueadas.length, top: top, ir: 'mi_trabajo', cta: 'Ver todo' });
+    }
+    // E2-c: compromisos de Cumplimiento, formación y pedidos: atrasado, hoy o esta semana.
+    var hoyK = PY.hoyClave();
+    var otros = (d.otros || []).map(function (x) { return { x: x, dd: x.fecha ? diffDias(x.fecha, hoyK) : null }; })
+      .filter(function (o) { return o.x.vencido || (o.dd !== null && o.dd <= 7); });
+    if (otros.length) {
+      var urgO = otros.filter(function (o) { return o.x.vencido || (o.dd !== null && o.dd <= 0); }).length;
+      var cuenta = {};
+      otros.forEach(function (o) { cuenta[o.x.origen] = (cuenta[o.x.origen] || 0) + 1; });
+      var po = [];
+      if (cuenta.cumplimiento) po.push(cuenta.cumplimiento + (cuenta.cumplimiento === 1 ? ' compromiso' : ' compromisos'));
+      if (cuenta.formacion) po.push(cuenta.formacion + (cuenta.formacion === 1 ? ' tarea de formación' : ' tareas de formación'));
+      if (cuenta.pedido) po.push(cuenta.pedido + (cuenta.pedido === 1 ? ' pedido' : ' pedidos'));
+      var NOMBRE_O = { cumplimiento: 'Cumplimiento', formacion: 'Formación', pedido: 'Pedido' };
+      var filasO = otros.sort(function (a, b) { return (a.x.vencido ? -1 : 0) - (b.x.vencido ? -1 : 0) || (a.dd === null ? 99 : a.dd) - (b.dd === null ? 99 : b.dd); })
+        .slice(0, TOP).map(function (o, i) {
+          var mal = o.x.vencido || (o.dd !== null && o.dd < 0);
+          var txt = o.x.origen === 'pedido' && o.x.nota ? o.x.nota : (o.dd === null ? 'Sin fecha' : o.dd < 0 ? 'Venció hace ' + (-o.dd) + ' d' : o.dd === 0 ? 'Vence hoy' : o.dd === 1 ? 'Mañana' : 'En ' + o.dd + ' días');
+          return '<li class="sx2-py-mt-fila sx2-tono-' + (mal ? 'critico' : (o.dd === 0 ? 'alerta' : 'primario')) + ' sx2-entra" style="--i:' + Math.min(i + 2, 12) + '" data-in2-otro="1" tabindex="0">' +
+            '<span class="sx2-py-punto"></span>' +
+            '<span class="sx2-apilado" style="gap:4px;min-width:0;flex:1"><strong class="sx2-cortar">' + U.esc(o.x.titulo) + '</strong>' +
+              '<span class="sx2-tenue" style="font-size:.75rem">' + U.esc(NOMBRE_O[o.x.origen] + (o.x.codigo ? ' · ' + o.x.codigo : '') + ' · ' + o.x.estado_txt) + '</span></span>' +
+            '<span class="sx2-py-mt-cuando' + (mal ? ' sx2-delta--mal' : '') + '">' + U.esc(txt) + '</span></li>';
+        }).join('');
+      gs.push({ id: 'otros', resumen: po.join(' · ') + (urgO ? ' · ' + urgO + (urgO === 1 ? ' vencido o para hoy' : ' vencidos o para hoy') : ''),
+        urgentes: urgO, total: otros.length, filas: filasO, ir: 'mi_trabajo', cta: 'Ver en Mi trabajo' });
     }
     var B = window.SigsoBandejaV2;
     if (B && d.misItems.length) {
@@ -512,7 +549,7 @@
     var nItems = d.misItems.length, rItems = nItems && window.SigsoBandejaV2 ? SigsoBandejaV2.resumenMios(d.misItems) : null;
     // 2026-12-16 (molde GDE): cuatro cifras con borde de color e ícono a la derecha; las que llevan a otra pantalla son botones.
     var irTareas = puedeIrAMiTrabajo() ? 'mi_trabajo' : null;
-    var urg = t.atrasadas.length + t.pronto.length;
+    var urg = t.atrasadas.length + t.pronto.length + gs.filter(function (g3) { return g3.id === 'otros'; }).reduce(function (s3, g3) { return s3 + g3.urgentes; }, 0);
     var tot = gs.reduce(function (s2, g2) { return s2 + g2.total; }, 0);
     var kpis = '<div class="gk-fila">' +
       gk({ tono: urg ? 'mal' : (tot ? 'ojo' : 'ok'), icono: 'rayo', etiqueta: 'Requiere tu atención', valor: tot, sub: urg ? urg + (urg === 1 ? ' urgente' : ' urgentes') + ': atrasadas o para hoy' : (tot ? 'nada urgente' : 'todo al día') }) +
@@ -573,6 +610,7 @@
       return;
     }
     if ((b = t.closest('.js-in2-actualizar'))) { ev.stopPropagation(); abrirTarea(tarea(b.getAttribute('data-id')), { actualizar: true }); return; }
+    if ((b = t.closest('[data-in2-otro]'))) { irAMiTrabajo(); return; }
     if ((b = t.closest('[data-in2-tarea]'))) { abrirTarea(tarea(b.getAttribute('data-in2-tarea'))); return; }
     if ((b = t.closest('[data-in2-proyecto]'))) { abrirProyecto(b.getAttribute('data-in2-proyecto')); return; }
     if ((b = t.closest('.sx2-kpi[data-filtro="mi_trabajo"]'))) { irAMiTrabajo(); return; }
@@ -583,7 +621,7 @@
     }
   });
   document.addEventListener('keydown', function (ev) {
-    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#inicio-v2 [data-in2-tarea]')) { ev.preventDefault(); ev.target.click(); }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#inicio-v2 [data-in2-tarea], #inicio-v2 [data-in2-otro]')) { ev.preventDefault(); ev.target.click(); }
   });
 
   // Módulo 3B: un cambio en una solicitud (panel lateral o fila) repinta el Inicio.

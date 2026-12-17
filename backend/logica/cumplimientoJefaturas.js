@@ -232,6 +232,50 @@ function recalcularEstado_(db, compromisoId, por) {
   return nuevo;
 }
 
+// ---------------------------------------------------------------- enlace con Minutas (E2-b)
+// Un acuerdo traído de una minuta («Traer acuerdos») queda enlazado por
+// relacionado_con = 'MINUTA:<compromiso_id>'. Cumplimiento manda: lo que se
+// mide es el compromiso; la tarea de la minuta lo sigue. Cerrarlo aquí la deja
+// terminada allá, y objetar la evidencia la reabre. Si la minuta no tiene tarea
+// (responsable sin cuenta), se marca hecho el compromiso de la minuta.
+function compromisoMinuta_(db, fila) {
+  const rel = String(fila.relacionado_con || '');
+  if (rel.indexOf('MINUTA:') !== 0) return null;
+  return leer_(db, 'MINUTA_COMPROMISOS').find((m) => m.compromiso_id === rel.slice(7)) || null;
+}
+function seguirEnMinuta_(db, fila, cerrado, por) {
+  try {
+    const mc = compromisoMinuta_(db, fila);
+    if (!mc) return false;
+    const A = require('./actividades');
+    const quien = { email: por === SISTEMA ? '' : por, nombre: por === SISTEMA ? 'SIGSO' : '' };
+    const act = mc.actividad_id ? A.buscarActividad_(db, mc.actividad_id) : null;
+    const ahora = ahora_();
+    if (act) {
+      if (cerrado && !A.esEstadoTerminal_(act.estado)) {
+        actualizarFilaPorId_(db, 'ACTIVIDADES', 'actividad_id', act.actividad_id, { estado: 'TERMINADA', fecha_terminada: fila.fecha_cierre_real || ahora, avance_pct: 100, ultima_actualizacion: ahora });
+        A.registrarEventoActividad_(db, act.actividad_id, 'CAMBIO_ESTADO', quien, 'Terminada desde Cumplimiento de jefaturas (' + (fila.codigo || 'compromiso') + ').');
+        return true;
+      }
+      if (!cerrado && act.estado === 'TERMINADA') {
+        actualizarFilaPorId_(db, 'ACTIVIDADES', 'actividad_id', act.actividad_id, { estado: 'EN_CURSO', fecha_terminada: '', ultima_actualizacion: ahora });
+        A.registrarEventoActividad_(db, act.actividad_id, 'CAMBIO_ESTADO', quien, 'Reabierta: en Cumplimiento de jefaturas se objetó la evidencia (' + (fila.codigo || 'compromiso') + ').');
+        return true;
+      }
+      return false;
+    }
+    if (cerrado && !fecha_(mc.hecho_en)) {
+      actualizarFilaPorId_(db, 'MINUTA_COMPROMISOS', 'compromiso_id', mc.compromiso_id, { hecho_en: fecha_(fila.fecha_cierre_real) || hoy_(), hecho_por: por === SISTEMA ? '' : por });
+      return true;
+    }
+    if (!cerrado && fecha_(mc.hecho_en)) {
+      actualizarFilaPorId_(db, 'MINUTA_COMPROMISOS', 'compromiso_id', mc.compromiso_id, { hecho_en: '', hecho_por: '' });
+      return true;
+    }
+    return false;
+  } catch (e) { return false; } // el enlace nunca impide cerrar ni objetar
+}
+
 // ---------------------------------------------------------------- vistas
 function vistaCompromiso_(fila, c, d, extra) {
   const reprogs = (d.reprogs[fila.compromiso_id] || []).slice().sort((a, b) => (Number(a.numero) || 0) - (Number(b.numero) || 0));
@@ -557,6 +601,7 @@ function cerrarCompromiso(db, data, ctx) {
   });
   recalcularEstado_(db, b.fila.compromiso_id, r.email);
   const d2 = datos_(db); const b2 = buscar_(d2, b.fila.compromiso_id);
+  seguirEnMinuta_(db, b2.fila, true, r.email);
   return vistaCompromiso_(b2.fila, b2.c, d2);
 }
 
@@ -579,6 +624,7 @@ function objetarCierre(db, data, ctx) {
   bitacora_(db, 'compromiso', b.fila.compromiso_id, 'objetar_cierre', b.fila.fecha_cierre_real, motivo, r.email);
   recalcularEstado_(db, b.fila.compromiso_id, r.email);
   const d2 = datos_(db); const b2 = buscar_(d2, b.fila.compromiso_id);
+  seguirEnMinuta_(db, b2.fila, false, r.email);
   return vistaCompromiso_(b2.fila, b2.c, d2);
 }
 
@@ -1026,15 +1072,19 @@ function procesoDiario(db, ahora) {
         cambios++;
       }
     });
+    // E2-b: los acuerdos traídos antes de que existiera el enlace quedan al día
+    // (solo cierra lo cerrado aquí; idempotente).
+    let enlazados = 0;
+    d.filas.forEach((f) => { if (activa_(f) && fecha_(f.fecha_cierre_real) && seguirEnMinuta_(db, f, true, SISTEMA)) enlazados++; });
     let cierre = null;
     // Sin nadie en el módulo ni compromisos (instalación que no lo usa) no se congela nada.
-    if (!personasModulo_(db).length && !d.filas.length) return { estados_actualizados: cambios, cierre };
+    if (!personasModulo_(db).length && !d.filas.length) return { estados_actualizados: cambios, minutas_enlazadas: enlazados, cierre };
     const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', hour12: false }).format(reloj_()));
     const anterior = M.periodoAnterior(M.periodoDe(hoy_())).id;
     if (hora >= 9 && !periodoCerrado_(db, anterior)) {
       cierre = cerrarPeriodo_(db, anterior, SISTEMA);
     }
-    return { estados_actualizados: cambios, cierre };
+    return { estados_actualizados: cambios, minutas_enlazadas: enlazados, cierre };
   } finally {
     if (ahora) _fijarReloj(null);
   }
@@ -1458,5 +1508,5 @@ module.exports = {
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
   tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
-  accesoMenu_, roles_, _fijarReloj
+  accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_
 };
