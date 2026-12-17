@@ -22,16 +22,18 @@
 
   // --- Árbol ---------------------------------------------------------------------------
   var ARQUITECTURA = [
+    // E1.1 (16-12-2026): la puerta de entrada de Administración es la ficha única de cada persona.
+    { id: 'personas', nombre: 'Personas y accesos', icono: 'equipo', plano: true, descripcion: 'Fichas, cuentas y qué ve cada uno', items: [{ id: 'PERSONAS', nombre: 'Personas y accesos' }] },
     { id: 'salud', nombre: 'Salud', icono: 'escudo', items: [{ id: 'SALUD', nombre: 'Salud de la configuración' }] },
     { id: 'organizacion', nombre: 'Organización', icono: 'empresa', items: [
       { id: 'EMPRESA', nombre: 'Empresas' }, { id: 'PLATAFORMA', nombre: 'Plataformas' },
-      { id: 'AREA', nombre: 'Áreas / responsables' }, { id: 'JEFATURAS', nombre: 'Jefaturas' }
+      { id: 'AREA', nombre: 'Áreas / responsables' }
     ] },
     { id: 'catalogos', nombre: 'Catálogos', icono: 'lista', items: [
       { id: 'MODULO', nombre: 'Módulos' }, { id: 'TIPO', nombre: 'Tipos de solicitud' }
     ] },
     { id: 'accesos', nombre: 'Accesos', icono: 'llave', items: [
-      { id: 'CUENTAS_PORTAL', nombre: 'Cuentas plataforma' }, { id: 'USUARIOS', nombre: 'Usuarios (legado)' }
+      { id: 'CUENTAS_PORTAL', nombre: 'Cuentas plataforma' }, { id: 'JEFATURAS', nombre: 'Jefaturas' }, { id: 'USUARIOS', nombre: 'Usuarios (legado)' }
     ] },
     { id: 'comunicaciones', nombre: 'Comunicaciones', icono: 'campana', items: [
       { id: 'NOTIFICACION', nombre: 'Notificaciones' }, { id: 'NOTIF_PERMISOS', nombre: 'Alertas en vivo' },
@@ -1225,11 +1227,12 @@
   // Navegación y eventos
   // =========================================================================================
   function irA(id) {
-    if (!itemDe(id)) id = 'SALUD';
+    if (!itemDe(id)) id = 'PERSONAS';
     vista_ = id;
     if (id !== 'REPORTES') repAbierto_ = null;
     registrarArbol();
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(id);
+    if (id === 'PERSONAS') { if (window.SigsoAdminPersonas) SigsoAdminPersonas.mostrar(); return; }
     if (id === 'SALUD') { if (window.SigsoAdminV2) SigsoAdminV2.mostrarSalud(); return; }
     if (id === 'CUENTAS_PORTAL') { if (window.SigsoAdminV2) SigsoAdminV2.mostrarCuentas(); return; }
     ++turno_;
@@ -1256,7 +1259,7 @@
     else if (v === 'LOGS') pintarLogs(true);
     else if (v === 'PANEL_SUPER_ADMIN') pintarSuper(true);
   }
-  function propia() { return vista_ && vista_ !== 'SALUD' && vista_ !== 'CUENTAS_PORTAL'; }
+  function propia() { return vista_ && vista_ !== 'SALUD' && vista_ !== 'CUENTAS_PORTAL' && vista_ !== 'PERSONAS'; }
 
   document.addEventListener('click', function (ev) {
     var raiz = document.getElementById('admin-v2');
@@ -1390,7 +1393,7 @@
   window.SigsoAdmin = {
     abrir: function () {
       var pedida = (window.SigsoShell && SigsoShell.tomarItemDeRuta) ? SigsoShell.tomarItemDeRuta() : '';
-      irA(itemDe(pedida) ? pedida : (vista_ || 'SALUD'));
+      irA(itemDe(pedida) ? pedida : (vista_ || 'PERSONAS'));
     },
     irAItem: irA,
     registrarArbol: registrarArbol,

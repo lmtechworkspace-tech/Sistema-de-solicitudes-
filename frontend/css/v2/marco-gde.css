@@ -382,3 +382,71 @@
 .sb-gde .sb-grupo .sb-txt { line-height: 1.4; }
 .sx-top .sb-manual, .sx-top a.sb-manual { display: inline-flex; flex-direction: row; align-items: center; white-space: nowrap; }
 .sx-top .sb-manual[hidden] { display: none; }
+
+/* ===================== Administración › Personas y accesos (E1.1, 16-12-2026) ===================== */
+.ap2 .ap2-kpis { margin-bottom: 18px; }
+.ap2 button.gk { width: 100%; text-align: left; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.ap2 button.gk:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08); }
+.ap2 button.gk.is-activo { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gk-c) 35%, transparent); }
+.ap2-card { padding: 0 !important; overflow: hidden; }
+.ap2-pest { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--borde); overflow-x: auto; scrollbar-width: none; }
+.ap2-pest__b { padding: 13px 14px 11px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font: 600 .9375rem/1 var(--fuente); color: var(--texto-2); cursor: pointer; white-space: nowrap; }
+.ap2-pest__b:hover { color: var(--primario); }
+.ap2-pest__b.is-activa { color: var(--primario); border-bottom-color: var(--primario); }
+.ap2-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; }
+.ap2-barra .sx2-buscar { flex: 0 1 340px; }
+.ap2-pista { margin-left: auto; font-size: 12.5px; color: var(--texto-3); }
+.ap2 .sx2-tabla-wrap { border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
+.ap2-fila { cursor: pointer; }
+.ap2-fila:hover td { background: var(--superficie-2); }
+.ap2-fila:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
+.ap2-per { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ap2-per > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.ap2-per small { color: var(--texto-3); font-size: 12px; }
+.ap2-mods { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.ap2-n { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; border-radius: 6px; font: 700 10.5px/1 var(--fuente); font-style: normal; }
+.ap2-n0 { background: var(--superficie-2); color: var(--texto-3); opacity: .6; }
+.ap2-n1 { background: var(--primario-suave); color: var(--primario); }
+.ap2-n2 { background: color-mix(in srgb, var(--primario) 28%, var(--superficie)); color: var(--primario); }
+.ap2-n3 { background: var(--primario); color: #fff; }
+.ap2-matriz th, .ap2-matriz td { text-align: center; padding-left: 6px !important; padding-right: 6px !important; }
+.ap2-matriz th:first-child, .ap2-matriz td:first-child { text-align: left; padding-left: 16px !important; white-space: nowrap; }
+.ap2-leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 0 16px 12px; font-size: 12.5px; color: var(--texto-2); }
+.ap2-leyenda > span { display: inline-flex; align-items: center; gap: 6px; }
+.ap2-nota { margin: 12px 0; font-size: 13px; color: var(--texto-3); }
+.ap2-card > .ap2-nota { margin: 16px 16px 0; padding: 10px 14px; border-radius: 10px; background: var(--primario-suave); color: var(--primario); }
+.ap2-plantillas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; padding: 16px; }
+.ap2-pl { border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.ap2-pl h3 { margin: 0; font-size: 1rem; }
+.ap2-pl p { margin: 0; font-size: 12.5px; color: var(--texto-3); }
+.ap2-pl small { font-size: 12px; color: var(--texto-3); }
+.ap2-vacio { padding: 8px 16px 20px; }
+/* Ficha */
+.ap2-drawer .sx2-drawer__panel { width: min(680px, 100vw); }
+.ap2-drawer .sx2-segmento { margin-bottom: 14px; }
+.ap2-alerta { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: var(--sx-alerta-suave, #FFF3DC); color: var(--sx-alerta, #7A4700); font-size: 13px; }
+.ap2-alerta p { margin: 0; } .ap2-alerta p + p { margin-top: 4px; }
+.ap2-equipo { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); }
+.ap2-plant { margin-bottom: 12px; }
+.ap2-grilla { border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+.ap2-grilla__g { padding: 7px 14px; background: var(--superficie-2); border-bottom: 1px solid var(--borde); font: 700 11px/1.4 var(--fuente); letter-spacing: .05em; text-transform: uppercase; color: var(--texto-3); }
+.ap2-grilla__f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--borde); }
+.ap2-grilla__f:last-child { border-bottom: 0; }
+.ap2-grilla__f b { font-weight: 600; }
+.ap2-grilla__f small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--texto-3); }
+.ap2-nivel { display: inline-block; min-width: 86px; padding: 5px 10px; border-radius: 8px; text-align: center; font: 600 12.5px/1.2 var(--fuente); }
+.ap2-nivel0 { background: var(--superficie-2); color: var(--texto-3); }
+.ap2-nivel1 { background: var(--primario-suave); color: var(--primario); }
+.ap2-nivel2 { background: color-mix(in srgb, var(--primario) 28%, var(--superficie)); color: var(--primario); }
+.ap2-nivel3 { background: var(--primario); color: #fff; }
+.ap2-pasos { display: flex; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
+.ap2-pasos li { flex: 1; padding-top: 6px; border-top: 3px solid var(--borde); font: 600 12px/1.3 var(--fuente); color: var(--texto-3); }
+.ap2-pasos li.is-activo { color: var(--primario); border-top-color: var(--primario); }
+.ap2-pasos li.is-hecho { color: var(--sx-ok, #1E7F4F); border-top-color: var(--sx-ok, #1E7F4F); }
+.ap2-resumen { margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: var(--primario-suave); color: var(--primario); font-size: 13px; }
+.ap2-drawer .sx2-drawer__pie .ap2-paso { margin-right: auto; font-size: 12.5px; }
+@media (max-width: 1023px) {
+  .ap2 .gk-fila { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ap2-pista { display: none; }
+}
+.ap2-drawer .sx2-drawer__cuerpo > * { flex-shrink: 0; }

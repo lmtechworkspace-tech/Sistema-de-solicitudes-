@@ -1383,6 +1383,9 @@
     // tenga en su lista asignada. Justo despues de home (primera posicion
     // entre los internos) porque es lo que se quiere que se vea primero.
     if (propios.indexOf('novedades') === -1) propios = ['novedades'].concat(propios);
+    // E1-c (16-12-2026, dueño): Mi trabajo para todos -- es donde cada uno ve sus tareas.
+    // El servidor no lo filtra por la lista de módulos, así que basta con mostrarlo.
+    if (propios.indexOf('mi_trabajo') === -1) propios = ['mi_trabajo'].concat(propios);
     // Biblioteca (2026-12-01): también core, para todo el personal y quien ingresa.
     if (propios.indexOf('biblioteca') === -1) propios.push('biblioteca');
     // Podcast (2026-12-05): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).

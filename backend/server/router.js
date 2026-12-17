@@ -27,6 +27,7 @@
 const Catalogos = require('../logica/catalogos');
 const Portal = require('../logica/portal');
 const CuentasPortal = require('../logica/cuentasPortal');
+const PersonasAccesos = require('../logica/personasAccesos');
 const Sesiones = require('../logica/sesiones');
 const Solicitudes = require('../logica/solicitudes');
 const SolicitudesBO = require('../logica/solicitudesBackoffice');
@@ -212,6 +213,8 @@ const ACCIONES = {
 
   listarCuentasPortal: (db, data, contexto) => CuentasPortal.listar(db, data, contexto),
   gestionarCuentaPortal: (db, data, contexto) => CuentasPortal.gestionar(db, data, contexto),
+  // E1.1 (16-12-2026): Administración › Personas y accesos (solo lectura, solo ADM).
+  getPersonasAccesos: (db, data, contexto) => PersonasAccesos.resumen(db, data, contexto),
 
   guardarCatalogo: (db, data, contexto) => Catalogos.guardar(db, data, contexto),
   listarCatalogo: (db, data, contexto) => Catalogos.listar(db, data, contexto),

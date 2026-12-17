@@ -1458,5 +1458,5 @@ module.exports = {
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
   tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
-  accesoMenu_, _fijarReloj
+  accesoMenu_, roles_, _fijarReloj
 };

@@ -430,7 +430,9 @@
     mostrarSalud: function () { cargarSalud(!!datos_ && !!document.getElementById('admin-v2')); },
     // 7B: "Cuentas de la plataforma" v2.
     mostrarCuentas: function () { cargarCuentas(!!cuentas_ && !!document.getElementById('admin-v2')); },
-    cargar: function () { if (window.SigsoAdmin) SigsoAdmin.irAItem('SALUD'); },
+    // Personas y accesos (admin-personas-v2.js) muestra la clave con el mismo panel.
+    mostrarClave: mostrarClave,
+    cargar: function () { if (window.SigsoAdmin) SigsoAdmin.irAItem('PERSONAS'); },
     refrescar: function () { cargarSalud(true); },
     activo: activo, usarVersion: usarVersion, desmontar: desmontar
   };
