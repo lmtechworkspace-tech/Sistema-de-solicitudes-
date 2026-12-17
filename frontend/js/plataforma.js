@@ -507,6 +507,8 @@
     // vez de saltar a estado.html (que sacaba al usuario del sistema).
     window.SigsoShell = {
       irAModulo: function (id) { mostrarModulo_(id); },
+      // E1.3: saltar a una sección de otro módulo (p. ej. de Salud a la configuración de pausas).
+      irAItem: function (moduloId, itemId) { irAItemArbol_(moduloId, itemId); },
       tieneModulo: function (id) { return modulosDeLaCuenta_().indexOf(id) !== -1; },
       // v12.1: el modulo pregunta si la URL pedia una seccion concreta.
       // Devuelve '' si no, y se consume una sola vez.
@@ -1390,6 +1392,9 @@
     if (propios.indexOf('biblioteca') === -1) propios.push('biblioteca');
     // Podcast (2026-12-05): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).
     if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('podcast') === -1) propios.push('podcast');
+    // E1.3 (16-12-2026): la configuración de pausas salió de Administración a su módulo,
+    // así que el Administrador ve Coordinación de pausas siempre (el servidor ya lo deja).
+    if (cuenta.rol === 'ADM' && propios.indexOf('pausas_coordinacion') === -1) propios.push('pausas_coordinacion');
     // Oficina virtual: ya no se fuerza; es un módulo de la cuenta (activo en
     // todas desde el 26-11 y el Admin lo pone o lo quita en Administración).
     return propios.filter(function (m) { return MODULOS_RETIRADOS.indexOf(m) === -1; });

@@ -149,7 +149,7 @@ function personaDe_(db, c, ayuda, base) {
   const cmp = base.cmpPersonas.find((p) => mios.has(correo_(p.persona_email)));
   const dir = base.directorio.find((d) => parsearListaPortal(d.emails).some((e) => mios.has(correo_(e))));
   let jefatura = null;
-  if (jef) jefatura = { email: correo_(jef.jefe_email), nombre: base.nombrePorCorreo[correo_(jef.jefe_email)] || jef.jefe_email, de: 'Administración › Jefaturas', jefatura_id: jef.jefatura_id };
+  if (jef) jefatura = { email: correo_(jef.jefe_email), nombre: base.nombrePorCorreo[correo_(jef.jefe_email)] || jef.jefe_email, de: 'su ficha (Personas y accesos)', jefatura_id: jef.jefatura_id };
   else if (ficha && ficha.jefatura_email) jefatura = { email: correo_(ficha.jefatura_email), nombre: base.nombrePorCorreo[correo_(ficha.jefatura_email)] || ficha.jefatura_email, de: 'Ficha de Calidad › Personas' };
   const equipo = base.jefaturas.filter((j) => mios.has(correo_(j.jefe_email))).map((j) => base.nombrePorCorreo[correo_(j.subordinado_email)] || j.subordinado_email);
   const accesos = accesos_(db, c, ctx, ayuda);
@@ -166,7 +166,8 @@ function personaDe_(db, c, ayuda, base) {
     accesos: accesos, modulos_propios: propios,
     alertas: {
       sin_modulos: esActiva && propios === 0,
-      sin_jefatura: esActiva && !jefatura && c.rol !== 'GERENCIA',
+      // Quien no tiene jefatura pero sí equipo es la cabeza de un área (p. ej. el Director): no es un problema.
+      sin_jefatura: esActiva && !jefatura && c.rol !== 'GERENCIA' && !equipo.length,
       nunca_entro: esActiva && !c.ultimo_acceso,
       clave_sin_usar: esActiva && si_(c.debe_cambiar_password)
     }

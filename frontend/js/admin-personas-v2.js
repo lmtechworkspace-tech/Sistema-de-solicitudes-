@@ -62,7 +62,8 @@
   }
   function esc(t) { return U.esc(t === undefined || t === null ? '' : t); }
   function aviso(t, tipo) { if (window.Componentes && Componentes.aviso) Componentes.aviso({ texto: t, tipo: tipo || 'exito' }); }
-  function activa() { return window.SigsoAdmin && SigsoAdmin.vista && SigsoAdmin.vista() === VISTA; }
+  var modo_ = 'personas';
+  function activa() { return window.SigsoAdmin && SigsoAdmin.vista && SigsoAdmin.vista() === (modo_ === 'organigrama' ? 'ORGANIGRAMA' : VISTA); }
   function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
   function fecha(v) {
     if (!v) return 'Nunca';
@@ -96,14 +97,19 @@
     var s = document.getElementById('modulo-administracion');
     if (!s) return null;
     var c = document.getElementById('admin-v2');
-    if (!c) { c = document.createElement('div'); c.id = 'admin-v2'; c.className = 'sx2'; s.appendChild(c); }
+    if (!c) { c = document.createElement('div'); c.id = 'admin-v2'; c.className = 'sx2'; }
+    // E1.3: si quedó prestado a Coordinación de pausas, vuelve a Administración.
+    if (c.parentNode !== s) s.appendChild(c);
+    c.hidden = false;
     s.classList.add('admin-v2-activa');
     return c;
   }
   function banda(acciones) {
+    var org = modo_ === 'organigrama';
     return '<header class="sx2-cabecera gde-banda ap2-banda"><div class="sx2-cabecera__txt">' +
-      '<nav class="gde-migas" aria-label="Ruta"><span>Administración</span>' + U.ico('derecha', 12) + '<span>Personas y accesos</span></nav>' +
-      '<h1>Personas y accesos</h1><span class="sx2-tenue" style="font-size:.875rem">Una ficha por persona: datos, jefatura, cuenta y qué puede hacer en cada módulo.</span></div>' +
+      '<nav class="gde-migas" aria-label="Ruta"><span>Administración</span>' + U.ico('derecha', 12) + '<span>' + (org ? 'Organización' : 'Personas y accesos') + '</span></nav>' +
+      '<h1>' + (org ? 'Organigrama' : 'Personas y accesos') + '</h1><span class="sx2-tenue" style="font-size:.875rem">' +
+      (org ? 'Quién responde a quién, armado con la jefatura de cada ficha. Clic en una persona para cambiar su jefatura.' : 'Una ficha por persona: datos, jefatura, cuenta y qué puede hacer en cada módulo.') + '</span></div>' +
       '<div class="sx2-cabecera__acciones">' + (acciones || '') + '</div></header>';
   }
 
@@ -142,9 +148,51 @@
     }
     return lista;
   }
+  // --- organigrama (E1.3) ---------------------------------------------------------------
+  function organigrama() {
+    var act = (datos_.personas || []).filter(function (p) { return p.activo; });
+    var porCorreo = {};
+    act.forEach(function (p) { (p.emails || []).forEach(function (e) { porCorreo[e] = p; }); });
+    var hijos = {}, raices = [], sueltos = {};
+    act.forEach(function (p) {
+      var j = p.jefatura && porCorreo[p.jefatura.email];
+      if (j && j !== p) (hijos[j.cuenta_id] = hijos[j.cuenta_id] || []).push(p);
+      else if (p.jefatura && !j) (sueltos[p.jefatura.email] = sueltos[p.jefatura.email] || []).push(p);
+      else raices.push(p);
+    });
+    var orden = function (a, b) { return ((b.rol === 'GERENCIA') - (a.rol === 'GERENCIA')) || ((hijos[b.cuenta_id] || []).length - (hijos[a.cuenta_id] || []).length) || a.nombre.localeCompare(b.nombre, 'es'); };
+    var vistos = {};
+    function nodo(p, nivel) {
+      if (vistos[p.cuenta_id] || nivel > 12) return '';
+      vistos[p.cuenta_id] = true;
+      var h = (hijos[p.cuenta_id] || []).slice().sort(orden);
+      return '<li><button type="button" class="ap2-org__n js-ap2-fila" data-id="' + esc(p.cuenta_id) + '">' + persona(p, 'sm') +
+        '<span class="ap2-org__t"><b>' + esc(p.nombre) + '</b><small>' + esc(p.cargo || p.area || '—') + '</small></span>' +
+        (h.length ? '<span class="ap2-org__c" title="Personas a cargo">' + h.length + '</span>' : '') + '</button>' +
+        (h.length ? '<ul>' + h.map(function (x) { return nodo(x, nivel + 1); }).join('') + '</ul>' : '') + '</li>';
+    }
+    var conEquipo = raices.filter(function (p) { return (hijos[p.cuenta_id] || []).length; }).sort(orden);
+    var solos = raices.filter(function (p) { return !(hijos[p.cuenta_id] || []).length; }).sort(orden);
+    var html = '<div class="ap2-org"><ul class="ap2-org__arbol">' + conEquipo.map(function (p) { return nodo(p, 0); }).join('') + '</ul></div>';
+    var claves = Object.keys(sueltos);
+    if (claves.length) {
+      html += '<div class="ap2-org__aparte"><h3>Con una jefatura que no es ninguna cuenta</h3><p class="ap2-nota">Su jefatura es un correo que no corresponde a nadie con cuenta activa. Ábrelas y elige su jefatura.</p>' +
+        claves.map(function (e) { return '<div class="ap2-org__grupo"><small>' + esc(e) + '</small><ul class="ap2-org__plano">' + sueltos[e].map(function (p) { return nodo(p, 0); }).join('') + '</ul></div>'; }).join('') + '</div>';
+    }
+    if (solos.length) {
+      html += '<div class="ap2-org__aparte"><h3>Sin jefatura (' + solos.length + ')</h3><p class="ap2-nota">No aparecen en ningún equipo.' + (solos.some(function (p) { return p.rol === 'GERENCIA'; }) ? ' La Gerencia puede no tener jefatura.' : '') + '</p>' +
+        '<ul class="ap2-org__plano">' + solos.map(function (p) { return nodo(p, 0); }).join('') + '</ul></div>';
+    }
+    return html;
+  }
   function pintar() {
     var c = contenedor();
     if (!c || !datos_) return;
+    if (modo_ === 'organigrama') {
+      c.innerHTML = '<div class="sx2-pagina ap2">' + banda(U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-ap2-recargar' })) +
+        '<section class="sx2-card ap2-card ap2-org-card">' + organigrama() + '</section></div>';
+      return;
+    }
     var foco = document.activeElement && document.activeElement.classList.contains('js-ap2-q');
     var act = (datos_.personas || []).filter(function (p) { return p.activo; });
     var kpis = '<div class="gk-fila ap2-kpis">' +
@@ -550,6 +598,12 @@
   });
 
   window.SigsoAdminPersonas = {
-    mostrar: function () { cargar(!!datos_ && !!document.getElementById('admin-v2')); }
+    // E1.3: 'organigrama' muestra el árbol de jefaturas (Administración › Organización).
+    mostrar: function (modo) {
+      var antes = modo_;
+      modo_ = modo === 'organigrama' ? 'organigrama' : 'personas';
+      if (antes !== modo_ && datos_) { turno_++; pintar(); cargar(true); return; }
+      cargar(!!datos_ && !!document.getElementById('admin-v2'));
+    }
   };
 })();

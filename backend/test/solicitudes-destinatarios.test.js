@@ -70,7 +70,9 @@ test('si el correo falla queda el motivo, y la salud avisa que no salen y quién
   const correo = checks.find((c) => c.id === 'correo_no_sale');
   assert.equal(correo.severidad, 'critico');
   assert.match(correo.casos[0].texto, /RESEND_API_KEY/);
-  const receptores = checks.find((c) => c.id === 'receptores_sin_entrar');
-  assert.equal(receptores.casos.length, 1);
-  assert.match(receptores.casos[0].texto, /Leo Estay .*clave temporal sin cambiar, último acceso 2026-09-17/);
+  // E1.3: «receptores de solicitudes» salió con Solicitudes; quien no entra lo dice «claves temporales».
+  assert.equal(checks.find((c) => c.id === 'receptores_sin_entrar'), undefined);
+  const claves = checks.find((c) => c.id === 'claves_temporales');
+  assert.equal(claves.casos.length, 1);
+  assert.match(claves.casos[0].texto, /Leo Estay .*último acceso 2026-09-17/);
 });

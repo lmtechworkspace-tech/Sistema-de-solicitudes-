@@ -463,3 +463,28 @@
   .ap2-pista { display: none; }
 }
 .ap2-drawer .sx2-drawer__cuerpo > * { flex-shrink: 0; }
+
+/* E1.3 · Avisos automáticos (3 pestañas en una pantalla) */
+.av2-pest { display: flex; gap: 2px; border-bottom: 1px solid var(--borde); overflow-x: auto; scrollbar-width: none; margin: -4px 0 16px; }
+.av2-pest__b { padding: 11px 14px 10px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font: 600 .9375rem/1 var(--fuente); color: var(--texto-2); cursor: pointer; white-space: nowrap; }
+.av2-pest__b:hover { color: var(--primario); }
+.av2-pest__b.is-activa { color: var(--primario); border-bottom-color: var(--primario); }
+
+/* E1.3 · Organigrama */
+.ap2-card.ap2-org-card { padding: 20px 20px 12px; }
+.ap2-org ul, .ap2-org__plano { list-style: none; margin: 0; padding: 0; }
+.ap2-org__arbol ul { margin-left: 22px; padding-left: 16px; border-left: 1px solid var(--borde); }
+.ap2-org__arbol li { position: relative; padding-top: 6px; }
+.ap2-org__arbol ul > li::before { content: ''; position: absolute; left: -16px; top: 26px; width: 14px; border-top: 1px solid var(--borde); }
+.ap2-org__n { display: inline-flex; align-items: center; gap: 10px; min-width: 260px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.ap2-org__n:hover, .ap2-org__n:focus-visible { border-color: var(--primario); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primario) 12%, transparent); outline: none; }
+.ap2-org__t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ap2-org__t b { font-size: .9rem; }
+.ap2-org__t small { color: var(--texto-3); font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap2-org__c { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: color-mix(in srgb, var(--primario) 10%, transparent); color: var(--primario); font: 700 .75rem/22px var(--fuente); text-align: center; }
+.ap2-org__aparte { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--borde); }
+.ap2-org__aparte h3 { margin: 0 0 4px; font-size: .95rem; }
+.ap2-org__plano { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ap2-org__plano li { padding: 0; }
+.ap2-org__grupo { margin-top: 10px; }
+.ap2-org__grupo small { color: var(--texto-3); font-family: ui-monospace, monospace; }

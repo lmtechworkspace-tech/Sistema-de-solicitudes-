@@ -14,8 +14,8 @@
   var PY = window.PYv2;
   var U = UIv2;
   var PANTALLA = {
-    CUENTAS_PORTAL: 'Cuentas plataforma', USUARIOS: 'Usuarios (legado)', JEFATURAS: 'Jefaturas',
-    PAUSAS: 'Pausas activas', AREA: 'Áreas / responsables'
+    PERSONAS: 'Personas y accesos', CUENTAS_PORTAL: 'Cuentas (usuario y clave)',
+    PAUSAS: 'Configuración de pausas', AREA: 'Áreas'
   };
   var SEV = { critico: ['Crítico', 'critico', 'alerta'], alerta: ['Revisar', 'alerta', 'info'], info: ['Aviso', 'info', 'info'] };
   var datos_ = null, turno_ = 0, vista_ = '';
@@ -39,8 +39,10 @@
       c = document.createElement('div');
       c.id = 'admin-v2';
       c.className = 'sx2';
-      s.appendChild(c);
     }
+    // E1.3: si quedó prestado a Coordinación de pausas, vuelve a Administración.
+    if (c.parentNode !== s) s.appendChild(c);
+    c.hidden = false;
     s.classList.add('admin-v2-activa');
     return c;
   }
@@ -166,7 +168,12 @@
     if (t.closest('.js-ad2-recargar')) { cargarSalud(!!datos_); return; }
     if (!datos_ || !raiz.querySelector('.ad2-check, .sx2-vacio')) return;
     if ((b = t.closest('.js-ad2-arreglar'))) { arreglar(b); return; }
-    if ((b = t.closest('.js-ad2-ir'))) { if (window.SigsoAdmin) SigsoAdmin.irAItem(b.getAttribute('data-ir')); return; }
+    if ((b = t.closest('.js-ad2-ir'))) {
+      // E1.3: la configuración de pausas vive en su módulo (Coordinación de pausas).
+      if (b.getAttribute('data-ir') === 'PAUSAS') { if (window.SigsoShell && SigsoShell.irAItem) SigsoShell.irAItem('pausas_coordinacion', 'configuracion'); return; }
+      if (window.SigsoAdmin) SigsoAdmin.irAItem(b.getAttribute('data-ir'));
+      return;
+    }
     if ((b = t.closest('.js-ad2-sol')) && window.SigsoBandejaV2) SigsoBandejaV2.abrirSolicitud(b.getAttribute('data-sol'));
   });
 

@@ -29,6 +29,12 @@
     { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'Cumplimiento de las pausas',
       items: [{ id: 'reportes', nombre: 'Cumplimiento' }] }
   ];
+  // E1.3 (16-12-2026): la configuración del programa salió de Administración y vive aquí.
+  // Solo el Administrador la ve (el servidor exige ADM en cada acción).
+  var CONFIG = { id: 'configuracion', nombre: 'Configuración', icono: 'ajustes', plano: true, descripcion: 'Empresas, horario, coordinadoras y participantes',
+    items: [{ id: 'configuracion', nombre: 'Configuración' }] };
+  function esAdm() { return !!(window.SIGSO_USUARIO && window.SIGSO_USUARIO.rol === 'ADM'); }
+  function arquitectura() { return esAdm() ? ARQUITECTURA.concat([CONFIG]) : ARQUITECTURA; }
   var vista_ = 'hoy', turno_ = 0;
   var roster_ = null, elegido_ = '', historial_ = {}, q_ = '', reporte_ = null;
 
@@ -48,7 +54,7 @@
 
   function registrarArbol() {
     if (!window.SigsoNav) return;
-    SigsoNav.registrar('pausas_coordinacion', { nombre: 'Coordinación de pausas', submodulos: ARQUITECTURA });
+    SigsoNav.registrar('pausas_coordinacion', { nombre: 'Coordinación de pausas', submodulos: arquitectura() });
     if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol();
   }
 
@@ -215,9 +221,11 @@
 
   // --- Navegación ---------------------------------------------------------------------------
   function irA(v) {
-    vista_ = v === 'historial' || v === 'reportes' ? v : 'hoy';
+    vista_ = v === 'historial' || v === 'reportes' || (v === 'configuracion' && esAdm()) ? v : 'hoy';
     registrarArbol();
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
+    if (vista_ === 'configuracion') { if (window.SigsoAdmin && SigsoAdmin.montarPausas) SigsoAdmin.montarPausas(); return; }
+    if (window.SigsoAdmin && SigsoAdmin.soltarPausas) SigsoAdmin.soltarPausas();
     if (vista_ === 'hoy') { if (window.SigsoCoordinacionV2) SigsoCoordinacionV2.mostrar(); return; }
     if (vista_ === 'historial') cargarHistorial(!!roster_ && !!document.getElementById('coordinacion-v2'));
     else cargarReporte(!!reporte_ && !!document.getElementById('coordinacion-v2'));

@@ -23,36 +23,36 @@
   // --- Árbol ---------------------------------------------------------------------------
   var ARQUITECTURA = [
     // E1.1 (16-12-2026): la puerta de entrada de Administración es la ficha única de cada persona.
-    { id: 'personas', nombre: 'Personas y accesos', icono: 'equipo', plano: true, descripcion: 'Fichas, cuentas y qué ve cada uno', items: [{ id: 'PERSONAS', nombre: 'Personas y accesos' }] },
-    { id: 'salud', nombre: 'Salud', icono: 'escudo', items: [{ id: 'SALUD', nombre: 'Salud de la configuración' }] },
+    // E1.3 (16-12-2026): 4 secciones, como GDE. Salieron Usuarios (legado), Jefaturas (se elige
+    // en la ficha), los catálogos de Solicitudes (Plataformas, Módulos, Tipos) y Pausas activas
+    // (su configuración vive en Coordinación de pausas). Los datos siguen intactos.
+    { id: 'personas', nombre: 'Personas y accesos', icono: 'equipo', items: [
+      { id: 'PERSONAS', nombre: 'Personas y accesos' }, { id: 'CUENTAS_PORTAL', nombre: 'Cuentas (usuario y clave)' }
+    ] },
     { id: 'organizacion', nombre: 'Organización', icono: 'empresa', items: [
-      { id: 'EMPRESA', nombre: 'Empresas' }, { id: 'PLATAFORMA', nombre: 'Plataformas' },
-      { id: 'AREA', nombre: 'Áreas / responsables' }
-    ] },
-    { id: 'catalogos', nombre: 'Catálogos', icono: 'lista', items: [
-      { id: 'MODULO', nombre: 'Módulos' }, { id: 'TIPO', nombre: 'Tipos de solicitud' }
-    ] },
-    { id: 'accesos', nombre: 'Accesos', icono: 'llave', items: [
-      { id: 'CUENTAS_PORTAL', nombre: 'Cuentas plataforma' }, { id: 'JEFATURAS', nombre: 'Jefaturas' }, { id: 'USUARIOS', nombre: 'Usuarios (legado)' }
+      { id: 'ORGANIGRAMA', nombre: 'Organigrama' }, { id: 'EMPRESA', nombre: 'Empresas' }, { id: 'AREA', nombre: 'Áreas' }
     ] },
     { id: 'comunicaciones', nombre: 'Comunicaciones', icono: 'campana', items: [
-      { id: 'NOTIFICACION', nombre: 'Notificaciones' }, { id: 'NOTIF_PERMISOS', nombre: 'Alertas en vivo' },
-      { id: 'CANALES_ALERTA', nombre: 'Canales de alerta' }, { id: 'ENVIAR_ALERTA', nombre: 'Enviar alerta' }
+      { id: 'AVISOS', nombre: 'Avisos automáticos' }, { id: 'ENVIAR_ALERTA', nombre: 'Enviar aviso' }
     ] },
-    { id: 'operacion', nombre: 'Operación', icono: 'reloj', items: [{ id: 'PAUSAS', nombre: 'Pausas activas' }] },
-    { id: 'reportes', nombre: 'Reportes', icono: 'grafico', plano: true, descripcion: 'Entregabilidad, salud del sistema y accesos', items: [
-      { id: 'REPORTES', nombre: 'Centro de reportes' }
+    { id: 'salud', nombre: 'Salud y reportes', icono: 'escudo', items: [
+      { id: 'SALUD', nombre: 'Salud de la configuración' }, { id: 'REPORTES', nombre: 'Centro de reportes' }
     ] }
   ];
+  // «Avisos automáticos» es una pantalla con 3 pestañas; cada pestaña conserva su vista de antes.
+  var AVISOS_SUBS = [{ id: 'CANALES_ALERTA', texto: 'Qué sale por correo' }, { id: 'NOTIFICACION', texto: 'Reglas y destinatarios' }, { id: 'NOTIF_PERMISOS', texto: 'Alertas del navegador' }];
+  var avisosSub_ = 'CANALES_ALERTA';
+  function esSubAvisos(id) { return AVISOS_SUBS.some(function (x) { return x.id === id; }); }
   // El gate real del panel de datos vive en el servidor; esto solo decide si se pinta.
   var GRUPO_SUPER_ADMIN = { id: 'super_admin', nombre: 'Datos (avanzado)', icono: 'llave', items: [{ id: 'PANEL_SUPER_ADMIN', nombre: 'Panel de datos' }] };
-  var OCULTAS = { LOGS: ['Registro de envíos', 'reportes'] };
+  var OCULTAS = { LOGS: ['Registro de envíos', 'Salud y reportes'], CANALES_ALERTA: ['Avisos automáticos', 'Comunicaciones'],
+    NOTIFICACION: ['Avisos automáticos', 'Comunicaciones'], NOTIF_PERMISOS: ['Avisos automáticos', 'Comunicaciones'] };
   function esSuperAdmin() { return !!(window.SIGSO_USUARIO && window.SIGSO_USUARIO.super_admin === true); }
   function arquitectura() { return esSuperAdmin() ? ARQUITECTURA.concat([GRUPO_SUPER_ADMIN]) : ARQUITECTURA; }
   function itemDe(id) {
     var r = null;
     arquitectura().forEach(function (g) { g.items.forEach(function (it) { if (it.id === id) r = { grupo: g.nombre, nombre: it.nombre }; }); });
-    if (!r && OCULTAS[id]) r = { grupo: 'Reportes', nombre: OCULTAS[id][0] };
+    if (!r && OCULTAS[id]) r = { grupo: OCULTAS[id][1], nombre: OCULTAS[id][0] };
     return r;
   }
   function registrarArbol() {
@@ -91,24 +91,35 @@
       .then(function () { if (t === turno_) repintar(); });
   }
 
+  // E1.3: la configuración de pausas se muestra DENTRO de Coordinación de pausas (anfitrion_ =
+  // 'pausas'); el mismo #admin-v2 se muda de sección y vuelve al entrar a Administración.
+  var anfitrion_ = '';
   function contenedor() {
-    var s = document.getElementById('modulo-administracion');
+    var s = document.getElementById(anfitrion_ === 'pausas' ? 'modulo-pausas_coordinacion' : 'modulo-administracion');
     if (!s) return null;
     var c = document.getElementById('admin-v2');
     if (!c) {
       c = document.createElement('div');
       c.id = 'admin-v2';
       c.className = 'sx2';
-      s.appendChild(c);
     }
-    s.classList.add('admin-v2-activa');
+    if (c.parentNode !== s) s.appendChild(c);
+    c.hidden = false;
+    var coord = document.getElementById('coordinacion-v2');
+    if (coord) coord.hidden = anfitrion_ === 'pausas';
+    s.classList.add(anfitrion_ === 'pausas' ? 'coord-v2-activa' : 'admin-v2-activa');
     return c;
   }
   function cabecera(titulo, sub, acciones) {
     var it = itemDe(vista_) || { grupo: '' };
-    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Administración' + (it.grupo ? ' · ' + U.esc(it.grupo) : '') + '</span>' +
+    var migas = anfitrion_ === 'pausas' ? 'Coordinación de pausas' : 'Administración' + (it.grupo ? ' · ' + U.esc(it.grupo) : '');
+    var pest = esSubAvisos(vista_) ? '<nav class="av2-pest sx2-entra" aria-label="Avisos automáticos">' + AVISOS_SUBS.map(function (x) {
+      return '<button type="button" class="av2-pest__b js-av2-avisos' + (x.id === vista_ ? ' is-activa' : '') + '" data-id="' + x.id + '" aria-pressed="' + (x.id === vista_) + '">' + U.esc(x.texto) + '</button>';
+    }).join('') + '</nav>' : '';
+    if (esSubAvisos(vista_)) titulo = 'Avisos automáticos';
+    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + migas + '</span>' +
       '<h1>' + U.esc(titulo) + '</h1>' + (sub ? '<span class="sx2-tenue" style="font-size:.875rem">' + sub + '</span>' : '') + '</div>' +
-      '<div class="sx2-cabecera__acciones">' + (acciones || '') + U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-av2-recargar' }) + '</div></header>';
+      '<div class="sx2-cabecera__acciones">' + (acciones || '') + U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-av2-recargar' }) + '</div></header>' + pest;
   }
   function pagina(html, silencioso) {
     var c = contenedor();
@@ -601,7 +612,7 @@
                 U.boton({ texto: 'Cancelar', sm: true, variante: 'texto-peligro', clase: 'js-av2-pau-cancel', datos: { id: p.pausa_id } }) + '</span>') + '</td></tr>';
           }).join('') + '</tbody></table></div>' : U.vacio({ icono: 'calendario', titulo: pau_.est === 'pendientes' ? 'No hay pausas pendientes' : 'Aún no hay pausas programadas', texto: 'El sistema crea la del día cada mañana según la configuración; aquí puedes crear una puntual.' }) });
     }
-    pagina(cabecera('Pausas activas', 'Configuración del programa. Es independiente de las solicitudes: cambiar horas, días o coordinadoras no afecta el resto de SIGSO.', acciones) +
+    pagina(cabecera('Configuración de pausas', 'Empresas, horario, coordinadoras y quiénes participan. Cambiarlo no afecta el resto de SIGSO.', acciones) +
       '<div class="av2-subnav sx2-entra" style="--i:1">' + U.segmento(SUBS_PAUSAS, pau_.sub, 'js-av2-pau-sub') + '</div>' + cuerpo, silencioso);
   }
   function opcionesEmpresas() { return opcionesDe('EMPRESA', 'empresa_id'); }
@@ -832,7 +843,7 @@
       if (f0) new FormData(f0).forEach(function (v, k) { previo[k] = v; });
     }
     var nSel = Object.keys(alerta_.sel).filter(function (k) { return alerta_.sel[k]; }).length;
-    pagina(cabecera('Enviar alerta', 'Un aviso directo a quien elijas, ahora. La alerta en vivo llega a quien tenga SIGSO abierto; el correo alcanza también a quien no.') +
+    pagina(cabecera('Enviar aviso', 'Un aviso directo a quien elijas, ahora. La alerta en vivo llega a quien tenga SIGSO abierto; el correo alcanza también a quien no.') +
       '<div class="sx2-grid sx2-grid--estira"><div class="sx2-col-7">' +
       U.card({ titulo: 'Mensaje', icono: 'campana', i: 1, cuerpo: '<form class="sx2-form js-av2-alerta" novalidate>' +
         U.campo('Título', input('titulo', previo.titulo || '', ' maxlength="120" required placeholder="Ej.: Corte programado de luz"')) +
@@ -1227,11 +1238,15 @@
   // Navegación y eventos
   // =========================================================================================
   function irA(id) {
+    if (id === 'AVISOS') id = avisosSub_;
     if (!itemDe(id)) id = 'PERSONAS';
+    anfitrion_ = '';
     vista_ = id;
+    if (esSubAvisos(id)) avisosSub_ = id;
     if (id !== 'REPORTES') repAbierto_ = null;
     registrarArbol();
-    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(id);
+    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(esSubAvisos(id) ? 'AVISOS' : id);
+    if (id === 'ORGANIGRAMA') { if (window.SigsoAdminPersonas) SigsoAdminPersonas.mostrar('organigrama'); return; }
     if (id === 'PERSONAS') { if (window.SigsoAdminPersonas) SigsoAdminPersonas.mostrar(); return; }
     if (id === 'SALUD') { if (window.SigsoAdminV2) SigsoAdminV2.mostrarSalud(); return; }
     if (id === 'CUENTAS_PORTAL') { if (window.SigsoAdminV2) SigsoAdminV2.mostrarCuentas(); return; }
@@ -1259,7 +1274,7 @@
     else if (v === 'LOGS') pintarLogs(true);
     else if (v === 'PANEL_SUPER_ADMIN') pintarSuper(true);
   }
-  function propia() { return vista_ && vista_ !== 'SALUD' && vista_ !== 'CUENTAS_PORTAL' && vista_ !== 'PERSONAS'; }
+  function propia() { return vista_ && vista_ !== 'SALUD' && vista_ !== 'CUENTAS_PORTAL' && vista_ !== 'PERSONAS' && vista_ !== 'ORGANIGRAMA'; }
 
   document.addEventListener('click', function (ev) {
     var raiz = document.getElementById('admin-v2');
@@ -1267,6 +1282,7 @@
     var t = ev.target, b;
     if (t.closest('.js-av2-recargar')) { cache_ = {}; correos_ = null; recargar(true); return; }
     if ((b = t.closest('.js-av2-ir'))) { irA(b.getAttribute('data-ir')); return; }
+    if ((b = t.closest('.js-av2-avisos'))) { irA(b.getAttribute('data-id')); return; }
     if ((b = t.closest('.js-av2-sol'))) { if (window.SigsoBandejaV2) SigsoBandejaV2.abrirSolicitud(b.getAttribute('data-sol')); return; }
     if ((b = t.closest('.js-av2-est'))) {
       var est = b.getAttribute('data-est');
@@ -1397,6 +1413,22 @@
     },
     irAItem: irA,
     registrarArbol: registrarArbol,
+    // E1.3: Coordinación de pausas › Configuración (solo Administrador; el servidor lo exige igual).
+    montarPausas: function () {
+      anfitrion_ = 'pausas';
+      vista_ = 'PAUSAS';
+      ++turno_;
+      recargar(false);
+    },
+    soltarPausas: function () {
+      if (anfitrion_ !== 'pausas') return;
+      anfitrion_ = '';
+      vista_ = '';
+      var c = document.getElementById('admin-v2');
+      if (c) c.hidden = true;
+      var coord = document.getElementById('coordinacion-v2');
+      if (coord) coord.hidden = false;
+    },
     // admin-v2.js (Salud y Cuentas) pregunta si sigue siendo la vista activa antes de pintar.
     vista: function () { return vista_; }
   };

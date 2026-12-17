@@ -34,7 +34,7 @@ test('Solo ADM ve la salud y aplica arreglos', () => {
   assert.equal(SaludConfig.arreglar(db, {}, { rol: 'GERENCIA', email: 'x@x.cl' })._forbidden, true);
 });
 
-test('Detecta clave temporal, jefe sin módulo, jefe sin cuenta y correo repetido', () => {
+test('Detecta clave temporal, jefe sin cuenta y correo repetido', () => {
   const db = db_();
   cuenta(db, 'A', 'ana@x.cl', { debe_cambiar_password: true });
   cuenta(db, 'B', 'beto@x.cl');
@@ -43,19 +43,42 @@ test('Detecta clave temporal, jefe sin módulo, jefe sin cuenta y correo repetid
   agregarFila_(db, 'JEFATURAS', { jefatura_id: 'J2', jefe_email: 'fantasma@x.cl', subordinado_email: 'ana@x.cl', activo: true });
   const r = SaludConfig.getSalud(db, {}, ADM);
   assert.equal(check(r, 'claves_temporales').casos.length, 1);
-  assert.ok(check(r, 'jefe_sin_modulo').casos[0].arreglos[0].tipo === 'dar_modulo');
+  assert.equal(check(r, 'jefe_sin_modulo'), undefined, 'Mi departamento se retiró: ya no se revisa');
   assert.equal(check(r, 'jefe_sin_cuenta').casos.length, 1);
   assert.equal(check(r, 'correos_repetidos').casos.length, 1);
   assert.equal(r.checks[0].severidad, 'critico', 'lo crítico primero');
 });
 
-test('Detecta datos de plantilla y personas del legado sin cuenta', () => {
+test('Legado sin cuenta se apaga desde Salud; Solicitudes ya no se revisa', () => {
   const db = db_();
   agregarFila_(db, 'SOLICITUDES', { solicitud_id: 'S1', solicitante_email: '[CORREO_LUIS]', desarrollador_asignado: '[CORREO_LEO]' });
-  agregarFila_(db, 'USUARIOS', { usuario_id: 'U1', nombre: 'Vieja', email: 'vieja@x.cl', activo: true });
-  const r = SaludConfig.getSalud(db, {}, ADM);
-  assert.match(check(r, 'datos_plantilla').casos[0].texto, /\[CORREO_LEO\]/);
-  assert.equal(check(r, 'legado_sin_cuenta').casos.length, 1);
+  agregarFila_(db, 'USUARIOS', { usuario_id: 'U1', nombre: 'Vieja', email: 'vieja@x.cl', activo: true, empresa_id: 'HP', rol: 'ANA' });
+  let r = SaludConfig.getSalud(db, {}, ADM);
+  assert.equal(check(r, 'datos_plantilla'), undefined);
+  const caso = check(r, 'legado_sin_cuenta').casos[0];
+  assert.equal(caso.arreglos[0].tipo, 'apagar_legado');
+  SaludConfig.arreglar(db, caso.arreglos[0], ADM);
+  r = SaludConfig.getSalud(db, {}, ADM);
+  assert.equal(check(r, 'legado_sin_cuenta'), undefined, 'ya no aparece');
+});
+
+test('E1.3: personas sin jefatura, jefatura de Calidad que no es nadie y tipos de cuenta antiguos', () => {
+  const db = db_();
+  cuenta(db, 'A', 'ana@x.cl', { rol: 'ANA' });
+  cuenta(db, 'B', 'beto@x.cl');
+  cuenta(db, 'G', 'gere@x.cl', { rol: 'GERENCIA' });
+  agregarFila_(db, 'SGC_PERSONAS', { persona_id: 'P1', usuario_email: 'beto@x.cl', nombre: 'Beto', jefatura_email: 'nadie@x.cl', activa: true });
+  let r = SaludConfig.getSalud(db, {}, ADM);
+  const sinJefe = check(r, 'sin_jefatura').casos.map((c) => c.cuenta_id).sort();
+  assert.deepEqual(sinJefe, ['A'], 'Beto tiene jefatura anotada (aunque sea mala) y Gerencia no necesita jefe');
+  assert.equal(check(r, 'jefatura_ficha_sin_cuenta').casos[0].cuenta_id, 'B');
+  const viejo = check(r, 'tipo_cuenta_antiguo').casos;
+  assert.equal(viejo.length, 1);
+  SaludConfig.arreglar(db, viejo[0].arreglos[0], ADM);
+  assert.equal(leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL).find((c) => c.cuenta_id === 'A').rol, 'DEV');
+  r = SaludConfig.getSalud(db, {}, ADM);
+  assert.equal(check(r, 'tipo_cuenta_antiguo'), undefined);
+  assert.ok(SaludConfig.arreglar(db, { tipo: 'tipo_personal', params: { cuenta_id: 'G' } }, ADM)._validationError, 'Gerencia no se toca');
 });
 
 test('Arreglos: dar y quitar módulo, agregar a la lista de pausas, generar clave', () => {

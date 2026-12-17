@@ -68,7 +68,7 @@ test('cada persona trae su acceso real, su jefatura y sus alertas', async () => 
   assert.equal(P[JEFE].accesos.biblioteca.n, 1);
   // Jefatura: de Administración, o de la ficha de Calidad si no hay.
   assert.equal(P[ANA].jefatura.nombre, 'Jefe Prueba');
-  assert.match(P[ANA].jefatura.de, /Jefaturas/);
+  assert.match(P[ANA].jefatura.de, /su ficha/);
   assert.equal(P[PLAT].jefatura.email, JEFE);
   assert.match(P[PLAT].jefatura.de, /Calidad/);
   assert.equal(P[PLAT].rut, '11.111.111-1');

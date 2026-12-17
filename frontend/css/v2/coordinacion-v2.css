@@ -2,7 +2,9 @@
  * Prefijo .co2-*. Reusa tokens/layout/componentes-v2. */
 
 /* Mientras la v2 está montada, solo se ve ella dentro de la sección. */
-#modulo-pausas_coordinacion.coord-v2-activa > :not(#coordinacion-v2) { display: none !important; }
+#modulo-pausas_coordinacion.coord-v2-activa > :not(#coordinacion-v2):not(#admin-v2) { display: none !important; }
+/* E1.3: la configuración de pausas (#admin-v2 prestado) y la vista propia se turnan con [hidden]. */
+#modulo-pausas_coordinacion > [hidden] { display: none !important; }
 
 .co2-hoy { display: flex; flex-direction: column; gap: var(--sx-e-4); }
 .co2-hoy__cab { display: flex; align-items: center; gap: var(--sx-e-4); }
