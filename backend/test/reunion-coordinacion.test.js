@@ -103,5 +103,8 @@ test('permisos: conduce Control/gerencia, la jefatura solo ve, el resto no entra
   assert.ok(RC.crear(db, {}, JEFE)._forbidden);
   assert.ok(RC.listar(db, {}, OTRA)._forbidden);
   assert.equal(RC.listar(db, {}, JEFE).puede_gestionar, false);
-  assert.equal(RC.listar(db, {}, { email: 'g@h.cl', rol: 'GERENCIA', modulos: [] }).puede_gestionar, true);
+  // E3-b (17-12-2026): la pantalla antigua es de solo lectura; las nuevas son minutas «Semanal».
+  const ger = RC.listar(db, {}, { email: 'g@h.cl', rol: 'GERENCIA', modulos: [] });
+  assert.equal(ger.puede_gestionar, false);
+  assert.equal(ger.solo_lectura, true);
 });
