@@ -12,7 +12,7 @@
      - --marca (navy #14213D): ESTRUCTURA e identidad -- sidebar, cabeceras,
        logo, sellos. Es el color que "viste" el sistema, casi nunca texto de
        accion.
-     - --primario (petróleo #0B6478, antes azul #2A5FD6): ACCION -- botones, links, foco, seleccion.
+     - --primario (azul profundo #1D4E89 desde 2026-12-16, rediseño GDE; antes petróleo #0B6478): ACCION -- botones, links, foco, seleccion.
        Aparece solo en lo accionable (regla del 90/10 de siempre).
      - Semanticos SOLO en estados. Se retiro el naranja historico: el acento
        de marca ahora es el propio navy, para una sola identidad coherente
@@ -21,19 +21,19 @@
 :root {
   /* --- Color: marca institucional (navy) ------------------------------ */
   /* Estructura e identidad: sidebar, cabeceras, logo, sellos. */
-  --marca: #0D262C;
-  --marca-2: #16343B;            /* hover/borde sobre superficies navy */
+  --marca: #163D6C;
+  --marca-2: #1F4A7E;            /* hover/borde sobre superficies navy */
   --marca-contraste: #FFFFFF;    /* texto sobre navy */
 
   /* --- Color: primario (azul de accion) ------------------------------- */
-  --primario: #0B6478;
-  --primario-intenso: #084F5F;   /* hover/active */
-  --primario-suave: #E0EEF1;     /* seleccion, fondos informativos */
-  --primario-tinta: #0A4E5D;     /* texto sobre primario-suave (AA) */
+  --primario: #1D4E89;
+  --primario-intenso: #163D6C;   /* hover/active */
+  --primario-suave: #E6EEF8;     /* seleccion, fondos informativos */
+  --primario-tinta: #163D6C;     /* texto sobre primario-suave (AA) */
 
   /* Acento de marca: ahora el navy institucional (retirado el naranja). */
-  --acento-marca: #0D262C;
-  --acento-marca-suave: #DCE7E9;
+  --acento-marca: #1D4E89;
+  --acento-marca-suave: #E6EEF8;
 
   /* --- Color: neutros frios (base Linear/Stripe) ----------------------- */
   --fondo-pagina: #F5F7F7;
@@ -74,7 +74,7 @@
      estado quedan solo para estados. El fondo "suave" se deriva del acento
      con color-mix (una tinta translucida), asi funciona sobre claro y oscuro
      y en modo oscuro basta con re-definir el acento (el suave lo sigue). */
-  --mod-inicio: #14213D;      --mod-inicio-suave: color-mix(in srgb, var(--mod-inicio) 14%, transparent);
+  --mod-inicio: #1D4E89;      --mod-inicio-suave: color-mix(in srgb, var(--mod-inicio) 14%, transparent);
   --mod-nueva: #2A5FD6;       --mod-nueva-suave: color-mix(in srgb, var(--mod-nueva) 14%, transparent);
   --mod-mis: #0E7490;         --mod-mis-suave: color-mix(in srgb, var(--mod-mis) 14%, transparent);
   --mod-bandeja: #4F46E5;     --mod-bandeja-suave: color-mix(in srgb, var(--mod-bandeja) 14%, transparent);
@@ -104,7 +104,7 @@
   --mod-hompy: #E8590C;       --mod-hompy-suave: color-mix(in srgb, var(--mod-hompy) 14%, transparent);
 
   /* --- Tipografia ------------------------------------------------------- */
-  --fuente: 'Inter', system-ui, -apple-system, sans-serif;
+  --fuente: 'Public Sans', 'Inter', system-ui, -apple-system, sans-serif;
   --fuente-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
 
   /* Escala con altura de linea incluida (§2.3). El display lleva tracking
@@ -170,17 +170,17 @@
    conmutador manual (F2); el media query cubre el default del sistema. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
-    --marca: #12292F;
-    --marca-2: #1B3840;
+    --marca: #142338;
+    --marca-2: #1D3150;
     --marca-contraste: #FFFFFF;
 
-    --primario: #5FB7C8;
-    --primario-intenso: #7FC9D7;
-    --primario-suave: rgba(95, 183, 200, 0.16);
-    --primario-tinta: #B5E2EA;
+    --primario: #8DB4EB;
+    --primario-intenso: #A9C7F1;
+    --primario-suave: rgba(141, 180, 235, 0.16);
+    --primario-tinta: #C9DBF6;
 
-    --acento-marca: #5FB7C8;
-    --acento-marca-suave: #1B3840;
+    --acento-marca: #8DB4EB;
+    --acento-marca-suave: #1D3150;
 
     --fondo-pagina: #0E1116;
     --superficie: #161B22;
@@ -240,17 +240,17 @@
 /* Conmutador manual (F2): data-tema="oscuro" fuerza oscuro sin importar el
    SO; data-tema="claro" fuerza claro (cubierto por el :not() de arriba). */
 :root[data-tema="oscuro"] {
-  --marca: #12292F;
-  --marca-2: #1B3840;
+  --marca: #142338;
+  --marca-2: #1D3150;
   --marca-contraste: #FFFFFF;
 
-  --primario: #5FB7C8;
-  --primario-intenso: #7FC9D7;
-  --primario-suave: rgba(95, 183, 200, 0.16);
-  --primario-tinta: #B5E2EA;
+  --primario: #8DB4EB;
+  --primario-intenso: #A9C7F1;
+  --primario-suave: rgba(141, 180, 235, 0.16);
+  --primario-tinta: #C9DBF6;
 
-  --acento-marca: #5FB7C8;
-  --acento-marca-suave: #1B3840;
+  --acento-marca: #8DB4EB;
+  --acento-marca-suave: #1D3150;
 
   --fondo-pagina: #0E1116;
   --superficie: #161B22;

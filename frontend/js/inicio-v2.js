@@ -73,7 +73,7 @@
     if (!c) {
       c = document.createElement('div');
       c.id = 'inicio-v2';
-      c.className = 'sx2';
+      c.className = 'sx2 gde';
       home.appendChild(c);
     }
     home.classList.add('inicio-v2-activo');
@@ -111,7 +111,7 @@
     // Novedades (llamadas aparte) completan después: ninguna fuente sola frena
     // la pantalla. Mientras falte alguna, el
     // estado dice qué se está revisando y nunca "Todo al día".
-    var parcial = { base: null, solicitudes: undefined, novedades: undefined };
+    var parcial = { base: null, solicitudes: undefined, novedades: undefined, cumplimiento: null };
     var esperaSolicitudes = tiene('mis_solicitudes');
     var esperaNovedades = !!(window.SigsoNovedades && SigsoNovedades.resumenPendientes);
     function aplicar(silencioso) {
@@ -130,6 +130,7 @@
         else if (parcial.novedades && parcial.novedades.ok) d.novedades = parcial.novedades.data || {};
         else if (d.fallas.indexOf('Novedades') === -1) d.fallas.push('Novedades');
       }
+      d.cumplimiento = parcial.cumplimiento;
       datos_ = d;
       pintar(silencioso);
     }
@@ -172,6 +173,18 @@
       llamarApi(window.SIGSO_CONFIG.INTAKE_URL, 'misSolicitudes', { token: ctx_.token })
         .catch(function () { return { ok: false }; })
         .then(function (r) { parcial.solicitudes = r || { ok: false }; aplicar(true); });
+    }
+    // Mi cumplimiento del mes: solo si la persona está en el módulo de Cumplimiento de jefaturas; no frena el resto.
+    if (tiene('cumplimiento_jefaturas')) {
+      api('cmpInicio', {}).then(function (r) {
+        var x = r && r.ok && r.data;
+        if (!x || !(x.roles || {}).persona) return null;
+        return api('cmpDetalleJefatura', { persona_email: x.roles.email, periodo_id: (x.periodo || x.quincena || {}).id });
+      }).then(function (r) {
+        if (g !== generacion_ || !r || !r.ok) return;
+        parcial.cumplimiento = r.data;
+        aplicar(true);
+      });
     }
     if (esperaNovedades) {
       SigsoNovedades.resumenPendientes()
@@ -284,12 +297,13 @@
     var h = horaChile();
     var saludo = h < 12 ? 'Buenos días' : (h < 20 ? 'Buenas tardes' : 'Buenas noches');
     var pila = String(PY.miNombre() || cuenta.nombre || yo.nombre || '').split(' ')[0];
-    return '<header class="sx2-cabecera sx2-entra">' +
+    // 2026-12-16 (molde GDE): franja azul con el saludo; la fecha y el estado a la derecha.
+    return '<header class="sx2-cabecera gde-banda sx2-entra">' +
       '<div class="sx2-flex" style="gap:16px;align-items:center;min-width:0">' + U.avatar(yo, 'xl') +
-        '<div class="sx2-cabecera__txt"><h1 id="saludo-home-v2">' + saludo + (pila && pila.indexOf('@') === -1 ? ', ' + U.esc(pila) : '') + '</h1>' +
-          '<span class="sx2-tenue" style="font-size:.875rem">' + U.esc((cuenta.cargo ? cuenta.cargo + ' · ' : '') + fechaLarga()) + '</span></div>' +
+        '<div class="sx2-cabecera__txt"><nav class="gde-migas" aria-label="Ruta"><span>Inicio</span></nav><h1 id="saludo-home-v2">' + saludo + (pila && pila.indexOf('@') === -1 ? ', ' + U.esc(pila) : '') + '</h1>' +
+          '<span class="sx2-tenue" style="font-size:.875rem">' + U.esc(cuenta.cargo || 'Tu resumen del día') + '</span></div>' +
       '</div>' +
-      (estadoHtml ? '<div class="sx2-cabecera__acciones">' + estadoHtml + '</div>' : '') +
+      '<div class="inicio2-banda-lado"><span class="inicio2-fecha">' + U.ico('calendario', 16) + U.esc(fechaLarga()) + '</span>' + (estadoHtml || '') + '</div>' +
     '</header>';
   }
 
@@ -462,6 +476,28 @@
         }).join('') + '</tbody></table></div>' }) + '</div>';
   }
 
+  function gk(o) {
+    var tag = o.ir ? 'button' : 'div';
+    return '<' + tag + ' class="gk gk--' + o.tono + ' sx2-entra' + (o.ir ? ' js-in2-ir' : '') + '"' + (o.ir ? ' type="button" data-ir="' + U.esc(o.ir) + '"' : '') + '>' +
+      '<span class="gk__txt"><span class="gk__et">' + U.esc(o.etiqueta) + '</span>' +
+      '<b class="gk__val">' + U.esc(o.valor) + (o.unidad ? '<small>' + U.esc(o.unidad) + '</small>' : '') + '</b>' +
+      (o.sub ? '<span class="gk__sub">' + U.esc(o.sub) + '</span>' : '') + '</span>' +
+      '<span class="gk__ico" aria-hidden="true">' + U.ico(o.icono, 22) + '</span></' + tag + '>';
+  }
+  // Mi cumplimiento del mes (módulo Cumplimiento de jefaturas): anillo con lo que vence en el mes, por estado.
+  function tarjetaCumplimiento(d) {
+    var c = d.cumplimiento;
+    if (!c) return '';
+    var n = c.resumen_tareas || {}, tot = n.q_total || 0;
+    var p = c.sin_medicion ? null : c.pct_total_mostrado;
+    var color = p === null || p === undefined ? 'var(--texto-3)' : c.semaforo === 'verde' ? 'var(--sx-ok)' : c.semaforo === 'amarillo' ? '#E3A008' : 'var(--sx-critico)';
+    var filas = [['A tiempo', n.q_a_tiempo || 0, 'var(--sx-ok)'], ['Con atraso', n.q_con_atraso || 0, '#E3A008'], ['Vencidas', n.q_atrasadas || 0, 'var(--sx-critico)'], ['Por cumplir', n.q_pendientes || 0, 'var(--borde)']];
+    return U.card({ titulo: 'Mi cumplimiento del mes', icono: 'diana', i: 3, accion: { texto: 'Mis tareas', clase: 'js-in2-ir', datos: { ir: 'cumplimiento_jefaturas' } },
+      cuerpo: '<div class="inicio2-cmp"><div class="inicio2-anillo" style="--p:' + (p || 0) + ';--c:' + color + '" role="img" aria-label="Cumplimiento ' + (p === null || p === undefined ? 'sin medición' : Math.round(p) + ' %') + '">' +
+        '<span>' + (p === null || p === undefined ? '—' : Math.round(p) + '%') + '<small>' + (tot ? tot + (tot === 1 ? ' tarea' : ' tareas') + ' del mes' : 'sin tareas del mes') + '</small></span></div>' +
+        '<dl>' + filas.map(function (f) { return '<dt><i style="background:' + f[2] + '"></i>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl></div>' });
+  }
+
   function pintar(silencioso) {
     var c = contenedor();
     if (!c || !datos_) return;
@@ -474,30 +510,27 @@
     var hAnt = semanaPrev.slice(0, 7).reduce(function (s, v) { return s + v; }, 0);
 
     var nItems = d.misItems.length, rItems = nItems && window.SigsoBandejaV2 ? SigsoBandejaV2.resumenMios(d.misItems) : null;
-    var kpiItems = rItems ? U.kpi({ i: 5, icono: 'bandeja', tono: rItems.fuera ? 'critico' : 'hito', etiqueta: 'Solicitudes a tu cargo', valor: nItems,
-      unidad: rItems.fuera ? rItems.fuera + ' fuera de plazo' : 'ítems abiertos', filtro: tiene('bandeja') ? 'bandeja' : (puedeIrAMiTrabajo() ? 'mi_trabajo' : null) }) : '';
-    var kpis = d.tareas.length ? '<div class="sx2-fila-kpis' + (kpiItems ? ' sx2-fila-kpis--6' : '') + '">' +
-      U.kpi({ i: 0, icono: 'tareas', tono: 'primario', etiqueta: 'Mis tareas abiertas', valor: t.abiertas.length, unidad: 'en todo SIGSO', filtro: puedeIrAMiTrabajo() ? 'mi_trabajo' : null }) +
-      U.kpi({ i: 1, icono: 'alerta', tono: t.atrasadas.length ? 'critico' : 'neutro', etiqueta: 'Atrasadas', valor: t.atrasadas.length, unidad: 'atender primero' }) +
-      U.kpi({ i: 2, icono: 'calendario', tono: 'alerta', etiqueta: 'Vencen en 7 días', valor: t.semana, unidad: 'incluye hoy y mañana' }) +
-      U.kpi({ i: 3, icono: 'check', tono: t.confirmar.length ? 'info' : 'neutro', etiqueta: 'Por confirmar', valor: t.confirmar.length, unidad: 'fechas propuestas' }) +
-      U.kpi({ i: 4, icono: 'reloj', tono: 'ok', etiqueta: 'Horas esta semana', valor: Math.round(h7 * 10) / 10, sufijo: ' h',
-        tendencia: hAnt ? { texto: (h7 >= hAnt ? '+' : '') + (Math.round((h7 - hAnt) * 10) / 10) + ' h vs anterior', tono: h7 >= hAnt ? 'ok' : 'alerta', icono: h7 >= hAnt ? 'tendencia' : 'tendenciaBaja' } : null }) +
-      kpiItems +
-    '</div>' : (kpiItems ? '<div class="sx2-fila-kpis">' + kpiItems +
-      U.kpi({ i: 1, icono: 'alerta', tono: rItems.fuera ? 'critico' : 'neutro', etiqueta: 'Fuera de plazo', valor: rItems.fuera, unidad: 'pasaron su SLA' }) +
-      U.kpi({ i: 2, icono: 'calendario', tono: rItems.sinFecha ? 'alerta' : 'neutro', etiqueta: 'Sin fecha comprometida', valor: rItems.sinFecha, unidad: 'nadie se comprometió' }) +
-      U.kpi({ i: 3, icono: 'check', tono: rItems.recibir ? 'info' : 'neutro', etiqueta: 'Por recibir', valor: rItems.recibir, unidad: 'nuevos para ti' }) +
-    '</div>' : '');
+    // 2026-12-16 (molde GDE): cuatro cifras con borde de color e ícono a la derecha; las que llevan a otra pantalla son botones.
+    var irTareas = puedeIrAMiTrabajo() ? 'mi_trabajo' : null;
+    var urg = t.atrasadas.length + t.pronto.length;
+    var tot = gs.reduce(function (s2, g2) { return s2 + g2.total; }, 0);
+    var kpis = '<div class="gk-fila">' +
+      gk({ tono: urg ? 'mal' : (tot ? 'ojo' : 'ok'), icono: 'rayo', etiqueta: 'Requiere tu atención', valor: tot, sub: urg ? urg + (urg === 1 ? ' urgente' : ' urgentes') + ': atrasadas o para hoy' : (tot ? 'nada urgente' : 'todo al día') }) +
+      gk({ tono: 'pri', icono: 'tareas', etiqueta: 'Mis tareas abiertas', valor: t.abiertas.length, sub: t.atrasadas.length ? t.atrasadas.length + (t.atrasadas.length === 1 ? ' atrasada' : ' atrasadas') : 'ninguna atrasada', ir: irTareas }) +
+      gk({ tono: t.semana ? 'ojo' : 'sin', icono: 'calendario', etiqueta: 'Vencen en 7 días', valor: t.semana, sub: t.confirmar.length ? t.confirmar.length + ' por confirmar fecha' : 'incluye hoy y mañana', ir: irTareas }) +
+      (rItems
+        ? gk({ tono: rItems.fuera ? 'mal' : 'pri', icono: 'bandeja', etiqueta: 'Solicitudes a tu cargo', valor: nItems, sub: rItems.fuera ? rItems.fuera + ' fuera de plazo' : 'ítems abiertos', ir: tiene('bandeja') ? 'bandeja' : irTareas })
+        : gk({ tono: 'ok', icono: 'reloj', etiqueta: 'Horas esta semana', valor: Math.round(h7 * 10) / 10, unidad: 'h', sub: hAnt ? (h7 >= hAnt ? '+' : '') + (Math.round((h7 - hAnt) * 10) / 10) + ' h vs. la anterior' : 'registradas en 7 días' })) +
+    '</div>';
 
-    var semana = tarjetaSemana(d, hoy), miDia = tarjetaMiDia(t), proyectos = tarjetaProyectos(d);
+    var semana = tarjetaSemana(d, hoy), miDia = tarjetaMiDia(t), proyectos = tarjetaProyectos(d), cumpl = tarjetaCumplimiento(d);
     // Módulo 5B: declarar la pausa de hoy en un toque, arriba de todo.
     var tarjetaPausa = window.SigsoPausasV2 ? SigsoPausasV2.bloqueInicio(d.pausa) : '';
     if (tarjetaPausa) tarjetaPausa = '<section class="sx2-card inicio2-pausa sx2-entra" style="--i:1">' + tarjetaPausa + '</section>';
     c.innerHTML = '<div class="sx2-pagina">' + cabecera(estado(d, gs)) + tarjetaPausa + kpis +
       '<div class="sx2-grid sx2-grid--estira">' +
-        '<div class="' + (semana ? 'sx2-col-8' : 'sx2-col-12') + '">' + tarjetaAtencion(d, gs) + '</div>' +
-        (semana ? '<div class="sx2-col-4 sx2-col--apila">' + semana + '</div>' : '') +
+        '<div class="' + (semana || cumpl ? 'sx2-col-8' : 'sx2-col-12') + '">' + tarjetaAtencion(d, gs) + '</div>' +
+        (semana || cumpl ? '<div class="sx2-col-4 sx2-col--apila">' + cumpl + semana + '</div>' : '') +
         (miDia ? '<div class="' + (proyectos ? 'sx2-col-8' : 'sx2-col-12') + '">' + miDia + '</div>' : '') +
         (proyectos ? '<div class="' + (miDia ? 'sx2-col-4 sx2-col--apila' : 'sx2-col-12') + '">' + proyectos + '</div>' : '') +
         panelesRol(d) + recientes(d) +

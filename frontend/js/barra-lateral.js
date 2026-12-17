@@ -44,6 +44,7 @@
     ultMod: null, abrirRuta: true, cerrarTodo: false
   };
   var raiz_ = null;
+  var sup_ = null; // la barra superior (atajo, manual, ejemplo) también se atiende aquí
   var timerRiel_ = null;
 
   function esc(t) { return window.Componentes ? Componentes.escaparHtml(t) : String(t == null ? '' : t); }
@@ -222,13 +223,22 @@
         b.ids.map(function (id) {
           var m = modulo(id), act = id === (esDeInicio(o.moduloActivo) ? 'home' : o.moduloActivo), bd = est_.badges[id];
           var nombre = m.titulo || m.nombre;
-          return '<button type="button" class="sb-rb' + (act ? ' sb-rb--act' : '') + '" data-modulo="' + esc(id) + '"' +
-            ' aria-label="' + esc(nombre + (bd && bd.n ? ', ' + textoEstado(bd) : '')) + '"' + (act ? ' aria-current="true"' : '') + '>' +
-            '<span class="sb-rb__ico">' + ico(m.icono, 20) +
+          // 2026-12-16 (molde GDE): una sola columna. El módulo abierto despliega
+          // su menú justo debajo de su fila; los demás muestran solo la flecha.
+          var conSub = tieneMenu(id) || !!(o.conMenu && o.conMenu(id));
+          var abierto = act && conSub && !est_.subCerrado;
+          return '<div class="sb-mod-gde' + (act ? ' sb-mod-gde--act' : '') + (abierto ? ' sb-mod-gde--abierto' : '') + '">' +
+            '<button type="button" class="sb-rb' + (act ? ' sb-rb--act' : '') + '" data-modulo="' + esc(id) + '"' +
+            ' aria-label="' + esc(nombre + (bd && bd.n ? ', ' + textoEstado(bd) : '')) + '"' + (act ? ' aria-current="true"' : '') +
+            (conSub ? ' aria-expanded="' + abierto + '"' : '') + '>' +
+            '<span class="sb-rb__ico">' + ico(m.icono, 19) +
               '<i class="sb-punto sb-punto--' + ((bd && bd.tono) || 'ambar') + (bd && bd.n ? '' : ' sigso-oculto') + '" data-punto="' + esc(id) + '"></i></span>' +
             '<span class="sb-txt sb-rb__t">' + esc(nombre) + '</span>' +
             pildora(bd, ' data-badge="' + esc(id) + '"', 'sb-txt') +
-          '</button>';
+            (conSub ? '<span class="sb-txt sb-rb__flecha" aria-hidden="true">' + ico('derecha', 14) + '</span>' : '') +
+          '</button>' +
+          (abierto ? '<div class="sb-panel__nav sb-sub-gde" id="nav-modulos" role="group" aria-label="Menú de ' + esc(nombre) + '">' + areaHtml(m) + '</div>' : '') +
+          '</div>';
         }).join('') +
       '</div>';
     }).join('');
@@ -409,6 +419,7 @@
     // por otro camino (dirección, atajo, buscador) se abre la ruta de la página.
     if (m.id !== est_.ultMod) {
       est_.ultMod = m.id;
+      est_.subCerrado = false;
       est_.q = '';
       est_.abierto1 = null; est_.abierto2 = null;
       est_.abrirRuta = !est_.cerrarTodo;
@@ -419,8 +430,7 @@
     if (est_.abrirRuta && (o.itemActivo || m.id === 'home') && abrirRutaDe(m.id, o.itemActivo)) est_.abrirRuta = false;
 
     var riel = raiz_.querySelector('#sb-riel');
-    var nav = raiz_.querySelector('#nav-modulos');
-    var scroll = nav ? nav.scrollTop : 0;
+    var scroll = riel ? riel.scrollTop : 0;
     var foco = document.activeElement && raiz_.contains(document.activeElement) ? refFoco(document.activeElement) : null;
     if (riel) riel.innerHTML = rielHtml();
     var tit = raiz_.querySelector('#sb-panel-titulo');
@@ -440,7 +450,7 @@
       if (inp) inp.placeholder = 'Buscar en ' + (m.titulo || m.nombre);
     }
     // La estrella del encabezado agrega a tus atajos lo que estás mirando.
-    var estrella = raiz_.querySelector('#sb-fijar-actual');
+    var estrella = document.getElementById('sb-fijar-actual');
     if (estrella) {
       if (!estrella.firstChild) estrella.innerHTML = ico('estrella', 15);
       var h = o.itemActivo ? hojaDe(m.id, o.itemActivo) : null;
@@ -456,14 +466,14 @@
       estrella.setAttribute('data-fnombre', h ? h.nombre : (m.nombre || ''));
     }
     // El manual de uso de este módulo (manual-v2.js).
-    var manual = raiz_.querySelector('#sb-manual');
+    var manual = document.getElementById('sb-manual');
     if (manual) {
       var mn = window.SigsoManual ? SigsoManual.de(esDeInicio(o.moduloActivo) ? o.moduloActivo : m.id) : null;
       manual.hidden = !mn;
       if (mn) { manual.innerHTML = ico('libro', 14) + '<span>Manual de uso</span>'; manual.setAttribute('data-manual', mn.id); manual.title = 'Paso a paso de ' + (m.nombre || '') + ' (F1)'; }
     }
     // El ejemplo completo del módulo (datos de demostración), al lado del manual: Hompy y Finanzas.
-    var ejemplo = raiz_.querySelector('#sb-ejemplo');
+    var ejemplo = document.getElementById('sb-ejemplo');
     if (ejemplo) {
       var ej = EJEMPLOS[m.id];
       ejemplo.hidden = !ej;
@@ -480,7 +490,7 @@
     }
     var volver = raiz_.querySelector('#sb-volver');
     if (volver && !volver.firstChild) volver.innerHTML = ico('izquierda', 16) + '<span>Áreas</span>';
-    if (nav) { nav.innerHTML = areaHtml(m); nav.scrollTop = scroll; }
+    if (riel) riel.scrollTop = scroll;
     if (foco) { var el = raiz_.querySelector(foco); if (el) el.focus(); }
     // El área abierta, a la vista en el riel (cuentas con muchas).
     var act = riel && riel.querySelector('.sb-rb--act');
@@ -565,11 +575,12 @@
     var o = est_.opts;
     if (!o) return;
     var t = ev.target.closest('button');
-    if (!t || !raiz_.contains(t)) return;
+    if (!t || !(raiz_.contains(t) || (sup_ && sup_.contains(t)))) return;
     if (t.hasAttribute('data-modulo')) {
       var id = t.getAttribute('data-modulo');
       var cambia = id !== o.moduloActivo;
       if (cambia) { est_.cerrarTodo = true; o.onModulo(id); }
+      else if (tieneMenu(id) && !raiz_.classList.contains('plataforma-sidebar--colapsado')) { est_.subCerrado = !est_.subCerrado; pintar(); return; }
       if (!esCajon()) desplegar(false);
       // Con menú, se muestra el panel del área para elegir; sin menú, ya llegaste.
       if (tieneMenu(id) || (o.conMenu && o.conMenu(id))) { if (o.abrirMenu) o.abrirMenu(!cambia); }
@@ -661,6 +672,8 @@
     if (!raiz_ || raiz_.getAttribute('data-sb') === '1') { if (cfg && cfg.cuenta) cargarCuenta(cfg.cuenta); return; }
     raiz_.setAttribute('data-sb', '1');
     raiz_.addEventListener('click', alClic);
+    sup_ = document.querySelector('.plataforma-topbar');
+    if (sup_) sup_.addEventListener('click', alClic);
     raiz_.addEventListener('keydown', alTeclado);
     ['dragstart', 'dragover', 'dragleave', 'drop', 'dragend'].forEach(function (t) { raiz_.addEventListener(t, alArrastrar); });
     // El riel se despliega sobre el panel: con el mouse (tras una pausa, para

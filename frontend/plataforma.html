@@ -15,7 +15,7 @@
        de render. -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Inter:wght@400;500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/main.css" />
   <link rel="stylesheet" href="css/components.css" />
@@ -63,6 +63,7 @@
   <link rel="stylesheet" href="css/v2/cumplimiento-v2.css" />
   <link rel="stylesheet" href="css/v2/responsabilidades-v2.css" />
   <link rel="stylesheet" href="css/v2/avisos-control-v2.css" />
+  <link rel="stylesheet" href="css/v2/marco-gde.css" />
   <!-- Gráficos de los módulos v2 (portafolio, análisis de la Bandeja, gerencia).
        Versión exacta (caché de 1 año en el CDN, sin sorpresas de versión) y
        `defer`: ya no frena el primer pintado. Cada módulo dibuja sus gráficos
@@ -219,96 +220,22 @@
        estandar de herramienta seria (Linear/Notion/Stripe). En movil el
        sidebar es un drawer que se abre con el boton hamburguesa. -->
   <div id="vista-shell" class="plataforma-shell" hidden>
-    <!-- 2026-10-06, propuesta 2b «Bloques» (barra-lateral.js, barra-v2.css):
-         RIEL de íconos (68 px) que se despliega sobre el panel al pasar el mouse
-         o con el teclado (236 px, nombres completos y conteos), y PANEL del área
-         abierta (268 px): cada módulo principal es una tarjeta; sus secciones,
-         filas; y lo de tercer nivel, una bandeja hundida. Se oculta con Ctrl+B. -->
-    <aside class="plataforma-sidebar sb" id="plataforma-sidebar" aria-label="Navegación de SIGSO">
+    <!-- 2026-12-16, rediseño con el molde de GDE (barra-lateral.js, marco-gde.css):
+         UNA columna blanca de 260 px con los módulos agrupados (Mi espacio ·
+         Gestión · Áreas · Comunicación · Sistema). El módulo abierto despliega
+         su menú debajo, en el mismo lugar. Contraída (Ctrl+B) queda un riel de
+         íconos de 72 px que se despliega al pasar el mouse. La barra superior
+         (buscar, atajo, manual, avisos y la cuenta) vive en .plataforma-topbar. -->
+    <aside class="plataforma-sidebar sb sb-gde" id="plataforma-sidebar" aria-label="Navegación de SIGSO">
       <div class="sb-riel" id="sb-riel-caja">
         <div class="sb-riel__cab">
           <div class="plataforma-header__marca" title="SIGSO">
             <span class="sb-logo" aria-hidden="true">S</span>
-            <span class="sb-txt sb-logo__t">SIGSO</span>
+            <span class="sb-txt sb-logo__t">SIGSO<small>Control y gestión</small></span>
           </div>
         </div>
         <button type="button" class="sb-nueva" id="sb-accion" hidden></button>
         <nav class="sb-riel__mods" id="sb-riel" aria-label="Navegación principal"></nav>
-        <div class="sb-riel__pie">
-          <button type="button" class="sb-rb sb-expandir" id="btn-expandir-sidebar" aria-label="Ocultar el menú del área" aria-expanded="true" title="Ocultar el menú del área (Ctrl+B)">
-            <span class="sb-rb__ico" id="ico-expandir"></span><span class="sb-txt sb-rb__t" id="txt-expandir">Ocultar menú</span>
-          </button>
-          <!-- SIGSO v2, Módulo 9A: la campana vive en el marco. La llena notificaciones-vivas.js. -->
-          <div class="sb-campana"><button type="button" class="shell-campana js-shell-campana" hidden aria-label="Notificaciones"></button><span class="sb-txt sb-rb__t">Notificaciones</span></div>
-          <!-- Tu foto: perfil, modo oscuro, atajos y cerrar sesión. -->
-          <div class="plataforma-header__usuario">
-            <button type="button" class="plataforma-usuario sb-usuario" id="btn-menu-usuario"
-                    aria-haspopup="menu" aria-expanded="false" title="Tu cuenta">
-              <span class="plataforma-avatar" id="nav-avatar"></span>
-              <span class="sb-txt sb-usuario__t">
-                <b id="nav-nombre-usuario"></b><small id="nav-rol-usuario"></small>
-              </span>
-              <span id="nav-chevron" hidden></span>
-            </button>
-            <div class="plataforma-menu sb-menu sigso-oculto" id="menu-usuario" role="menu">
-              <div class="plataforma-menu__cab" id="menu-correos"></div>
-              <!-- "Mi perfil" abre el panel de perfil/foto (perfil-v2.js). -->
-              <button type="button" class="plataforma-menu__item" id="btn-mi-perfil" role="menuitem">
-                <span id="ico-perfil"></span> Mi perfil
-              </button>
-              <button type="button" class="plataforma-menu__item" id="btn-tema" role="menuitem" aria-label="Cambiar a modo oscuro">
-                <span id="ico-tema"></span> <span id="txt-tema">Modo oscuro</span>
-              </button>
-              <button type="button" class="plataforma-menu__item" id="btn-menu-manuales" role="menuitem">
-                <span id="ico-manuales"></span> Manuales de uso
-              </button>
-              <button type="button" class="plataforma-menu__item" id="btn-menu-atajos" role="menuitem">
-                <span id="ico-atajos"></span> Atajos de teclado
-              </button>
-              <button type="button" class="plataforma-menu__item" id="btn-logout" role="menuitem">
-                <span id="ico-salir"></span> Cerrar sesi&oacute;n
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="sb-panel-caja" id="sb-panel-caja">
-        <nav class="sb-panel" id="sb-panel" aria-label="Menú del área">
-          <!-- En el celular, volver de un área a la lista de áreas. -->
-          <button type="button" class="sb-volver" id="sb-volver" hidden></button>
-          <div class="sb-portada" id="sb-portada">
-            <div class="sb-portada__fila">
-              <div class="sb-panel__tit">
-                <strong id="sb-panel-titulo">Inicio</strong>
-                <small id="sb-panel-sub"></small>
-              </div>
-              <div class="sb-portada__acc">
-                <button type="button" class="sb-fijar sb-fijar--cab" id="sb-fijar-actual" hidden aria-pressed="false" aria-label="Agregar esta pantalla a tus atajos"></button>
-                <button type="button" class="plataforma-sidebar__colapsar" id="btn-colapsar-sidebar"
-                        aria-label="Ocultar el menú del área" aria-expanded="true" title="Ocultar el menú (Ctrl+B)">
-                  <span id="ico-colapsar"></span>
-                </button>
-              </div>
-            </div>
-            <div class="sb-estado" id="sb-panel-estado"></div>
-            <!-- Manuales de uso (2026-10-06): el paso a paso de este módulo (manual-v2.js). -->
-            <div class="sb-ayudas">
-              <button type="button" class="sb-manual" id="sb-manual" hidden></button>
-              <!-- Ejemplo completo del módulo con datos de demostración (hoy solo Hompy: ejemplos/hompy/). -->
-              <a class="sb-manual" id="sb-ejemplo" target="_blank" rel="noopener" hidden></a>
-            </div>
-          </div>
-          <!-- Filtra el menú del área. Ctrl+K sigue abriendo el buscador de todo SIGSO (el botón de la derecha). -->
-          <div class="sb-buscar" id="sb-buscar-caja">
-            <span class="sb-buscar__ico" id="ico-sb-buscar" aria-hidden="true"></span>
-            <input type="search" class="sb-buscar__input" id="sb-buscar" placeholder="Buscar" autocomplete="off" aria-label="Buscar en el menú">
-            <button type="button" class="shell-buscar" id="btn-shell-buscar" aria-label="Buscar en todo SIGSO (Ctrl+K)" title="Buscar en todo SIGSO (Ctrl+K)">
-              <span id="ico-shell-buscar" hidden></span><span class="shell-buscar__txt">Buscar en SIGSO</span><kbd>Ctrl K</kbd>
-            </button>
-          </div>
-          <div class="sb-panel__nav" id="nav-modulos"></div>
-        </nav>
       </div>
     </aside>
 
@@ -373,18 +300,59 @@
     </div>
 
     <div class="plataforma-main">
-      <div class="plataforma-topbar">
+      <div class="plataforma-topbar sx-top">
         <button type="button" class="plataforma-topbar__hamburguesa" id="btn-abrir-sidebar" aria-label="Abrir menú">
           <span id="ico-hamburguesa"></span>
         </button>
+        <button type="button" class="plataforma-sidebar__colapsar sx-top__btn" id="btn-colapsar-sidebar"
+                aria-label="Ocultar el menú" aria-expanded="true" title="Ocultar el menú (Ctrl+B)">
+          <span id="ico-colapsar"></span>
+        </button>
         <div class="plataforma-header__marca plataforma-topbar__marca">
-          <svg class="sigso-marca" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#14213D"></rect>
-            <text x="16" y="23" font-family="Arial, sans-serif" font-weight="700" font-size="20" fill="#fff" text-anchor="middle">S</text>
-          </svg>
+          <span class="sb-logo" aria-hidden="true">S</span>
           SIGSO
         </div>
-        <button type="button" class="shell-campana shell-campana--topbar js-shell-campana" hidden aria-label="Notificaciones"></button>
+        <div class="sx-top__buscar">
+            <button type="button" class="shell-buscar" id="btn-shell-buscar" aria-label="Buscar en todo SIGSO (Ctrl+K)" title="Buscar en todo SIGSO (Ctrl+K)">
+              <span id="ico-shell-buscar" hidden></span><span class="shell-buscar__txt">Buscar en SIGSO</span><kbd>Ctrl K</kbd>
+            </button>
+        </div>
+        <span class="sx-top__espacio"></span>
+        <div class="sx-top__acc">
+          <button type="button" class="sb-fijar sx-top__btn" id="sb-fijar-actual" hidden aria-pressed="false" aria-label="Agregar esta pantalla a tus atajos"></button>
+          <button type="button" class="sb-manual sx-top__btn sx-top__btn--txt" id="sb-manual" hidden></button>
+          <a class="sb-manual sx-top__btn sx-top__btn--txt" id="sb-ejemplo" target="_blank" rel="noopener" hidden></a>
+          <button type="button" class="shell-campana shell-campana--topbar js-shell-campana" hidden aria-label="Notificaciones"></button>
+        <div class="plataforma-header__usuario">
+          <button type="button" class="plataforma-usuario sb-usuario" id="btn-menu-usuario"
+                  aria-haspopup="menu" aria-expanded="false" title="Tu cuenta">
+            <span class="plataforma-avatar" id="nav-avatar"></span>
+            <span class="sb-txt sb-usuario__t">
+              <b id="nav-nombre-usuario"></b><small id="nav-rol-usuario"></small>
+            </span>
+            <span id="nav-chevron" hidden></span>
+          </button>
+          <div class="plataforma-menu sb-menu sigso-oculto" id="menu-usuario" role="menu">
+            <div class="plataforma-menu__cab" id="menu-correos"></div>
+            <!-- "Mi perfil" abre el panel de perfil/foto (perfil-v2.js). -->
+            <button type="button" class="plataforma-menu__item" id="btn-mi-perfil" role="menuitem">
+              <span id="ico-perfil"></span> Mi perfil
+            </button>
+            <button type="button" class="plataforma-menu__item" id="btn-tema" role="menuitem" aria-label="Cambiar a modo oscuro">
+              <span id="ico-tema"></span> <span id="txt-tema">Modo oscuro</span>
+            </button>
+            <button type="button" class="plataforma-menu__item" id="btn-menu-manuales" role="menuitem">
+              <span id="ico-manuales"></span> Manuales de uso
+            </button>
+            <button type="button" class="plataforma-menu__item" id="btn-menu-atajos" role="menuitem">
+              <span id="ico-atajos"></span> Atajos de teclado
+            </button>
+            <button type="button" class="plataforma-menu__item" id="btn-logout" role="menuitem">
+              <span id="ico-salir"></span> Cerrar sesi&oacute;n
+            </button>
+          </div>
+        </div>
+        </div>
       </div>
 
     <main class="sigso-contenido">

@@ -91,7 +91,7 @@
     podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' },
     // 2026-12-14: % de cumplimiento de jefaturas (cumplimiento-jefaturas-v2.js; reemplaza a Minutas).
     // Lo pinta cuenta.cumplimiento_jefaturas (personas del módulo, Director y administradores).
-    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento', descripcion: 'Compromisos y % de cumplimiento mensual de las jefaturas' }
+    cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento de jefaturas', descripcion: 'Compromisos y % de cumplimiento mensual de las jefaturas' }
   };
 
   // 2026-10-03: los DEPARTAMENTOS del organigrama, un módulo cada uno
@@ -651,23 +651,18 @@
   // 2026-10-05 (segunda versión de la barra): llave nueva para que todos vean
   // una vez cómo se lee la barra con nombres, colores y secciones.
   // 2026-10-06 (barra «Bloques»): llave nueva, todos ven una vez cómo se lee la barra nueva.
-  var LLAVE_TOUR = 'sigso_tour_barra_3'; // ojo: una llave terminada en _v2 la borra la limpieza de abajo (preferencias de la versión clásica)
+  // 2026-12-16 (molde GDE): llave nueva, todos ven una vez la barra de una columna.
+  var LLAVE_TOUR = 'sigso_tour_gde_1'; // ojo: una llave terminada en _v2 la borra la limpieza de abajo (preferencias de la versión clásica)
   var LLAVE_TOUR_ANTERIOR = 'sigso_tour_visto';
   var TOUR_PASOS = [
     { selector: '#plataforma-sidebar .plataforma-header__marca', titulo: 'Bienvenido a SIGSO',
       texto: 'Este es tu panel: desde aquí llegas a todo lo que tu cuenta puede ver.' },
-    { selector: '#sb-riel', titulo: 'Tus áreas, a la izquierda',
-      texto: 'Pasa el mouse por los íconos y se despliegan con su nombre completo y cuánto te espera: rojo, atrasado; ámbar, para hoy.' },
-    { selector: '#sb-portada', titulo: 'El área abierta',
-      texto: 'Su nombre, para qué sirve y cuánto tiene atrasado. Con la estrella dejas la pantalla en tus atajos de Inicio.' },
-    { selector: '#nav-modulos', titulo: 'El menú, en bloques',
-      texto: 'Cada tarjeta es un módulo: ábrela y aparecen sus secciones. Si una sección tiene más, se abre su bandeja. Solo queda abierta una a la vez.' },
-    { selector: '#sb-buscar-caja', titulo: 'Busca en el área o en todo SIGSO',
-      texto: 'Escribe para filtrar el menú del área. Con Ctrl+K (Cmd+K en Mac) buscas en todo SIGSO, incluso una solicitud por su número.' },
-    { selector: '#plataforma-sidebar .js-shell-campana', titulo: 'Tus avisos',
-      texto: 'Lo que requiere tu atención llega aquí: asignaciones, novedades por leer y cambios en tus solicitudes.' },
-    { selector: '#btn-menu-usuario', titulo: 'Tu cuenta',
-      texto: 'Tu perfil y foto, el modo oscuro, los atajos de teclado y cerrar sesión. Con Ctrl+B ocultas o muestras el menú del área.' }
+    { selector: '#sb-riel', titulo: 'Tus módulos, ordenados por grupo',
+      texto: 'Mi espacio, Gestión, Áreas, Comunicación y Sistema. El módulo abierto muestra su menú debajo; los números te dicen cuánto te espera: rojo, atrasado; ámbar, para hoy.' },
+    { selector: '#btn-shell-buscar', titulo: 'Busca en todo SIGSO',
+      texto: 'Con Ctrl+K (Cmd+K en Mac) saltas a cualquier pantalla, o a una solicitud por su número.' },
+    { selector: '#btn-menu-usuario', titulo: 'Tu cuenta y tus avisos',
+      texto: 'Arriba a la derecha: tus avisos, tu perfil, el modo oscuro y cerrar sesión. Con Ctrl+B ocultas o muestras el menú.' }
   ];
   var tourPasoActual_ = 0;
 
@@ -676,10 +671,10 @@
     try { visto = localStorage.getItem(LLAVE_TOUR) === '1'; } catch (err) { visto = true; }
     if (visto || window.innerWidth <= UMBRAL_ANGOSTO) return;
     var conocia = false;
-    try { conocia = localStorage.getItem(LLAVE_TOUR_ANTERIOR) === '1' || localStorage.getItem('sigso_tour_barra_v1') === '1' || localStorage.getItem('sigso_tour_barra_2') === '1'; } catch (err) { conocia = false; }
+    try { conocia = localStorage.getItem(LLAVE_TOUR_ANTERIOR) === '1' || localStorage.getItem('sigso_tour_barra_v1') === '1' || localStorage.getItem('sigso_tour_barra_2') === '1' || localStorage.getItem('sigso_tour_barra_3') === '1'; } catch (err) { conocia = false; }
     if (conocia) {
-      TOUR_PASOS[0] = { selector: '#plataforma-sidebar .plataforma-header__marca', titulo: 'Tu barra lateral, renovada',
-        texto: 'La barra cambió: íconos que se despliegan al pasar el mouse y un menú en bloques que se abre de a uno. Te muestro lo nuevo en unos pasos.' };
+      TOUR_PASOS[0] = { selector: '#plataforma-sidebar .plataforma-header__marca', titulo: 'SIGSO, renovado',
+        texto: 'Nuevo color y una barra de una sola columna: cada módulo abre su menú debajo, y arriba quedan el buscador, tus avisos y tu cuenta. Te muestro lo nuevo en unos pasos.' };
     }
     tourPasoActual_ = 0;
     mostrarPasoTour_();
@@ -971,7 +966,7 @@
     function aplicarColapso_(colapsado) {
       sidebar.classList.toggle('plataforma-sidebar--colapsado', colapsado);
       cerrarFlotante_();
-      var texto = colapsado ? 'Mostrar el menú del área' : 'Ocultar el menú del área';
+      var texto = colapsado ? 'Mostrar el menú' : 'Ocultar el menú';
       [btnColapsar, btnExpandir].forEach(function (b) {
         if (!b) return;
         b.setAttribute('aria-expanded', String(!colapsado));
@@ -1418,11 +1413,17 @@
   // olvidar clasificarlo nunca puede hacerlo desaparecer del menu.
   // 2026-10-06 (barra «Bloques»): tres grupos. «Mis solicitudes» y «Pausas
   // activas» salen del riel y viven en el panel de Inicio (FUERA_DEL_RIEL).
+  // 2026-12-16 (molde GDE, decisión D3): Inicio arriba solo, y cinco familias
+  // por lo que la persona hace: su espacio, la gestión transversal, su área,
+  // la comunicación del grupo y el sistema.
   var GRUPOS_SIDEBAR = [
-    { titulo: 'Mi espacio', modulos: ['home', 'novedades', 'mi_trabajo', 'bandeja', 'oficina', 'biblioteca'] },
+    { titulo: '', modulos: ['home'] },
+    { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'bandeja', 'novedades'] },
+    { titulo: 'Gestión', modulos: ['cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'gerencia', 'jefatura', 'pausas_coordinacion'] },
     // Cada persona ve solo su(s) área(s); el orden es el del organigrama.
-    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.concat(['cumplimiento_jefaturas', 'hompy', 'podcast', 'proyectos', 'jefatura', 'gerencia', 'pausas_coordinacion', 'calidad']) },
-    { titulo: 'Sistema', modulos: ['administracion', 'portal_clientes'] }
+    { titulo: 'Áreas', modulos: IDS_DEPARTAMENTO.slice() },
+    { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
+    { titulo: 'Sistema', modulos: ['finanzas', 'credenciales', 'portal_clientes', 'administracion'] }
   ];
   var FUERA_DEL_RIEL = ['mis_solicitudes', 'pausas'];
 

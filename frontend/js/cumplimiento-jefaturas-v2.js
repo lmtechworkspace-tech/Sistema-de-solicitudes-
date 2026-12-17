@@ -119,7 +119,10 @@
       var act = !detalle_ && v.id === vista_;
       return '<button type="button" class="ct-pest__b js-cj-vista' + (act ? ' is-activa' : '') + '" data-id="' + v.id + '"' + (act ? ' aria-current="page"' : '') + '>' + esc(v.texto) + '</button>';
     }).join('') + '</nav>';
-    c.innerHTML = '<div class="ct"><header class="ct-cab"><div><h1>' + esc(titulo) + '</h1>' + (sub ? '<p class="ct-sub">' + sub + '</p>' : '') + '</div>' +
+    // 2026-12-16 (molde GDE): franja de título con la ruta; acciones a la derecha.
+    var migas = '<nav class="gde-migas" aria-label="Ruta"><span>Gestión</span>' + U.ico('derecha', 12) + '<span>Cumplimiento de jefaturas</span>' +
+      (detalle_ ? U.ico('derecha', 12) + '<span>Ficha</span>' : '') + '</nav>';
+    c.innerHTML = '<div class="ct ct--gde"><header class="ct-cab gde-banda"><div>' + migas + '<h1>' + esc(titulo) + '</h1>' + (sub ? '<p class="ct-sub">' + sub + '</p>' : '') + '</div>' +
       '<div class="ct-cab__acc">' + (acciones || '') + '</div></header>' + pest + '<div class="ct-cuerpo">' + cuerpo + '</div></div>';
   }
   function cargando(titulo) { marco(titulo, '', '', '<div class="ct-cargando">' + U.esqueleto('tabla', 6) + '</div>'); }
@@ -243,11 +246,21 @@
         var x = a.sin_medicion ? 1000 : a.pct_total_mostrado, y = b.sin_medicion ? 1000 : b.pct_total_mostrado;
         return x - y || ((b.tareas || {}).atrasadas || 0) - ((a.tareas || {}).atrasadas || 0);
       });
-      var kpis = '<div class="ct-kpis">' +
-        '<div class="ct-kpi ct-kpi--ok"><b>' + (n.q_cumplidas || 0) + '<small> de ' + (n.q_total || 0) + '</small></b><span>Cumplidas de las que vencen en el mes</span></div>' +
-        '<div class="ct-kpi ct-kpi--mal"><b>' + (n.q_atrasadas || 0) + '</b><span>Vencieron sin cumplirse</span></div>' +
-        '<div class="ct-kpi"><b>' + (n.vencen_semana || 0) + '</b><span>Vencen en los próximos 7 días</span></div>' +
-        '<div class="ct-kpi"><b>' + (n.sin_fecha || 0) + '</b><span>Sin fecha: hay que ponérsela</span></div></div>';
+      // 2026-12-16 (molde GDE): cuatro cifras con borde de color; la primera es el % promedio de las jefaturas con su barra.
+      var medidas = filas.filter(function (x) { return !x.sin_medicion && x.pct_total_mostrado !== null && x.pct_total_mostrado !== undefined; });
+      var prom = medidas.length ? medidas.reduce(function (a, x) { return a + Number(x.pct_total_mostrado); }, 0) / medidas.length : null;
+      var u = umbrales();
+      var semProm = prom === null ? 'sin_medicion' : prom >= u.verde ? 'verde' : prom >= u.amarillo ? 'amarillo' : 'rojo';
+      var kpis = '<div class="gk-fila">' +
+        gk({ tono: tonoGk(semProm), icono: 'diana', etiqueta: 'Cumplimiento promedio', valor: prom === null ? '—' : Math.round(prom), unidad: prom === null ? '' : '%',
+          sub: medidas.length ? 'de ' + plural(medidas.length, 'jefatura medida', 'jefaturas medidas') + ' · ' + PALABRA[semProm] : 'aún no vence nada este mes', barra: prom }) +
+        gk({ tono: 'ok', icono: 'check', etiqueta: 'Cumplidas del mes', valor: n.q_cumplidas || 0, unidad: 'de ' + (n.q_total || 0), sub: 'de las que vencen en ' + nombreMes(d.periodo) }) +
+        gk({ tono: (n.q_atrasadas ? 'mal' : 'sin'), icono: 'alerta', etiqueta: 'Vencidas sin cumplir', valor: n.q_atrasadas || 0, sub: n.q_atrasadas ? 'hay que revisarlas en la reunión' : 'nada vencido' }) +
+        gk({ tono: 'ojo', icono: 'calendario', etiqueta: 'Vencen en 7 días', valor: n.vencen_semana || 0, sub: (n.sin_fecha || 0) + ' sin fecha: hay que ponérsela' }) +
+      '</div>';
+      var grafico = medidas.length || filas.length ? hoja({ titulo: 'Cumplimiento por jefatura', sub: nombreMes(d.periodo) + '. Haz clic en una barra para ver sus tareas.',
+        accion: '<span class="gde-chip gde-chip--ok">Meta ≥ ' + u.verde + ' %</span><span class="gde-chip gde-chip--ojo">Mínimo ' + u.amarillo + ' %</span>',
+        cuerpo: graficoJefaturas(filas, u) }) : '';
       var lista = filas.length ? filas.map(function (x) {
         var c = x.tareas || { total: 0, cumplidas: 0, atrasadas: 0, por_venir: 0, sin_fecha: 0 };
         var estado = c.atrasadas ? '<span class="ct-estado ct-estado--mal">' + plural(c.atrasadas, 'atrasada', 'atrasadas') + '</span>' :
@@ -263,9 +276,40 @@
       var aviso = d.publicable === false ? '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div><b>No cuadra:</b> ' + esc((d.errores || []).join(' · ')) + '. Las jefaturas no lo ven hasta corregirlo.</div></div>' : '';
       marco('Resumen para la reunión', (d.provisional ? 'Mes en curso: el % sube a medida que se cumplen las tareas del mes.' : 'Mes cerrado: los resultados quedaron congelados.') + ' Arriba, lo que hay que revisar.',
         navegadorMes() + botonAgregar(),
-        aviso + kpis + hoja({ titulo: 'Por jefatura', sub: 'de menor a mayor %. Haz clic en una persona para ver sus tareas.', cuerpo: '<div class="ct-filas">' + lista + '</div>' }) +
+        aviso + kpis + grafico + hoja({ titulo: 'Detalle por jefatura', sub: 'de menor a mayor %. Haz clic en una persona para ver sus tareas.', clase: 'ct-card--tabla',
+          accion: U.boton({ texto: 'Imprimir', icono: 'imprimir', variante: 'secundario', sm: true, clase: 'js-cj-imprimir' }),
+          cuerpo: '<div class="ct-filas ct-filas--tabla"><div class="ct-tabla-cab" aria-hidden="true"><span>Jefatura</span><span>% del mes</span><span>Tareas del mes</span><span>Estado</span><span></span></div>' + lista + '</div>' }) +
         '<p class="ct-regla">' + U.ico('info', 14) + ' ' + REGLA_MES + ' Si la persona tiene equipo, el de su gente también suma.</p>');
     });
+  }
+  // ---- molde GDE (2026-12-16): cifra con borde de color y gráfico de barras por jefatura
+  function umbrales() {
+    var s = (ini_ && ini_.config && ini_.config.semaforo) || {};
+    return { verde: Number(s.verde_desde) || 90, amarillo: Number(s.amarillo_desde) || 70 };
+  }
+  function tonoGk(sem) { return sem === 'verde' ? 'ok' : sem === 'amarillo' ? 'ojo' : sem === 'rojo' ? 'mal' : 'pri'; }
+  function gk(o) {
+    var b = o.barra === null || o.barra === undefined ? '' : '<span class="gk__barra"><i style="width:' + Math.max(0, Math.min(100, o.barra)) + '%"></i></span>';
+    return '<div class="gk gk--' + o.tono + '"><div class="gk__txt"><span class="gk__et">' + esc(o.etiqueta) + '</span>' +
+      '<b class="gk__val">' + esc(o.valor) + (o.unidad ? '<small>' + esc(o.unidad) + '</small>' : '') + '</b>' +
+      (o.sub ? '<span class="gk__sub">' + esc(o.sub) + '</span>' : '') + b + '</div>' +
+      '<span class="gk__ico" aria-hidden="true">' + U.ico(o.icono, 22) + '</span></div>';
+  }
+  function graficoJefaturas(filas, u) {
+    var cols = filas.map(function (x) {
+      var p = x.sin_medicion ? null : x.pct_total_mostrado;
+      var sem = p === null || p === undefined ? 'sin' : p >= u.verde ? 'ok' : p >= u.amarillo ? 'ojo' : 'mal';
+      var nombre = String(x.nombre || '').split(' ');
+      return '<button type="button" class="gg-col js-cj-detalle" data-email="' + esc(x.persona_id) + '" title="' + esc(x.nombre + ': ' + (p === null || p === undefined ? 'sin medición' : Math.round(p) + ' %')) + '">' +
+        '<span class="gg-col__area"><span class="gg-col__v">' + (p === null || p === undefined ? '—' : Math.round(p) + '%') + '</span>' +
+        '<i class="gg-col__b gg-col__b--' + sem + '" style="height:' + (p === null || p === undefined ? 0 : Math.max(1.5, Math.min(100, p))) + '%"></i></span>' +
+        '<span class="gg-col__n">' + esc(nombre[0]) + (nombre[1] ? ' ' + esc(nombre[1].charAt(0)) + '.' : '') + '</span></button>';
+    }).join('');
+    var linea = function (v, cls, txt) { return '<span class="gg-linea gg-linea--' + cls + '" style="bottom:' + v + '%"><em>' + txt + '</em></span>'; };
+    return '<div class="gg" role="img" aria-label="' + esc(filas.map(function (x) { return x.nombre + ' ' + (x.sin_medicion ? 'sin medición' : Math.round(x.pct_total_mostrado) + ' %'); }).join(', ')) + '">' +
+      '<div class="gg-eje" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>' +
+      '<div class="gg-plano">' + linea(u.verde, 'meta', 'Meta') + linea(u.amarillo, 'min', 'Mínimo') +
+        '<div class="gg-cols" style="--n:' + Math.max(filas.length, 1) + '">' + cols + '</div></div></div>';
   }
   var REGLA_MES = 'Cómo se calcula el %: entra todo lo que vence en el mes. Cumplida a tiempo vale 100, con atraso 50, y lo que sigue sin cumplirse (pendiente o vencido) vale 0. Es lo cumplido sobre lo del mes, como el avance de una minuta; lo de los meses siguientes cuenta en su mes.';
   // Barra y leyenda de lo del MES (lo mismo que mide el %).
@@ -952,6 +996,7 @@
     if (ev.target.closest('.js-cj-volver')) { detalle_ = ''; pintar(); return; }
     if (ev.target.closest('.js-cj-imprimir')) { window.print(); return; }
     if (ev.target.closest('.js-cj-exportar')) { exportarPlanilla(); return; }
+    if (ev.target.closest('.js-cj-imprimir')) { window.print(); return; }
     if (ev.target.closest('.js-cj-config-nueva')) { formConfig(); return; }
     if ((b = ev.target.closest('.js-cj-config-aprobar'))) {
       var btnCfg = b;
