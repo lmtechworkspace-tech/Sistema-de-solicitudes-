@@ -33,6 +33,9 @@
     envios: { titulo: 'Mis envíos', sub: 'Lo que compartiste, a quién y cuándo: para hacer seguimiento o reenviarlo.' },
     catalogo: { titulo: 'Catálogo', sub: 'Ordena el material: códigos, links, estado y qué es obligatorio.' },
     avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' },
+    // 17-12 (U2): filtro de aprobación (backend/logica/bibliotecaRevision.js).
+    porrevisar: { titulo: 'Por revisar', sub: 'Cada video nuevo y cada versión nueva se revisa aquí antes de quedar disponible para todos.' },
+    revisores: { titulo: 'Revisión de videos', sub: 'Quiénes revisan los videos antes de publicarlos. Deben aprobar todos; una observación lo devuelve a quien lo subió.' },
     permisos: { titulo: '¿Quién ve qué?', sub: 'Decide qué material ve cada persona. Lo interno, si no decides otra cosa, solo lo ve administración.' },
     // Evaluaciones y certificados (2026-12-08, backend/logica/bibliotecaEvaluaciones.js).
     certificados: { titulo: 'Mis capacitaciones', sub: 'Mira el video, rinde su evaluación y descarga tu certificado de Gestión Integral.' },
@@ -59,7 +62,7 @@
     cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Clientes y plataformas · Clientes' }
   };
   // Vistas que solo ve quien administra la Biblioteca.
-  var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones'];
+  var SOLO_ADMIN = ['catalogo', 'avance', 'permisos', 'evaluaciones', 'revisores'];
   // Vistas del Departamento de Plataformas: su equipo, quien administra y Gerencia (solo ve).
   var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte', 'hoyplat', 'checklist', 'reporteplat', 'equipoform', 'midia', 'bandejaped', 'nuevopedido', 'mispedidos', 'tipospedido', 'formplat', 'matrizform', 'cursosplat'];
   // Pedidos: cualquier persona de SIGSO pide y sigue lo suyo; lo demás es del departamento.
@@ -158,12 +161,15 @@
     { id: 'clientesplat', nombre: 'Clientes', icono: 'empresa', descripcion: 'En qué va cada cliente', vistas: [['plataformas', 'Traspaso'], ['checklist', 'Módulos'], ['cruce', 'Cruce de listas']] },
     { id: 'capacitaciones', nombre: 'Capacitaciones', icono: 'equipo', descripcion: 'Qué capacitaciones hay y quién asistió', vistas: [['capacitaciones', 'Capacitaciones']] },
     { id: 'soporte', nombre: 'Soporte', icono: 'comentario', descripcion: 'Qué consultas faltan por responder', vistas: [['soporte', 'Soporte']] },
-    { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Qué le envío a este cliente', vistas: [['clientes', 'Para clientes'], ['interno', 'Material interno'], ['queenvio', '¿Qué envío?'], ['envios', 'Mis envíos']] },
+    { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Qué le envío a este cliente', vistas: [['clientes', 'Para clientes'], ['interno', 'Material interno'], ['queenvio', '¿Qué envío?'], ['envios', 'Mis envíos'], ['porrevisar', 'Por revisar']] },
     { id: 'equipo', nombre: 'Equipo', icono: 'medalla', descripcion: 'Cómo va la formación del equipo', vistas: [['matrizform', 'Por plataforma'], ['equipoform', 'Formación del equipo'], ['practicantes', 'Practicantes'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones']] },
     { id: 'miformacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción y tus certificados', propia: true, vistas: [['induccion', 'Mi inducción'], ['formplat', 'Por plataforma'], ['certificados', 'Mis capacitaciones']] },
-    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['tipospedido', 'Tipos y plazos'], ['cursosplat', 'Cursos'], ['catalogo', 'Catálogo'], ['permisos', '¿Quién ve qué?']] }
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['tipospedido', 'Tipos y plazos'], ['cursosplat', 'Cursos'], ['catalogo', 'Catálogo'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
   ];
-  function vistaVisible(llave) { return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
+  // «Por revisar»: quien administra, los revisores y quien tiene un video suyo observado.
+  function veRevision() { var r = datos_ && datos_.revision; return admin() || !!(r && (r.soy_revisor || r.observadas)); }
+  function pendRevision() { var r = datos_ && datos_.revision; return r ? (r.pendientes || 0) + (r.observadas || 0) : 0; }
+  function vistaVisible(llave) { if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
   function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
   function areaDe(v) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i]; return AREAS.filter(function (a) { return a.id === 'material'; })[0]; }
   // La última vista abierta de cada área: volver a una pestaña deja la vista como estaba.
@@ -183,6 +189,7 @@
             var it = { id: v[0], nombre: v[1] };
             var pend = v[0] === 'bandejaped' && window.SigsoPlatPedidos ? SigsoPlatPedidos.pendientes(ped_) : null;
             if (pend && pend.n) { it.badge = pend.n; it.tono = pend.tono; }
+            if (v[0] === 'porrevisar' && pendRevision()) { it.badge = pendRevision(); it.tono = 'alerta'; }
             return it;
           }) };
       }),
@@ -219,7 +226,7 @@
   // servidor lo que falta o lo que tiene más de un rato. «Actualizar» y cualquier
   // cambio (guardar, importar, permisos) sí traen todo de nuevo (cargar).
   var datosEn_ = 0, extraEn_ = {};
-  var EXTRA = { avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
+  var EXTRA = { porrevisar: ['getRevisionesBiblioteca', {}], revisores: ['getRevisoresBiblioteca', {}], avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
     certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}],
     plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}],
     capacitaciones: ['getCapacitacionesPlataformas', {}], soporte: ['getSoportePlataformas', {}],
@@ -229,7 +236,8 @@
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
-    if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
+    if (v === 'porrevisar') rev_ = d; else if (v === 'revisores') { revisores_ = d; revEdit_ = null; }
+    else if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
     else if (v === 'certificados') misCerts_ = d; else if (v === 'evaluaciones') resultados_ = d;
     else if (esPed(v)) { guardarPed(d); return; }
     else if (esCur(v)) cur_[v] = d;
@@ -248,7 +256,7 @@
     PEDIDOS.forEach(function (v) { extraEn_[v] = Date.now(); });
     if (window.SigsoPlatPedidos && JSON.stringify(SigsoPlatPedidos.pendientes(ped_)) !== antes) registrarArbol();
   }
-  function tieneExtra(v) { return esPlat(v) ? !!datPlat(v) : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
+  function tieneExtra(v) { return esPlat(v) ? !!datPlat(v) : v === 'porrevisar' ? !!rev_ : v === 'revisores' ? !!revisores_ : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
   function mostrarVista() {
     if (!datos_ || !document.getElementById('biblioteca-v2')) { cargar(false); return; }
     pintar(true);
@@ -272,6 +280,8 @@
     if (!silencioso || !datos_) c.innerHTML = '<div class="sx2-pagina">' + cabecera() + U.esqueleto('kpis', 3) + U.esqueleto('tabla', 6) + '</div>';
     var pedidos = [api('getBiblioteca', {})];
     if (vista_ === 'avance') pedidos.push(api('getAvanceBiblioteca', { dias: 90 }));
+    if (vista_ === 'porrevisar') pedidos.push(api('getRevisionesBiblioteca', {}));
+    if (vista_ === 'revisores') pedidos.push(api('getRevisoresBiblioteca', {}));
     if (vista_ === 'envios') pedidos.push(api('getMisEnviosBiblioteca', {}));
     if (vista_ === 'permisos') pedidos.push(api('getPermisosBiblioteca', {}));
     if (vista_ === 'certificados') pedidos.push(api('getMisCertificadosBiblioteca', {}));
@@ -284,11 +294,12 @@
           texto: (r[0] && r[0].message) || 'Inténtalo de nuevo.', accion: U.boton({ texto: 'Reintentar', icono: 'tendencia', clase: 'js-bb-recargar' }) }) }) + '</div>';
         return;
       }
-      var antes = admin() + '|' + vePlat();
+      var antes = admin() + '|' + vePlat() + '|' + veRevision() + '|' + pendRevision();
       datos_ = r[0].data;
       datosEn_ = Date.now();
-      if (antes !== admin() + '|' + vePlat()) registrarArbol();
+      if (antes !== admin() + '|' + vePlat() + '|' + veRevision() + '|' + pendRevision()) registrarArbol();
       if (SOLO_ADMIN.indexOf(vista_) !== -1 && !admin()) vista_ = 'clientes';
+      if (vista_ === 'porrevisar' && !veRevision()) vista_ = 'clientes';
       if (soloEquipo(vista_) && !vePlat()) { vista_ = 'clientes'; r.length = 1; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_); }
       // Al entrar al módulo sin una vista pedida, el equipo de Plataformas parte en «Hoy».
       if (porDefecto_) {
@@ -304,7 +315,7 @@
     if (!c || !datos_) return;
     var y = window.scrollY;
     var cuerpo = esPlat(vista_) ? (modPlat(vista_) ? modPlat(vista_).html(vista_, datPlat(vista_)) : '') : vista_ === 'certificados' ? vistaCertificados() : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
-      vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : (ambito_ = vista_ === 'interno' ? 'interno' : 'clientes', vistaExplorar());
+      vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'avance' ? vistaAvance() : vista_ === 'porrevisar' ? vistaPorRevisar() : vista_ === 'revisores' ? vistaRevisores() : (ambito_ = vista_ === 'interno' ? 'interno' : 'clientes', vistaExplorar());
     c.innerHTML = '<div class="sx2-pagina bb">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
     if (silencioso) { c.querySelectorAll('.sx2-entra').forEach(function (el) { el.style.animation = 'none'; }); window.scrollTo(0, y); }
     U.animar(c);
@@ -367,7 +378,9 @@
               (capsulasDe(m).length ? '<span class="bb-chip bb-chip--fam">+' + capsulasDe(m).length + ' cápsulas</span>' : '')) +
           '<span class="bb-chip bb-chip--ver" title="' + (m.version > 1 ? 'Tiene ' + m.version + ' versiones; esta es la más actualizada' : 'Única versión') + '">v' + (m.version || 1) + '</span>' +
           (exclusivo ? '<span class="bb-chip bb-chip--excl">' + U.esc(m.grupo) + '</span>' : '') +
-          (m.estado !== 'VIGENTE' && m.estado !== 'INTERNO' ? U.badge(est[0], est[1]) : '') + (m.reciente ? U.badge('Nuevo', 'alerta') : '') +
+          (m.en_revision ? U.badge(m.en_revision === 'OBSERVADO' ? 'Observado' : 'En revisión', m.en_revision === 'OBSERVADO' ? 'critico' : 'alerta') : '') +
+          (m.version_en_revision ? U.badge('Versión ' + m.version_en_revision.numero + ' en revisión', 'alerta') : '') +
+          (m.estado !== 'VIGENTE' && m.estado !== 'INTERNO' ? U.badge(est[0], est[1]) : '') + (m.reciente && !m.en_revision ? U.badge('Nuevo', 'alerta') : '') +
           (m.obligatorio ? U.badge('Inducción', 'info') : '') +
           (m.evaluacion ? (m.evaluacion.aprobada ? U.badge('Certificado', 'ok') : U.badge('Con evaluación', 'info')) : '') + '</div>' +
         '<h3 class="bb-tarjeta__titulo">' + U.esc(m.titulo) + '</h3>' +
@@ -972,6 +985,267 @@
     });
   }
 
+  // --- U2 (17-12): filtro de aprobación ----------------------------------------------------
+  // «Por revisar»: cada video nuevo o versión nueva con sus revisores, comentarios con el
+  // minuto, aprobar u observar. «Revisión de videos» (Configuración): quiénes revisan.
+  var rev_ = null, revisores_ = null, revEdit_ = null, revVideo_ = {};
+  var EST_REV = { EN_REVISION: ['En revisión', 'alerta'], OBSERVADO: ['Observado: falta corregir', 'critico'], APROBADO: ['Publicado', 'ok'], DESCARTADO: ['Descartado', 'neutro'] };
+  var NOTA_REV = { COMENTARIO: 'comentó', APROBADO: 'aprobó', OBSERVADO: 'observó', REENVIADO: 'lo corrigió y lo reenvió', APROBADO_ADM: 'aprobó en lugar de ' };
+  function fechaHoraRev(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return d.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  function diaRev(dia) {
+    var p = String(dia || '').split('-');
+    return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' }) : '';
+  }
+  function tarjetaRev(r, i) {
+    var est = EST_REV[r.estado] || EST_REV.EN_REVISION;
+    var abierta = r.estado === 'EN_REVISION' || r.estado === 'OBSERVADO';
+    var id = U.esc(r.revision_id);
+    var meta = 'Lo subió ' + r.subido_por + ' · ' + (r.estado === 'EN_REVISION' ? 'revisar a más tardar el ' + diaRev(r.plazo)
+      : r.estado === 'OBSERVADO' ? 'esperando que lo corrijan' : r.estado === 'APROBADO' ? 'publicado el ' + fechaHoraRev(r.cerrado_en) : 'descartado el ' + fechaHoraRev(r.cerrado_en));
+    var quienes = (r.revisores || []).map(function (x) {
+      var txt = x.estado === 'APROBADO' ? (x.por_adm ? 'aprobado por ' + x.quien : 'aprobó') : x.estado === 'OBSERVADO' ? 'observó' : 'falta';
+      return '<li class="bb-rev__quien bb-rev__quien--' + x.estado.toLowerCase() + '">' +
+        U.ico(x.estado === 'APROBADO' ? 'check' : x.estado === 'OBSERVADO' ? 'alerta' : 'reloj', 13) +
+        '<span class="bb-rev__nombre">' + U.esc(x.nombre) + '</span><span class="bb-rev__dice">' + U.esc(txt) + '</span>' +
+        (r.puedo.aprobar_en_lugar && x.estado === 'PENDIENTE' ? U.boton({ texto: 'Aprobar en su lugar', sm: true, variante: 'fantasma', clase: 'js-bb-rev-lugar', datos: { email: x.email, nombre: x.nombre } }) : '') +
+      '</li>';
+    }).join('');
+    var notas = (r.notas || []).length ? '<ol class="bb-rev__notas">' + r.notas.map(function (n) {
+      return '<li class="bb-rev__nota bb-rev__nota--' + String(n.tipo).toLowerCase() + '"><div class="bb-rev__nota-cab"><strong>' + U.esc(n.persona) + '</strong> ' +
+        U.esc((NOTA_REV[n.tipo] || '') + (n.tipo === 'APROBADO_ADM' ? n.en_lugar_de : '')) +
+        (n.minuto ? '<span class="bb-rev__min" title="Minuto del video">' + U.ico('reloj', 11) + ' ' + U.esc(n.minuto) + '</span>' : '') +
+        '<span class="sx2-tenue"> · ' + U.esc(fechaHoraRev(n.fecha)) + (r.ronda > 1 ? ' · ronda ' + n.ronda : '') + '</span></div>' +
+        (n.texto ? '<p>' + U.esc(n.texto) + '</p>' : '') + '</li>';
+    }).join('') + '</ol>' : '';
+    var yaRevisan = (r.revisores || []).map(function (x) { return x.email; });
+    var personas = (rev_.personas || []).filter(function (p) { return yaRevisan.indexOf(p.email) === -1; });
+    var form = abierta ? '<div class="bb-rev__form">' +
+        '<div class="bb-rev__campos"><label class="bb-rev__minuto"><span>Minuto</span><input class="sx2-input js-bb-rev-minuto" placeholder="0:45" maxlength="8" inputmode="numeric" /></label>' +
+        '<label class="bb-rev__texto"><span>' + (r.puedo.decidir ? 'Comentario (obligatorio para observar)' : 'Comentario') + '</span><textarea class="sx2-input js-bb-rev-texto" rows="2" placeholder="' +
+          (r.puedo.decidir ? 'Ej.: en 0:45 dice RLD y es GDE' : r.puedo.reenviar ? 'Ej.: corregido el logo del minuto 0:45' : 'Escribe aquí') + '"></textarea></label></div>' +
+        '<div class="bb-rev__acciones">' +
+          U.boton({ texto: 'Comentar', sm: true, variante: 'fantasma', clase: 'js-bb-rev-comentar' }) +
+          (r.puedo.decidir ? U.boton({ texto: 'Observar', icono: 'alerta', sm: true, variante: 'secundario', clase: 'js-bb-rev-observar' }) +
+            U.boton({ texto: 'Aprobar', icono: 'check', sm: true, variante: 'primario', clase: 'js-bb-rev-aprobar' }) : '') +
+          (r.puedo.reenviar ? U.boton({ texto: 'Reenviar corregido', icono: 'subir', sm: true, variante: 'primario', clase: 'js-bb-rev-reenviar' }) : '') +
+        '</div></div>' : '';
+    var adminRev = abierta && (r.puedo.sumar || r.puedo.descartar) ? '<div class="bb-rev__admin">' +
+        (r.puedo.sumar && personas.length ? '<select class="sx2-input js-bb-rev-persona" aria-label="Sumar un revisor a este video"><option value="">Sumar un revisor a este video…</option>' +
+          personas.map(function (p) { return '<option value="' + U.esc(p.email) + '">' + U.esc(p.nombre + (p.cargo ? ' · ' + p.cargo : '')) + '</option>'; }).join('') + '</select>' +
+          U.boton({ texto: 'Sumar', sm: true, variante: 'fantasma', clase: 'js-bb-rev-sumar' }) : '') +
+        '<span style="flex:1"></span>' +
+        (r.puedo.descartar ? U.boton({ texto: r.tipo === 'VERSION' ? 'Descartar esta versión' : 'Descartar el video', icono: 'basura', sm: true, variante: 'fantasma', clase: 'js-bb-rev-descartar' }) : '') +
+      '</div>' : '';
+    return '<article class="sx2-card bb-rev sx2-entra' + (r.puedo.decidir ? ' bb-rev--mia' : '') + '" style="--i:' + Math.min((i || 0) + 2, 9) + '" data-rev="' + id + '">' +
+      '<div class="bb-rev__cab"><div class="bb-tarjeta__chips">' +
+        '<span class="bb-marca bb-marca--' + (COLOR_EMPRESA[r.empresa] || 'int') + '">' + U.esc(r.empresa || 'Interno') + '</span>' +
+        '<span class="bb-chip">' + U.esc(r.codigo) + '</span>' +
+        '<span class="bb-chip' + (r.tipo === 'VERSION' ? ' bb-chip--ver' : '') + '">' + (r.tipo === 'VERSION' ? 'Versión ' + U.esc(r.version_numero) : 'Video nuevo') + '</span>' +
+        U.badge(est[0], est[1]) + (r.vencida ? U.badge('Plazo cumplido', 'critico') : '') + (r.ronda > 1 && abierta ? '<span class="bb-chip">Ronda ' + r.ronda + '</span>' : '') +
+      '</div>' +
+      '<h3 class="bb-rev__titulo">' + U.esc(r.titulo) + (r.duracion ? ' <span class="sx2-tenue">· ' + U.esc(r.duracion) + '</span>' : '') + '</h3>' +
+      '<p class="bb-rev__meta">' + U.esc(meta) + '</p></div>' +
+      (r.version && r.version.cambios ? '<p class="bb-rev__cambio"><strong>Qué cambió:</strong> ' + U.esc(r.version.cambios) + (r.link_nuevo ? '' : ' <span class="sx2-tenue">(mismo archivo de Drive)</span>') + '</p>' : '') +
+      '<div class="bb-rev__ver">' +
+        (r.vista_previa ? U.boton({ texto: revVideo_[r.revision_id] ? 'Ocultar el video' : 'Ver el video aquí', icono: 'ojo', sm: true, variante: 'secundario', clase: 'js-bb-rev-video' }) : '<span class="sx2-tenue">Sin link de Drive todavía.</span>') +
+        (r.link ? '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + U.esc(r.link) + '" target="_blank" rel="noopener">' + U.ico('enlace', 14) + 'Abrir en Drive</a>' : '') +
+      '</div>' +
+      (revVideo_[r.revision_id] && r.vista_previa ? '<div class="bb-rev__video"><iframe src="' + U.esc(r.vista_previa) + '" allow="autoplay; fullscreen" allowfullscreen title="' + U.esc(r.titulo) + '"></iframe></div>' : '') +
+      '<div class="bb-rev__bloque"><h4>Revisores</h4><ul class="bb-rev__quienes">' + quienes + '</ul></div>' +
+      (notas ? '<div class="bb-rev__bloque"><h4>Lo que se dijo</h4>' + notas + '</div>' : '') +
+      form + adminRev +
+    '</article>';
+  }
+  function vistaPorRevisar() {
+    if (!rev_) return U.esqueleto('tabla', 4);
+    if (rev_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar lo que está por revisar', texto: rev_.error }) });
+    var l = rev_.revisiones || [];
+    var abierta = function (r) { return r.estado === 'EN_REVISION' || r.estado === 'OBSERVADO'; };
+    var mias = l.filter(function (r) { return r.puedo.decidir; });
+    var corregir = l.filter(function (r) { return r.estado === 'OBSERVADO' && r.puedo.reenviar; });
+    var otras = l.filter(function (r) { return abierta(r) && mias.indexOf(r) === -1 && corregir.indexOf(r) === -1; });
+    var cerradas = l.filter(function (r) { return !abierta(r); });
+    var nota = !rev_.activa ? U.card({ i: 1, cuerpo: '<p class="bb-rev__intro">' + U.ico('info', 15) + ' <span>Todavía no hay revisores: los videos nuevos se publican directo, como antes.' +
+        (admin() ? ' Elige quiénes revisan en Configuración › Revisión de videos.' : '') + '</span>' +
+        (admin() ? U.boton({ texto: 'Elegir revisores', icono: 'ajustes', sm: true, variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'revisores' } }) : '') + '</p>' }) : '';
+    var grupo = function (titulo, sub, lista, base) {
+      return lista.length ? '<section class="bb-rev__grupo"><h2 class="bb-rev__grupo-tit">' + U.esc(titulo) + ' <span class="sx2-tenue">' + lista.length + '</span></h2>' +
+        (sub ? '<p class="bb-rev__grupo-sub">' + U.esc(sub) + '</p>' : '') + lista.map(function (r, i) { return tarjetaRev(r, base + i); }).join('') + '</section>' : '';
+    };
+    var vacio = !l.length ? U.card({ i: 2, cuerpo: U.vacio({ icono: 'check', titulo: 'Nada por revisar', texto: 'Cuando se suba un video nuevo o una versión nueva, aparece aquí hasta que lo aprueben todos los revisores.' }) }) : '';
+    return '<div class="sx2-fila-kpis">' +
+        U.kpi({ i: 0, icono: 'ojo', tono: mias.length ? 'alerta' : 'ok', etiqueta: 'Te toca revisar', valor: mias.length, unidad: mias.length === 1 ? 'video' : 'videos' }) +
+        U.kpi({ i: 1, icono: 'reloj', tono: 'primario', etiqueta: 'En revisión', valor: l.filter(function (r) { return r.estado === 'EN_REVISION'; }).length, unidad: 'esperando aprobación' }) +
+        U.kpi({ i: 2, icono: 'alerta', tono: l.some(function (r) { return r.estado === 'OBSERVADO'; }) ? 'critico' : 'neutro', etiqueta: 'Observados', valor: l.filter(function (r) { return r.estado === 'OBSERVADO'; }).length, unidad: 'por corregir' }) +
+        U.kpi({ i: 3, icono: 'check', tono: 'ok', etiqueta: 'Publicados', valor: cerradas.filter(function (r) { return r.estado === 'APROBADO'; }).length, unidad: 'últimos 30 días' }) +
+      '</div>' + nota + vacio +
+      grupo('Te toca revisar', 'Míralo completo, comenta con el minuto si algo no está bien, y apruébalo u obsérvalo. Deben aprobar todos.', mias, 0) +
+      grupo('Para corregir', 'Te observaron estos videos. Corrígelos en Drive (el link puede seguir igual) y reenvíalos: vuelven a revisión.', corregir, mias.length) +
+      grupo('En curso', 'Esperando la decisión de otros revisores o la corrección de quien lo subió.', otras, mias.length + corregir.length) +
+      grupo('Terminadas', 'Lo publicado o descartado en los últimos 30 días, con su registro.', cerradas, mias.length + corregir.length + otras.length);
+  }
+  function recargarRevision(texto) {
+    if (texto) aviso(texto);
+    Promise.all([api('getRevisionesBiblioteca', {}), api('getBiblioteca', {})]).then(function (r) {
+      var antes = veRevision() + '|' + pendRevision();
+      if (r[1] && r[1].ok) { datos_ = r[1].data; datosEn_ = Date.now(); }
+      guardarExtra('porrevisar', r[0]);
+      if (antes !== veRevision() + '|' + pendRevision()) registrarArbol();
+      pintar(true);
+    });
+  }
+  function clicRevision(ev, id) {
+    var r = (rev_ && rev_.revisiones || []).filter(function (x) { return x.revision_id === id; })[0];
+    if (!r) return false;
+    var caja = ev.target.closest('.bb-rev');
+    var leer = function () {
+      return { texto: (caja.querySelector('.js-bb-rev-texto') || {}).value || '', minuto: (caja.querySelector('.js-bb-rev-minuto') || {}).value || '' };
+    };
+    var hacer = function (accion, datos, ok, boton) {
+      if (boton) boton.disabled = true;
+      api(accion, Object.assign({ revision_id: id }, datos)).then(function (res) {
+        if (boton) boton.disabled = false;
+        if (!res || !res.ok) { aviso((res && res.message) || 'No se pudo guardar.', 'error'); return; }
+        recargarRevision(typeof ok === 'function' ? ok(res.data || {}) : ok);
+      });
+    };
+    var b;
+    if ((b = ev.target.closest('.js-bb-rev-video'))) { revVideo_[id] = !revVideo_[id]; pintar(true); return true; }
+    if ((b = ev.target.closest('.js-bb-rev-comentar'))) {
+      var c = leer();
+      if (!c.texto.trim()) { aviso('Escribe el comentario.', 'error'); return true; }
+      hacer('comentarRevisionBiblioteca', c, 'Comentario guardado.', b);
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-rev-observar'))) {
+      var o = leer();
+      if (!o.texto.trim()) { aviso('Cuenta qué hay que corregir (y en qué minuto, si aplica).', 'error'); var t = caja.querySelector('.js-bb-rev-texto'); if (t) t.focus(); return true; }
+      hacer('decidirRevisionBiblioteca', Object.assign({ decision: 'OBSERVAR' }, o), 'Observado: se le avisó a ' + r.subido_por + ' para que lo corrija.', b);
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-rev-aprobar'))) {
+      hacer('decidirRevisionBiblioteca', Object.assign({ decision: 'APROBAR' }, leer()), function (d) {
+        return d.estado === 'APROBADO' ? 'Aprobado por todos: ya está publicado y se avisó al equipo.' : 'Aprobado. Falta' + (d.faltan === 1 ? ' 1 revisor.' : 'n ' + d.faltan + ' revisores.');
+      }, b);
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-rev-lugar'))) {
+      var nombre = b.getAttribute('data-nombre'), email = b.getAttribute('data-email');
+      U.confirmar({ titulo: '¿Aprobar en lugar de ' + nombre + '?', texto: 'Queda escrito que lo aprobaste tú en su lugar. Úsalo si no alcanza a revisarlo a tiempo.', boton: 'Aprobar en su lugar' }).then(function (si) {
+        if (si) hacer('decidirRevisionBiblioteca', { decision: 'APROBAR', en_lugar_de: email }, function (d) { return d.estado === 'APROBADO' ? 'Aprobado: ya está publicado.' : 'Aprobado en lugar de ' + nombre + '.'; });
+      });
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-rev-reenviar'))) {
+      var nota = leer().texto;
+      U.formulario({
+        titulo: 'Reenviar corregido', subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">' + U.esc(r.codigo + ' · ' + r.titulo) + '</span>',
+        campos: U.campo('¿Qué corregiste?', '<textarea class="sx2-input" name="texto" rows="3" placeholder="Ej.: cambié el logo del minuto 0:45">' + U.esc(nota) + '</textarea>') +
+          U.campo('Link nuevo (opcional)', '<input class="sx2-input" name="link" placeholder="https://drive.google.com/file/d/…/view" />', 'Solo si lo subiste como otro archivo. Si lo reemplazaste en el mismo archivo de Drive, déjalo vacío.'),
+        boton: 'Reenviar a revisión',
+        aviso: 'Reenviado: los revisores lo revisan de nuevo.',
+        enviar: function (datos) { return api('reenviarRevisionBiblioteca', Object.assign({ revision_id: id }, datos)); },
+        listo: function () { recargarRevision(); }
+      });
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-rev-sumar'))) {
+      var sel = caja.querySelector('.js-bb-rev-persona');
+      if (!sel || !sel.value) { aviso('Elige a quién sumar.', 'error'); return true; }
+      hacer('sumarRevisorBiblioteca', { email: sel.value }, 'Revisor sumado: le llegó el aviso.', b);
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-rev-descartar'))) {
+      U.confirmar({ titulo: r.tipo === 'VERSION' ? '¿Descartar la versión ' + r.version_numero + '?' : '¿Descartar «' + r.titulo + '»?', peligro: true,
+        texto: r.tipo === 'VERSION' ? 'La versión no se aplica: el video sigue como está. El registro de la revisión queda.' : 'El video queda retirado y no se publica. El registro de la revisión queda.',
+        boton: 'Descartar' }).then(function (si) { if (si) hacer('descartarRevisionBiblioteca', {}, 'Descartado.'); });
+      return true;
+    }
+    return false;
+  }
+
+  // Configuración › Revisión de videos (solo quien administra).
+  function filasRevEdit() {
+    if (!revEdit_) revEdit_ = (revisores_ && revisores_.revisores || []).map(function (r) { return { email: r.email, nombre: r.nombre, empresa: r.empresa || '' }; });
+    return revEdit_;
+  }
+  function vistaRevisores() {
+    if (!revisores_) return U.esqueleto('tabla', 4);
+    if (revisores_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar la configuración', texto: revisores_.error }) });
+    var filas = filasRevEdit();
+    var cambiado = JSON.stringify(filas.map(function (f) { return f.email + '|' + f.empresa; }).sort()) !==
+      JSON.stringify((revisores_.revisores || []).map(function (f) { return f.email + '|' + (f.empresa || ''); }).sort());
+    var empresas = revisores_.empresas || [];
+    var opcEmp = function (actual) { return '<option value=""' + (!actual ? ' selected' : '') + '>Todos los videos</option>' + empresas.map(function (e) { return '<option value="' + U.esc(e) + '"' + (e === actual ? ' selected' : '') + '>Solo ' + U.esc(e) + '</option>'; }).join(''); };
+    var tabla = filas.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th><th>Revisa</th><th></th></tr></thead><tbody>' +
+      filas.map(function (f, i) {
+        return '<tr><td><strong>' + U.esc(f.nombre) + '</strong><span class="sx2-tenue" style="display:block;font-size:.75rem">' + U.esc(f.email) + '</span></td>' +
+          '<td><select class="sx2-input js-bb-revcfg-emp" data-i="' + i + '" aria-label="Qué videos revisa ' + U.esc(f.nombre) + '">' + opcEmp(f.empresa) + '</select></td>' +
+          '<td style="text-align:right">' + U.boton({ soloIcono: true, icono: 'basura', sm: true, variante: 'fantasma', titulo: 'Quitar a ' + f.nombre, clase: 'js-bb-revcfg-quitar', datos: { i: i } }) + '</td></tr>';
+      }).join('') + '</tbody></table></div>'
+      : '<div style="padding:8px 18px">' + U.vacio({ icono: 'equipo', titulo: 'Sin revisores', texto: 'Mientras no haya nadie aquí, los videos nuevos se publican directo, sin revisión.' }) + '</div>';
+    var personas = (revisores_.personas || []);
+    return U.card({ i: 0, clase: 'bb-revcfg', titulo: 'Quiénes revisan', sub: 'Al subir un video nuevo o una versión nueva, les llega un aviso y lo tienen en Mi trabajo.', sinRelleno: true,
+        cuerpo: tabla +
+          '<div class="bb-revcfg__agregar"><select class="sx2-input js-bb-revcfg-persona" aria-label="Persona"><option value="">Agregar a una persona…</option>' +
+            personas.map(function (p) { return '<option value="' + U.esc(p.email) + '">' + U.esc(p.nombre + (p.cargo ? ' · ' + p.cargo : '')) + '</option>'; }).join('') + '</select>' +
+            '<select class="sx2-input js-bb-revcfg-empnueva" aria-label="Qué videos revisa">' + opcEmp('') + '</select>' +
+            U.boton({ texto: 'Agregar', icono: 'nueva', sm: true, clase: 'js-bb-revcfg-agregar' }) + '</div>' +
+          '<div class="bb-revcfg__pie">' + (cambiado ? '<span class="sx2-tenue">Hay cambios sin guardar.</span>' : '') +
+            '<span style="flex:1"></span>' + (cambiado ? U.boton({ texto: 'Descartar cambios', sm: true, variante: 'fantasma', clase: 'js-bb-revcfg-deshacer' }) : '') +
+            U.boton({ texto: 'Guardar', icono: 'check', variante: 'primario', clase: 'js-bb-revcfg-guardar', deshabilitado: !cambiado }) + '</div>' }) +
+      U.card({ i: 1, titulo: 'Cómo funciona', cuerpo: '<ol class="bb-revcfg__pasos">' +
+        '<li><strong>Se sube.</strong> Quien administra la Biblioteca agrega el video o registra una versión nueva. Queda «En revisión»: lo ven solo los revisores y quien administra.</li>' +
+        '<li><strong>Revisan.</strong> Cada revisor lo mira y comenta con el minuto del video. Tiene ' + (revisores_.plazo_dias || 2) + ' días hábiles; después, SIGSO le recuerda cada día.</li>' +
+        '<li><strong>Deciden.</strong> Deben aprobar todos. Una observación lo devuelve a quien lo subió, que lo corrige y lo reenvía; entonces todos vuelven a aprobar.</li>' +
+        '<li><strong>Se publica.</strong> Con todas las aprobaciones queda para todos, se avisa al equipo y entra al contador de cada persona. Una versión nueva reemplaza a la anterior recién al aprobarse.</li>' +
+        '<li><strong>Si alguien no alcanza.</strong> Un administrador puede aprobar en su lugar, y queda escrito quién lo hizo. Quien sube un video no lo revisa.</li>' +
+        '</ol><p class="sx2-tenue" style="margin:10px 0 0;font-size:.8125rem">Los videos que ya estaban publicados no pasan por revisión.</p>' });
+  }
+  function clicRevisores(ev) {
+    var b;
+    if (vista_ !== 'revisores' || !revisores_) return false;
+    var filas = filasRevEdit();
+    if ((b = ev.target.closest('.js-bb-revcfg-agregar'))) {
+      var raiz = document.getElementById('biblioteca-v2');
+      var email = raiz.querySelector('.js-bb-revcfg-persona').value, emp = raiz.querySelector('.js-bb-revcfg-empnueva').value;
+      if (!email) { aviso('Elige a una persona.', 'error'); return true; }
+      if (filas.some(function (f) { return f.email === email && f.empresa === emp; })) { aviso('Esa persona ya está con esa opción.', 'error'); return true; }
+      var p = (revisores_.personas || []).filter(function (x) { return x.email === email; })[0] || { nombre: email };
+      filas.push({ email: email, nombre: p.nombre, empresa: emp });
+      pintar(true);
+      return true;
+    }
+    if ((b = ev.target.closest('.js-bb-revcfg-quitar'))) { filas.splice(Number(b.getAttribute('data-i')), 1); pintar(true); return true; }
+    if (ev.target.closest('.js-bb-revcfg-deshacer')) { revEdit_ = null; pintar(true); return true; }
+    if ((b = ev.target.closest('.js-bb-revcfg-guardar'))) {
+      b.disabled = true;
+      api('guardarRevisoresBiblioteca', { revisores: filas.map(function (f) { return { email: f.email, empresa: f.empresa }; }) }).then(function (r) {
+        if (!r || !r.ok) { b.disabled = false; aviso((r && r.message) || 'No se pudo guardar.', 'error'); return; }
+        aviso(r.data.total ? 'Listo: desde ahora los videos nuevos los revisan ' + r.data.total + (r.data.total === 1 ? ' persona.' : ' personas.') : 'Listo: sin revisores, los videos se publican directo.');
+        Promise.all([api('getRevisoresBiblioteca', {}), api('getBiblioteca', {})]).then(function (x) {
+          if (x[1] && x[1].ok) { datos_ = x[1].data; datosEn_ = Date.now(); }
+          guardarExtra('revisores', x[0]);
+          rev_ = null;
+          registrarArbol();
+          pintar(true);
+        });
+      });
+      return true;
+    }
+    return false;
+  }
+  // El selector de empresa de una fila cambia lo que revisa esa persona (sin guardar todavía).
+  document.addEventListener('change', function (ev) {
+    var s = ev.target.closest && ev.target.closest('.js-bb-revcfg-emp');
+    if (!s || !revEdit_) return;
+    var f = revEdit_[Number(s.getAttribute('data-i'))];
+    if (f) { f.empresa = s.value; pintar(true); }
+  });
   function vistaAvance() {
     if (!avance_) return U.esqueleto('tabla', 5);
     if (avance_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar el avance', texto: avance_.error }) });
@@ -1328,9 +1602,11 @@
       campos: '<input type="hidden" name="material_id" value="' + U.esc(m.material_id) + '" />' +
         U.campo('Fecha de la versión', '<input class="sx2-input" id="bb-v-fecha" name="fecha" value="' + hoy + '" placeholder="dd/mm/aaaa" />') +
         U.campo('Duración (si cambió)', '<input class="sx2-input" id="bb-v-duracion" name="duracion" value="' + U.esc(m.duracion || '') + '" />') +
-        U.campo('¿Qué cambió respecto de la versión anterior?', '<textarea class="sx2-input" id="bb-v-cambios" name="cambios" rows="4" required placeholder="Ej.: se rehicieron los reportes; se sacó lo de imposiciones"></textarea>'),
+        U.campo('¿Qué cambió respecto de la versión anterior?', '<textarea class="sx2-input" id="bb-v-cambios" name="cambios" rows="4" required placeholder="Ej.: se rehicieron los reportes; se sacó lo de imposiciones"></textarea>') +
+        U.campo('Link de la versión nueva (opcional)', '<input class="sx2-input" id="bb-v-link" name="link" placeholder="https://drive.google.com/file/d/…/view" />',
+          datos_.revision && datos_.revision.activa ? 'Si la subiste como archivo aparte, pégalo aquí: los revisores ven ese link y, al aprobarse, reemplaza al actual. Si la subiste encima del mismo archivo de Drive, déjalo vacío (en ese caso la gente ya ve el archivo nuevo).' : 'Solo si la versión nueva quedó en otro archivo de Drive: reemplaza al link actual.'),
       boton: 'Registrar versión ' + ((m.version || 1) + 1),
-      aviso: function (r) { return 'Versión ' + r.data.numero + ' registrada.'; },
+      aviso: function (r) { return r.data.en_revision ? 'La versión ' + r.data.numero + ' quedó en revisión: la revisan ' + r.data.revisores.join(' y ') + '.' : 'Versión ' + r.data.numero + ' registrada.'; },
       enviar: function (datos) { return api('registrarVersionBiblioteca', datos); },
       listo: function () { cargar(true); }
     });
@@ -1393,7 +1669,8 @@
         area('respaldo', 'Respaldo: qué decir si preguntan', m.respaldo, 3) +
         campo('relacionados', 'Después enviar (códigos separados por coma)', (m.relacionados || []).join(', '), ' placeholder="RLD-02, RLD-07"'),
       boton: 'Guardar',
-      aviso: 'Material guardado.',
+      subtitulo: !m.material_id && datos_.revision && datos_.revision.activa ? '<span class="sx2-tenue" style="font-size:.8125rem">' + U.ico('ojo', 13) + ' Al guardarlo queda «En revisión»: lo ven solo los revisores y quien administra, hasta que todos lo aprueben.</span>' : '',
+      aviso: function (r) { return r.data && r.data.en_revision ? 'Quedó en revisión: lo revisan ' + r.data.revisores.join(' y ') + '.' : 'Material guardado.'; },
       enviar: function (datos) {
         datos.obligatorio = !!document.getElementById('bb-f-obligatorio').checked;
         return api('guardarMaterialBiblioteca', datos);
@@ -1416,7 +1693,7 @@
         return api('importarCatalogoBiblioteca', { filas: filas });
       }).then(function (r) {
         if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo importar.', 'error'); return; }
-        aviso('Catálogo importado: ' + r.data.creados + ' nuevos, ' + r.data.actualizados + ' actualizados' + (r.data.omitidos ? ', ' + r.data.omitidos + ' filas omitidas' : '') + '.');
+        aviso('Catálogo importado: ' + r.data.creados + ' nuevos, ' + r.data.actualizados + ' actualizados' + (r.data.omitidos ? ', ' + r.data.omitidos + ' filas omitidas' : '') + '.' + (r.data.en_revision ? ' ' + r.data.en_revision + (r.data.en_revision === 1 ? ' quedó' : ' quedaron') + ' en revisión.' : ''));
         cargar(true);
       }, function (e) { aviso('No se pudo leer el archivo: ' + ((e && e.message) || 'formato no válido') + '.', 'error'); });
     });
@@ -1451,6 +1728,9 @@
     if (fo) { var v = fo.getAttribute('data-v') || ''; filtroFormato_ = filtroFormato_ === v ? '' : v; pintar(true); return; }
     var pi = ev.target.closest('.js-bb-ind');
     if (pi) { filtroInd_ = pi.getAttribute('data-v') || ''; pintar(true); return; }
+    var rv = ev.target.closest('[data-rev]');
+    if (rv && clicRevision(ev, rv.getAttribute('data-rev'))) return;
+    if (clicRevisores(ev)) return;
     if (ev.target.closest('.js-bb-nuevo')) { editar(null); return; }
     if (ev.target.closest('.js-bb-importar')) { importar(); return; }
     if (ev.target.closest('.js-bb-api-crear')) { crearClaveApi(); return; }
@@ -1575,6 +1855,7 @@
     if (pendiente_ && pendiente_.vista !== v) pendiente_ = null; // se fue a otra parte: la acción pendiente ya no corresponde
     vista_ = VISTAS[v] ? v : 'clientes';
     if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'clientes';
+    if (vista_ === 'porrevisar' && datos_ && !veRevision()) vista_ = 'clientes';
     if (soloEquipo(vista_) && datos_ && !vePlat()) vista_ = 'clientes';
     if (vista_ === 'clientes' || vista_ === 'interno') { if (ambito_ !== vista_) { filtroEmpresa_ = filtroTipo_ = filtroGrupo_ = filtroFormato_ = busca_ = ''; } ambito_ = vista_; }
     ultimaDe_[areaDe(vista_).id] = vista_;

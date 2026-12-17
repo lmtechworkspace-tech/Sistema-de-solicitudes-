@@ -171,6 +171,8 @@ function esInterno_(m) { return m.empresa === 'Interno' || m.tipo === 'interno' 
  */
 function seComparte_(m, conInterno) {
   if (!esVerdadero_(m.activa) || !enlaces_(m.link)) return false;
+  // 17-12 (U2): un video nuevo en revisión todavía no existe para otros sistemas.
+  if (B.enRevision_(m)) return false;
   if (esInterno_(m)) {
     if (!conInterno || (m.estado !== 'VIGENTE' && m.estado !== 'INTERNO')) return false;
     const a = B.acceso_(m);
@@ -249,7 +251,7 @@ function listar(db, filtros, opciones) {
   // Lo que ya no se puede compartir (retirado, interno…): para que el otro sistema lo saque.
   const visibles = new Set(todos.map((m) => m.codigo));
   // (A una clave solo de clientes, los internos ni se nombran: nunca salieron por ahí.)
-  const no_disponibles = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => conInterno || !esInterno_(m))
+  const no_disponibles = leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => (conInterno || !esInterno_(m)) && !B.enRevision_(m))
     .map((m) => m.codigo).filter((c) => c && !visibles.has(c)).sort();
   return { data: { total: videos.length, incluye_interno: conInterno, videos, no_disponibles, generado_en: new Date().toISOString() } };
 }

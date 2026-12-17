@@ -53,7 +53,7 @@ function nota_(v) {
 
 // Material vigente de la Biblioteca (sin lo retirado ni lo que no tiene archivo).
 function materiales_(db) {
-  return leer_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa) && m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO')
+  return leer_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa) && m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO' && m.revision !== 'EN_REVISION' && m.revision !== 'OBSERVADO')
     .map((m) => ({ codigo: m.codigo, titulo: m.titulo, empresa: m.empresa || '', tipo: m.tipo || '', duracion: m.duracion || '', obligatorio: esVerdadero_(m.obligatorio) }))
     .sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
 }

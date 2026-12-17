@@ -169,7 +169,12 @@ function diasDesde_(fecha, ahora) {
 }
 function esReciente_(m, ahora) { return diasDesde_(m.creado_en, ahora) <= 14; }
 
-function materiales_(db) { return leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa)); }
+// 17-12 (U2): un video nuevo en revisión (bibliotecaRevision.js) aún no existe para el resto de
+// SIGSO: materiales_ es lo publicado (lo usan Evaluaciones, Plataformas, el contador…);
+// materialesTodos_ incluye lo que está en revisión (para quien administra y sus revisores).
+function enRevision_(m) { return m.revision === 'EN_REVISION' || m.revision === 'OBSERVADO'; }
+function materialesTodos_(db) { return leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa)); }
+function materiales_(db) { return materialesTodos_(db).filter((m) => !enRevision_(m)); }
 // --- Visto de verdad (17-12, U1 de la propuesta «Uso de SIGSO»: D1-A, D2-A, D9-A) ------------
 // Drive no le dice a SIGSO si alguien apretó «reproducir». Por eso cada persona tiene, por video,
 // uno de tres niveles: ABIERTO (abrió la ficha; las vistas de antes del 17-12 quedan así), VISTO
@@ -194,7 +199,7 @@ function segundosDe_(dur) {
 }
 function umbralDe_(m) { const s = segundosDe_(m && m.duracion); return s ? Math.max(10, Math.ceil(s * UMBRAL_VISTO)) : SEG_SIN_DURACION; }
 // Lo que entra al contador: los videos (no los cursos web ni lo de redes, que se publica aparte).
-function cuentaEnContador_(m) { return m.tipo !== 'redes' && m.tipo !== 'curso' && m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO'; }
+function cuentaEnContador_(m) { return !m.en_revision && !enRevision_(m) && m.tipo !== 'redes' && m.tipo !== 'curso' && m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO'; }
 /** material_id → { nivel, segundos, confirmado_en, version } de una persona (todas sus correos). */
 function nivelesDe_(db, mios, vistas, certs) {
   const r = new Map();
@@ -253,13 +258,15 @@ function publico_(m, vistos, administra, ahora, versiones) {
     version_nueva: vistos.has(m.material_id) && vistos.get(m.material_id).nivel === 'CONFIRMADO' && !vistos.get(m.material_id).por_evaluacion &&
       vistos.get(m.material_id).version > 0 && versiones && versiones.length > 0 && versiones[0].numero > vistos.get(m.material_id).version,
     orden: Number(m.orden) || 0,
+    // 17-12 (U2): 'EN_REVISION' | 'OBSERVADO' mientras un video nuevo no se publica.
+    en_revision: enRevision_(m) ? m.revision : '',
     // Solo quien administra ve los retirados y los no encontrados (para ordenarlos).
     _oculto: !administra && (m.estado === 'RETIRADO' || m.estado === 'NO_ENCONTRADO')
   };
 }
 
 function induccion_(lista) {
-  const obligatorios = lista.filter((m) => m.obligatorio && m.estado !== 'RETIRADO');
+  const obligatorios = lista.filter((m) => m.obligatorio && m.estado !== 'RETIRADO' && !m.en_revision);
   const vistos = obligatorios.filter((m) => m.visto).length;
   return { total: obligatorios.length, vistos, completa: obligatorios.length > 0 && vistos === obligatorios.length, pct: obligatorios.length ? Math.round((vistos * 100) / obligatorios.length) : 0 };
 }
@@ -272,10 +279,14 @@ function getBiblioteca(db, data, contexto) {
   const administra = yo.administra;
   const vistos = nivelesDe_(db, mios);
   const vers = versionesDe_(db);
+  // 17-12 (U2): lo que está en revisión solo lo ven quien administra, sus revisores y quien lo subió.
+  let rev = null;
+  try { rev = require('./bibliotecaRevision').estadoPara_(db, contexto, administra); } catch (err) { rev = null; }
   // Lo que la cuenta no puede ver no sale del servidor (ni el link).
-  const lista = materiales_(db).filter((m) => puedeVer_(m, yo)).map((m) => {
+  const lista = materialesTodos_(db).filter((m) => enRevision_(m) ? (administra || (rev && rev.veo.has(m.material_id))) : puedeVer_(m, yo)).map((m) => {
     const p = publico_(m, vistos, administra, Date.now(), vers.get(m.material_id));
     if (administra) { const a = acceso_(m); p.acceso = { modo: a.modo, personas: a.personas.length, areas: a.areas.length }; }
+    if (rev && rev.version.has(m.material_id)) p.version_en_revision = rev.version.get(m.material_id);
     return p;
   }).filter((m) => !m._oculto)
     .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
@@ -293,6 +304,8 @@ function getBiblioteca(db, data, contexto) {
   return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), contador: contador_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
     // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
     puede_api: contexto.super_admin === true || contexto.rol === 'ADM',
+    // 17-12 (U2): el filtro de aprobación para esta persona (pestaña «Por revisar»).
+    revision: rev ? { activa: rev.activa, soy_revisor: rev.soy_revisor, pendientes: rev.pendientes, observadas: rev.observadas, abiertas: rev.abiertas } : { activa: false },
     // Módulo Plataformas (plataformas.js): quién ve y quién registra «Clientes y plataformas».
     plataformas: plataformasAcceso_(db, contexto),
     // Clientes de Plataformas para el «¿A quién?» del envío (solo quien ve el módulo).
@@ -325,7 +338,7 @@ function plataformasAcceso_(db, contexto) {
 function getMisEnvios(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const mios = new Set(misCorreos_(contexto));
-  const mats = new Map(materiales_(db).map((m) => [m.material_id, m]));
+  const mats = new Map(materialesTodos_(db).map((m) => [m.material_id, m]));
   const lista = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => mios.has(correo_(e.usuario_email)))
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 300)
     .map((e) => {
@@ -340,7 +353,7 @@ function getMisEnvios(db, data, contexto) {
 
 function buscarMaterial_(db, id) {
   const x = texto_(id, 80);
-  return materiales_(db).find((m) => m.material_id === x || m.codigo === x) || null;
+  return materialesTodos_(db).find((m) => m.material_id === x || m.codigo === x) || null;
 }
 
 /** Quien abre un video lo deja como visto. Al completar lo obligatorio, se avisa a su jefatura. */
@@ -494,20 +507,22 @@ function guardarMaterial(db, data, contexto) {
   if (!/^[A-Z0-9]{2,5}-[A-Z0-9]{1,6}$/.test(n.codigo)) return { _validationError: true, message: 'El código debe ser como GDE-01 o RLD-P03.', fields: { codigo: 'formato' } };
   if (!n.titulo) return { _validationError: true, message: 'Falta el nombre del material.', fields: { titulo: 'requerido' } };
   if ((data.link && !n.link) || (data.link_whatsapp && !n.link_whatsapp)) return { _validationError: true, message: 'El link debe empezar con https://', fields: { link: 'formato' } };
-  const existente = materiales_(db).find((m) => m.codigo === n.codigo);
+  const existente = materialesTodos_(db).find((m) => m.codigo === n.codigo);
   const id = data && data.material_id ? texto_(data.material_id, 80) : '';
   if (existente && existente.material_id !== id) {
     if (id) return { _validationError: true, message: 'Ya existe otro material con el código ' + n.codigo + '.', fields: { codigo: 'duplicado' } };
   }
   const sello = { actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString() };
-  const destino = id ? materiales_(db).find((m) => m.material_id === id) : existente;
+  const destino = id ? materialesTodos_(db).find((m) => m.material_id === id) : existente;
   if (destino) {
     actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', destino.material_id, Object.assign({}, n, sello));
     return { material_id: destino.material_id, creado: false };
   }
   const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello);
   agregarFila_(db, 'BIBLIOTECA_MATERIAL', nuevo);
-  return { material_id: nuevo.material_id, creado: true };
+  // 17-12 (U2): si hay revisores, queda «En revisión» hasta que todos lo aprueben.
+  const rev = require('./bibliotecaRevision').iniciar_(db, nuevo, { tipo: 'NUEVO' }, contexto);
+  return rev ? { material_id: nuevo.material_id, creado: true, en_revision: true, revisores: rev.revisores, plazo: rev.plazo } : { material_id: nuevo.material_id, creado: true };
 }
 
 // Encabezados de la planilla «Catalogo de videos oficiales.xlsx» → campos.
@@ -538,6 +553,23 @@ function parsearVersiones_(texto) {
   return String(texto || '').split('||').map((x) => x.split('|').map((y) => y.trim()))
     .filter((p) => p.length >= 2 && /^\d{1,3}$/.test(p[0]))
     .map((p) => ({ numero: Number(p[0]), fecha: fechaTexto_(p[1]), cambios: texto_(p.slice(2).join(' | '), 600) }));
+}
+/**
+ * 17-12 (U2): aplica una versión nueva (al registrarla sin filtro, o al aprobarse su revisión):
+ * la anterior queda como historial, el material toma la fecha y la duración nuevas y, si la
+ * versión vino en un archivo aparte, su link.
+ */
+function aplicarVersion_(db, m, v, quien, linkNuevo) {
+  const ya = versionesDe_(db).get(m.material_id) || [];
+  if (!ya.length) agregarVersion_(db, m, { numero: 1, fecha: m.version_fecha, duracion: m.duracion, cambios: 'Primera versión' }, quien);
+  const numero = Math.max(1, ...ya.map((x) => x.numero)) + 1;
+  const duracion = texto_(v && v.duracion, 12) || m.duracion;
+  const fecha = fechaTexto_(v && v.fecha) || m.version_fecha;
+  agregarVersion_(db, m, { numero, fecha, duracion, cambios: texto_(v && v.cambios, 600) }, quien);
+  const cambios = { version_fecha: fecha, duracion, actualizado_por: correo_(quien), fecha_actualizacion: new Date().toISOString() };
+  if (linkValido_(linkNuevo)) cambios.link = linkValido_(linkNuevo);
+  actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, cambios);
+  return { numero, fecha };
 }
 function agregarVersion_(db, material, v, quien) {
   agregarFila_(db, 'BIBLIOTECA_VERSIONES', {
@@ -575,12 +607,19 @@ function registrarVersion(db, data, contexto) {
   const fecha = fechaTexto_(data && data.fecha) || fechaTexto_(new Date().toLocaleDateString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/-/g, '/'));
   const ya = versionesDe_(db).get(m.material_id) || [];
   const quien = correo_(contexto.email);
-  if (!ya.length) agregarVersion_(db, m, { numero: 1, fecha: m.version_fecha, duracion: m.duracion, cambios: 'Primera versión' }, quien);
-  const numero = Math.max(1, ...ya.map((v) => v.numero)) + 1;
   const duracion = texto_(data && data.duracion, 12) || m.duracion;
-  agregarVersion_(db, m, { numero, fecha, duracion, cambios }, quien);
-  actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, { version_fecha: fecha, duracion, actualizado_por: quien, fecha_actualizacion: new Date().toISOString() });
-  return { numero, fecha };
+  const link = texto_(data && data.link, 400);
+  if (link && !linkValido_(link)) return { _validationError: true, message: 'El link debe empezar con https://', fields: { link: 'formato' } };
+  // 17-12 (U2, D10): con revisores, la versión nueva se revisa antes; mientras, se ve la anterior.
+  const Rev = require('./bibliotecaRevision');
+  if (Rev.hayFiltro_(db) && !enRevision_(m)) {
+    const ocupada = leerSeguro_(db, 'BIBLIOTECA_REVISIONES').some((r) => r.material_id === m.material_id && (r.estado === 'EN_REVISION' || r.estado === 'OBSERVADO'));
+    if (ocupada) return { _validationError: true, message: 'Este video ya tiene una versión en revisión. Espera que se apruebe o descártala en Por revisar.' };
+    const numero = Math.max(1, ...ya.map((v) => v.numero)) + 1;
+    const r = Rev.iniciar_(db, m, { tipo: 'VERSION', version: { numero, fecha, duracion, cambios }, link_revision: linkValido_(link) }, contexto);
+    if (r) return { numero, fecha, en_revision: true, revisores: r.revisores, plazo: r.plazo };
+  }
+  return aplicarVersion_(db, m, { fecha, duracion, cambios }, quien, link);
 }
 
 /**
@@ -601,7 +640,9 @@ function importarCatalogo(db, data, contexto) {
       .map((f) => { const o = {}; cab.forEach((k, i) => { if (k) o[k] = f[i]; }); return o; });
   }
   if (items.length > 2000) return { _validationError: true, message: 'La planilla es demasiado grande.' };
-  const existentes = new Map(materiales_(db).map((m) => [m.codigo, m]));
+  const existentes = new Map(materialesTodos_(db).map((m) => [m.codigo, m]));
+  const Rev = require('./bibliotecaRevision');
+  let enRevision = 0;
   const versiones = versionesDe_(db);
   const quien = correo_(contexto.email);
   let creados = 0, actualizados = 0;
@@ -622,10 +663,12 @@ function importarCatalogo(db, data, contexto) {
       const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello);
       agregarFila_(db, 'BIBLIOTECA_MATERIAL', nuevo);
       sincronizarVersiones_(db, nuevo, null, it, quien, versiones);
+      // 17-12 (U2): lo nuevo de la planilla también pasa por revisión (si hay revisores).
+      if (Rev.iniciar_(db, nuevo, { tipo: 'NUEVO' }, contexto)) enRevision++;
       creados++;
     }
   });
-  return { creados, actualizados, omitidos: omitidos.length, filas_omitidas: omitidos.slice(0, 20) };
+  return { creados, actualizados, en_revision: enRevision, omitidos: omitidos.length, filas_omitidas: omitidos.slice(0, 20) };
 }
 
 /**
@@ -715,6 +758,8 @@ function retirarMaterial(db, data, contexto) {
   actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, {
     estado: 'RETIRADO', obligatorio: false, actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString()
   });
+  // Si estaba en revisión, la revisión se cierra.
+  try { require('./bibliotecaRevision').cerrarPorRetiro_(db, m.material_id, contexto); } catch (err) { /* sin revisión */ }
   return { retirado: true };
 }
 
@@ -733,7 +778,7 @@ function getPermisos(db, data, contexto) {
     return { email: correos[0] || correo_(c.usuario), correos, nombre: (ficha && ficha.nombre) || c.nombre || c.usuario, cargo: (ficha && ficha.cargo) || c.cargo || '',
       rol: c.rol, areas: [...p.areas], administra: p.administra };
   }).filter((p) => p.email).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  const materiales = materiales_(db).filter((m) => m.estado !== 'RETIRADO')
+  const materiales = materialesTodos_(db).filter((m) => m.estado !== 'RETIRADO')
     .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || (Number(a.orden) || 0) - (Number(b.orden) || 0))
     .map((m) => Object.assign({ material_id: m.material_id, codigo: m.codigo, titulo: m.titulo, empresa: m.empresa, tipo: m.tipo }, acceso_(m)));
   return { materiales, personas, areas: AREAS.map(([clave, nombre]) => ({ clave, nombre })) };
@@ -747,7 +792,7 @@ function getPermisos(db, data, contexto) {
  */
 function guardarAcceso(db, data, contexto) {
   if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador deciden quién ve qué.' };
-  const porId = new Map(materiales_(db).map((m) => [m.material_id, m]));
+  const porId = new Map(materialesTodos_(db).map((m) => [m.material_id, m]));
   const sello = { actualizado_por: correo_(contexto.email), fecha_actualizacion: new Date().toISOString() };
   const claves = new Set(AREAS.map((a) => a[0]));
   if (data && data.persona) {
@@ -789,5 +834,7 @@ module.exports = {
   getBiblioteca, marcarVisto, progresoVideo, confirmarVisto, nivelesDe_, cuentaEnContador_, segundosDe_, umbralDe_, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
   administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS,
   // para bibliotecaEvaluaciones.js
-  perfil_, materiales_
+  perfil_, materiales_,
+  // para bibliotecaRevision.js (U2)
+  materialesTodos_, aplicarVersion_, enRevision_, EMPRESAS
 };

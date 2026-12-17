@@ -266,7 +266,8 @@
       if (cuenta.cumplimiento) po.push(cuenta.cumplimiento + (cuenta.cumplimiento === 1 ? ' compromiso' : ' compromisos'));
       if (cuenta.formacion) po.push(cuenta.formacion + (cuenta.formacion === 1 ? ' tarea de formación' : ' tareas de formación'));
       if (cuenta.pedido) po.push(cuenta.pedido + (cuenta.pedido === 1 ? ' pedido' : ' pedidos'));
-      var NOMBRE_O = { cumplimiento: 'Cumplimiento', formacion: 'Formación', pedido: 'Pedido' };
+      if (cuenta.revision) po.push(cuenta.revision + (cuenta.revision === 1 ? ' video por revisar' : ' videos por revisar'));
+      var NOMBRE_O = { cumplimiento: 'Cumplimiento', formacion: 'Formación', pedido: 'Pedido', revision: 'Revisión de video' };
       var filasO = otros.sort(function (a, b) { return (a.x.vencido ? -1 : 0) - (b.x.vencido ? -1 : 0) || (a.dd === null ? 99 : a.dd) - (b.dd === null ? 99 : b.dd); })
         .slice(0, TOP).map(function (o, i) {
           var mal = o.x.vencido || (o.dd !== null && o.dd < 0);

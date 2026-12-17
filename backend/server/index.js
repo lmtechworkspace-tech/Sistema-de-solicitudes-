@@ -28,6 +28,7 @@ const FinanzasRespaldo = require('../logica/finanzasRespaldo');
 const FinanzasAvisosSemana = require('../logica/finanzasAvisosSemana');
 const AvisoCumplimiento = require('../logica/avisoCumplimiento');
 const AvisosControl = require('../logica/avisosControl');
+const BibliotecaRevision = require('../logica/bibliotecaRevision');
 
 const PORT = Number(process.env.SIGSO_PORT || 3000);
 const db = abrirDbProduccion();
@@ -98,6 +99,9 @@ const intervaloTriggersDiarios = setInterval(() => {
   // Santiago). Dedup por evento+dia (NOVEDAD_RECORDATORIO:fecha), igual que
   // los otros: llamarlo de mas dentro de la ventana no duplica correos.
   if (enVentanaDiaria_(ahora, 9)) {
+    // U2 (17-12): videos por revisar con el plazo cumplido — aviso a quien aún no decide
+    // (una vez por día hábil: recordado_en guarda el día).
+    try { BibliotecaRevision.recordatorios(db, ahora); } catch (err) { console.error('error en los recordatorios de revisión de videos:', err); }
     Novedades.recordatorioPendientes(db).catch((err) => {
       console.error('error enviando el recordatorio de novedades:', err);
     });

@@ -117,7 +117,9 @@
   var ORIGEN_OTRO = {
     cumplimiento: { nombre: 'Cumplimiento', icono: 'diana', ir: 'Abrir en Cumplimiento' },
     formacion: { nombre: 'Formación', icono: 'medalla', ir: 'Entregar' },
-    pedido: { nombre: 'Pedido', icono: 'bandeja', ir: 'Abrir el pedido' }
+    pedido: { nombre: 'Pedido', icono: 'bandeja', ir: 'Abrir el pedido' },
+    // U2 (17-12): videos por revisar antes de publicarlos (o los propios que observaron).
+    revision: { nombre: 'Revisión de video', icono: 'ojo', ir: 'Abrir Por revisar' }
   };
   function otroComoTarea(x) {
     return { _otro: x, actividad_id: 'otro:' + x.origen + ':' + x.id, titulo: x.titulo, estado: 'EN_CURSO',
@@ -522,6 +524,7 @@
     if (nOrigen.cumplimiento) masTxt.push(nOrigen.cumplimiento + (nOrigen.cumplimiento === 1 ? ' compromiso' : ' compromisos') + ' de Cumplimiento');
     if (nOrigen.formacion) masTxt.push(nOrigen.formacion + (nOrigen.formacion === 1 ? ' tarea' : ' tareas') + ' de formación');
     if (nOrigen.pedido) masTxt.push(nOrigen.pedido + (nOrigen.pedido === 1 ? ' pedido' : ' pedidos') + ' a tu cargo');
+    if (nOrigen.revision) masTxt.push(nOrigen.revision + (nOrigen.revision === 1 ? ' video por revisar' : ' videos por revisar'));
     if (masTxt.length) resumen = (abiertas.length ? resumen.replace(/\.$/, '') + ' · ' : '') + masTxt.join(' · ') + '.';
     var nSol = (d.solicitudes || []).length;
     if (nSol) resumen = (abiertas.length ? resumen.replace(/\.$/, '') + ' · ' : 'Sin tareas abiertas · ') + nSol + (nSol === 1 ? ' ítem de solicitud' : ' ítems de solicitudes') + ' a tu cargo.';
@@ -564,6 +567,7 @@
       (nOrigen.cumplimiento ? stat('cumplimiento', 'diana', 'info', nOrigen.cumplimiento, 'de Cumplimiento') : '') +
       (nOrigen.formacion ? stat('formacion', 'medalla', 'info', nOrigen.formacion, 'de formación') : '') +
       (nOrigen.pedido ? stat('pedido', 'bandeja', 'info', nOrigen.pedido, nOrigen.pedido === 1 ? 'pedido' : 'pedidos') : '') +
+      (nOrigen.revision ? stat('revision', 'ojo', 'info', nOrigen.revision, nOrigen.revision === 1 ? 'video por revisar' : 'videos por revisar') : '') +
     '</div>' +
     (d.fallasOtros && d.fallasOtros.length ? '<p class="sx2-tenue sx2-entra" style="--i:1;margin:0 0 8px;font-size:.8125rem">' + U.ico('alerta', 13) + ' No se pudo revisar: ' + U.esc(d.fallasOtros.join(', ')) + '. Lo demás está al día.</p>' : '');
     // Filtros activos a la vista, con su forma de quitarlos.

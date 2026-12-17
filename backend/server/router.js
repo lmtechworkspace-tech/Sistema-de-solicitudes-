@@ -542,6 +542,15 @@ const ACCIONES = {
   // 17-12 (U1): tiempo con el video a la vista y «Lo vi completo» (la constancia).
   progresoVideoBiblioteca: (db, data, contexto) => Biblioteca.progresoVideo(db, data, contexto),
   confirmarVistoBiblioteca: (db, data, contexto) => Biblioteca.confirmarVisto(db, data, contexto),
+  // 17-12 (U2): filtro de aprobación de videos nuevos y versiones nuevas.
+  getRevisionesBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').listar(db, data, contexto),
+  comentarRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').comentar(db, data, contexto),
+  decidirRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').decidir(db, data, contexto),
+  reenviarRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').reenviar(db, data, contexto),
+  sumarRevisorBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').sumarRevisor(db, data, contexto),
+  descartarRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').descartar(db, data, contexto),
+  getRevisoresBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').getRevisores(db, data, contexto),
+  guardarRevisoresBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').guardarRevisores(db, data, contexto),
   // 17-12 (U1/U3): a qué módulo entra cada persona (logica/usoModulos.js).
   registrarUsoModulo: (db, data, contexto) => require('../logica/usoModulos').registrar(db, data, contexto),
   registrarEnvioBiblioteca: (db, data, contexto) => Biblioteca.registrarEnvio(db, data, contexto),

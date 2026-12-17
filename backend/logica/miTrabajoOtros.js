@@ -11,6 +11,7 @@
  *     responsable (abiertos, vencidos o en borrador). Se cierran con evidencia.
  *   - formacion:    sus tareas de práctica de Plataformas por entregar.
  *   - pedido:       los pedidos de Plataformas a su cargo, con su plazo.
+ *   - revision:     los videos que tiene que revisar (y los suyos que le observaron), U2 17-12.
  *
  * Y además `ocultar_actividades`: las tareas de minuta que ya se llevaron a
  * Cumplimiento (decisión E2-b). Ese compromiso es lo que se mide, así que en Mi
@@ -99,7 +100,8 @@ function listar(db, data, ctx) {
   const yo = correos_(ctx);
   const salida = { items: [], ocultar_actividades: [], fallas: [] };
   if (!yo.length) return salida;
-  [['Cumplimiento', () => compromisos_(db, ctx)], ['Formación', () => formacion_(db, yo)], ['Pedidos', () => pedidos_(db, yo)]]
+  [['Cumplimiento', () => compromisos_(db, ctx)], ['Formación', () => formacion_(db, yo)], ['Pedidos', () => pedidos_(db, yo)],
+    ['Revisión de videos', () => require('./bibliotecaRevision').pendientesDe(db, ctx)]]
     .forEach(([nombre, fn]) => {
       try { salida.items = salida.items.concat(fn()); } catch (e) { salida.fallas.push(nombre); }
     });

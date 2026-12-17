@@ -517,8 +517,22 @@ const COLUMNAS = {
     // Quién lo ve (2026-12-02): 'todos' | 'restringido' + correos y áreas (JSON).
     'acceso_modo', 'acceso_personas', 'acceso_areas',
     // Cápsulas (2026-12-08): código del video completo del que se cortó este video corto.
-    'parte_de'
+    'parte_de',
+    // 17-12 (U2): un video NUEVO que aún no se publica: 'EN_REVISION' u 'OBSERVADO' ('' = publicado).
+    // Mientras tanto solo lo ven quien administra y sus revisores (logica/bibliotecaRevision.js).
+    'revision'
   ],
+  // 17-12 (U2, logica/bibliotecaRevision.js): cada video nuevo o versión nueva pasa por revisión
+  // antes de quedar para todos. Una fila por revisión; «ronda» sube cada vez que se reenvía corregido.
+  BIBLIOTECA_REVISIONES: ['revision_id', 'material_id', 'codigo', 'titulo', 'empresa', 'tipo', 'version_numero', 'datos_version',
+    'link_revision', 'estado', 'revisores', 'ronda', 'subido_por', 'subido_nombre', 'creado_en', 'enviado_en', 'plazo',
+    'cerrado_en', 'cerrado_por', 'recordado_en'],
+  // Lo que pasa en cada revisión: comentarios (con el minuto del video), aprobaciones,
+  // observaciones, reenvíos y lo que ADM aprobó en lugar de un revisor (en_lugar_de).
+  BIBLIOTECA_REVISION_NOTAS: ['nota_id', 'revision_id', 'material_id', 'ronda', 'usuario_email', 'persona_nombre', 'tipo',
+    'minuto', 'texto', 'en_lugar_de', 'fecha'],
+  // Quiénes revisan (Configuración › Revisión de videos). empresa '' = todos los videos.
+  BIBLIOTECA_REVISORES: ['revisor_id', 'usuario_email', 'nombre', 'empresa', 'activo', 'agregado_por', 'agregado_en'],
   // Historial de versiones de cada material (qué cambió y cuándo).
   BIBLIOTECA_VERSIONES: [
     'version_id', 'material_id', 'codigo', 'numero', 'fecha', 'duracion', 'cambios', 'registrado_por', 'registrado_en'
