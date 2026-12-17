@@ -37,6 +37,7 @@
     equipo: { titulo: 'Mi equipo', icono: 'equipo', tono: 'hito' },
     novedades: { titulo: 'Novedades', icono: 'campana', tono: 'alerta' },
     novedades_dev: { titulo: 'Tus publicaciones devueltas', icono: 'editar', tono: 'alerta' },
+    videos: { titulo: 'Videos por aprobar', icono: 'ojo', tono: 'alerta' },
     otros: { titulo: 'Compromisos, formación y pedidos', icono: 'diana', tono: 'info' }
   };
 
@@ -241,6 +242,25 @@
   // Grupos de "Requiere tu atención", cada uno con su resumen y acción.
   function grupos(d, t) {
     var gs = [];
+    var hoyK = PY.hoyClave();
+    // 17-12-2026: la revisión de videos (Biblioteca, U2) va en su propio grupo y primero: el plazo
+    // es de 2 días hábiles y se resuelve en Material › Por revisar. Incluye los tuyos observados.
+    var videos = (d.otros || []).filter(function (x) { return x.origen === 'revision'; });
+    if (videos.length) {
+      var ddV = function (x) { return x.fecha ? diffDias(x.fecha, hoyK) : null; };
+      var porAprobar = videos.filter(function (x) { return x.estado !== 'OBSERVADO'; }).length;
+      var corregir = videos.length - porAprobar;
+      var urgV = videos.filter(function (x) { var dd = ddV(x); return x.vencido || (dd !== null && dd <= 0); }).length;
+      var pv = [];
+      if (porAprobar) pv.push(porAprobar + (porAprobar === 1 ? ' video espera tu aprobación' : ' videos esperan tu aprobación'));
+      if (corregir) pv.push(corregir + (corregir === 1 ? ' video tuyo observado para corregir' : ' videos tuyos observados para corregir'));
+      if (urgV) pv.push(urgV + (urgV === 1 ? ' vence hoy o ya venció' : ' vencen hoy o ya vencieron'));
+      var filasV = videos.slice().sort(function (a, b) {
+        var da = ddV(a), db = ddV(b);
+        return (b.vencido ? 1 : 0) - (a.vencido ? 1 : 0) || (da === null ? 99 : da) - (db === null ? 99 : db);
+      }).slice(0, TOP).map(filaVideo).join('');
+      gs.push({ id: 'videos', resumen: pv.join(' · '), urgentes: urgV, total: videos.length, filas: filasV, ir: 'videos', cta: 'Ver todos' });
+    }
     var partes = [];
     if (t.atrasadas.length) partes.push(t.atrasadas.length + (t.atrasadas.length === 1 ? ' atrasada' : ' atrasadas'));
     if (t.pronto.length) partes.push(t.pronto.length + ' vence' + (t.pronto.length === 1 ? '' : 'n') + ' hoy o mañana');
@@ -255,8 +275,8 @@
         total: t.atrasadas.length + t.pronto.length + t.confirmar.length + t.bloqueadas.length, top: top, ir: 'mi_trabajo', cta: 'Ver todo' });
     }
     // E2-c: compromisos de Cumplimiento, formación y pedidos: atrasado, hoy o esta semana.
-    var hoyK = PY.hoyClave();
-    var otros = (d.otros || []).map(function (x) { return { x: x, dd: x.fecha ? diffDias(x.fecha, hoyK) : null }; })
+    var otros = (d.otros || []).filter(function (x) { return x.origen !== 'revision'; })
+      .map(function (x) { return { x: x, dd: x.fecha ? diffDias(x.fecha, hoyK) : null }; })
       .filter(function (o) { return o.x.vencido || (o.dd !== null && o.dd <= 7); });
     if (otros.length) {
       var urgO = otros.filter(function (o) { return o.x.vencido || (o.dd !== null && o.dd <= 0); }).length;
@@ -266,8 +286,7 @@
       if (cuenta.cumplimiento) po.push(cuenta.cumplimiento + (cuenta.cumplimiento === 1 ? ' compromiso' : ' compromisos'));
       if (cuenta.formacion) po.push(cuenta.formacion + (cuenta.formacion === 1 ? ' tarea de formación' : ' tareas de formación'));
       if (cuenta.pedido) po.push(cuenta.pedido + (cuenta.pedido === 1 ? ' pedido' : ' pedidos'));
-      if (cuenta.revision) po.push(cuenta.revision + (cuenta.revision === 1 ? ' video por revisar' : ' videos por revisar'));
-      var NOMBRE_O = { cumplimiento: 'Cumplimiento', formacion: 'Formación', pedido: 'Pedido', revision: 'Revisión de video' };
+      var NOMBRE_O = { cumplimiento: 'Cumplimiento', formacion: 'Formación', pedido: 'Pedido' };
       var filasO = otros.sort(function (a, b) { return (a.x.vencido ? -1 : 0) - (b.x.vencido ? -1 : 0) || (a.dd === null ? 99 : a.dd) - (b.dd === null ? 99 : b.dd); })
         .slice(0, TOP).map(function (o, i) {
           var mal = o.x.vencido || (o.dd !== null && o.dd < 0);
@@ -387,6 +406,27 @@
         ? U.boton({ texto: 'Confirmar', icono: 'check', sm: true, variante: 'primario', clase: 'js-in2-confirmar', datos: { id: a.actividad_id } })
         : U.boton({ texto: 'Actualizar', icono: 'tendencia', sm: true, variante: 'primario', clase: 'js-in2-actualizar', datos: { id: a.actividad_id } })) +
     '</li>';
+  }
+
+  // Una fila de «Videos por aprobar»: el video, quién lo subió (o qué le observaron) y el plazo.
+  function filaVideo(x, i) {
+    var obs = x.estado === 'OBSERVADO';
+    var dd = x.fecha ? diffDias(x.fecha, PY.hoyClave()) : null;
+    var mal = !obs && (x.vencido || (dd !== null && dd < 0));
+    var txt = obs ? 'Observado' : dd === null ? 'Sin plazo' : dd < 0 ? 'Venció hace ' + (-dd) + (dd === -1 ? ' día' : ' días')
+      : dd === 0 ? 'Vence hoy' : dd === 1 ? 'Vence mañana' : 'Plazo en ' + dd + ' días';
+    var sub = (x.codigo ? x.codigo + ' · ' : '') + (x.nota || (obs ? 'Te lo observaron' : (x.detalle ? 'Lo subió ' + x.detalle : 'Por revisar')));
+    return '<li class="sx2-py-mt-fila sx2-tono-' + (obs || dd === 0 ? 'alerta' : mal ? 'critico' : 'primario') + ' sx2-entra" style="--i:' + Math.min(i + 2, 12) + '" data-in2-video="1" tabindex="0">' +
+      '<span class="sx2-py-punto"></span>' +
+      '<span class="sx2-apilado" style="gap:4px;min-width:0;flex:1"><strong class="sx2-cortar">' + U.esc(x.titulo) + '</strong>' +
+        '<span class="sx2-tenue sx2-cortar" style="font-size:.75rem">' + U.esc(sub) + '</span></span>' +
+      '<span class="sx2-py-mt-cuando' + (mal ? ' sx2-delta--mal' : '') + '">' + U.esc(txt) + '</span>' +
+      U.boton({ texto: obs ? 'Corregir' : 'Revisar', icono: obs ? 'editar' : 'ojo', sm: true, variante: 'primario', clase: 'js-in2-video' }) +
+    '</li>';
+  }
+  function irAVideos() {
+    if (window.SigsoShell && SigsoShell.irAItem) SigsoShell.irAItem('biblioteca', 'porrevisar');
+    else ctx_.irAModulo('biblioteca');
   }
 
   function tarjetaAtencion(d, gs) {
@@ -611,6 +651,7 @@
       return;
     }
     if ((b = t.closest('.js-in2-actualizar'))) { ev.stopPropagation(); abrirTarea(tarea(b.getAttribute('data-id')), { actualizar: true }); return; }
+    if ((b = t.closest('[data-in2-video]'))) { irAVideos(); return; }
     if ((b = t.closest('[data-in2-otro]'))) { irAMiTrabajo(); return; }
     if ((b = t.closest('[data-in2-tarea]'))) { abrirTarea(tarea(b.getAttribute('data-in2-tarea'))); return; }
     if ((b = t.closest('[data-in2-proyecto]'))) { abrirProyecto(b.getAttribute('data-in2-proyecto')); return; }
@@ -618,11 +659,11 @@
     if ((b = t.closest('.sx2-kpi[data-filtro="bandeja"]'))) { ctx_.irAModulo('bandeja'); return; }
     if ((b = t.closest('.js-in2-ir'))) {
       var ir = b.getAttribute('data-ir');
-      if (ir === 'mi_trabajo') irAMiTrabajo(); else ctx_.irAModulo(ir);
+      if (ir === 'mi_trabajo') irAMiTrabajo(); else if (ir === 'videos') irAVideos(); else ctx_.irAModulo(ir);
     }
   });
   document.addEventListener('keydown', function (ev) {
-    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#inicio-v2 [data-in2-tarea], #inicio-v2 [data-in2-otro]')) { ev.preventDefault(); ev.target.click(); }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#inicio-v2 [data-in2-tarea], #inicio-v2 [data-in2-otro], #inicio-v2 [data-in2-video]')) { ev.preventDefault(); ev.target.click(); }
   });
 
   // Módulo 3B: un cambio en una solicitud (panel lateral o fila) repinta el Inicio.
