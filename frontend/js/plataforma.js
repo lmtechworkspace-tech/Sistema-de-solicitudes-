@@ -1394,7 +1394,8 @@
   // 2026-12-16: el dueño retiró los módulos que no se ocupan. Desaparecen de la
   // barra, del buscador Ctrl K, de Inicio y de los avisos; sus datos y su código
   // siguen intactos (para volver uno, basta sacarlo de esta lista).
-  var MODULOS_RETIRADOS = IDS_DEPARTAMENTO.concat(['portal_clientes', 'gerencia', 'jefatura', 'bandeja']);
+  // Solicitudes completo (Nueva solicitud, Mis solicitudes y la Bandeja) ya no se usa (dueño, 16-12).
+  var MODULOS_RETIRADOS = IDS_DEPARTAMENTO.concat(['portal_clientes', 'gerencia', 'jefatura', 'bandeja', 'nueva_solicitud', 'mis_solicitudes']);
 
   // v13.0: el nav del sidebar deja de ser una lista plana de módulos y pasa a
   // ser el ÁRBOL de navegación de SIGSO (SigsoNav.renderArbol). Cada módulo
@@ -1725,12 +1726,12 @@
       });
     }
   }
-  // El segundo destino es "Mi trabajo" si la cuenta lo tiene; si no, sus solicitudes.
+  // El segundo destino es "Mi trabajo" si la cuenta lo tiene; si no, Novedades (Solicitudes se retiró el 16-12).
   function pintarBarraInferior_(activo) {
     var barra = document.getElementById('shell-barra');
     if (!barra) return;
     var segundo = puedeAbrirModulo_('mi_trabajo') ? { id: 'mi_trabajo', texto: 'Mi trabajo', icono: 'tareas' }
-      : { id: 'mis_solicitudes', texto: 'Solicitudes', icono: 'lista' };
+      : { id: 'novedades', texto: 'Novedades', icono: 'periodico' };
     var items = [{ id: 'home', texto: 'Inicio', icono: 'inicio' }, segundo,
       { id: 'buscar', texto: 'Buscar', icono: 'lupa' }, { id: 'menu', texto: 'Menú', icono: 'menu' }];
     barra.innerHTML = items.map(function (it) {
