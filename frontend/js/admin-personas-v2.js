@@ -311,12 +311,12 @@
     var p = porId(id);
     if (!p) return;
     var pest = pestana || 'datos';
-    var pend = {}, hist_ = null;
+    var pend = {}, hist_ = null, uso_ = null;
     var d = U.drawer({ titulo: p.nombre, subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">' + esc([p.cargo, p.area].filter(Boolean).join(' · ') || p.usuario) + '</span>', cuerpo: '', pie: ' ' });
     d.el.classList.add('ap2-drawer');
     function pie(html) { d.el.querySelector('.sx2-drawer__pie').innerHTML = html; }
     function pintarD() {
-      var h = U.segmento([{ id: 'datos', texto: 'Datos' }, { id: 'accesos', texto: 'Accesos' }, { id: 'cuenta', texto: 'Cuenta' }, { id: 'historial', texto: 'Historial' }], pest, 'js-ap2-dtab');
+      var h = U.segmento([{ id: 'datos', texto: 'Datos' }, { id: 'accesos', texto: 'Accesos' }, { id: 'cuenta', texto: 'Cuenta' }, { id: 'uso', texto: 'Uso' }, { id: 'historial', texto: 'Historial' }], pest, 'js-ap2-dtab');
       var alertas = [];
       if (p.alertas.sin_modulos) alertas.push('Hoy solo ve Inicio, Mi trabajo y Novedades. Usaba Solicitudes, que se retiró: en Accesos puedes aplicarle una plantilla.');
       if (p.alertas.sin_jefatura) alertas.push('No tiene jefatura: no aparece en ningún equipo.');
@@ -342,6 +342,11 @@
         var n = Object.keys(pend).length;
         pie((n ? '<span class="sx2-tenue ap2-paso">' + n + (n === 1 ? ' cambio sin guardar' : ' cambios sin guardar') + '</span>' : '') +
           U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Guardar accesos', icono: 'check', variante: 'primario', clase: 'js-ap2-guardar-accesos', deshabilitado: !n }));
+      } else if (pest === 'uso') {
+        // U3 (17-12): sus módulos por semana y su contador de videos (admin-uso-v2.js).
+        h += uso_ || U.esqueleto('tabla', 4);
+        pie(U.boton({ texto: 'Cerrar', clase: 'js-sx2-drawer-cerrar' }));
+        if (!uso_ && window.SigsoAdminUso) SigsoAdminUso.cargarFicha(p.cuenta_id).then(function (html) { uso_ = html; if (pest === 'uso') pintarD(); });
       } else if (pest === 'historial') {
         h += hist_ ? historialHtml(hist_, false) : U.esqueleto('tabla', 3);
         pie(U.boton({ texto: 'Cerrar', clase: 'js-sx2-drawer-cerrar' }));

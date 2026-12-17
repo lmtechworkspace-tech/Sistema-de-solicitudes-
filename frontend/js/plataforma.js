@@ -546,6 +546,16 @@
       // E1.3: saltar a una sección de otro módulo (p. ej. de Salud a la configuración de pausas).
       irAItem: function (moduloId, itemId) { irAItemArbol_(moduloId, itemId); },
       tieneModulo: function (id) { return modulosDeLaCuenta_().indexOf(id) !== -1; },
+      // 17-12 (U3 «Uso de SIGSO»): el nombre de un módulo y la lista de los vigentes (sin los retirados).
+      nombreModulo: function (id) {
+        if (id === 'home') return 'Inicio';
+        if (MODULOS_SHELL[id]) return MODULOS_SHELL[id].nombre;
+        var dep = DEPARTAMENTOS_SHELL.filter(function (x) { return x[0] === id; })[0];
+        return dep ? dep[1] : String(id || '').replace(/_/g, ' ');
+      },
+      modulosConocidos: function () {
+        return ['home'].concat(Object.keys(MODULOS_SHELL).filter(function (id) { return MODULOS_RETIRADOS.indexOf(id) === -1; }));
+      },
       // v12.1: el modulo pregunta si la URL pedia una seccion concreta.
       // Devuelve '' si no, y se consume una sola vez.
       tomarItemDeRuta: tomarItemDeRuta_,

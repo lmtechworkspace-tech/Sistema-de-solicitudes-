@@ -1346,3 +1346,7 @@ button.p4-mat__parte:hover { border-color: var(--sx-primario); }
   .bb-rev__minuto input { max-width: 120px; }
   .bb-rev__acciones .sx2-boton { flex: 1 1 auto; justify-content: center; }
 }
+
+/* U3 (17-12-2026): el contador de videos en Mi formación › Mi inducción. */
+.bb-contind { display: block; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--sx-borde-suave); font: var(--sx-t-chico); color: var(--sx-texto-2); }
+.bb-contind b { color: var(--sx-texto); }

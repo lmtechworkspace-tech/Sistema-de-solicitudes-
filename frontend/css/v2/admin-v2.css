@@ -119,3 +119,59 @@
 .ad2-correo { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-size: .8125rem; line-height: 1.45; }
 .ad2-correo--ok { background: #ecfdf3; color: #065f46; }
 .ad2-correo--mal { background: #fff7ed; color: #9a3412; }
+
+/* ===== U3 (17-12-2026) · Administración › Salud y reportes › Uso de SIGSO (admin-uso-v2.js) ===== */
+.us-aviso { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--sx-radio-sm); background: var(--sx-primario-suave); color: var(--sx-texto); font: var(--sx-t-chico); }
+.us-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sx-e-3); margin-bottom: var(--sx-e-4); }
+.us-serie { display: flex; align-items: flex-end; gap: 3px; height: 150px; padding-top: 4px; }
+.us-serie__col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.us-serie__n { height: 14px; text-align: center; font: 600 .6875rem/14px var(--fuente); color: var(--sx-texto-2); }
+.us-serie__barra { flex: 1; display: flex; align-items: flex-end; border-radius: 4px 4px 0 0; background: var(--sx-superficie-2); }
+.us-serie__barra i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--sx-primario); }
+.us-serie__dia { height: 14px; font: .6875rem/14px var(--fuente); color: var(--sx-texto-3); white-space: nowrap; text-align: left; overflow: visible; }
+.us-tabs { margin-bottom: 12px; }
+.us-tabla td { vertical-align: middle; }
+.us-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.us-personas { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--sx-texto-2); }
+.us-personas__barra, .us-videos__barra { display: inline-block; width: 80px; height: 6px; border-radius: 999px; background: var(--sx-superficie-2); overflow: hidden; }
+.us-personas__barra i, .us-videos__barra i { display: block; height: 100%; border-radius: 999px; background: var(--sx-primario); }
+.us-videos { display: inline-flex; flex-direction: column; gap: 4px; white-space: nowrap; color: var(--sx-texto-2); font: var(--sx-t-chico); }
+.us-videos__barra i { background: var(--sx-ok); }
+.us-mod { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border-radius: 999px; background: var(--sx-neutro-suave); color: var(--sx-texto-2); font-size: .75rem; white-space: nowrap; }
+.us-mod--vacio { background: transparent; border: 1px dashed var(--sx-borde-fuerte); }
+.us-mas { font-size: .75rem; }
+.us-cargo { display: block; font-size: .75rem; }
+.us-cero { color: var(--sx-texto-3); }
+.us-fila { cursor: pointer; }
+.us-fila:hover td { background: var(--sx-superficie-2); }
+.us-fila:focus-visible { outline: none; box-shadow: var(--sx-anillo-foco); }
+.us-filtros { margin-bottom: 8px; }
+.us-buscar { max-width: 280px; }
+.us-sinuso { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--sx-borde-suave); }
+.us-sinuso h3 { margin: 0; font: 600 .9375rem/1.3 var(--fuente); color: var(--sx-texto); }
+.us-sinuso h3 span { margin-left: 6px; color: var(--sx-texto-3); font-weight: 500; }
+.us-sinuso p { margin: 2px 0 10px; font: var(--sx-t-chico); }
+.us-ficha__datos { margin-bottom: 4px; }
+.us-ficha__nota { margin: 6px 0 0; font-size: .75rem; }
+.us-ficha .sx2-seccion-drawer__titulo { margin-top: var(--sx-e-5); }
+.us-semanas { width: 100%; table-layout: fixed; }
+.us-semanas th:first-child { width: 32%; }
+.us-semanas th:last-child { width: 15%; }
+.us-semanas th, .us-semanas td { padding: 6px 2px; }
+.us-semanas td:first-child { overflow-wrap: anywhere; font-size: .8125rem; }
+.us-semanas__s { font-size: .6875rem; font-weight: 500; text-align: center; white-space: nowrap; color: var(--sx-texto-3); }
+.us-semanas__c { text-align: center; }
+.us-semanas__c i { display: inline-block; width: 18px; height: 18px; border-radius: 4px; background: var(--sx-primario); vertical-align: middle; box-shadow: inset 0 0 0 1px var(--sx-borde-suave); }
+.us-semanas__c i.us-vacio { background: var(--sx-superficie-2); }
+.us-bib { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.us-bib li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--sx-radio-sm); background: var(--sx-superficie-2); font: var(--sx-t-chico); }
+.us-bib__cod { flex: none; font: 600 .6875rem/1 ui-monospace, monospace; color: var(--sx-texto-3); }
+.us-bib__tit { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sx-texto); }
+.us-bib__f { flex: none; font-size: .75rem; }
+@media (max-width: 900px) { .us-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .us-serie { height: 120px; gap: 1px; }
+  .us-tabla--personas th:nth-child(5), .us-tabla--personas td:nth-child(5) { display: none; }
+  .us-bib li { flex-wrap: wrap; }
+  .us-bib__tit { flex-basis: 100%; order: -1; white-space: normal; }
+}

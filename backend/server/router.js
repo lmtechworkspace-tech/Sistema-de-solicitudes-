@@ -553,6 +553,9 @@ const ACCIONES = {
   guardarRevisoresBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').guardarRevisores(db, data, contexto),
   // 17-12 (U1/U3): a qué módulo entra cada persona (logica/usoModulos.js).
   registrarUsoModulo: (db, data, contexto) => require('../logica/usoModulos').registrar(db, data, contexto),
+  // 17-12 (U3): la pantalla «Uso de SIGSO» y la ficha de uso de una persona (solo administrador).
+  getUsoSigso: (db, data, contexto) => require('../logica/usoSigso').resumen(db, data, contexto),
+  getUsoPersona: (db, data, contexto) => require('../logica/usoSigso').persona(db, data, contexto),
   registrarEnvioBiblioteca: (db, data, contexto) => Biblioteca.registrarEnvio(db, data, contexto),
   guardarMaterialBiblioteca: (db, data, contexto) => Biblioteca.guardarMaterial(db, data, contexto),
   importarCatalogoBiblioteca: (db, data, contexto) => Biblioteca.importarCatalogo(db, data, contexto),

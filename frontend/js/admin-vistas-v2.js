@@ -38,7 +38,9 @@
       { id: 'AVISOS', nombre: 'Avisos automáticos' }, { id: 'ENVIAR_ALERTA', nombre: 'Enviar aviso' }
     ] },
     { id: 'salud', nombre: 'Salud y reportes', icono: 'escudo', items: [
-      { id: 'SALUD', nombre: 'Salud de la configuración' }, { id: 'REPORTES', nombre: 'Centro de reportes' }
+      { id: 'SALUD', nombre: 'Salud de la configuración' }, { id: 'REPORTES', nombre: 'Centro de reportes' },
+      // U3 (17-12-2026): qué módulos se usan y quién entra (admin-uso-v2.js).
+      { id: 'USO', nombre: 'Uso de SIGSO' }
     ] }
   ];
   // «Avisos automáticos» es una pantalla con 3 pestañas; cada pestaña conserva su vista de antes.
@@ -1251,6 +1253,7 @@
     if (id === 'ORGANIGRAMA') { if (window.SigsoAdminPersonas) SigsoAdminPersonas.mostrar('organigrama'); return; }
     if (id === 'PERSONAS') { if (window.SigsoAdminPersonas) SigsoAdminPersonas.mostrar(); return; }
     if (id === 'CLIENTES') { if (window.SigsoAdminClientes) SigsoAdminClientes.mostrar(); return; }
+    if (id === 'USO') { if (window.SigsoAdminUso) SigsoAdminUso.mostrar(); return; }
     if (id === 'SALUD') { if (window.SigsoAdminV2) SigsoAdminV2.mostrarSalud(); return; }
     if (id === 'CUENTAS_PORTAL') { if (window.SigsoAdminV2) SigsoAdminV2.mostrarCuentas(); return; }
     ++turno_;
@@ -1277,7 +1280,7 @@
     else if (v === 'LOGS') pintarLogs(true);
     else if (v === 'PANEL_SUPER_ADMIN') pintarSuper(true);
   }
-  function propia() { return vista_ && vista_ !== 'SALUD' && vista_ !== 'CUENTAS_PORTAL' && vista_ !== 'PERSONAS' && vista_ !== 'ORGANIGRAMA' && vista_ !== 'CLIENTES'; }
+  function propia() { return vista_ && vista_ !== 'SALUD' && vista_ !== 'CUENTAS_PORTAL' && vista_ !== 'PERSONAS' && vista_ !== 'ORGANIGRAMA' && vista_ !== 'CLIENTES' && vista_ !== 'USO'; }
 
   document.addEventListener('click', function (ev) {
     var raiz = document.getElementById('admin-v2');

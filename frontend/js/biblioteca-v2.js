@@ -602,6 +602,15 @@
 
   // Mi inducción por plataforma (2026-12-08): cada plataforma con su avance, lo obligatorio
   // primero y, debajo, las capacitaciones de esa plataforma que dan certificado.
+  // U3 (17-12): el contador de videos también en Mi formación (todos los videos, no solo la inducción).
+  function contadorInduccion() {
+    var cont = datos_.contador || {};
+    if (!cont.total) return '';
+    return '<span class="bb-contind"><b>Tus videos:</b> ' + cont.confirmados + ' de ' + cont.total + ' confirmados · ' + (cont.pct || 0) + ' %' +
+      (cont.nuevos ? ' · ' + cont.nuevos + (cont.nuevos === 1 ? ' nuevo' : ' nuevos') : '') +
+      (cont.vistos_sin_confirmar ? ' · ' + cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') +
+      ' <button type="button" class="bb-enlace js-bb-ir" data-vista="clientes">ver Material</button></span>';
+  }
   function vistaInduccion() {
     var ind = datos_.induccion || {};
     var todos = activos();
@@ -638,7 +647,7 @@
         '<span class="sx2-tenue">' + (ind.completa ? 'Tu jefatura ya recibió el aviso. Puedes volver a ver cualquier video cuando quieras.' :
           'Va por plataforma: elige una abajo y míralos en orden. Cuando lo hayas tenido abierto el 70 % de lo que dura, aprieta «Lo vi completo»: queda como constancia. Al terminar, se le avisa a tu jefatura.') + '</span>' +
         (conEval.length || obl.some(function (m) { return m.evaluacion; }) ? '<span class="sx2-tenue">Los que tienen evaluación te dan un certificado: ' +
-          '<button type="button" class="bb-enlace js-bb-ir" data-vista="certificados">ver Mis capacitaciones</button>.</span>' : '') + '</div></section>' +
+          '<button type="button" class="bb-enlace js-bb-ir" data-vista="certificados">ver Mis capacitaciones</button>.</span>' : '') + contadorInduccion() + '</div></section>' +
       '<div class="bb-ptiles sx2-entra"><button type="button" class="bb-ptile bb-ptile--todas' + (!filtroInd_ ? ' activo' : '') + ' js-bb-ind" data-v="" aria-pressed="' + !filtroInd_ + '">' +
         '<span class="bb-ptile__nom">Todas las plataformas</span><span class="bb-ptile__num">' + (ind.vistos || 0) + '/' + (ind.total || 0) + ' vistos</span>' +
         '<span class="bb-ptile__barra"><i style="width:' + (ind.pct || 0) + '%"></i></span></button>' + tiles + '</div>' +
