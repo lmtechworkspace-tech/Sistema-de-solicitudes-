@@ -528,7 +528,15 @@ const COLUMNAS = {
   API_CLAVES: [
     'clave_id', 'nombre', 'prefijo', 'hash', 'alcance', 'creada_por', 'creada_en', 'ultimo_uso', 'usos', 'activa', 'revocada_por', 'revocada_en'
   ],
-  BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha'],
+  // 17-12 (U1): una fila por persona y video con su nivel: ABIERTO (abrió la ficha), VISTO (lo tuvo
+  // abierto y a la vista el 70 % de lo que dura) o CONFIRMADO (apretó «Lo vi completo»: la constancia).
+  BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha',
+    'nivel', 'segundos', 'visto_en', 'confirmado_en', 'version', 'actualizado_en',
+    // De qué versión del video son los segundos contados (una versión nueva se mira de nuevo).
+    'version_vista'],
+  // 17-12 (U1/U3, logica/usoModulos.js): a qué módulo entra cada persona, una fila por persona,
+  // módulo y día con las visitas y los segundos con la pantalla a la vista. No guarda qué se escribe.
+  USO_MODULOS: ['uso_id', 'usuario_email', 'cuenta_id', 'modulo', 'fecha', 'visitas', 'segundos', 'primera', 'ultima'],
   // Evaluaciones y certificados (2026-12-08, logica/bibliotecaEvaluaciones.js): cada intento
   // con su nota y, al aprobar, un certificado por persona y material (folio + código verificable).
   BIBLIOTECA_INTENTOS: [

@@ -67,7 +67,8 @@ test('flujo completo: evaluaciones + tareas + criterios → cerrar congela la no
   // Rindió RLD-06 dos veces (mejor 100 %) y no rindió RLD-08.
   agregarFila_(db, 'BIBLIOTECA_INTENTOS', { intento_id: 'i1', codigo: 'RLD-06', material_id: 'm1', usuario_email: PRA.email, fecha: '2027-01-05T10:00:00Z', pct: 60, aprobado: 'FALSE' });
   agregarFila_(db, 'BIBLIOTECA_INTENTOS', { intento_id: 'i2', codigo: 'RLD-06', material_id: 'm1', usuario_email: PRA.email, fecha: '2027-01-05T11:00:00Z', pct: 100, aprobado: 'TRUE' });
-  agregarFila_(db, 'BIBLIOTECA_VISTAS', { vista_id: 'v1', material_id: 'm1', usuario_email: PRA.email, fecha: '2027-01-05' });
+  // 17-12 (U1): la inducción cuenta lo confirmado («Lo vi completo»).
+  agregarFila_(db, 'BIBLIOTECA_VISTAS', { vista_id: 'v1', material_id: 'm1', usuario_email: PRA.email, fecha: '2027-01-05', nivel: 'CONFIRMADO' });
 
   // Solo la encargada crea tareas; la practicante no.
   assert.equal(F.guardarTarea(db, { email: PRA.email, titulo: 'X' }, PRA)._forbidden, true);

@@ -1793,7 +1793,31 @@
     }).join('');
   }
 
+  // 17-12 (U1/U3 «Uso de SIGSO»): a qué módulo entra cada persona y cuánto tiempo lo tiene a la
+  // vista (logica/usoModulos.js). Solo módulo, día, visitas y segundos; nunca lo que se escribe.
+  // Mi perfil lo avisa (D5-A). Es de mejor esfuerzo: si falla, nada se interrumpe.
+  var usoSeg_ = 0, usoVisita_ = { mod: '', t: 0 };
+  function registrarUso_(modulo, visita, segundos) {
+    if (!sesion || !sesion.token || !modulo) return;
+    try {
+      llamarApi(window.SIGSO_CONFIG.BACKOFFICE_URL, 'registrarUsoModulo', { modulo: modulo, visita: !!visita, segundos: segundos || 0 }).catch(function () {});
+    } catch (err) { /* sin registro: la pantalla sigue */ }
+  }
+  function usoAlCambiar_(id) {
+    if (usoSeg_ && moduloActivo_ && moduloActivo_ !== id) { registrarUso_(moduloActivo_, false, usoSeg_); usoSeg_ = 0; }
+    // Volver a pintar el mismo módulo (recarga, migas) no es otra visita.
+    var ahora = Date.now();
+    if (usoVisita_.mod !== id || ahora - usoVisita_.t > 30 * 60000) registrarUso_(id, true, 0);
+    usoVisita_ = { mod: id, t: ahora };
+  }
+  setInterval(function () {
+    if (!sesion || !sesion.token || !moduloActivo_ || document.visibilityState !== 'visible') return;
+    usoSeg_ += 15;
+    if (usoSeg_ >= 60) { registrarUso_(moduloActivo_, false, usoSeg_); usoSeg_ = 0; }
+  }, 15000);
+
   function mostrarModulo_(id) {
+    usoAlCambiar_(id);
     moduloActivo_ = id;
     pintarBarraInferior_(id);
     ultimaCargaModulo_[id] = Date.now();

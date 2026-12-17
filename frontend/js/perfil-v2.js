@@ -194,6 +194,8 @@
           (portal ? dato('Último acceso', p.ultimo_acceso ? fechaHora(p.ultimo_acceso) : 'Nunca entró') : '') +
         '</dl>' +
         '<p class="pf2-nota">' + U.ico('candado', 14) + '<span>Estos datos los administra el equipo de SIGSO. Si algo no corresponde, avisa a un administrador.</span></p>' +
+        // 17-12 (D5-A): se dice qué se registra del uso, y qué no.
+        '<p class="pf2-nota">' + U.ico('info', 14) + '<span>SIGSO registra qué módulos usas y cuánto tiempo, y qué videos de la Biblioteca viste, para mejorar la herramienta. No registra lo que escribes.</span></p>' +
       '</section>' +
       // Una sesión Google (legado) no tiene contraseña de SIGSO que cambiar.
       (portal ?

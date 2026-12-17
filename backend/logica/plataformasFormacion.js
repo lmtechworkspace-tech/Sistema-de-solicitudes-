@@ -101,7 +101,9 @@ function formacionDe_(db, email, cache) {
   const pf = B.perfil_(db, cu.ctx);
   const visibles = cache.materiales.filter((m) => B.puedeVer_(m, pf) && m.estado !== 'RETIRADO');
   const oblig = visibles.filter((m) => esVerdadero_(m.obligatorio));
-  const vistos = new Set(cache.vistas.filter((v) => mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
+  // 17-12 (U1): la inducción cuenta lo CONFIRMADO, igual que la Biblioteca.
+  const niveles = require('./biblioteca').nivelesDe_(db, mios, cache.vistas, cache.certs);
+  const vistos = new Set([...niveles.keys()].filter((id) => niveles.get(id).nivel === 'CONFIRMADO'));
   const evaluables = visibles.filter((m) => BANCO[m.codigo]);
   // 09-12 (decisión 10): si tiene plataformas asignadas, el 40 % toma las notas de los módulos
   // obligatorios de esas plataformas (plataformasCursos.js); si no, las de la Biblioteca.

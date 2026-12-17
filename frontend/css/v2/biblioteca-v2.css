@@ -1283,3 +1283,11 @@ button.p4-mat__parte:hover { border-color: var(--sx-primario); }
   .p4-asis { flex-direction: row; align-items: center; gap: 8px; font-size: .8125rem; }
   .p4-asis__barra { width: 80px; }
 }
+
+/* 17-12 (U1): visto de verdad — tiempo a la vista y «Lo vi completo» (la constancia). */
+.bb-tarjeta__visto--falta { background: var(--sx-alerta, #B45309); color: #fff; }
+.bb-constancia { padding: 14px 16px; border: 1px solid var(--sx-borde-suave); border-radius: var(--sx-radio-lg, 12px); background: var(--sx-superficie-2); }
+.bb-constancia h3 { display: flex; align-items: center; gap: 6px; }
+.bb-constancia p { margin: 0 0 10px; }
+.bb-constancia__fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bb-constancia__barra { flex: 1 1 160px; min-width: 120px; }

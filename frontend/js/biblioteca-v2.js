@@ -356,7 +356,9 @@
         (m.link_whatsapp ? '<span class="bb-tarjeta__wsp" title="Tiene versión liviana para WhatsApp">' + U.ico('comentario', 12) + ' WhatsApp</span>' : '') +
         '<span class="bb-tarjeta__play">' + (sinLink ? U.ico('candado', 22) : ICO_PLAY) + '</span>' +
         (m.duracion ? '<span class="bb-tarjeta__dur">' + U.esc(m.duracion) + '</span>' : '') +
-        (m.visto ? '<span class="bb-tarjeta__visto">' + U.ico('check', 12) + ' Visto</span>' : '') +
+        (m.visto && !m.version_nueva ? '<span class="bb-tarjeta__visto">' + U.ico('check', 12) + ' Visto</span>'
+          : m.version_nueva ? '<span class="bb-tarjeta__visto bb-tarjeta__visto--falta">' + U.ico('destello', 12) + ' Versión nueva</span>'
+          : m.nivel === 'VISTO' ? '<span class="bb-tarjeta__visto bb-tarjeta__visto--falta">Falta confirmar</span>' : '') +
       '</button>' +
       '<div class="bb-tarjeta__cuerpo">' +
         '<div class="bb-tarjeta__chips">' + chipEmpresa(m) +
@@ -541,7 +543,18 @@
         (faltan ? U.boton({ texto: 'Seguir mi inducción', icono: 'medalla', variante: 'primario', sm: true, clase: 'js-bb-ir', datos: { vista: 'induccion' } }) : '') +
         '</section>';
     }
-    return '<div class="p4-mats">' + que + plat + induc + '</div>';
+    // 4. Tus videos (17-12, U1): confirmados sobre todos los que puedes ver.
+    var cont = datos_.contador || {}, tusVideos = '';
+    if (a === 'clientes' && cont.total) {
+      var pc = cont.pct || 0;
+      tusVideos = '<section class="p4-card p4-mat sx2-entra" style="--i:4" aria-labelledby="p4-mat-cont">' +
+        '<div class="p4-card__cab"><h2 id="p4-mat-cont">Tus videos vistos</h2>' + (cont.nuevos ? '<span class="p4-pill p4-pill--am">' + cont.nuevos + (cont.nuevos === 1 ? ' nuevo' : ' nuevos') + '</span>' : '') + '</div>' +
+        '<div class="p4-mat__n"><b>' + cont.confirmados + '</b><span>de ' + cont.total + ' videos · ' + pc + ' %</span></div>' +
+        '<span class="p4-meta__barra" role="img" aria-label="' + cont.confirmados + ' de ' + cont.total + ' videos confirmados"><span style="width:' + pc + '%"></span></span>' +
+        '<p class="p4-mat__nota">' + (cont.vistos_sin_confirmar ? cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' video visto espera' : ' videos vistos esperan') + ' tu «Lo vi completo».' : 'Cuenta los que confirmaste con «Lo vi completo» o con su evaluación.') + '</p>' +
+        '</section>';
+    }
+    return '<div class="p4-mats">' + que + plat + induc + tusVideos + '</div>';
   }
   function vistaExplorar() {
     var a = ambito_;
@@ -610,7 +623,7 @@
     return '<section class="sx2-card bb-progreso sx2-entra" style="--i:1">' + U.anillo(ind.pct || 0, { tono: ind.completa ? 'ok' : 'primario' }) +
         '<div class="sx2-apilado" style="gap:6px"><h2 class="sx2-card__titulo" style="margin:0">' + (ind.completa ? '¡Completaste tu inducción!' : 'Llevas ' + (ind.vistos || 0) + ' de ' + (ind.total || 0) + ' videos obligatorios') + '</h2>' +
         '<span class="sx2-tenue">' + (ind.completa ? 'Tu jefatura ya recibió el aviso. Puedes volver a ver cualquier video cuando quieras.' :
-          'Va por plataforma: elige una abajo y ábrelos en orden. Al verlo queda marcado; cuando termines, se le avisa a tu jefatura.') + '</span>' +
+          'Va por plataforma: elige una abajo y míralos en orden. Cuando lo hayas tenido abierto el 70 % de lo que dura, aprieta «Lo vi completo»: queda como constancia. Al terminar, se le avisa a tu jefatura.') + '</span>' +
         (conEval.length || obl.some(function (m) { return m.evaluacion; }) ? '<span class="sx2-tenue">Los que tienen evaluación te dan un certificado: ' +
           '<button type="button" class="bb-enlace js-bb-ir" data-vista="certificados">ver Mis capacitaciones</button>.</span>' : '') + '</div></section>' +
       '<div class="bb-ptiles sx2-entra"><button type="button" class="bb-ptile bb-ptile--todas' + (!filtroInd_ ? ' activo' : '') + ' js-bb-ind" data-v="" aria-pressed="' + !filtroInd_ + '">' +
@@ -970,10 +983,14 @@
         U.kpi({ i: 2, icono: 'comentario', tono: 'primario', etiqueta: 'Envíos a clientes', valor: r.envios || 0, unidad: 'últimos ' + a.dias + ' días' }) +
         U.kpi({ i: 3, icono: 'enlace', tono: r.sin_link ? 'critico' : 'ok', etiqueta: 'Vigentes sin link', valor: r.sin_link || 0, unidad: 'por completar' }) +
       '</div>' +
-      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:4"><div class="sx2-card__cab" style="padding:16px 18px 0"><h2 class="sx2-card__titulo">Inducción por persona</h2></div><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th><th>Cargo</th><th>Obligatorios</th><th style="width:28%">Avance</th><th>Última vista</th></tr></thead><tbody>' +
+      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:4"><div class="sx2-card__cab" style="padding:16px 18px 0"><h2 class="sx2-card__titulo">Inducción y videos por persona</h2><span class="sx2-card__sub">Cuenta lo confirmado con «Lo vi completo» o con su evaluación</span></div><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th><th>Cargo</th><th>Obligatorios</th><th style="width:22%">Avance</th><th>Videos vistos</th><th>Por confirmar</th><th>Última vista</th></tr></thead><tbody>' +
         (a.personas || []).map(function (p) {
           return '<tr><td><strong>' + U.esc(p.nombre) + '</strong></td><td class="sx2-tenue">' + U.esc(p.cargo || '') + '</td><td class="bb-mono">' + p.vistos_obligatorios + '/' + p.total_obligatorios + '</td>' +
-            '<td>' + U.barra(p.pct, p.pct === 100 ? 'ok' : (p.pct ? 'primario' : 'alerta')) + '</td><td class="bb-mono">' + fecha(p.ultima_vista) + '</td></tr>';
+            '<td>' + U.barra(p.pct, p.pct === 100 ? 'ok' : (p.pct ? 'primario' : 'alerta')) + '</td>' +
+            '<td class="bb-mono" title="Confirmados con «Lo vi completo» o con su evaluación">' + (p.confirmados || 0) + '/' + (p.total_videos || 0) + '</td>' +
+            '<td class="sx2-tenue" title="Vistos: los tuvo abiertos el tiempo suficiente pero no apretó «Lo vi completo». Abiertos: solo abrió la ficha.">' +
+              ([p.vistos_sin_confirmar ? p.vistos_sin_confirmar + (p.vistos_sin_confirmar === 1 ? ' visto' : ' vistos') : '', p.solo_abiertos ? p.solo_abiertos + (p.solo_abiertos === 1 ? ' abierto' : ' abiertos') : ''].filter(Boolean).join(' · ') || '—') + '</td>' +
+            '<td class="bb-mono">' + fecha(p.ultima_vista) + '</td></tr>';
         }).join('') + '</tbody></table></div></section>' +
       '<div class="bb-dos">' +
         '<section class="sx2-card sx2-entra" style="--i:5"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Lo más compartido</h2></div>' +
@@ -1166,13 +1183,59 @@
     copiar(linkPara(m, 'link')).then(function () { aviso('Link copiado: pégalo en el correo o el chat.'); registrar(m, 'link', destinatario); },
       function () { aviso('No se pudo copiar. Abre el video y copia el link desde ahí.', 'error'); });
   }
+  // 17-12 (U1): abrir la ficha solo deja el video «abierto»; «visto» se gana con tiempo a la vista
+  // y se confirma con «Lo vi completo» (la constancia).
   function marcarVisto(m) {
-    if (m.visto) return;
-    api('marcarVistoBiblioteca', { material_id: m.material_id }).then(function (r) {
-      if (!r || !r.ok) return;
-      m.visto = true;
-      datos_.induccion = r.data.induccion;
-      if (m.obligatorio && r.data.induccion && r.data.induccion.completa) aviso('¡Completaste tu inducción! Se le avisó a tu jefatura.');
+    if (m.abierto) return;
+    api('marcarVistoBiblioteca', { material_id: m.material_id }).then(function (r) { if (r && r.ok) m.abierto = true; });
+  }
+  function mmss(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  function cuentaEnContador(m) { return m.tipo !== 'redes' && m.tipo !== 'curso'; }
+  function constanciaHtml(m) {
+    if (m.nivel === 'CONFIRMADO' && !m.version_nueva) {
+      return '<h3>' + U.ico('check', 14) + ' Lo viste completo</h3><p class="sx2-tenue">' + (m.confirmado_en ? 'Lo confirmaste el ' + U.esc(new Date(m.confirmado_en).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })) + ' a las ' + U.esc(new Date(m.confirmado_en).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })) + '. Queda como constancia.' : 'Aprobaste su evaluación: cuenta como visto.') + '</p>';
+    }
+    var pct = Math.min(100, Math.round(100 * (m.segundos || 0) / (m.umbral || 60))), listo = pct >= 100;
+    return '<h3>' + (m.version_nueva ? U.ico('destello', 14) + ' Hay una versión nueva: mírala de nuevo' : '¿Lo viste completo?') + '</h3>' +
+      '<p class="sx2-tenue">' + (listo ? 'Ya lo tuviste abierto lo suficiente. Confírmalo: queda como constancia con tu nombre, la fecha y la hora.'
+        : 'Mira el video con esta ventana abierta. «Lo vi completo» se habilita al llegar al 70 % de lo que dura (' + mmss(m.umbral) + '). Llevas ' + mmss(m.segundos) + '.') + '</p>' +
+      '<div class="bb-constancia__fila"><span class="bb-constancia__barra">' + U.barra(pct, listo ? 'ok' : 'primario', true) + '</span>' +
+      U.boton({ texto: 'Lo vi completo', icono: 'check', variante: listo ? 'primario' : 'fantasma', sm: true, clase: 'js-bb-confirmar', deshabilitado: !listo }) + '</div>';
+  }
+  function pintarConstancia(d, m) { var c = d.el.querySelector('#bb-constancia'); if (c) c.innerHTML = constanciaHtml(m); }
+  // Cada 15 s con la ficha abierta y la pantalla a la vista, suma tiempo (Drive no avisa si se reprodujo).
+  function seguirTiempo(d, m) {
+    var tic = setInterval(function () {
+      if (!d.el.isConnected) { clearInterval(tic); return; }
+      if (document.visibilityState !== 'visible') return;
+      if (m.nivel === 'CONFIRMADO' && !m.version_nueva) { clearInterval(tic); return; }
+      if ((m.segundos || 0) >= (m.umbral || 60)) return;
+      api('progresoVideoBiblioteca', { material_id: m.material_id, segundos: 15 }).then(function (r) {
+        if (!r || !r.ok) return;
+        m.segundos = r.data.segundos; m.umbral = r.data.umbral;
+        if (r.data.nivel === 'VISTO' && m.nivel !== 'CONFIRMADO') {
+          if (m.nivel !== 'VISTO' && datos_.contador && cuentaEnContador(m)) datos_.contador.vistos_sin_confirmar = (datos_.contador.vistos_sin_confirmar || 0) + 1;
+          m.nivel = 'VISTO';
+        }
+        pintarConstancia(d, m);
+      });
+    }, 15000);
+  }
+  function confirmar(d, m) {
+    api('confirmarVistoBiblioteca', { material_id: m.material_id }).then(function (r) {
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo confirmar.', 'error'); return; }
+      var antes = m.nivel === 'CONFIRMADO';
+      if (datos_.contador && cuentaEnContador(m)) {
+        if (!antes) datos_.contador.confirmados = (datos_.contador.confirmados || 0) + 1;
+        if (!antes && m.reciente) datos_.contador.nuevos = Math.max(0, (datos_.contador.nuevos || 0) - 1);
+        if (m.nivel === 'VISTO') datos_.contador.vistos_sin_confirmar = Math.max(0, (datos_.contador.vistos_sin_confirmar || 0) - 1);
+        datos_.contador.pct = datos_.contador.total ? Math.round(100 * datos_.contador.confirmados / datos_.contador.total) : 0;
+      }
+      m.nivel = 'CONFIRMADO'; m.visto = true; m.version_nueva = false; m.confirmado_en = r.data.confirmado_en;
+      if (r.data.induccion) datos_.induccion = r.data.induccion;
+      pintarConstancia(d, m);
+      pintar(true); // el contador y la tarjeta de detrás se ponen al día (el panel queda abierto)
+      aviso(r.data.aviso_jefatura ? '¡Completaste tu inducción! Se le avisó a tu jefatura.' : 'Listo: quedó la constancia de que lo viste.');
     });
   }
 
@@ -1182,6 +1245,7 @@
       subtitulo: '<span class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</span>',
       cuerpo: (m.vista_previa ? '<div class="bb-video"><iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>' : '') +
         (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: solo para el equipo, no se envía a clientes.</p>' : '') +
+        (m.link && cuentaEnContador(m) ? '<section class="bb-bloque bb-constancia" id="bb-constancia" aria-live="polite">' + constanciaHtml(m) + '</section>' : '') +
         bloqueEvaluacion(m) +
         bloqueFamilia(m) +
         lineaVersion(m) +
@@ -1215,9 +1279,11 @@
     });
     d.el.classList.add('sx2-drawer--ancho');
     marcarVisto(m);
+    if (m.link && cuentaEnContador(m)) seguirTiempo(d, m);
     var destino = function () { var i = d.el.querySelector('#bb-destino'); return i ? i.value.trim() : ''; };
     var texto = function () { var i = d.el.querySelector('#bb-texto'); return i ? i.value.trim() : ''; };
     d.el.addEventListener('click', function (ev) {
+      if (ev.target.closest('.js-bb-confirmar')) confirmar(d, m);
       if (ev.target.closest('.js-bb-d-wsp')) enviarWsp(m, destino(), texto());
       if (ev.target.closest('.js-bb-d-copiar')) copiarLink(m, destino());
       if (ev.target.closest('.js-bb-d-correo')) {

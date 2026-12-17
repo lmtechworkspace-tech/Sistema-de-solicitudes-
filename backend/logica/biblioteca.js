@@ -170,6 +170,60 @@ function diasDesde_(fecha, ahora) {
 function esReciente_(m, ahora) { return diasDesde_(m.creado_en, ahora) <= 14; }
 
 function materiales_(db) { return leerSeguro_(db, 'BIBLIOTECA_MATERIAL').filter((m) => esVerdadero_(m.activa)); }
+// --- Visto de verdad (17-12, U1 de la propuesta «Uso de SIGSO»: D1-A, D2-A, D9-A) ------------
+// Drive no le dice a SIGSO si alguien apretó «reproducir». Por eso cada persona tiene, por video,
+// uno de tres niveles: ABIERTO (abrió la ficha; las vistas de antes del 17-12 quedan así), VISTO
+// (lo tuvo abierto y la pantalla a la vista al menos el 70 % de lo que dura) y CONFIRMADO (apretó
+// «Lo vi completo», que aparece recién al llegar a VISTO: la constancia con fecha y hora).
+// Aprobar la evaluación del video también lo confirma. El contador cuenta los confirmados.
+const NIVELES = { ABIERTO: 1, VISTO: 2, CONFIRMADO: 3 };
+const UMBRAL_VISTO = 0.7;
+const SEG_SIN_DURACION = 60;      // sin duración en la ficha: un minuto a la vista
+const MAX_SEG_POR_AVISO = 40;     // el navegador avisa cada 15 s; más es un error o un abuso
+function nivelDe_(v) { const n = String((v && v.nivel) || '').toUpperCase(); return NIVELES[n] ? n : 'ABIERTO'; }
+/** «2:42», «1:02:03», «45 s», «3 min», «1 min 20 s» → segundos (0 si no se entiende). */
+function segundosDe_(dur) {
+  const t = String(dur || '').trim().toLowerCase();
+  if (!t) return 0;
+  if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(t)) return t.split(':').map(Number).reduce((a, x) => a * 60 + x, 0);
+  let s = 0, hubo = false;
+  const h = t.match(/(\d+(?:[.,]\d+)?)\s*h/); if (h) { s += parseFloat(h[1].replace(',', '.')) * 3600; hubo = true; }
+  const mi = t.match(/(\d+(?:[.,]\d+)?)\s*(?:min|m\b|')/); if (mi) { s += parseFloat(mi[1].replace(',', '.')) * 60; hubo = true; }
+  const se = t.match(/(\d+)\s*(?:s\b|seg|")/); if (se) { s += Number(se[1]); hubo = true; }
+  return hubo ? Math.round(s) : 0;
+}
+function umbralDe_(m) { const s = segundosDe_(m && m.duracion); return s ? Math.max(10, Math.ceil(s * UMBRAL_VISTO)) : SEG_SIN_DURACION; }
+// Lo que entra al contador: los videos (no los cursos web ni lo de redes, que se publica aparte).
+function cuentaEnContador_(m) { return m.tipo !== 'redes' && m.tipo !== 'curso' && m.estado !== 'RETIRADO' && m.estado !== 'NO_ENCONTRADO'; }
+/** material_id → { nivel, segundos, confirmado_en, version } de una persona (todas sus correos). */
+function nivelesDe_(db, mios, vistas, certs) {
+  const r = new Map();
+  (vistas || leerSeguro_(db, 'BIBLIOTECA_VISTAS')).forEach((v) => {
+    if (!mios.has(correo_(v.usuario_email))) return;
+    const n = nivelDe_(v);
+    const prev = r.get(v.material_id);
+    const fila = { nivel: n, segundos: Number(v.segundos) || 0, confirmado_en: v.confirmado_en || '', version: Number(v.version) || 0, version_vista: Number(v.version_vista) || 0 };
+    if (!prev || NIVELES[n] > NIVELES[prev.nivel] || (n === prev.nivel && fila.segundos > prev.segundos)) r.set(v.material_id, fila);
+  });
+  // Evaluación aprobada (certificado vigente) = confirmado.
+  const codigos = new Set((certs || leerSeguro_(db, 'BIBLIOTECA_CERTIFICADOS')).filter((c) => esVerdadero_(c.activo) && mios.has(correo_(c.usuario_email))).map((c) => c.codigo));
+  if (codigos.size) {
+    materiales_(db).forEach((m) => {
+      if (!codigos.has(m.codigo)) return;
+      const prev = r.get(m.material_id);
+      if (!prev || prev.nivel !== 'CONFIRMADO') r.set(m.material_id, Object.assign({ segundos: 0, version: 0 }, prev, { nivel: 'CONFIRMADO', por_evaluacion: true, confirmado_en: (prev && prev.confirmado_en) || '' }));
+    });
+  }
+  return r;
+}
+function contador_(lista) {
+  const cuentan = lista.filter(cuentaEnContador_);
+  const confirmados = cuentan.filter((m) => m.nivel === 'CONFIRMADO').length;
+  return { confirmados, total: cuentan.length, vistos_sin_confirmar: cuentan.filter((m) => m.nivel === 'VISTO').length,
+    nuevos: cuentan.filter((m) => m.reciente && m.nivel !== 'CONFIRMADO').length,
+    pct: cuentan.length ? Math.round((confirmados * 100) / cuentan.length) : 0 };
+}
+
 function publico_(m, vistos, administra, ahora, versiones) {
   const interno = m.empresa === 'Interno' || m.estado === 'INTERNO';
   return {
@@ -187,7 +241,17 @@ function publico_(m, vistos, administra, ahora, versiones) {
     relacionados: String(m.relacionados || '').split(/[\s,;]+/).filter(Boolean),
     parte_de: m.parte_de || '',
     se_comparte: !interno && m.estado !== 'RETIRADO' && !!m.link,
-    visto: vistos.has(m.material_id),
+    // 17-12 (U1): «visto» es CONFIRMADO; «abierto», cualquier nivel.
+    nivel: vistos.has(m.material_id) ? vistos.get(m.material_id).nivel : '',
+    // Los segundos contados de la versión actual (si el video cambió, parten de cero).
+    segundos: vistos.has(m.material_id) && vistos.get(m.material_id).version_vista === (versiones && versiones.length ? versiones[0].numero : 1) ? vistos.get(m.material_id).segundos : 0,
+    umbral: umbralDe_(m),
+    confirmado_en: vistos.has(m.material_id) ? vistos.get(m.material_id).confirmado_en : '',
+    abierto: vistos.has(m.material_id),
+    visto: vistos.has(m.material_id) && vistos.get(m.material_id).nivel === 'CONFIRMADO',
+    // Se confirmó una versión anterior: hay una nueva que no ha visto.
+    version_nueva: vistos.has(m.material_id) && vistos.get(m.material_id).nivel === 'CONFIRMADO' && !vistos.get(m.material_id).por_evaluacion &&
+      vistos.get(m.material_id).version > 0 && versiones && versiones.length > 0 && versiones[0].numero > vistos.get(m.material_id).version,
     orden: Number(m.orden) || 0,
     // Solo quien administra ve los retirados y los no encontrados (para ordenarlos).
     _oculto: !administra && (m.estado === 'RETIRADO' || m.estado === 'NO_ENCONTRADO')
@@ -206,7 +270,7 @@ function getBiblioteca(db, data, contexto) {
   const mios = new Set(misCorreos_(contexto));
   const yo = perfil_(db, contexto);
   const administra = yo.administra;
-  const vistos = new Set(leerSeguro_(db, 'BIBLIOTECA_VISTAS').filter((v) => mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
+  const vistos = nivelesDe_(db, mios);
   const vers = versionesDe_(db);
   // Lo que la cuenta no puede ver no sale del servidor (ni el link).
   const lista = materiales_(db).filter((m) => puedeVer_(m, yo)).map((m) => {
@@ -226,7 +290,7 @@ function getBiblioteca(db, data, contexto) {
   lista.forEach((m) => { m.envios_equipo = usos[m.codigo] || 0; });
   // Evaluación y certificado de cada video que la tiene (bibliotecaEvaluaciones.js).
   try { require('./bibliotecaEvaluaciones').resumenPara(db, contexto, lista); } catch (err) { /* sin evaluaciones: la biblioteca sigue */ }
-  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
+  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), contador: contador_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
     // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
     puede_api: contexto.super_admin === true || contexto.rol === 'ADM',
     // Módulo Plataformas (plataformas.js): quién ve y quién registra «Clientes y plataformas».
@@ -280,26 +344,77 @@ function buscarMaterial_(db, id) {
 }
 
 /** Quien abre un video lo deja como visto. Al completar lo obligatorio, se avisa a su jefatura. */
+/** Abrió la ficha del video: nivel ABIERTO (una fila por persona y video). */
 function marcarVisto(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const m = buscarMaterial_(db, data && data.material_id);
   if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
   if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
-  const yo = correo_(contexto.email);
+  filaVista_(db, contexto, m);
+  return { visto: false, abierto: true, induccion: getBiblioteca(db, {}, contexto).induccion };
+}
+// La fila de esta persona para este video (la crea en ABIERTO si no hay).
+function filaVista_(db, contexto, m) {
   const mios = new Set(misCorreos_(contexto));
-  const todas = leerSeguro_(db, 'BIBLIOTECA_VISTAS');
-  const yaVisto = todas.some((v) => v.material_id === m.material_id && mios.has(correo_(v.usuario_email)));
-  if (!yaVisto) {
-    agregarFila_(db, 'BIBLIOTECA_VISTAS', {
-      vista_id: crypto.randomUUID(), material_id: m.material_id, codigo: m.codigo, usuario_email: yo,
-      persona_nombre: texto_(contexto.nombre, 120), fecha: new Date().toISOString()
-    });
+  const suyas = leerSeguro_(db, 'BIBLIOTECA_VISTAS').filter((v) => v.material_id === m.material_id && mios.has(correo_(v.usuario_email)));
+  if (suyas.length) return suyas.sort((a, b) => NIVELES[nivelDe_(b)] - NIVELES[nivelDe_(a)] || (Number(b.segundos) || 0) - (Number(a.segundos) || 0))[0];
+  const ahora = new Date().toISOString();
+  const fila = {
+    vista_id: crypto.randomUUID(), material_id: m.material_id, codigo: m.codigo, usuario_email: correo_(contexto.email),
+    persona_nombre: texto_(contexto.nombre, 120), fecha: ahora, nivel: 'ABIERTO', segundos: 0, visto_en: '', confirmado_en: '', version: '', actualizado_en: ahora,
+    version_vista: versionActual_(db, m)
+  };
+  agregarFila_(db, 'BIBLIOTECA_VISTAS', fila);
+  return fila;
+}
+function versionActual_(db, m) { const l = versionesDe_(db).get(m.material_id); return l && l.length ? l[0].numero : 1; }
+
+/** El navegador avisa cada ~15 s que el video sigue abierto y a la vista. Al 70 % pasa a VISTO. */
+function progresoVideo(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  const m = buscarMaterial_(db, data && data.material_id);
+  if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
+  const suma = Math.max(0, Math.min(MAX_SEG_POR_AVISO, Math.round(Number(data && data.segundos) || 0)));
+  const fila = filaVista_(db, contexto, m);
+  const umbral = umbralDe_(m);
+  const nivel = nivelDe_(fila);
+  const version = versionActual_(db, m);
+  // Los segundos son de una versión: si el video cambió, se cuentan de nuevo (la constancia anterior queda).
+  const mismaVersion = Number(fila.version_vista) === version;
+  const segundos = (mismaVersion ? (Number(fila.segundos) || 0) : 0) + suma;
+  const cambios = { segundos, version_vista: version, actualizado_en: new Date().toISOString() };
+  let nuevo = nivel;
+  if (nivel === 'ABIERTO' && segundos >= umbral) { nuevo = 'VISTO'; cambios.nivel = 'VISTO'; cambios.visto_en = cambios.actualizado_en; }
+  if (suma || !mismaVersion) actualizarFilaPorId_(db, 'BIBLIOTECA_VISTAS', 'vista_id', fila.vista_id, cambios);
+  const pendienteVersion = nivel === 'CONFIRMADO' && (Number(fila.version) || 0) < version;
+  return { nivel: nuevo, segundos, umbral, puede_confirmar: (nuevo === 'VISTO' || pendienteVersion) && segundos >= umbral };
+}
+
+/** «Lo vi completo»: la constancia. Solo desde VISTO (o volver a confirmar una versión nueva). */
+function confirmarVisto(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  const m = buscarMaterial_(db, data && data.material_id);
+  if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
+  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
+  const mios = new Set(misCorreos_(contexto));
+  const fila = filaVista_(db, contexto, m);
+  const nivel = nivelDe_(fila);
+  const version = versionActual_(db, m);
+  const yaConfirmada = nivel === 'CONFIRMADO' && (Number(fila.version) || 0) >= version;
+  if (yaConfirmada) return { nivel: 'CONFIRMADO', confirmado_en: fila.confirmado_en, ya_estaba: true, induccion: getBiblioteca(db, {}, contexto).induccion };
+  // Hay que haber llegado al 70 % de ESTA versión (una versión nueva se vuelve a mirar).
+  const umbral = umbralDe_(m);
+  if (nivel === 'ABIERTO' || Number(fila.version_vista) !== version || (Number(fila.segundos) || 0) < umbral) {
+    return { _validationError: true, message: 'Primero mira el video: «Lo vi completo» se habilita cuando lo tuviste abierto al menos el 70 % de lo que dura.' };
   }
-  const antes = getBiblioteca(db, {}, contexto);
-  const ind = antes.induccion;
+  const antes = getBiblioteca(db, {}, contexto).induccion;
+  const ahora = new Date().toISOString();
+  actualizarFilaPorId_(db, 'BIBLIOTECA_VISTAS', 'vista_id', fila.vista_id, { nivel: 'CONFIRMADO', confirmado_en: ahora, version, actualizado_en: ahora });
+  const ind = getBiblioteca(db, {}, contexto).induccion;
   let avisoJefatura = false;
-  // Se completó justo ahora: aviso a la jefatura de su ficha (Calidad → Personas).
-  if (!yaVisto && m && esVerdadero_(m.obligatorio) && ind.completa) {
+  // Completó la inducción justo ahora: aviso a la jefatura de su ficha (Calidad → Personas).
+  if (esVerdadero_(m.obligatorio) && ind.completa && !antes.completa) {
     const ficha = leerSeguro_(db, 'SGC_PERSONAS').find((p) => esVerdadero_(p.activa) && mios.has(correo_(p.usuario_email)));
     const jefe = ficha && correo_(ficha.jefatura_email);
     if (jefe) {
@@ -307,14 +422,14 @@ function marcarVisto(db, data, contexto) {
         require('./notificacionesApp').encolarLote(db, [{
           destinatario: jefe, tipo: 'BIBLIOTECA_INDUCCION',
           titulo: (ficha.nombre || contexto.nombre || 'Una persona de tu equipo') + ' vio todo el material de inducción',
-          mensaje: 'Completó los ' + ind.total + ' videos obligatorios de la Biblioteca: ya conoce lo que vende cada empresa del grupo.',
+          mensaje: 'Confirmó los ' + ind.total + ' videos obligatorios de la Biblioteca: ya conoce lo que vende cada empresa del grupo.',
           modulo_id: 'biblioteca', texto_accion: 'Abrir la biblioteca', vidaHoras: 24 * 7
         }]);
         avisoJefatura = true;
-      } catch (err) { /* el registro vale aunque el aviso falle */ }
+      } catch (err) { /* la constancia vale aunque el aviso falle */ }
     }
   }
-  return { visto: true, induccion: ind, aviso_jefatura: avisoJefatura };
+  return { nivel: 'CONFIRMADO', confirmado_en: ahora, version, induccion: ind, aviso_jefatura: avisoJefatura };
 }
 
 const CANALES = ['whatsapp', 'link', 'link_whatsapp', 'correo'];
@@ -523,7 +638,6 @@ function getAvance(db, data, contexto) {
   const desde = Date.now() - dias * 86400000;
   const mats = materiales_(db);
   const obligatorios = mats.filter((m) => esVerdadero_(m.obligatorio) && m.estado !== 'RETIRADO');
-  const idsOblig = new Set(obligatorios.map((m) => m.material_id));
   const vistas = leerSeguro_(db, 'BIBLIOTECA_VISTAS');
   const porCorreo = new Map();
   vistas.forEach((v) => {
@@ -536,6 +650,7 @@ function getAvance(db, data, contexto) {
   const fichas = new Map(leerSeguro_(db, 'SGC_PERSONAS').filter((p) => esVerdadero_(p.activa)).map((p) => [correo_(p.usuario_email), p]));
   const miembros = leerSeguro_(db, 'CI_MIEMBROS');
   const cuentas = leerSeguro_(db, 'CUENTAS_PORTAL').filter((c) => c.activo === true || c.activo === 'TRUE' || c.activo === 1);
+  const certs = leerSeguro_(db, 'BIBLIOTECA_CERTIFICADOS');
   const personas = cuentas.map((c) => {
     const correos = listaCorreos_(c.emails);
     const k = correos[0] || correo_(c.usuario);
@@ -543,15 +658,21 @@ function getAvance(db, data, contexto) {
     const r = { vistos: new Set(), ultima: '' };
     correos.forEach((x) => { const v = porCorreo.get(x); if (v) { v.vistos.forEach((id) => r.vistos.add(id)); if (v.ultima > r.ultima) r.ultima = v.ultima; } });
     const ficha = correos.map((x) => fichas.get(x)).find(Boolean);
-    // Su inducción cuenta solo lo obligatorio que esa cuenta puede ver.
+    // 17-12 (U1): cuenta lo CONFIRMADO («Lo vi completo» o evaluación aprobada), sobre lo que esa cuenta puede ver.
+    const niveles = nivelesDe_(db, new Set(correos.concat(k ? [k] : [])), vistas, certs);
     const pf = perfil_(db, { emails: correos, email: k, rol: c.rol, super_admin: esVerdadero_(c.super_admin) }, miembros);
     const suyos = obligatorios.filter((m) => puedeVer_(m, pf));
-    const idsSuyos = new Set(suyos.map((m) => m.material_id));
-    const vistosOblig = [...r.vistos].filter((id) => idsOblig.has(id) && idsSuyos.has(id)).length;
+    const conf = (m) => niveles.has(m.material_id) && niveles.get(m.material_id).nivel === 'CONFIRMADO';
+    const vistosOblig = suyos.filter(conf).length;
+    const videos = mats.filter((m) => cuentaEnContador_(m) && puedeVer_(m, pf));
+    const nivelEn = (n) => videos.filter((m) => niveles.has(m.material_id) && niveles.get(m.material_id).nivel === n).length;
     return {
       email: k, nombre: (ficha && ficha.nombre) || c.nombre || k, cargo: (ficha && ficha.cargo) || '',
       fecha_ingreso: (ficha && ficha.fecha_ingreso) || '', vistos_obligatorios: vistosOblig, total_obligatorios: suyos.length,
-      pct: suyos.length ? Math.round((vistosOblig * 100) / suyos.length) : 0, vistos_total: r.vistos.size, ultima_vista: r.ultima
+      pct: suyos.length ? Math.round((vistosOblig * 100) / suyos.length) : 0, vistos_total: r.vistos.size, ultima_vista: r.ultima,
+      // El contador (D2-A): videos confirmados sobre los que puede ver, y cuántos quedaron a medio camino.
+      confirmados: nivelEn('CONFIRMADO'), total_videos: videos.length, vistos_sin_confirmar: nivelEn('VISTO'), solo_abiertos: nivelEn('ABIERTO'),
+      pct_videos: videos.length ? Math.round((nivelEn('CONFIRMADO') * 100) / videos.length) : 0
     };
   }).sort((a, b) => a.pct - b.pct || a.nombre.localeCompare(b.nombre, 'es'));
   const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS').filter((e) => Date.parse(e.fecha) >= desde);
@@ -665,7 +786,7 @@ module.exports = {
   getPermisos, guardarAcceso, puedeVer_, acceso_,
   registrarVersion, parsearVersiones_,
   getMisEnvios, esReciente_, miniatura_,
-  getBiblioteca, marcarVisto, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
+  getBiblioteca, marcarVisto, progresoVideo, confirmarVisto, nivelesDe_, cuentaEnContador_, segundosDe_, umbralDe_, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
   administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS,
   // para bibliotecaEvaluaciones.js
   perfil_, materiales_

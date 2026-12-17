@@ -117,21 +117,83 @@ test('¿quién ve qué?: por video (personas y áreas), por persona, y lo que no
   assert.equal(typeof ACCIONES.guardarAccesoBiblioteca, 'function');
 });
 
-test('la inducción se cumple viendo lo obligatorio, con cualquiera de los correos de la cuenta, y avisa a la jefatura', () => {
+// 17-12 (U1): abrir no basta. Se gana «visto» con tiempo a la vista (70 % de la duración) y se
+// confirma con «Lo vi completo»; la inducción y el contador cuentan lo confirmado.
+function verHasta_(db, material_id, quien, segundos) {
+  let r;
+  for (let s = 0; s < segundos; s += 40) r = B.progresoVideo(db, { material_id, segundos: 40 }, quien);
+  return r;
+}
+test('U1: la inducción se cumple CONFIRMANDO lo obligatorio, con cualquiera de los correos de la cuenta, y avisa a la jefatura', () => {
   const db = db_();
   sembrarTabla_(db, 'NOTIFICACIONES_APP', COLUMNAS.NOTIFICACIONES_APP || ['id'], []);
   B.importarCatalogo(db, { filas: PLANILLA }, ADM);
   let r = B.getBiblioteca(db, {}, NUEVA);
   assert.deepEqual([r.induccion.vistos, r.induccion.total, r.induccion.completa], [0, 2, false]);
-  const [a, b] = r.materiales.filter((m) => m.obligatorio);
-  B.marcarVisto(db, { material_id: a.material_id }, NUEVA);
-  B.marcarVisto(db, { material_id: a.material_id }, NUEVA); // repetir no duplica
-  const fin = B.marcarVisto(db, { material_id: b.codigo }, Object.assign({}, NUEVA, { email: 'nueva@gmail.com' }));
+  const gde = r.materiales.find((m) => m.codigo === 'GDE-13');  // 7:11 → 302 s
+  const rld = r.materiales.find((m) => m.codigo === 'RLD-01');  // 1:31 → 64 s
+  assert.deepEqual([gde.umbral, rld.umbral], [302, 64]);
+  // Abrir deja ABIERTO, no cuenta; repetir no duplica.
+  B.marcarVisto(db, { material_id: rld.material_id }, NUEVA);
+  B.marcarVisto(db, { material_id: rld.material_id }, NUEVA);
+  r = B.getBiblioteca(db, {}, NUEVA);
+  assert.equal(r.induccion.vistos, 0);
+  assert.equal(r.materiales.find((m) => m.codigo === 'RLD-01').nivel, 'ABIERTO');
+  // Sin tiempo no se confirma; un aviso enorme se recorta a 40 s.
+  assert.equal(B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA)._validationError, true);
+  let p = B.progresoVideo(db, { material_id: rld.material_id, segundos: 9999 }, NUEVA);
+  assert.deepEqual([p.nivel, p.segundos, p.puede_confirmar], ['ABIERTO', 40, false]);
+  p = B.progresoVideo(db, { material_id: rld.material_id, segundos: 30 }, NUEVA);
+  assert.deepEqual([p.nivel, p.segundos, p.puede_confirmar], ['VISTO', 70, true]);
+  r = B.getBiblioteca(db, {}, NUEVA);
+  assert.deepEqual([r.contador.confirmados, r.contador.vistos_sin_confirmar], [0, 1]);
+  const c1 = B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA);
+  assert.equal(c1.nivel, 'CONFIRMADO');
+  assert.ok(c1.confirmado_en);
+  assert.equal(c1.aviso_jefatura, false);
+  assert.equal(B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA).ya_estaba, true);
+  // El segundo, con el otro correo de la misma cuenta: completa la inducción y avisa a la jefatura.
+  const otro = Object.assign({}, NUEVA, { email: 'nueva@gmail.com' });
+  verHasta_(db, gde.material_id, otro, 302);
+  const fin = B.confirmarVisto(db, { material_id: gde.material_id }, otro);
   assert.equal(fin.induccion.completa, true);
   assert.equal(fin.aviso_jefatura, true);
   assert.equal(leerFilas_(db, 'BIBLIOTECA_VISTAS', COLUMNAS.BIBLIOTECA_VISTAS).length, 2);
   r = B.getBiblioteca(db, {}, NUEVA);
   assert.equal(r.induccion.pct, 100);
+  // Contador: los videos que puede ver (sin redes, sin retirados, sin lo interno que no ve).
+  assert.deepEqual([r.contador.confirmados, r.contador.total], [2, 3]);
+  assert.equal(r.materiales.find((m) => m.codigo === 'RLD-01').visto, true);
+});
+
+test('U1: una versión nueva se vuelve a mirar; la constancia anterior queda', () => {
+  const db = db_();
+  sembrarTabla_(db, 'NOTIFICACIONES_APP', COLUMNAS.NOTIFICACIONES_APP || ['id'], []);
+  sembrarTabla_(db, 'BIBLIOTECA_VERSIONES', COLUMNAS.BIBLIOTECA_VERSIONES, []);
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  const rld = B.getBiblioteca(db, {}, NUEVA).materiales.find((m) => m.codigo === 'RLD-01');
+  verHasta_(db, rld.material_id, NUEVA, 64);
+  B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA);
+  assert.equal(B.registrarVersion(db, { material_id: rld.material_id, cambios: 'Logo nuevo' }, ADM).numero, 2);
+  let m = B.getBiblioteca(db, {}, NUEVA).materiales.find((x) => x.codigo === 'RLD-01');
+  assert.deepEqual([m.nivel, m.version_nueva, m.segundos], ['CONFIRMADO', true, 0]);
+  assert.equal(B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA)._validationError, true, 'hay que mirar la versión 2');
+  const p = verHasta_(db, rld.material_id, NUEVA, 64);
+  assert.equal(p.puede_confirmar, true);
+  assert.equal(B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA).version, 2);
+  m = B.getBiblioteca(db, {}, NUEVA).materiales.find((x) => x.codigo === 'RLD-01');
+  assert.equal(m.version_nueva, false);
+});
+
+test('U1: la duración se lee en varios formatos y sin duración el umbral es un minuto', () => {
+  assert.equal(B.segundosDe_('2:42'), 162);
+  assert.equal(B.segundosDe_('1:02:03'), 3723);
+  assert.equal(B.segundosDe_('45 s'), 45);
+  assert.equal(B.segundosDe_('3 min'), 180);
+  assert.equal(B.segundosDe_('1 min 20 s'), 80);
+  assert.equal(B.segundosDe_(''), 0);
+  assert.equal(B.umbralDe_({ duracion: '' }), 60);
+  assert.equal(B.umbralDe_({ duracion: '0:08' }), 10, 'nunca menos de 10 s');
 });
 
 test('ordenar el catálogo: Marketing y ADM sí, el resto no; el avance cuenta envíos y cuentas', () => {
@@ -144,19 +206,22 @@ test('ordenar el catálogo: Marketing y ADM sí, el resto no; el avance cuenta e
   const rld = B.getBiblioteca(db, {}, NUEVA).materiales.find((m) => m.codigo === 'RLD-01');
   B.registrarEnvio(db, { material_id: rld.material_id, canal: 'whatsapp', destinatario: 'Constructora X' }, NUEVA);
   B.marcarVisto(db, { material_id: rld.material_id }, NUEVA);
+  verHasta_(db, rld.material_id, NUEVA, 64);
+  B.confirmarVisto(db, { material_id: rld.material_id }, NUEVA);
   assert.equal(B.getAvance(db, {}, NUEVA)._forbidden, true);
   const av = B.getAvance(db, {}, ADM);
   assert.equal(av.resumen.envios, 1);
   assert.equal(av.envios_por_video[0].codigo, 'RLD-01');
   const nueva = av.personas.find((p) => p.email === 'nueva@homepymes.cl');
   assert.deepEqual([nueva.vistos_obligatorios, nueva.total_obligatorios], [1, 2]);
+  assert.deepEqual([nueva.confirmados, nueva.total_videos, nueva.vistos_sin_confirmar], [1, 4, 0]);
   assert.ok(av.sin_envios.some((m) => m.codigo === 'GDE-13'));
   assert.equal(B.retirarMaterial(db, { material_id: rld.material_id }, MKT).retirado, true);
   assert.ok(!B.getBiblioteca(db, {}, NUEVA).materiales.some((m) => m.codigo === 'RLD-01'));
 });
 
 test('las acciones están en el router y sin sesión no se ve nada', () => {
-  ['getBiblioteca', 'marcarVistoBiblioteca', 'registrarEnvioBiblioteca', 'guardarMaterialBiblioteca', 'importarCatalogoBiblioteca', 'getAvanceBiblioteca', 'retirarMaterialBiblioteca']
+  ['getBiblioteca', 'marcarVistoBiblioteca', 'progresoVideoBiblioteca', 'confirmarVistoBiblioteca', 'registrarUsoModulo', 'registrarEnvioBiblioteca', 'guardarMaterialBiblioteca', 'importarCatalogoBiblioteca', 'getAvanceBiblioteca', 'retirarMaterialBiblioteca']
     .forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
   assert.equal(B.getBiblioteca(db_(), {}, null)._forbidden, true);
 });

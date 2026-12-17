@@ -539,6 +539,11 @@ const ACCIONES = {
   // ordenar el catálogo y ver el avance de todos, quien administra (biblioteca.js).
   getBiblioteca: (db, data, contexto) => Biblioteca.getBiblioteca(db, data, contexto),
   marcarVistoBiblioteca: (db, data, contexto) => Biblioteca.marcarVisto(db, data, contexto),
+  // 17-12 (U1): tiempo con el video a la vista y «Lo vi completo» (la constancia).
+  progresoVideoBiblioteca: (db, data, contexto) => Biblioteca.progresoVideo(db, data, contexto),
+  confirmarVistoBiblioteca: (db, data, contexto) => Biblioteca.confirmarVisto(db, data, contexto),
+  // 17-12 (U1/U3): a qué módulo entra cada persona (logica/usoModulos.js).
+  registrarUsoModulo: (db, data, contexto) => require('../logica/usoModulos').registrar(db, data, contexto),
   registrarEnvioBiblioteca: (db, data, contexto) => Biblioteca.registrarEnvio(db, data, contexto),
   guardarMaterialBiblioteca: (db, data, contexto) => Biblioteca.guardarMaterial(db, data, contexto),
   importarCatalogoBiblioteca: (db, data, contexto) => Biblioteca.importarCatalogo(db, data, contexto),
