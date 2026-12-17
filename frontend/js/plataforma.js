@@ -194,6 +194,7 @@
     wireMenuUsuario_();
     wireMiPerfil_();
     wireVerContrasena_();
+    wireAcceso_();
     wirePaleta_();
     wireAtajos_();
     wireSidebar_();
@@ -334,6 +335,7 @@
     var boton = document.getElementById('btn-login');
     var salida = document.getElementById('resultado-login');
     boton.disabled = true;
+    estadoBotonIngreso_(boton, true);
     mensajeAcceso_(salida, '');
 
     llamarApi(window.SIGSO_CONFIG.INTAKE_URL, 'portalLogin', {
@@ -351,7 +353,38 @@
       mensajeAcceso_(salida, 'No se pudo conectar con el servidor. Intenta nuevamente.', 'error');
     }).finally(function () {
       boton.disabled = false;
+      estadoBotonIngreso_(boton, false);
     });
+  }
+
+  // 2026-12-17 (ingreso rediseñado): el botón dice que está trabajando.
+  function estadoBotonIngreso_(boton, ocupado) {
+    var txt = boton.querySelector('.ac3-btn-txt');
+    if (txt) txt.textContent = ocupado ? 'Ingresando…' : 'Ingresar';
+    boton.classList.toggle('ac3-cargando', !!ocupado);
+    boton.setAttribute('aria-busy', ocupado ? 'true' : 'false');
+  }
+
+  // 2026-12-17: el panel de ingreso — íconos de los módulos, la fecha de hoy, un saludo
+  // según la hora y el aviso de mayúsculas activadas en la contraseña.
+  function wireAcceso_() {
+    var acceso = document.getElementById('acceso');
+    if (!acceso) return;
+    if (window.Iconos) acceso.querySelectorAll('[data-ico]').forEach(function (el) { el.innerHTML = Iconos.svg(el.getAttribute('data-ico'), { tam: 18 }); });
+    var hoy = new Date();
+    var fecha = document.getElementById('ac3-fecha');
+    if (fecha) {
+      var t = hoy.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      fecha.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    var saludo = document.getElementById('ac3-saludo');
+    if (saludo) { var h = hoy.getHours(); saludo.textContent = h < 5 ? 'Buenas noches' : h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches'; }
+    var aviso = document.getElementById('ac3-mayus');
+    acceso.addEventListener('keyup', function (ev) {
+      if (!aviso || !ev.getModifierState || ev.target.type !== 'password' && ev.target.id !== 'campo-login-password') return;
+      aviso.hidden = !(ev.target.id === 'campo-login-password' && ev.getModifierState('CapsLock'));
+    });
+    acceso.addEventListener('focusout', function (ev) { if (aviso && ev.target.id === 'campo-login-password') aviso.hidden = true; });
   }
 
   function manejarCambioClave_(evento) {

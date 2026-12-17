@@ -85,33 +85,60 @@
        hidden y oculta #acceso entero cuando entra al shell. En celular la
        marca se compacta para que el formulario quede a la vista. -->
   <div id="acceso" class="sx2-acceso" hidden>
+    <!-- 2026-12-17: panel de marca sin depender de los módulos (cambian): una frase, una
+         figura abstracta de órbitas (seguimiento, avance) y la fecha de hoy. Sin cifras inventadas. -->
     <aside class="sx2-acceso__marca">
+      <svg class="ac3-orbitas" viewBox="0 0 1000 1000" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id="ac3-luz" cx="80%" cy="93%" r="40%">
+            <stop offset="0" stop-color="#7FB2F0" stop-opacity=".55" />
+            <stop offset="1" stop-color="#7FB2F0" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="800" cy="930" r="400" fill="url(#ac3-luz)" class="ac3-halo" />
+        <circle cx="800" cy="930" r="110" class="ac3-anillo" style="--o:0.240" />
+        <circle cx="800" cy="930" r="180" class="ac3-anillo" style="--o:0.220" />
+        <circle cx="800" cy="930" r="250" class="ac3-anillo" style="--o:0.200" />
+        <circle cx="800" cy="930" r="320" class="ac3-anillo" style="--o:0.180" />
+        <circle cx="800" cy="930" r="390" class="ac3-anillo" style="--o:0.160" />
+        <circle cx="800" cy="930" r="460" class="ac3-anillo" style="--o:0.140" />
+        <circle cx="800" cy="930" r="530" class="ac3-anillo" style="--o:0.120" />
+        <circle cx="800" cy="930" r="600" class="ac3-anillo" style="--o:0.100" />
+        <g class="ac3-orbita ac3-giro-a" style="--d:0.20s">
+          <circle cx="800" cy="930" r="180" pathLength="100" class="ac3-arco" style="--dash:26" transform="rotate(-150 800 930)" />
+          <circle cx="899.6" cy="780.1" r="5.5" class="ac3-hito" />
+        </g>
+        <g class="ac3-orbita ac3-giro-b" style="--d:0.34s">
+          <circle cx="800" cy="930" r="250" pathLength="100" class="ac3-arco" style="--dash:16" transform="rotate(-125 800 930)" />
+          <circle cx="896.1" cy="699.2" r="4" class="ac3-hito" />
+        </g>
+        <g class="ac3-orbita ac3-giro-c" style="--d:0.48s">
+          <circle cx="800" cy="930" r="320" pathLength="100" class="ac3-arco" style="--dash:30" transform="rotate(-165 800 930)" />
+          <circle cx="974.3" cy="661.6" r="5.5" class="ac3-hito" />
+        </g>
+        <g class="ac3-orbita ac3-giro-a" style="--d:0.62s">
+          <circle cx="800" cy="930" r="390" pathLength="100" class="ac3-arco" style="--dash:12" transform="rotate(-105 800 930)" />
+          <circle cx="984.3" cy="586.3" r="4" class="ac3-hito" />
+        </g>
+        <g class="ac3-orbita ac3-giro-b" style="--d:0.76s">
+          <circle cx="800" cy="930" r="460" pathLength="100" class="ac3-arco" style="--dash:20" transform="rotate(-140 800 930)" />
+          <circle cx="972.3" cy="503.5" r="5.5" class="ac3-hito" />
+        </g>
+        <circle cx="800" cy="930" r="9" class="ac3-centro-punto" />
+      </svg>
       <div class="sx2-acceso__marca-txt">
-        <span class="sx2-acceso__logo" aria-hidden="true">S</span>
-        <div>
-          <h1>SIGSO</h1>
-          <p class="sx2-acceso__bajada">Control y Gesti&oacute;n Empresarial</p>
+        <div class="ac3-firma">
+          <span class="sx2-acceso__logo" aria-hidden="true">S</span>
+          <div>
+            <h1>SIGSO</h1>
+            <p class="sx2-acceso__bajada">Control y Gesti&oacute;n Empresarial</p>
+          </div>
         </div>
-        <!-- Escena decorativa, solo CSS: muestra lo que antes decían tres
-             viñetas (control de avance, reportes y KPIs, trazabilidad). -->
-        <div class="ac2-escena" aria-hidden="true">
-          <div class="ac2-tarjeta ac2-lista">
-            <span class="ac2-tit">Control de avance</span>
-            <span class="ac2-fila"><i class="ac2-punto ac2-ok"></i><em style="--w:62%"></em><b class="ac2-chip ac2-ok">Terminada</b></span>
-            <span class="ac2-fila"><i class="ac2-punto ac2-info"></i><em style="--w:78%"></em><b class="ac2-chip ac2-info">En plazo</b></span>
-            <span class="ac2-fila"><i class="ac2-punto ac2-alerta"></i><em style="--w:50%"></em><b class="ac2-chip ac2-alerta">En revisión</b></span>
-          </div>
-          <div class="ac2-tarjeta ac2-barras">
-            <span class="ac2-tit">Reportes y KPIs</span>
-            <span class="ac2-graf"><i style="--h:42%"></i><i style="--h:58%"></i><i style="--h:36%"></i><i style="--h:70%"></i><i style="--h:64%"></i><i style="--h:86%"></i><i style="--h:94%"></i></span>
-          </div>
-          <div class="ac2-tarjeta ac2-kpi">
-            <span class="ac2-anillo"></span>
-            <span class="ac2-kpi__txt"><strong>94%</strong><em>Cumplimiento</em><small>Solicitudes a tiempo</small></span>
-          </div>
-          <div class="ac2-traza"><i></i>Todo queda registrado</div>
+        <div class="ac3-centro">
+          <p class="ac3-frase">Lo que se acuerda,<br />se cumple.</p>
+          <p class="ac3-apoyo">Control, seguimiento y registro de la gesti&oacute;n de la empresa, en un solo lugar.</p>
         </div>
-        <p class="sx2-acceso__lema">Controla. Analiza. Decide.</p>
+        <p class="sx2-acceso__lema"><span id="ac3-fecha"></span></p>
       </div>
     </aside>
 
@@ -119,8 +146,9 @@
       <section id="vista-login" class="sx2-acceso__caja" hidden>
         <form id="form-login" class="sx2-form" novalidate>
           <header class="sx2-acceso__cab">
-            <h2>Ingresar</h2>
-            <p>Usa tu cuenta de la plataforma para continuar.</p>
+            <p class="ac3-saludo" id="ac3-saludo">Hola</p>
+            <h2>Ingresa a SIGSO</h2>
+            <p>Con el usuario y la contrase&ntilde;a de tu cuenta.</p>
           </header>
           <div class="sx2-campo">
             <label class="sx2-campo__et" for="campo-login-usuario">Usuario</label>
@@ -128,10 +156,11 @@
           </div>
           <div class="sx2-campo">
             <label class="sx2-campo__et" for="campo-login-password">Contrase&ntilde;a</label>
-            <input class="sx2-input" type="password" id="campo-login-password" autocomplete="current-password" required />
+            <input class="sx2-input" type="password" id="campo-login-password" autocomplete="current-password" required aria-describedby="ac3-mayus" />
+            <span class="ac3-mayus" id="ac3-mayus" role="status" hidden>Tienes las may&uacute;sculas activadas.</span>
           </div>
           <div id="resultado-login" class="sx2-acceso__msg" role="alert" hidden></div>
-          <button type="submit" class="sx2-boton sx2-boton--primario sx2-acceso__enviar" id="btn-login">Ingresar</button>
+          <button type="submit" class="sx2-boton sx2-boton--primario sx2-acceso__enviar" id="btn-login"><span class="ac3-btn-txt">Ingresar</span></button>
           <p class="sx2-acceso__alt"><a href="#" id="link-olvide-clave">&iquest;Olvidaste tu contrase&ntilde;a?</a></p>
         </form>
         <p class="sx2-acceso__pie">
