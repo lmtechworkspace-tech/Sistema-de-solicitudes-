@@ -33,7 +33,10 @@ const { analizarImportacion } = require('./cumplimientoJefaturasImportar');
 
 const TZ = 'America/Santiago';
 const SISTEMA = 'sistema';
-const ORIGENES = ['reunion', 'minuta_importada', 'tarea_directa', 'bloqueo'];
+const ORIGENES = ['reunion', 'minuta_importada', 'tarea_directa', 'bloqueo', 'tarea_fija'];
+// 2026-12-17 (D2 A): el % del módulo es el promedio de fijas y variables. El
+// motor conserva la fórmula del SPEC ('pesos') para sus pruebas.
+const DEFECTO_MODULO = { formula: 'fijas_variables' };
 const TIPOS_EVIDENCIA = ['archivo', 'enlace', 'comentario'];
 const GENERICOS = /^(encargados?|todos|jefes? de departamento|jefaturas?|equipo|varios)$/i;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -147,6 +150,7 @@ function aMotor_(c, reprogs, bloqueos) {
   return {
     id: c.compromiso_id,
     codigo: c.codigo,
+    tipo: c.tipo === 'fija' ? 'fija' : '',
     responsables_principales: arreglo_(c.responsables).map(norm_),
     fecha_limite: fecha_(c.fecha_limite) || null,
     fecha_limite_original: fecha_(c.fecha_limite_original) || null,
@@ -191,7 +195,7 @@ function configPara_(db, periodoId) {
     .filter((c) => verdadero_(c.aprobado_por_director) && M.idPeriodo(c.vigente_desde) && M.idPeriodo(c.vigente_desde) <= M.idPeriodo(periodoId))
     .sort((a, b) => (M.idPeriodo(a.vigente_desde) < M.idPeriodo(b.vigente_desde) ? -1 : M.idPeriodo(a.vigente_desde) > M.idPeriodo(b.vigente_desde) ? 1 : String(a.creado_en) < String(b.creado_en) ? -1 : 1));
   const ultima = vigentes.pop();
-  return { config_id: ultima ? ultima.config_id : '', valores: ultima ? objeto_(ultima.valores) : {} };
+  return { config_id: ultima ? ultima.config_id : '', valores: Object.assign({}, DEFECTO_MODULO, ultima ? objeto_(ultima.valores) : {}) };
 }
 function funcionesMotor_(db) {
   return leer_(db, 'CMP_FUNCIONES').filter(activa_).map((f) => ({
@@ -284,6 +288,7 @@ function vistaCompromiso_(fila, c, d, extra) {
   const q = M.periodoQueCuenta(c, hoy_());
   return Object.assign({
     compromiso_id: fila.compromiso_id, codigo: fila.codigo, texto: fila.texto, detalle: fila.detalle || '',
+    tipo: fila.tipo === 'fija' ? 'fija' : 'variable', plantilla_id: fila.plantilla_id || '',
     origen_tipo: fila.origen_tipo || '', origen_ref: fila.origen_ref || '',
     responsables: c.responsables_principales.map((e) => ({ email: e, nombre: d.nombres[e] || e, con_cuenta: !!d.cuentas[e] })),
     apoyos: arreglo_(fila.apoyos).map((a) => ({ email: a.indexOf('@') !== -1 ? norm_(a) : '', nombre: d.nombres[norm_(a)] || a })),
@@ -445,7 +450,7 @@ function getConfig(db, data, ctx) {
   const periodo = M.idPeriodo(data.periodo_id) || M.periodoDe(hoy_()).id;
   const vig = configPara_(db, periodo);
   return {
-    periodo_id: periodo, config_id: vig.config_id, valores: M.configurar(vig.valores), por_defecto: M.CONFIG_DEFECTO,
+    periodo_id: periodo, config_id: vig.config_id, valores: M.configurar(vig.valores), por_defecto: M.configurar(DEFECTO_MODULO),
     versiones: leer_(db, 'CMP_CONFIG').map((c) => ({ config_id: c.config_id, vigente_desde: c.vigente_desde, valores: objeto_(c.valores), nota: c.nota, aprobado_por_director: verdadero_(c.aprobado_por_director), creado_por: c.creado_por, creado_en: c.creado_en }))
   };
 }
@@ -787,6 +792,7 @@ function listarCompromisos(db, data, ctx) {
   const buscarTxt = texto_(data.texto, 100).toLowerCase();
   let vistas = visiblesPara_(db, r, d).map((f) => vistaCompromiso_(f, d.motor.find((x) => x.id === f.compromiso_id), d));
   if (persona) vistas = vistas.filter((v) => v.responsables.some((x) => x.email === persona));
+  if (data.tipo === 'fija' || data.tipo === 'variable') vistas = vistas.filter((v) => v.tipo === data.tipo);
   if (q) vistas = vistas.filter((v) => v.periodo === q.id);
   if (buscarTxt) vistas = vistas.filter((v) => (v.codigo + ' ' + v.texto).toLowerCase().indexOf(buscarTxt) !== -1);
   const cuad = M.cuadratura(vistas.map((v) => v.estado));
@@ -877,6 +883,7 @@ function tableroCongelado_(db, periodo, d) {
     const detalle = objeto_(x.detalle_json);
     return {
       persona_id: p.id, nombre: p.nombre, area: p.area, pct_total: pct, pct_total_mostrado: x.pct_total_mostrado === '' ? null : x.pct_total_mostrado,
+      pct_fijas: numONulo_(x.pct_fijas), pct_variables: numONulo_(x.pct_variables),
       semaforo: x.semaforo, sin_medicion: verdadero_(x.sin_medicion),
       diferencia: prev !== undefined && prev !== null && pct !== null ? M.mostrar(pct) - M.mostrar(prev) : null,
       vencidos: arreglo_(detalle.compromisos).filter((f) => f.estado === 'vencido').length, n: objeto_(x.n)
@@ -885,6 +892,7 @@ function tableroCongelado_(db, periodo, d) {
   return conTareas_({ periodo: M.periodoPorId(periodo.periodo_id), provisional: false, cerrado_en: periodo.cerrado_en, cerrado_por: periodo.cerrado_por, cuadratura: objeto_(periodo.cuadratura), tarjetas, publicable: true, errores: [] }, d);
 }
 function puedeVerTablero_(r) { return r.gestiona || r.jefatura; }
+function numONulo_(v) { return v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v); }
 
 /** Tablero del mes (§9). Cerrada: lo congelado. Abierta: provisional, calculado ahora. Si no cuadra, no se publica. */
 function tablero(db, data, ctx) {
@@ -926,6 +934,7 @@ function detalleJefatura(db, data, ctx) {
     resultado = {
       persona_id: persona, periodo_id: periodoId, provisional: false, pct_compromisos: x.pct_compromisos === '' ? null : x.pct_compromisos,
       pct_funciones: x.pct_funciones === '' ? null : x.pct_funciones, pct_equipo: x.pct_equipo === '' ? null : x.pct_equipo,
+      pct_fijas: numONulo_(x.pct_fijas), pct_variables: numONulo_(x.pct_variables),
       pct_total: x.pct_total === '' ? null : x.pct_total, pct_total_mostrado: x.pct_total_mostrado === '' ? null : x.pct_total_mostrado,
       semaforo: x.semaforo, sin_medicion: verdadero_(x.sin_medicion), n: objeto_(x.n), detalle: objeto_(x.detalle_json)
     };
@@ -947,15 +956,24 @@ function detalleJefatura(db, data, ctx) {
         bloqueado_por: d.nombres[norm_(b.bloqueado_por_email)] || b.bloqueado_por_email, motivo: b.motivo, estado: b.estado });
     }
   }));
-  const pesos = M.configurar(cerrado ? objeto_(resultado.detalle && resultado.detalle.config) : configPara_(db, periodoId).valores).pesos;
+  const cfgP = M.configurar(cerrado ? objeto_(resultado.detalle && resultado.detalle.config) : configPara_(db, periodoId).valores);
+  const pesos = cfgP.pesos;
+  const pa = resultado.pesos_normalizados || null;
+  // 2026-12-17 (D2 A): fijas + variables = el %; su gente se muestra pero no suma.
+  const componentes = cfgP.formula === 'fijas_variables' ? [
+    { clave: 'fijas', pct: resultado.pct_fijas === undefined ? null : resultado.pct_fijas, n: objeto_(resultado.n).fijas || 0, suma: true },
+    { clave: 'variables', pct: resultado.pct_variables === undefined ? null : resultado.pct_variables, n: objeto_(resultado.n).variables || 0, suma: true },
+    { clave: 'equipo', pct: resultado.pct_equipo, n: objeto_(resultado.n).equipo || 0, suma: false }
+  ] : [
+    { clave: 'compromisos', pct: resultado.pct_compromisos, peso: pesos.compromisos, peso_aplicado: pa ? pa.compromisos || 0 : null },
+    { clave: 'funciones', pct: resultado.pct_funciones, peso: pesos.funciones, peso_aplicado: pa ? pa.funciones || 0 : null },
+    { clave: 'equipo', pct: resultado.pct_equipo, peso: pesos.equipo, peso_aplicado: pa ? pa.equipo || 0 : null }
+  ];
   return {
     persona: { email: p.id, nombre: p.nombre, area: p.area, cargo: p.cargo, es_jefatura: p.es_jefatura },
     periodo: M.periodoPorId(periodoId), provisional: !cerrado,
-    componentes: [
-      { clave: 'compromisos', pct: resultado.pct_compromisos, peso: pesos.compromisos, peso_aplicado: resultado.pesos_normalizados ? resultado.pesos_normalizados.compromisos || 0 : null },
-      { clave: 'funciones', pct: resultado.pct_funciones, peso: pesos.funciones, peso_aplicado: resultado.pesos_normalizados ? resultado.pesos_normalizados.funciones || 0 : null },
-      { clave: 'equipo', pct: resultado.pct_equipo, peso: pesos.equipo, peso_aplicado: resultado.pesos_normalizados ? resultado.pesos_normalizados.equipo || 0 : null }
-    ],
+    formula: cfgP.formula, componentes,
+    plantillas: plantillasDe_(db, d, persona, periodoId),
     pct_total: resultado.pct_total, pct_total_mostrado: resultado.pct_total_mostrado, semaforo: resultado.semaforo, sin_medicion: resultado.sin_medicion,
     cuadratura: resultado.cuadratura || null,
     compromisos: filas,
@@ -1040,7 +1058,7 @@ function cerrarPeriodo_(db, periodoId, por) {
       resultado_id: uuid_(), periodo_id: periodoId, persona_email: p.id,
       pct_compromisos: res.pct_compromisos, pct_funciones: res.pct_funciones, pct_equipo: res.pct_equipo, pct_total: res.pct_total,
       pct_total_mostrado: res.pct_total_mostrado, semaforo: res.semaforo, sin_medicion: res.sin_medicion, n: res.n,
-      detalle_json: res.detalle, calculado_en: ahora
+      detalle_json: res.detalle, calculado_en: ahora, pct_fijas: res.pct_fijas, pct_variables: res.pct_variables
     });
   });
   agregarFila_(db, 'CMP_PERIODOS', { periodo_id: periodoId, inicio: q.inicio, fin: q.fin, estado: 'CERRADO', config_id: cfg.config_id, cuadratura: t.cuadratura, cerrado_por: por, cerrado_en: ahora });
@@ -1061,6 +1079,9 @@ function cerrarPeriodo(db, data, ctx) {
 function procesoDiario(db, ahora) {
   if (ahora) _fijarReloj(() => ahora);
   try {
+    // 2026-12-17: primero las tareas fijas del mes y del siguiente (idempotente).
+    let fijas = 0;
+    try { fijas = generarFijas_(db, SISTEMA).length; } catch (e) { console.error('tareas fijas:', e && e.message); }
     const d = datos_(db);
     let cambios = 0;
     d.filas.forEach((f) => {
@@ -1078,13 +1099,13 @@ function procesoDiario(db, ahora) {
     d.filas.forEach((f) => { if (activa_(f) && fecha_(f.fecha_cierre_real) && seguirEnMinuta_(db, f, true, SISTEMA)) enlazados++; });
     let cierre = null;
     // Sin nadie en el módulo ni compromisos (instalación que no lo usa) no se congela nada.
-    if (!personasModulo_(db).length && !d.filas.length) return { estados_actualizados: cambios, minutas_enlazadas: enlazados, cierre };
+    if (!personasModulo_(db).length && !d.filas.length) return { estados_actualizados: cambios, minutas_enlazadas: enlazados, fijas_creadas: fijas, cierre };
     const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', hour12: false }).format(reloj_()));
     const anterior = M.periodoAnterior(M.periodoDe(hoy_())).id;
     if (hora >= 9 && !periodoCerrado_(db, anterior)) {
       cierre = cerrarPeriodo_(db, anterior, SISTEMA);
     }
-    return { estados_actualizados: cambios, minutas_enlazadas: enlazados, cierre };
+    return { estados_actualizados: cambios, minutas_enlazadas: enlazados, fijas_creadas: fijas, cierre };
   } finally {
     if (ahora) _fijarReloj(null);
   }
@@ -1104,11 +1125,14 @@ function contar_(lista, hoy, cfg, periodoId) {
   const finSemana = M.sumarDias(hoy, 7);
   const q = periodoId || M.periodoDe(hoy).id;
   // q_*: lo que se decidió en el mes (lo mismo que mide el %); el resto, el estado de hoy.
-  const n = { total: 0, cumplidas: 0, a_tiempo: 0, con_atraso: 0, atrasadas: 0, por_venir: 0, vencen_hoy: 0, vencen_semana: 0, sin_fecha: 0, pct: null, periodo_id: q, q_total: 0, q_cumplidas: 0, q_a_tiempo: 0, q_con_atraso: 0, q_atrasadas: 0, q_pendientes: 0 };
+  const n = { total: 0, cumplidas: 0, a_tiempo: 0, con_atraso: 0, atrasadas: 0, por_venir: 0, vencen_hoy: 0, vencen_semana: 0, sin_fecha: 0, pct: null, periodo_id: q, q_total: 0, q_cumplidas: 0, q_a_tiempo: 0, q_con_atraso: 0, q_atrasadas: 0, q_pendientes: 0, q_fijas: 0, q_fijas_cumplidas: 0, q_variables: 0, q_vencen_semana: 0 };
   lista.forEach((v) => {
     n.total++;
     if (v.periodo === q && v.estado !== 'borrador') {
       n.q_total++;
+      // Carga (P3): fijas y variables del mes, y lo abierto que vence en 7 días.
+      if (v.tipo === 'fija') { n.q_fijas++; if (CUMPLIDOS_.indexOf(v.estado) !== -1) n.q_fijas_cumplidas++; } else n.q_variables++;
+      if ((v.estado === 'pendiente' || v.estado === 'en_curso') && v.fecha_limite && v.fecha_limite >= hoy && v.fecha_limite <= finSemana) n.q_vencen_semana++;
       if (v.estado === 'cumplido_a_tiempo') { n.q_cumplidas++; n.q_a_tiempo++; }
       else if (v.estado === 'cumplido_con_atraso') { n.q_cumplidas++; n.q_con_atraso++; }
       else if (v.estado === 'vencido') n.q_atrasadas++;
@@ -1436,6 +1460,222 @@ function traerMinuta(db, data, ctx) {
   return { origen_ref: origen, creadas: vistas.map((v) => ({ codigo: v.codigo, texto: v.texto, estado: v.estado })), omitidos, ya_traidos: ya };
 }
 
+// ================================================================= TAREAS FIJAS (2026-12-17)
+// Reunión de jefaturas 15-12: el % se divide en tareas FIJAS (salen del
+// descriptor de cargo y tienen fecha todos los meses) y VARIABLES (las que se
+// acuerdan en el camino); el final es el promedio de las dos (D2 A).
+// D1 A: cada fija es una plantilla con una regla de fecha y SIGSO crea la
+// tarea cada mes. D3 A: la carga el administrador desde el descriptor y la
+// aprueba el Director; solo las aprobadas crean tareas. Una fecha que ya pasó
+// no se crea (la tarea nacería vencida).
+const MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const AJUSTES_FIJA = ['antes', 'despues', 'ninguno'];
+function plantillasVivas_(db) { return leer_(db, 'CMP_PLANTILLAS_FIJAS').filter(activa_); }
+function vigenteEnMes_(p, mesId) {
+  const desde = M.idPeriodo(p.vigente_desde);
+  const hasta = M.idPeriodo(p.vigente_hasta);
+  return (!desde || desde <= mesId) && (!hasta || hasta >= mesId);
+}
+function textoOcurrencia_(p, fecha) {
+  const [y, m, d] = fecha.split('-');
+  return p.regla === 'semanal' ? p.texto + ' · ' + Number(d) + '-' + m : p.texto + ' · ' + MESES_[Number(m) - 1] + ' ' + y;
+}
+/**
+ * Crea las tareas fijas que faltan del mes en curso y del siguiente.
+ * Idempotente: una (plantilla, fecha) ya creada —aunque después se anule— no
+ * se vuelve a crear. Devuelve los compromiso_id creados.
+ */
+function generarFijas_(db, por) {
+  const hoy = hoy_();
+  const q = M.periodoDe(hoy);
+  const meses = [q, M.periodoSiguiente(q)];
+  const feriados = feriados_(db);
+  const ya = new Set(leer_(db, 'CMP_COMPROMISOS').filter((c) => c.plantilla_id).map((c) => c.plantilla_id + '|' + fecha_(c.ocurrencia)));
+  const quien = { email: por || SISTEMA };
+  const creadas = [];
+  plantillasVivas_(db).filter((p) => p.estado === 'APROBADA').forEach((p) => {
+    meses.forEach((mes) => {
+      if (!vigenteEnMes_(p, mes.id)) return;
+      M.fechasDePlantilla(p, mes, feriados).forEach((f) => {
+        if (f < hoy || ya.has(p.plantilla_id + '|' + f)) return;
+        ya.add(p.plantilla_id + '|' + f);
+        const fila = filaNueva_(quien, {
+          codigo: siguienteCodigo_(db, hoy.slice(0, 4)), texto: texto_(textoOcurrencia_(p, f), 400),
+          detalle: texto_([p.detalle, 'Tarea fija del cargo: ' + M.describirRegla(p) + '.' + (p.fuente ? ' Sale de: ' + p.fuente + '.' : '')].filter(Boolean).join('\n\n'), 3000),
+          origen_tipo: 'tarea_fija', origen_ref: 'Tareas fijas del cargo', responsables: [norm_(p.persona_email)],
+          fecha_limite: f, tipo: 'fija', plantilla_id: p.plantilla_id, ocurrencia: f
+        });
+        agregarFila_(db, 'CMP_COMPROMISOS', fila);
+        bitacora_(db, 'compromiso', fila.compromiso_id, 'crear_fija', '', p.plantilla_id + ' · ' + f, quien.email);
+        recalcularEstado_(db, fila.compromiso_id, quien.email);
+        creadas.push(fila.compromiso_id);
+      });
+    });
+  });
+  return creadas;
+}
+function vistaPlantilla_(p, d, feriados) {
+  const hoy = hoy_();
+  const q = M.periodoDe(hoy);
+  const proximas = [q, M.periodoSiguiente(q)].filter((m) => vigenteEnMes_(p, m.id))
+    .reduce((a, m) => a.concat(M.fechasDePlantilla(p, m, feriados)), []).filter((f) => f >= hoy).slice(0, 3);
+  const tareas = d.filas.filter((f) => f.plantilla_id === p.plantilla_id && !f.anulado_en);
+  const e = norm_(p.persona_email);
+  return {
+    plantilla_id: p.plantilla_id, persona_email: e, persona: d.nombres[e] || e, texto: p.texto, detalle: p.detalle || '',
+    regla: p.regla, dia: Number(p.dia) || null, ajuste: p.ajuste || '', regla_texto: M.describirRegla(p),
+    vigente_desde: M.idPeriodo(p.vigente_desde) || '', vigente_hasta: M.idPeriodo(p.vigente_hasta) || '', fuente: p.fuente || '',
+    estado: p.estado, aprobada_por: p.aprobada_por || '', aprobada_en: p.aprobada_en || '', motivo_rechazo: p.motivo_rechazo || '',
+    activa: activa_(p), proximas, tareas_creadas: tareas.length, creado_por: p.creado_por || '', creado_en: p.creado_en || ''
+  };
+}
+/** Las fijas de una persona con lo que les tocó en el mes (ficha). */
+function plantillasDe_(db, d, email, periodoId) {
+  const feriados = feriados_(db);
+  return plantillasVivas_(db).filter((p) => norm_(p.persona_email) === email).map((p) => {
+    const v = vistaPlantilla_(p, d, feriados);
+    v.del_mes = d.filas.filter((f) => f.plantilla_id === p.plantilla_id && !f.anulado_en).map((f) => {
+      const c = d.motor.find((x) => x.id === f.compromiso_id);
+      return { compromiso_id: f.compromiso_id, codigo: f.codigo, fecha_limite: c.fecha_limite, estado: estadoHoy_(c, d).estado, periodo: (M.periodoQueCuenta(c, hoy_()) || {}).id || '' };
+    }).filter((x) => x.periodo === periodoId).sort((a, b) => (a.fecha_limite < b.fecha_limite ? -1 : 1));
+    return v;
+  });
+}
+/** Funciones del descriptor de cargo vigente (Calidad › Personas), para sugerir fijas. */
+function sugerenciasDescriptor_(db, email, existentes) {
+  const per = leer_(db, 'SGC_PERSONAS').filter((p) => norm_(p.usuario_email) === email && p.activa !== false && p.activa !== 'FALSE');
+  const ids = per.map((p) => p.persona_id);
+  const desc = leer_(db, 'SGC_DESCRIPTORES').filter((x) => ids.indexOf(x.persona_id) !== -1 && verdadero_(x.vigente)).pop();
+  if (!desc) return { descriptor: null, funciones: [] };
+  const persona = per.find((p) => p.persona_id === desc.persona_id) || {};
+  const lineas = String(desc.funciones || '').split(/\r?\n|;|•/).map((l) => l.replace(/^[\s\-*·–\d.)]+/, '').trim()).filter((l) => l.length >= 5);
+  return {
+    descriptor: { cargo: persona.cargo || '', version: desc.version || '', fecha: fecha_(desc.fecha) },
+    funciones: lineas.filter((l, i) => lineas.indexOf(l) === i).slice(0, 60).map((l) => ({
+      texto: l.slice(0, 400), ya_es_fija: existentes.some((p) => parecido_(p.texto, l) >= 0.5)
+    }))
+  };
+}
+
+/** Lista de tareas fijas. Gestión: todas; una jefatura: las suyas y las de su equipo; cada persona: las suyas. */
+function plantillasFijas(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
+  const d = datos_(db);
+  const feriados = feriados_(db);
+  const equipo = r.jefatura ? equipoDe_(db, r.email) : [];
+  const persona = norm_(data.persona_email);
+  let lista = plantillasVivas_(db).filter((p) => r.gestiona || esMio_(r, p.persona_email) || equipo.indexOf(norm_(p.persona_email)) !== -1);
+  if (persona) lista = lista.filter((p) => norm_(p.persona_email) === persona);
+  const out = {
+    plantillas: lista.map((p) => vistaPlantilla_(p, d, feriados)).sort((a, b) => (a.persona < b.persona ? -1 : a.persona > b.persona ? 1 : (a.texto < b.texto ? -1 : 1))),
+    reglas: M.REGLAS_FIJAS, mes_actual: M.periodoDe(hoy_()).id,
+    puede: { crear: r.gestiona, aprobar: r.director }
+  };
+  if (r.gestiona && persona) out.sugerencias = sugerenciasDescriptor_(db, persona, lista);
+  return out;
+}
+
+/**
+ * Crea o edita una tarea fija. La del Director queda aprobada al guardarla;
+ * la del administrador espera su aprobación. Editar el texto, la persona o la
+ * regla de una aprobada la devuelve a «por aprobar» (lo ya creado queda).
+ */
+function guardarPlantillaFija(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.gestiona) return errorForbidden('Las tareas fijas las carga el administrador del módulo y las aprueba el Director.');
+  const previa = data.plantilla_id ? plantillasVivas_(db).find((p) => p.plantilla_id === data.plantilla_id) : null;
+  if (data.plantilla_id && !previa) return errorValidacion('plantilla_id', 'No existe esa tarea fija.');
+  const val = (k) => (data[k] !== undefined ? data[k] : previa ? previa[k] : '');
+  const persona = norm_(val('persona_email'));
+  const d = datos_(db);
+  const p = personasPorId_(d.personas)[persona];
+  if (!p || !p.en_modulo) return errorValidacion('persona_email', 'Elige a una persona del módulo.');
+  const texto = texto_(val('texto'), 300);
+  if (texto.length < 5) return errorValidacion('texto', 'Escribe la tarea: verbo + resultado («Enviar la planilla de apertura del mes»).');
+  const regla = { regla: String(val('regla') || ''), dia: val('regla') === 'ultimo_habil' ? '' : Number(val('dia')) || '', ajuste: AJUSTES_FIJA.indexOf(val('ajuste')) !== -1 ? val('ajuste') : '' };
+  const malo = M.validarRegla(regla);
+  if (malo) return errorValidacion('regla', malo);
+  const mesActual = M.periodoDe(hoy_()).id;
+  const desde = val('vigente_desde') ? M.idPeriodo(val('vigente_desde')) : mesActual;
+  if (!desde) return errorValidacion('vigente_desde', 'Mes inválido (AAAA-MM).');
+  const fila = {
+    persona_email: persona, texto, detalle: texto_(val('detalle'), 1500), regla: regla.regla, dia: regla.dia, ajuste: regla.ajuste,
+    vigente_desde: desde, fuente: texto_(val('fuente'), 200), actualizado_por: r.email, actualizado_en: ahora_()
+  };
+  const cambiaLoMedido = !previa || ['persona_email', 'texto', 'regla', 'dia', 'ajuste', 'vigente_desde'].some((k) => String(fila[k]) !== String(k === 'persona_email' ? norm_(previa[k]) : previa[k] || ''));
+  if (cambiaLoMedido || previa.estado === 'RECHAZADA') {
+    Object.assign(fila, r.director
+      ? { estado: 'APROBADA', aprobada_por: r.email, aprobada_en: ahora_(), motivo_rechazo: '' }
+      : { estado: 'PENDIENTE', aprobada_por: '', aprobada_en: '', motivo_rechazo: '' });
+  }
+  let id;
+  if (previa) {
+    id = previa.plantilla_id;
+    actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', id, fila);
+    bitacora_(db, 'plantilla', id, 'editar', JSON.stringify({ texto: previa.texto, regla: previa.regla, dia: previa.dia, estado: previa.estado }), JSON.stringify({ texto, regla: fila.regla, dia: fila.dia, estado: fila.estado || previa.estado }), r.email);
+  } else {
+    id = uuid_();
+    agregarFila_(db, 'CMP_PLANTILLAS_FIJAS', Object.assign({ plantilla_id: id, vigente_hasta: '', baja_motivo: '', creado_por: r.email, creado_en: ahora_(), activa: true }, fila));
+    bitacora_(db, 'plantilla', id, r.director ? 'crear_aprobada' : 'crear_pendiente', '', JSON.stringify({ persona, texto, regla: fila.regla, dia: fila.dia }), r.email);
+  }
+  const creadas = generarFijas_(db, r.email);
+  const ahora = plantillasVivas_(db).find((x) => x.plantilla_id === id);
+  return Object.assign(vistaPlantilla_(ahora, datos_(db), feriados_(db)), { tareas_nuevas: creadas.length });
+}
+
+/** El Director aprueba (y desde ese momento se crean sus tareas) o rechaza con motivo. */
+function resolverPlantillaFija(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.director) return errorForbidden('Las tareas fijas las aprueba el Director.');
+  const p = plantillasVivas_(db).find((x) => x.plantilla_id === data.plantilla_id);
+  if (!p) return errorValidacion('plantilla_id', 'No existe esa tarea fija.');
+  if (p.estado !== 'PENDIENTE') return errorValidacion('plantilla_id', 'Esa tarea fija no está esperando aprobación.');
+  const ahora = ahora_();
+  if (!verdadero_(data.aprobar)) {
+    const motivo = texto_(data.motivo, 600);
+    if (!motivo) return errorValidacion('motivo', 'Indica por qué no se aprueba.');
+    actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', p.plantilla_id, { estado: 'RECHAZADA', motivo_rechazo: motivo, actualizado_por: r.email, actualizado_en: ahora });
+    bitacora_(db, 'plantilla', p.plantilla_id, 'rechazar', '', motivo, r.email);
+    return { plantilla_id: p.plantilla_id, estado: 'RECHAZADA' };
+  }
+  actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', p.plantilla_id, { estado: 'APROBADA', aprobada_por: r.email, aprobada_en: ahora, motivo_rechazo: '', actualizado_por: r.email, actualizado_en: ahora });
+  bitacora_(db, 'plantilla', p.plantilla_id, 'aprobar', '', '', r.email);
+  const creadas = generarFijas_(db, r.email);
+  const v = plantillasVivas_(db).find((x) => x.plantilla_id === p.plantilla_id);
+  return Object.assign(vistaPlantilla_(v, datos_(db), feriados_(db)), { tareas_nuevas: creadas.length });
+}
+
+/**
+ * Dar de baja una tarea fija (ya no corresponde al cargo): deja de crear
+ * tareas y se anulan las que tenía por delante y abiertas (lo vencido o
+ * cumplido queda como está: ya contó).
+ */
+function bajaPlantillaFija(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.gestiona) return errorForbidden('La baja la hace el administrador o el Director.');
+  const p = plantillasVivas_(db).find((x) => x.plantilla_id === data.plantilla_id);
+  if (!p) return errorValidacion('plantilla_id', 'No existe esa tarea fija.');
+  const motivo = texto_(data.motivo, 600);
+  if (motivo.length < 3) return errorValidacion('motivo', 'Indica por qué se da de baja.');
+  const ahora = ahora_();
+  const hoy = hoy_();
+  actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', p.plantilla_id, { activa: false, vigente_hasta: M.periodoDe(hoy).id, baja_motivo: motivo, actualizado_por: r.email, actualizado_en: ahora });
+  bitacora_(db, 'plantilla', p.plantilla_id, 'baja', '', motivo, r.email);
+  const d = datos_(db);
+  const anuladas = [];
+  d.filas.filter((f) => f.plantilla_id === p.plantilla_id && !f.anulado_en).forEach((f) => {
+    const c = d.motor.find((x) => x.id === f.compromiso_id);
+    const est = estadoHoy_(c, d).estado;
+    if ((est !== 'pendiente' && est !== 'en_curso' && est !== 'borrador') || (c.fecha_limite && c.fecha_limite < hoy)) return;
+    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', f.compromiso_id, { anulado_en: ahora, anulado_por: r.email, anulado_motivo: 'Tarea fija dada de baja: ' + motivo, actualizado_por: r.email, actualizado_en: ahora });
+    bitacora_(db, 'compromiso', f.compromiso_id, 'anular', est, 'Tarea fija dada de baja: ' + motivo, r.email);
+    recalcularEstado_(db, f.compromiso_id, r.email);
+    anuladas.push(f.codigo);
+  });
+  return { plantilla_id: p.plantilla_id, activa: false, anuladas };
+}
+
 function notificaciones_() { return require('./notificaciones'); }
 function enviar_(db, opciones) {
   try {
@@ -1544,5 +1784,6 @@ module.exports = {
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
   tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
+  plantillasFijas, guardarPlantillaFija, resolverPlantillaFija, bajaPlantillaFija, generarFijas_,
   accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_
 };

@@ -1276,7 +1276,10 @@ const COLUMNAS = {
     'compromiso_id', 'codigo', 'texto', 'detalle', 'origen_tipo', 'origen_ref', 'responsables', 'apoyos',
     'plazo_texto', 'fecha_limite', 'fecha_limite_original', 'estado', 'avance_en', 'fecha_cierre_real', 'cerrado_por',
     'anulado_en', 'anulado_por', 'anulado_motivo', 'relacionado_con', 'bloqueo_de',
-    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa',
+    // 2026-12-17: 'fija' (creada por una plantilla de CMP_PLANTILLAS_FIJAS) o '' (variable).
+    // ocurrencia = la fecha que le tocó; (plantilla_id, ocurrencia) no se repite.
+    'tipo', 'plantilla_id', 'ocurrencia'
   ],
   // Avances y evidencias de cierre (archivo, enlace o comentario verificable).
   // Una evidencia objetada antes del corte reabre el compromiso.
@@ -1301,11 +1304,22 @@ const COLUMNAS = {
   CMP_REGISTROS_FUNCION: [
     'registro_id', 'funcion_id', 'persona_email', 'periodo_id', 'cantidad', 'evidencia', 'registrado_por', 'registrado_en', 'activa'
   ],
+  // Tareas fijas (2026-12-17, reunión de jefaturas 15-12, D1 A y D3 A): una
+  // plantilla por tarea que se repite con fecha (regla: dia_mes | ultimo_habil |
+  // dia_habil | semanal; dia = N; ajuste = antes | despues | ninguno). La carga
+  // el administrador desde el descriptor de cargo y la aprueba el Director;
+  // solo las APROBADAS crean tareas, cada mes, con su fecha.
+  CMP_PLANTILLAS_FIJAS: [
+    'plantilla_id', 'persona_email', 'texto', 'detalle', 'regla', 'dia', 'ajuste', 'vigente_desde', 'vigente_hasta',
+    'fuente', 'estado', 'aprobada_por', 'aprobada_en', 'motivo_rechazo', 'baja_motivo',
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'
+  ],
   // Quincenas cerradas (congeladas) y sus resultados reproducibles (detalle_json).
   CMP_PERIODOS: ['periodo_id', 'inicio', 'fin', 'estado', 'config_id', 'cuadratura', 'cerrado_por', 'cerrado_en'],
   CMP_RESULTADOS: [
     'resultado_id', 'periodo_id', 'persona_email', 'pct_compromisos', 'pct_funciones', 'pct_equipo', 'pct_total',
-    'pct_total_mostrado', 'semaforo', 'sin_medicion', 'n', 'detalle_json', 'calculado_en'
+    'pct_total_mostrado', 'semaforo', 'sin_medicion', 'n', 'detalle_json', 'calculado_en',
+    'pct_fijas', 'pct_variables'
   ],
   // Parámetros del cálculo por versión: aplica desde la quincena `vigente_desde`.
   CMP_CONFIG: ['config_id', 'vigente_desde', 'valores', 'nota', 'aprobado_por_director', 'creado_por', 'creado_en'],

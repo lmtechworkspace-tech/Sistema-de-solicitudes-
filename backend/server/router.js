@@ -763,6 +763,11 @@ const ACCIONES = {
   cmpTraerMinuta: (db, data, contexto) => require('../logica/cumplimientoJefaturas').traerMinuta(db, data, contexto),
   // E3-c: medir en Cumplimiento un acuerdo desde la minuta (= traer ese acuerdo).
   cmpMedirCompromisoMinuta: (db, data, contexto) => require('../logica/cumplimientoJefaturas').medirCompromisoMinuta(db, data, contexto),
+  // 2026-12-17 (reunión de jefaturas 15-12): tareas fijas por plantilla; las aprueba el Director.
+  cmpPlantillasFijas: (db, data, contexto) => require('../logica/cumplimientoJefaturas').plantillasFijas(db, data, contexto),
+  cmpGuardarPlantillaFija: (db, data, contexto) => require('../logica/cumplimientoJefaturas').guardarPlantillaFija(db, data, contexto),
+  cmpResolverPlantillaFija: (db, data, contexto) => require('../logica/cumplimientoJefaturas').resolverPlantillaFija(db, data, contexto),
+  cmpBajaPlantillaFija: (db, data, contexto) => require('../logica/cumplimientoJefaturas').bajaPlantillaFija(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Derivación a comercial de una minuta (podcast): Word editable / PDF.
   getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),
