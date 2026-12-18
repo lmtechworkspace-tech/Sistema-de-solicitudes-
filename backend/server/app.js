@@ -20,12 +20,30 @@ const { ejecutarAccion, resolverContextoPortal_ } = require('./router');
 const OficinaVirtual = require('../logica/oficinaVirtual');
 const { VERSION_BACKEND } = require('../logica/sistema');
 const ArchivosSolicitud = require('../logica/archivosSolicitud');
+const Respaldo = require('../logica/respaldoDocumental');
 const Asistente = require('../logica/asistente');
 
 // Unica fuente de verdad: backend/logica/sistema.js (que tambien la usa
 // para getEstadoSistema, el panel de diagnostico de Administracion).
 const VERSION_API = VERSION_BACKEND;
 const ARRANCADO_EN = new Date().toISOString();
+
+// Cuerpo binario con tope (subida de Respaldo documental): corta apenas pasa
+// `max` bytes, sin juntar en memoria más de lo permitido. null = se pasó.
+function leerBinario_(req, max) {
+  return new Promise((resolve, reject) => {
+    const partes = [];
+    let total = 0, pasado = false;
+    req.on('data', (chunk) => {
+      if (pasado) return;
+      total += chunk.length;
+      if (total > max) { pasado = true; partes.length = 0; return; }
+      partes.push(chunk);
+    });
+    req.on('end', () => resolve(pasado ? null : Buffer.concat(partes)));
+    req.on('error', reject);
+  });
+}
 
 function leerCuerpo_(req) {
   return new Promise((resolve, reject) => {
@@ -61,7 +79,8 @@ function responderJson(res, codigo, payload, msServidor) {
     // dominio final este fijo.
     'Access-Control-Allow-Origin': '*',
     // Authorization / X-Api-Key: la API de videos de la Biblioteca (bibliotecaApi.js).
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Api-Key, If-None-Match',
+    // X-Respaldo-*: la subida binaria del enlace de Respaldo documental (respaldoDocumental.js).
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Api-Key, If-None-Match, X-Respaldo-Token, X-Respaldo-Item, X-Respaldo-Nombre, X-Respaldo-Clave',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     // Medición (SigsoPerf en api.js): cuánto del tiempo de una llamada fue
     // trabajo del servidor y cuánto red. Solo un número, sin datos.
@@ -105,7 +124,7 @@ async function manejar(req, res, db) {
     if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
     const cuerpo = await leerCuerpo_(req);
     const inicio = process.hrtime.bigint();
-    const { status, body } = await ejecutarAccion(db, cuerpo.action, cuerpo.data, { ip: ipCliente_(req) });
+    const { status, body } = await ejecutarAccion(db, cuerpo.action, cuerpo.data, { ip: ipCliente_(req), ua: String(req.headers['user-agent'] || '').slice(0, 300) });
     const ms = Math.round(Number(process.hrtime.bigint() - inicio) / 1e5) / 10;
     return responderJson(res, status, body, ms);
   }
@@ -215,6 +234,46 @@ async function manejar(req, res, db) {
     const cuerpo = JSON.stringify({ ok: true, data: r.data });
     res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(cuerpo) }, comunes));
     return res.end(cuerpo);
+  }
+
+  // Respaldo documental (v17): el cliente sube con el enlace del pedido, un
+  // archivo por petición, en BINARIO (sin base64: un 33 % menos y sin juntar el
+  // JSON en memoria), con tope de tamaño. Lo que identifica es el token del
+  // pedido; tipo, cupos y topes los valida respaldoDocumental.js.
+  if (req.method === 'POST' && ruta === '/v1/respaldo/subir') {
+    if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
+    const buffer = await leerBinario_(req, Respaldo.MAX_ARCHIVO);
+    if (!buffer) return responderJson(res, 413, { ok: false, error: 'validation', message: 'El archivo pesa más de ' + (Respaldo.MAX_ARCHIVO / 1048576) + ' MB.' });
+    let nombre = '';
+    try { nombre = decodeURIComponent(String(req.headers['x-respaldo-nombre'] || '')); } catch (e) { nombre = ''; }
+    const resultado = await Respaldo.publicoSubir(db, {
+      t: String(req.headers['x-respaldo-token'] || ''), item_id: String(req.headers['x-respaldo-item'] || ''),
+      clave: String(req.headers['x-respaldo-clave'] || ''), nombre, buffer
+    }, { ip: ipCliente_(req), ua: String(req.headers['user-agent'] || '').slice(0, 300) });
+    if (resultado && resultado._validationError) return responderJson(res, 400, { ok: false, error: 'validation', message: resultado.message, fields: resultado.fields });
+    return responderJson(res, 200, { ok: true, data: resultado });
+  }
+  // Los archivos del respaldo, para el equipo (la URL con llave sale solo en el detalle del pedido).
+  const mRespaldo = req.method === 'GET' && ruta.match(/^\/v1\/respaldo\/archivo\/([0-9a-f-]{36})$/);
+  if (mRespaldo) {
+    if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
+    const archivo = await Respaldo.servirArchivo(db, mRespaldo[1], url.searchParams.get('k'));
+    if (!archivo) return responderJson(res, 404, { ok: false, error: 'Archivo no encontrado' });
+    // Se ven en el navegador las imágenes que todos muestran y el PDF; el resto (HEIC,
+    // Office, XML, CSV, TXT) se descarga. Nada corre como página del dominio de la API.
+    const enLinea = /^image\/(jpeg|png|gif|webp)$/.test(archivo.mime) || archivo.mime === 'application/pdf';
+    const forzarDescarga = url.searchParams.get('d') === '1';
+    const cab = {
+      'Content-Type': archivo.mime || 'application/octet-stream',
+      'Content-Length': archivo.buffer.length,
+      'Content-Disposition': (enLinea && !forzarDescarga ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(archivo.nombre),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=3600',
+      'Referrer-Policy': 'no-referrer'
+    };
+    if (archivo.mime !== 'application/pdf') cab['Content-Security-Policy'] = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
+    res.writeHead(200, cab);
+    return res.end(archivo.buffer);
   }
 
   // Adjuntos de solicitudes (reemplazo de los enlaces de Drive): la URL que

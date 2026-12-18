@@ -146,6 +146,7 @@ const FinanzasTraidos = require('../logica/finanzasTraidos');
 const Credenciales = require('../logica/credenciales');
 const CredClientes = require('../logica/credencialesClientes');
 const Hompy = require('../logica/hompy');
+const Respaldo = require('../logica/respaldoDocumental');
 const PortalClientes = require('../logica/portalClientes');
 
 // Acciones que NO requieren una sesion ya resuelta: o bien la crean
@@ -196,6 +197,9 @@ const ACCIONES_PUBLICAS = new Set([
   'podcastFormularioPublico', 'podcastEnviarFormulario',
   // 07-12: la página del testimonio del invitado (enlace personal con token; topes adentro).
   'podcastTestimonioPublico', 'podcastEnviarTestimonio',
+  // Respaldo documental (v17): la página del cliente (documentos.html#t=…), sin cuenta
+  // por diseño. Lo único que identifica es el token del pedido; topes adentro.
+  'respaldoPublicoVer', 'respaldoPublicoMarcar', 'respaldoPublicoQuitar', 'respaldoPublicoEnviar',
   // Fase "Recuperar contraseña" (Arquitectura de Accesos, 2026-09-19):
   // quien la pide todavía no tiene sesión -- es justamente el problema
   // que resuelven. Anti-enumeración adentro de recuperarPassword.js, no
@@ -1205,6 +1209,19 @@ const ACCIONES = {
   finanzasVersionCierre: (db, data, contexto) => FinanzasCierre.versionCierre(db, data, contexto),
   // Hompy, la mascota (2026-10-06): solo cuentas con el módulo `hompy`
   // (cada acción lo verifica -- ver hompy.js).
+  // Respaldo documental (v17): cada acción re-verifica el módulo (ver respaldoDocumental.js).
+  respaldoDatos: (db, data, contexto) => Respaldo.datos(db, data, contexto),
+  respaldoPedido: (db, data, contexto) => Respaldo.pedido(db, data, contexto),
+  respaldoCrearPedido: (db, data, contexto) => Respaldo.crearPedido(db, data, contexto),
+  respaldoRevisarArchivo: (db, data, contexto) => Respaldo.revisarArchivo(db, data, contexto),
+  respaldoRevisarItem: (db, data, contexto) => Respaldo.revisarItem(db, data, contexto),
+  respaldoMoverArchivo: (db, data, contexto) => Respaldo.moverArchivo(db, data, contexto),
+  respaldoGestionarPedido: (db, data, contexto) => Respaldo.gestionarPedido(db, data, contexto),
+  respaldoEnviarCorreo: (db, data, contexto) => Respaldo.enviarCorreo(db, data, contexto),
+  respaldoPublicoVer: (db, data, meta) => Respaldo.publicoVer(db, data, meta),
+  respaldoPublicoMarcar: (db, data, meta) => Respaldo.publicoMarcar(db, data, meta),
+  respaldoPublicoQuitar: (db, data, meta) => Respaldo.publicoQuitar(db, data, meta),
+  respaldoPublicoEnviar: (db, data, meta) => Respaldo.publicoEnviar(db, data, meta),
   hompyDatos: (db, data, contexto) => Hompy.datos(db, data, contexto),
   hompyGuardarTipo: (db, data, contexto) => Hompy.guardarTipo(db, data, contexto),
   hompyGuardarEvento: (db, data, contexto) => Hompy.guardarEvento(db, data, contexto),

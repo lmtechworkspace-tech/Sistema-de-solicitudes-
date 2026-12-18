@@ -1,0 +1,83 @@
+/* respaldo-v2.css — Respaldo documental (equipo). Usa los tokens sx2 del sistema. */
+.rd2 .rd2-barra { display: flex; flex-wrap: wrap; gap: var(--sx-e-2); align-items: center; padding: var(--sx-e-4); border-bottom: 1px solid var(--sx-borde-suave); }
+.rd2 .rd2-buscar { margin-left: auto; min-width: 240px; }
+.rd2 .rd2-cli { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rd2 .rd2-cli b { color: var(--sx-texto); font-weight: 600; }
+.rd2 .rd2-cli span, .rd2 .rd2-tenue { color: var(--sx-texto-3); font-size: 12.5px; }
+.rd2 .rd2-avance { display: flex; align-items: center; gap: var(--sx-e-2); min-width: 120px; }
+.rd2 .rd2-avance .sx2-barra { flex: 1; }
+.rd2 .rd2-avance span { font-variant-numeric: tabular-nums; color: var(--sx-texto-2); font-size: 12.5px; white-space: nowrap; }
+.rd2 .rd2-nuevo { display: inline-block; margin-left: 4px; font-size: 12px; font-weight: 600; color: #8A5410; background: #FBF0E1; border-radius: 99px; padding: 2px 8px; }
+.rd2 .rd2-nota { margin: var(--sx-e-2) 0 0; color: var(--sx-texto-3); font-size: 13px; }
+.rd2 .rd2-fila { display: flex; flex-wrap: wrap; gap: var(--sx-e-2); align-items: center; }
+.rd2 .rd2-fila > .sx2-campo { flex: 1; min-width: 200px; }
+.rd2 .rd2-area { height: auto; padding: 10px 12px; resize: vertical; line-height: 1.45; }
+.rd2 .rd2-error { margin: 0; color: var(--sx-critico, #B42318); background: rgba(180, 35, 24, .08); border-radius: 10px; padding: 10px 12px; font-weight: 600; }
+
+/* Nuevo pedido */
+.rd2 .rd2-nuevo { display: flex; flex-direction: column; gap: var(--sx-e-4); max-width: 880px; }
+.rd2 .rd2-seccion { display: flex; flex-direction: column; gap: var(--sx-e-3); }
+.rd2 .rd2-seccion__t { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; }
+.rd2 .rd2-seccion__t span { width: 24px; height: 24px; border-radius: 50%; background: #1F2131; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; }
+.rd2 .rd2-resultados { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sx-borde); border-radius: 10px; overflow: hidden; }
+.rd2 .rd2-resultados li + li { border-top: 1px solid var(--sx-borde-suave); }
+.rd2 .rd2-resultados button { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; background: none; border: 0; text-align: left; cursor: pointer; color: var(--sx-texto); }
+.rd2 .rd2-resultados button:hover, .rd2 .rd2-resultados button:focus-visible { background: var(--sx-superficie-hover); }
+.rd2 .rd2-resultados span { color: var(--sx-texto-3); font-variant-numeric: tabular-nums; }
+.rd2 .rd2-cli-elegido { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--sx-borde); border-radius: 12px; background: var(--sx-superficie-2, #F7F8FA); }
+.rd2 .rd2-cli-elegido .rd2-cli { flex: 1; }
+.rd2 .rd2-cli-ico { width: 38px; height: 38px; border-radius: 10px; background: #FBF0E1; color: #8A5410; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.rd2 .rd2-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sx-e-2); }
+.rd2 .rd2-doc { border: 1px solid var(--sx-borde); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.rd2 .rd2-doc.es-sel { border-color: #DA8509; background: #FFFBF4; }
+.rd2 .rd2-doc__check { display: flex; gap: 10px; cursor: pointer; }
+.rd2 .rd2-doc__check input { width: 18px; height: 18px; margin-top: 2px; accent-color: #DA8509; flex-shrink: 0; }
+.rd2 .rd2-doc__check span { display: flex; flex-direction: column; gap: 2px; }
+.rd2 .rd2-doc__check em { font-style: normal; font-size: 12px; color: #8A5410; }
+.rd2 .rd2-doc__check small { color: var(--sx-texto-3); font-size: 12.5px; }
+.rd2 .rd2-doc .sx2-segmento { align-self: flex-start; }
+.rd2 .rd2-pie { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--sx-e-2); padding: var(--sx-e-3) 0; background: linear-gradient(transparent, var(--sx-fondo, #F4F5F8) 30%); }
+
+/* Enlace */
+.rd2 .rd2-enlace { display: flex; gap: var(--sx-e-2); margin-bottom: var(--sx-e-2); }
+.rd2 .rd2-enlace .sx2-input { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.rd2 .rd2-wa { background: #1F8F4E; border-color: #1F8F4E; text-decoration: none; }
+.rd2 .rd2-wa:hover { background: #18773F; }
+.rd2 .rd2-gestion { display: flex; flex-wrap: wrap; gap: var(--sx-e-2); margin-top: var(--sx-e-3); padding-top: var(--sx-e-3); border-top: 1px solid var(--sx-borde-suave); }
+
+/* Pedido */
+.rd2 .rd2-resumen { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sx-e-3); }
+.rd2 .rd2-resumen > div { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.rd2 .rd2-et { font-size: 11.5px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--sx-texto-3); }
+.rd2 .rd2-comentario { margin-top: var(--sx-e-3); padding: 10px 12px; border-left: 3px solid #DA8509; background: #FFFBF4; border-radius: 0 10px 10px 0; font-size: 13.5px; }
+.rd2 .rd2-comentario p { margin: 4px 0 0; white-space: pre-line; }
+.rd2 .rd2-falta { margin: var(--sx-e-3) 0 0; display: flex; align-items: center; gap: 6px; color: #9A3412; font-weight: 600; font-size: 13px; }
+.rd2 .rd2-items { display: flex; flex-direction: column; gap: var(--sx-e-3); }
+.rd2 .rd2-item { display: flex; flex-direction: column; gap: var(--sx-e-3); }
+.rd2 .rd2-item__cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.rd2 .rd2-item__cab h3 { margin: 0; font-size: 15px; }
+.rd2 .rd2-resp { font-size: 13px; color: var(--sx-texto-2); }
+.rd2 .rd2-obs { margin: 0; color: #B42318; background: rgba(180, 35, 24, .07); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+.rd2 .rd2-nota-cli { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--sx-texto-2); font-style: italic; }
+.rd2 .rd2-archivos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rd2 .rd2-archivo { display: flex; align-items: center; gap: 10px; border: 1px solid var(--sx-borde-suave); border-radius: 10px; padding: 6px 10px 6px 6px; }
+.rd2 .rd2-archivo.es-abierto { border-color: #DA8509; }
+.rd2 .rd2-archivo__abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.rd2 .rd2-archivo__abrir img, .rd2 .rd2-archivo__ico { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--sx-superficie-2, #F1F3F6); display: inline-flex; align-items: center; justify-content: center; color: var(--sx-texto-2); }
+.rd2 .rd2-archivo__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rd2 .rd2-archivo__txt b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd2 .rd2-archivo__txt span { font-size: 12px; color: var(--sx-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd2 .rd2-archivo__txt .rd2-obs-txt { color: #B42318; white-space: normal; }
+.rd2 .rd2-visor { display: flex; flex-direction: column; gap: var(--sx-e-2); padding: var(--sx-e-2); border-radius: 10px; background: var(--sx-superficie-2, #F1F3F6); }
+.rd2 .rd2-visor img { max-width: 100%; max-height: 70vh; object-fit: contain; align-self: center; border-radius: 6px; background: #fff; }
+.rd2 .rd2-visor iframe { width: 100%; height: 70vh; border: 0; border-radius: 6px; background: #fff; }
+.rd2 .rd2-visor__sin { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px; color: var(--sx-texto-2); }
+.rd2 .rd2-visor__sin p { margin: 0; font-size: 13px; }
+.rd2 .rd2-mover { width: auto; height: 30px; font-size: 13px; }
+.rd2 .rd2-registro { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.rd2 .rd2-registro li { line-height: 1.4; }
+
+@media (max-width: 720px) {
+  .rd2 .rd2-buscar { margin-left: 0; width: 100%; }
+  .rd2 .rd2-enlace { flex-direction: column; }
+}

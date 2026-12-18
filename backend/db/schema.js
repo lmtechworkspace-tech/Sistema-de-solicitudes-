@@ -1326,7 +1326,36 @@ const COLUMNAS = {
   // Ajustes del módulo: director_email, administradores (JSON de correos).
   CMP_AJUSTES: ['clave', 'valor', 'actualizado_por', 'actualizado_en'],
   // Bitácora (5.10): todo cambio de estado, fecha, responsable o configuración.
-  CMP_BITACORA: ['bitacora_id', 'entidad', 'entidad_id', 'accion', 'antes', 'despues', 'por', 'en']
+  CMP_BITACORA: ['bitacora_id', 'entidad', 'entidad_id', 'accion', 'antes', 'despues', 'por', 'en'],
+
+  // Respaldo documental (v17, logica/respaldoDocumental.js): el equipo pide
+  // documentos a un cliente del maestro (CAT_CLIENTES) para un período y le manda
+  // un enlace sin clave (documentos.html#t=…); el cliente sube y envía.
+  // Tipos de documento que se pueden pedir (catálogo editable; parte sembrado).
+  RD_TIPOS: ['tipo_id', 'nombre', 'ayuda', 'pregunta', 'orden', 'activo', 'creado_por', 'fecha_creacion'],
+  // Un pedido = un cliente + un período. estado: ENVIADO | ABIERTO | EN_CURSO |
+  // RECIBIDO | OBSERVADO | CERRADO | ANULADO («vencido» se calcula con vence_en).
+  // cliente_* es la foto del maestro al crear (el pedido no cambia si el maestro cambia).
+  RD_PEDIDOS: [
+    'pedido_id', 'folio', 'cliente_id', 'cliente_nombre', 'cliente_rut', 'cliente_correo', 'cliente_telefono',
+    'periodo', 'periodo_txt', 'mensaje', 'token', 'estado', 'fecha_limite', 'vence_en',
+    'creado_por', 'creado_por_nombre', 'fecha_creacion', 'primera_apertura', 'ultima_actividad', 'enviado_en', 'envios',
+    'remitente_nombre', 'remitente_contacto', 'comentario', 'cerrado_por', 'fecha_cierre', 'actualizado_en'
+  ],
+  // Lo pedido en cada pedido (copia del tipo al crear). estado: PENDIENTE |
+  // SUBIDO | SIN_MOVIMIENTO | OBSERVADO | APROBADO. respuesta: SI | NO | ''.
+  RD_ITEMS: [
+    'item_id', 'pedido_id', 'tipo_id', 'nombre', 'ayuda', 'pregunta', 'obligatorio', 'orden', 'estado',
+    'sin_movimiento', 'respuesta', 'nota_cliente', 'observacion', 'revisado_por', 'fecha_revision'
+  ],
+  // Cada archivo. llave: la del enlace /v1/respaldo/archivo/<id>?k= (solo el equipo
+  // la recibe). revision: '' | APROBADO | OBSERVADO. eliminado: el cliente lo quitó.
+  RD_ARCHIVOS: [
+    'archivo_id', 'pedido_id', 'item_id', 'cliente_id', 'nombre_original', 'nombre_ordenado', 'mime', 'bytes',
+    'sha256', 'clave_subida', 'llave', 'subido_en', 'ip', 'dispositivo', 'revision', 'observacion', 'revisado_por', 'eliminado'
+  ],
+  // Bitácora del pedido (evidencia): solo se agrega, ninguna acción la edita.
+  RD_REGISTRO: ['registro_id', 'timestamp', 'pedido_id', 'actor', 'accion', 'detalle', 'ip', 'dispositivo']
 };
 
 // Crea la organización por defecto si todavía no existe ninguna, y le
