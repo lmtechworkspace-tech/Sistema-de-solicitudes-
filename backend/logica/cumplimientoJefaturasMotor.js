@@ -75,7 +75,13 @@ const CONFIG_DEFECTO = Object.freeze({
   // Propuesta B14. Mínimo de ítems para que un componente cuente (1 = SPEC).
   minimo_items_componente: 1,
   // Propuesta B15. 'simple' (SPEC) | 'ponderado' (por ítems medidos).
-  promedio_trimestral: 'simple'
+  promedio_trimestral: 'simple',
+  // 2026-12-17 (reunión de jefaturas 15-12, decisión D2 A): 'pesos' (SPEC:
+  // compromisos/funciones/equipo con pesos) | 'fijas_variables' (% de las
+  // tareas fijas y % de las variables; el final es el promedio simple de los
+  // dos; sin fijas, el final es el de variables; el equipo se ve pero no
+  // suma). El módulo usa 'fijas_variables'; el motor conserva el SPEC.
+  formula: 'pesos'
 });
 
 // --------------------------------------------------------------------------
@@ -186,6 +192,69 @@ function diasDe_(q) {
   const out = [];
   for (let d = q.inicio; d <= q.fin; d = sumarDias(d, 1)) out.push(d);
   return out;
+}
+
+// --------------------------------------------------------------------------
+// Tareas fijas (2026-12-17, decisión D1 A): una plantilla por tarea fija con
+// una regla de fecha; cada mes se crea la tarea con su fecha.
+//  regla 'dia_mes'      día N del mes (si el mes es más corto, el último día);
+//  regla 'ultimo_habil' último día hábil del mes;
+//  regla 'dia_habil'    N-ésimo día hábil del mes;
+//  regla 'semanal'      cada semana el día N (1 = lunes … 5 = viernes).
+// Si la fecha cae en un día no hábil se corre al hábil anterior ('antes') o
+// al siguiente ('despues'), sin salir del mes; 'ninguno' la deja tal cual.
+// --------------------------------------------------------------------------
+const REGLAS_FIJAS = ['dia_mes', 'ultimo_habil', 'dia_habil', 'semanal'];
+const DIAS_SEMANA = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'];
+function habilEnMes_(d, q, fs, paso) {
+  const busca = (p) => {
+    let x = d;
+    for (let i = 0; i < 15 && !esHabil(x, fs); i++) x = sumarDias(x, p);
+    return x >= q.inicio && x <= q.fin && esHabil(x, fs) ? x : null;
+  };
+  return busca(paso) || busca(-paso);
+}
+function ajustePlantilla_(p) {
+  if (p.ajuste === 'antes' || p.ajuste === 'despues' || p.ajuste === 'ninguno') return p.ajuste;
+  return p.regla === 'semanal' ? 'despues' : 'antes';
+}
+/** Fechas en que vence una tarea fija en el mes (lista ordenada, sin repetir). */
+function fechasDePlantilla(p, periodo, feriados) {
+  const q = typeof periodo === 'string' ? periodoPorId(periodo) : periodo;
+  if (!q || !p) return [];
+  const fs = feriadosSet_(feriados);
+  const n = Number(p.dia) || 0;
+  const [y, m] = partes_(q.inicio);
+  const ajuste = ajustePlantilla_(p);
+  const correr = (d) => (ajuste === 'ninguno' ? d : habilEnMes_(d, q, fs, ajuste === 'despues' ? 1 : -1));
+  let out = [];
+  if (p.regla === 'dia_mes' && n >= 1 && n <= 31) out = [correr(y + '-' + dos_(m) + '-' + dos_(Math.min(n, ultimoDiaMes_(y, m))))];
+  else if (p.regla === 'ultimo_habil') out = [habilEnMes_(q.fin, q, fs, -1)];
+  else if (p.regla === 'dia_habil' && n >= 1 && n <= 23) out = [diasDe_(q).filter((d) => esHabil(d, fs))[n - 1]];
+  else if (p.regla === 'semanal' && n >= 1 && n <= 5) out = diasDe_(q).filter((d) => diaSemana(d) === n).map(correr);
+  return out.filter(Boolean).filter((d, i, a) => a.indexOf(d) === i).sort();
+}
+/** La regla en palabras: «Día 30 de cada mes (si no es hábil, el hábil anterior)». */
+function describirRegla(p) {
+  const n = Number(p && p.dia) || 0;
+  const aj = ajustePlantilla_(p || {});
+  const corre = aj === 'ninguno' ? '' : ' (si no es hábil, el hábil ' + (aj === 'despues' ? 'siguiente' : 'anterior') + ')';
+  switch (p && p.regla) {
+    case 'dia_mes': return 'Día ' + n + ' de cada mes' + corre;
+    case 'ultimo_habil': return 'Último día hábil de cada mes';
+    case 'dia_habil': return 'Día hábil n.º ' + n + ' de cada mes';
+    case 'semanal': return 'Cada ' + (DIAS_SEMANA[n] || '¿día?') + corre;
+    default: return 'Regla no reconocida';
+  }
+}
+/** '' si la regla sirve; si no, el motivo. */
+function validarRegla(p) {
+  const n = Number(p && p.dia);
+  if (!p || REGLAS_FIJAS.indexOf(p.regla) === -1) return 'Elige la regla de la fecha.';
+  if (p.regla === 'dia_mes' && !(n >= 1 && n <= 31)) return 'El día del mes va de 1 a 31.';
+  if (p.regla === 'dia_habil' && !(n >= 1 && n <= 23)) return 'El día hábil va de 1 a 23.';
+  if (p.regla === 'semanal' && !(n >= 1 && n <= 5)) return 'Elige el día de la semana (lunes a viernes).';
+  return '';
 }
 
 // --------------------------------------------------------------------------
@@ -432,16 +501,19 @@ function bloqueoExcluye_(c, personaId, ctx) {
 }
 
 /** Lista de compromisos del mes para una persona, con su estado y si entra o no al cálculo. */
-function compromisosDePersona_(personaId, ctx) {
+function esFija_(c) { return c.tipo === 'fija'; }
+function compromisosDePersona_(personaId, ctx, tipo) {
   const filas = [];
   ctx.compromisos.forEach((c) => {
     if (principales_(c).indexOf(personaId) === -1) return;
+    if (tipo === 'fija' && !esFija_(c)) return;
+    if (tipo === 'variable' && esFija_(c)) return;
     if (motivoBorrador(c, ctx.personasPorId)) return; // borrador: fuera del total (regla 10)
     const qc = periodoQueCuenta(c, ctx.corte);
     if (!qc || qc.id !== ctx.q.id) return;
     const est = estadoEn(c, ctx.corte, { finDelDia: ctx.cerrada, config: ctx.cfg, personasPorId: ctx.personasPorId, feriados: ctx.feriados });
     const fila = { compromiso: idDe_(c), estado: est.estado, fecha_limite: est.fecha_limite || fechaVigenteEn(c, ctx.corte),
-      fecha_cierre_real: dia(c.fecha_cierre_real) || null, reprogramaciones: reprogAprobadas_(c, ctx.corte).length };
+      fecha_cierre_real: dia(c.fecha_cierre_real) || null, reprogramaciones: reprogAprobadas_(c, ctx.corte).length, tipo: esFija_(c) ? 'fija' : 'variable' };
     if (est.motivo) fila.motivo = est.motivo;
     if (est.estado === 'anulado') { fila.en_calculo = false; fila.fuera = 'anulado'; }
     else if (ESTADOS_EN_CALCULO.indexOf(est.estado) === -1 && ctx.cfg.pendientes_del_periodo !== 'cuentan') { fila.en_calculo = false; fila.fuera = 'aun_no_vence'; }
@@ -460,9 +532,10 @@ function compromisosDePersona_(personaId, ctx) {
   return filas;
 }
 
-function componenteCompromisos(personaId, entradaOCtx) {
+/** tipo: undefined (todas), 'fija' o 'variable' (2026-12-17: las dos partes del %). */
+function componenteCompromisos(personaId, entradaOCtx, tipo) {
   const ctx = entradaOCtx && entradaOCtx.cfg ? entradaOCtx : contexto_(entradaOCtx);
-  const filas = compromisosDePersona_(personaId, ctx);
+  const filas = compromisosDePersona_(personaId, ctx, tipo);
   const enCalculo = filas.filter((f) => f.en_calculo);
   const fuera = filas.filter((f) => !f.en_calculo);
   const cuad = cuadratura(filas.map((f) => f.estado));
@@ -580,22 +653,43 @@ function combinar(componentes, config) {
   return { pct_total: total, pct_total_mostrado: mostrar(total), semaforo: semaforo(total, cfg), sin_medicion: false, pesos_normalizados: pesos };
 }
 
+/**
+ * Fórmula 'fijas_variables' (D2 A): promedio simple del % de las tareas fijas
+ * y del % de las variables. Sin fijas medidas, el final es el de variables (y
+ * al revés); sin ninguna, sin medición.
+ */
+function combinarFijasVariables(partes, config) {
+  const cfg = config && config.pesos ? config : configurar(config);
+  const disp = ['fijas', 'variables'].filter((k) => partes[k] !== null && partes[k] !== undefined);
+  if (!disp.length) return { pct_total: null, pct_total_mostrado: null, semaforo: 'sin_medicion', sin_medicion: true, pesos_normalizados: {} };
+  const pesos = {};
+  disp.forEach((k) => { pesos[k] = 1 / disp.length; });
+  const total = disp.reduce((a, k) => a + partes[k], 0) / disp.length;
+  return { pct_total: total, pct_total_mostrado: mostrar(total), semaforo: semaforo(total, cfg), sin_medicion: false, pesos_normalizados: pesos };
+}
+
 function resultadoPersona(personaId, entradaOCtx) {
   const ctx = entradaOCtx && entradaOCtx.cfg ? entradaOCtx : contexto_(entradaOCtx);
   const comp = componenteCompromisos(personaId, ctx);
+  const fij = componenteCompromisos(personaId, ctx, 'fija');
+  const vari = componenteCompromisos(personaId, ctx, 'variable');
   const func = componenteFunciones(personaId, ctx);
   const equi = componenteEquipo(personaId, ctx);
-  const total = combinar({ compromisos: comp.pct, funciones: func.pct, equipo: equi.pct }, ctx.cfg);
+  const total = ctx.cfg.formula === 'fijas_variables'
+    ? combinarFijasVariables({ fijas: fij.pct, variables: vari.pct }, ctx.cfg)
+    : combinar({ compromisos: comp.pct, funciones: func.pct, equipo: equi.pct }, ctx.cfg);
   return {
     persona_id: personaId,
     periodo_id: ctx.q.id,
     provisional: !ctx.cerrada,
     corte: ctx.corte,
+    formula: ctx.cfg.formula,
     pct_compromisos: comp.pct, pct_funciones: func.pct, pct_equipo: equi.pct,
+    pct_fijas: fij.pct, pct_variables: vari.pct,
     pct_total: total.pct_total, pct_total_mostrado: total.pct_total_mostrado,
     semaforo: total.semaforo, sin_medicion: total.sin_medicion,
     pesos_normalizados: total.pesos_normalizados,
-    n: { compromisos: comp.n, funciones: func.n, equipo: equi.n },
+    n: { compromisos: comp.n, funciones: func.n, equipo: equi.n, fijas: fij.n, variables: vari.n },
     vencidos: comp.filas.filter((f) => f.estado === 'vencido').length,
     cuadratura: comp.cuadratura,
     // detalle_json (5.8): lo que entró al cálculo, para reproducirlo.
@@ -645,6 +739,7 @@ function tablero(entrada) {
     const prev = anteriores[p.id];
     return {
       persona_id: p.id, nombre: p.nombre, area: p.area || '',
+      pct_fijas: r.pct_fijas, pct_variables: r.pct_variables,
       pct_total: r.pct_total, pct_total_mostrado: r.pct_total_mostrado, semaforo: r.semaforo, sin_medicion: r.sin_medicion,
       diferencia: prev !== undefined && prev !== null && r.pct_total !== null ? mostrar(r.pct_total) - mostrar(prev) : null,
       vencidos: r.vencidos, n: r.n, resultado: r
@@ -692,9 +787,11 @@ module.exports = {
   // fechas
   dia, sumarDias, diaSemana, esHabil, periodoDe, periodoPorId, idPeriodo, periodoSiguiente, periodoAnterior, trimestreDe, periodosDelTrimestre,
   fechaDesdePlazo,
+  // tareas fijas
+  REGLAS_FIJAS, fechasDePlantilla, describirRegla, validarRegla,
   // compromisos
   fechaOriginal, fechaVigenteEn, motivoBorrador, estadoEn, periodoQueCuenta, cuadratura,
   // cálculo
-  componenteCompromisos, componenteFunciones, componenteEquipo, equipoDe, combinar, semaforo, resultadoPersona, tablero, promedioTrimestral,
+  componenteCompromisos, componenteFunciones, componenteEquipo, equipoDe, combinar, combinarFijasVariables, semaforo, resultadoPersona, tablero, promedioTrimestral,
   r2, mostrar
 };
