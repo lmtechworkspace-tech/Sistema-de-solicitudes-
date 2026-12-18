@@ -81,3 +81,11 @@
   .rd2 .rd2-buscar { margin-left: 0; width: 100%; }
   .rd2 .rd2-enlace { flex-direction: column; }
 }
+
+/* Cliente fuera de la base */
+.rd2 .rd2-fuera { display: inline-block; font-size: 11.5px; font-weight: 700; color: #8A5410; background: #FBF0E1; border: 1px solid #F2C27A; border-radius: 99px; padding: 1px 8px; vertical-align: middle; }
+.rd2 .rd2-fuera-caja { display: flex; flex-direction: column; gap: var(--sx-e-2); padding: 12px; border: 1px dashed #DA8509; border-radius: 12px; background: #FFFBF4; }
+.rd2 .rd2-aviso-fuera { margin: 0 0 var(--sx-e-3); font-size: 13px; color: var(--sx-texto-2); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.rd2 .rd2-datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13.5px; }
+.rd2 .rd2-datos dt { color: var(--sx-texto-3); }
+.rd2 .rd2-datos dd { margin: 0; word-break: break-word; }
