@@ -292,3 +292,54 @@ test('router: las acciones públicas no piden sesión y las del equipo sí', asy
   assert.equal(pub.status, 400);
   assert.match(pub.body.message, /no es válido/);
 });
+
+test('cliente fuera de la base: se pide igual, se corrige y se vincula después sin perder archivos', async (t) => {
+  const { db, bucket } = crear(t);
+  const items = [{ tipo_id: 'RDT-fac', obligatorio: true }];
+  // Validaciones: nombre, RUT válido, y si el RUT ya está en la base, que lo elijan de la lista.
+  assert.ok(invalido(R.crearPedido(db, { cliente_nuevo: { nombre: ' ' }, periodo: '2026-11', items }, FRANCISCA)));
+  assert.ok(invalido(R.crearPedido(db, { cliente_nuevo: { nombre: 'Nueva SpA', rut: '12.345.678-0' }, periodo: '2026-11', items }, FRANCISCA)));
+  const yaEsta = R.crearPedido(db, { cliente_nuevo: { nombre: 'Otra', rut: '76.543.210-3' }, periodo: '2026-11', items }, FRANCISCA);
+  assert.ok(invalido(yaEsta));
+  assert.match(yaEsta.message, /Constructora Los Aromos SpA/);
+
+  const r = R.crearPedido(db, { cliente_nuevo: { nombre: 'Pasteleria Dulce Hogar', correo: 'dulce@hogar.cl', telefono: '912345678' }, periodo: '2026-11', items }, FRANCISCA);
+  assert.equal(r.pedido.fuera_base, true);
+  assert.equal(r.pedido.cliente_id, '');
+  assert.equal(r.pedido.cliente_nombre, 'Pasteleria Dulce Hogar');
+  assert.equal(R.datos(db, {}, FRANCISCA).indicadores.fuera_base, 1);
+  // El mismo nombre (aunque cambie la forma) no se duplica en el mismo período.
+  assert.ok(invalido(R.crearPedido(db, { cliente_nuevo: { nombre: 'PASTELERÍA DULCE HOGAR SpA' }, periodo: '2026-11', items }, FRANCISCA)));
+
+  // El cliente sube un archivo.
+  const tok = tokenDe(r);
+  const v = R.publicoVer(db, { t: tok }, CEL);
+  assert.equal(v.empresa, 'Pasteleria Dulce Hogar');
+  const s1 = await R.publicoSubir(db, { t: tok, item_id: v.items[0].item_id, nombre: 'f.jpg', buffer: JPG(7) }, CEL);
+  assert.match([...bucket.keys()][0], /^respaldo\/fuera-de-la-base\/2026-11\//);
+
+  // Corregir el nombre y poner el RUT.
+  const id = r.pedido.pedido_id;
+  assert.ok(rechazado(R.editarCliente(db, { pedido_id: id, nombre: 'x' }, OTRA)));
+  let det = R.editarCliente(db, { pedido_id: id, nombre: 'Pastelería Dulce Hogar SpA', rut: '77.777.777-7', correo: 'pagos@dulcehogar.cl', telefono: '' }, LISSETH);
+  assert.equal(det.cliente_nombre, 'Pastelería Dulce Hogar SpA');
+  assert.equal(det.cliente_rut, '77.777.777-7');
+  assert.equal(det.cliente_correo, 'pagos@dulcehogar.cl');
+  assert.equal(R.publicoVer(db, { t: tok }, CEL).empresa, 'Pastelería Dulce Hogar SpA', 'el cliente ve el nombre corregido');
+  assert.ok(det.registro.some((x) => x.accion === 'EDITO_CLIENTE' && /Pasteleria Dulce Hogar/.test(x.detalle)));
+
+  // Ya creado en el maestro: se vincula y los archivos siguen abriéndose.
+  agregarFila_(db, 'CAT_CLIENTES', { cliente_id: 'CL-9', razon_social: 'Pastelería Dulce Hogar SpA', rut: '777777777', correo: '', estado: 'Activo', bloqueo: '', activo: true });
+  assert.ok(invalido(R.editarCliente(db, { pedido_id: id, cliente_id: 'CL-2' }, FRANCISCA)), 'bloqueado no');
+  det = R.editarCliente(db, { pedido_id: id, cliente_id: 'CL-9' }, FRANCISCA);
+  assert.equal(det.fuera_base, false);
+  assert.equal(det.cliente_id, 'CL-9');
+  assert.equal(det.cliente_correo, 'pagos@dulcehogar.cl', 'si el maestro no tiene correo, se mantiene el del pedido');
+  const llave = det.items[0].archivos[0].url.split('?k=')[1];
+  assert.ok(await R.servirArchivo(db, s1.archivo_id, llave), 'el archivo sigue en su lugar');
+  assert.ok(invalido(R.editarCliente(db, { pedido_id: id, cliente_id: 'CL-9' }, FRANCISCA)), 'ya está vinculado');
+  // Vinculado: el nombre manda desde el maestro; solo cambian correo y teléfono.
+  det = R.editarCliente(db, { pedido_id: id, nombre: 'Otro nombre', correo: 'nuevo@dulcehogar.cl', telefono: '+56 9 1111 2222' }, FRANCISCA);
+  assert.equal(det.cliente_nombre, 'Pastelería Dulce Hogar SpA');
+  assert.equal(det.cliente_correo, 'nuevo@dulcehogar.cl');
+});

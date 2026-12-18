@@ -1217,6 +1217,7 @@ const ACCIONES = {
   respaldoRevisarItem: (db, data, contexto) => Respaldo.revisarItem(db, data, contexto),
   respaldoMoverArchivo: (db, data, contexto) => Respaldo.moverArchivo(db, data, contexto),
   respaldoGestionarPedido: (db, data, contexto) => Respaldo.gestionarPedido(db, data, contexto),
+  respaldoEditarCliente: (db, data, contexto) => Respaldo.editarCliente(db, data, contexto),
   respaldoEnviarCorreo: (db, data, contexto) => Respaldo.enviarCorreo(db, data, contexto),
   respaldoPublicoVer: (db, data, meta) => Respaldo.publicoVer(db, data, meta),
   respaldoPublicoMarcar: (db, data, meta) => Respaldo.publicoMarcar(db, data, meta),

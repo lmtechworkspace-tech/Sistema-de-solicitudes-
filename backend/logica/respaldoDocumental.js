@@ -221,7 +221,7 @@ function resumenPedido_(p, items, archivos, miEmail) {
   const av = avance_(items);
   return {
     pedido_id: p.pedido_id, folio: p.folio, cliente_id: p.cliente_id, cliente_nombre: p.cliente_nombre, cliente_rut: p.cliente_rut,
-    periodo: p.periodo, periodo_txt: p.periodo_txt, estado: e, estado_txt: ESTADOS[e] || e,
+    periodo: p.periodo, periodo_txt: p.periodo_txt, estado: e, estado_txt: ESTADOS[e] || e, fuera_base: si_(p.cliente_fuera_base),
     listos: av.listos, total: av.total, faltan_obligatorios: av.faltan_obligatorios,
     por_revisar: archivos.filter((a) => !a.revision).length, archivos: archivos.length,
     fecha_limite: p.fecha_limite || '', vence_en: p.vence_en || '', ultima_actividad: p.ultima_actividad || p.fecha_creacion,
@@ -253,6 +253,7 @@ function datos(db, data, ctx) {
       por_revisar: vivos.filter((p) => p.por_revisar > 0 && p.estado !== 'CERRADO').length,
       esperando: vivos.filter((p) => ['ENVIADO', 'ABIERTO', 'EN_CURSO', 'OBSERVADO'].indexOf(p.estado) !== -1).length,
       vencidos: vivos.filter((p) => p.estado === 'VENCIDO').length,
+      fuera_base: vivos.filter((p) => p.fuera_base).length,
       cerrados_mes: vivos.filter((p) => p.estado === 'CERRADO' && String(p.periodo) === mesAnterior_(mesActual)).length,
       total_mes: vivos.filter((p) => String(p.periodo) === mesAnterior_(mesActual)).length
     },
@@ -309,8 +310,16 @@ function siguienteFolio_(db) {
 function crearPedido(db, data, ctx) {
   if (!puede_(ctx)) return sinAcceso_();
   data = data || {};
-  const cli = clientesVigentes_(db).find((c) => c.cliente_id === String(data.cliente_id || ''));
-  if (!cli) return errorValidacion('cliente_id', 'Elige un cliente vigente de la base de SIGSO.');
+  let cli;
+  const fueraBase = !!data.cliente_nuevo && !data.cliente_id;
+  if (fueraBase) {
+    const r = clienteFueraBase_(db, data.cliente_nuevo);
+    if (r.error) return r.error;
+    cli = r.cli;
+  } else {
+    cli = clientesVigentes_(db).find((c) => c.cliente_id === String(data.cliente_id || ''));
+    if (!cli) return errorValidacion('cliente_id', 'Elige un cliente vigente de la base de SIGSO, o agrégalo como cliente fuera de la base.');
+  }
   let periodo = String(data.periodo || '').trim();
   let periodoTxt;
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo)) periodoTxt = periodoTxt_(periodo);
@@ -329,7 +338,7 @@ function crearPedido(db, data, ctx) {
   if (!elegidos.length) return errorValidacion('items', 'Marca al menos un documento para pedir.');
   if (elegidos.length > 20) return errorValidacion('items', 'Hasta 20 documentos por pedido.');
   if (!vistos.has(TIPO_OTROS) && catalogo.has(TIPO_OTROS)) elegidos.push({ tipo_id: TIPO_OTROS, obligatorio: false });
-  const abierto = leer_(db, 'RD_PEDIDOS').find((p) => p.cliente_id === cli.cliente_id && String(p.periodo) === periodo && abierto_(p));
+  const abierto = leer_(db, 'RD_PEDIDOS').find((p) => String(p.periodo) === periodo && abierto_(p) && mismoCliente_(p, cli));
   if (abierto && !data.forzar) return errorValidacion('periodo', 'Ya hay un pedido abierto para ' + cli.nombre + ' · ' + periodoTxt + ' (' + abierto.folio + '). Ábrelo desde la bandeja.');
   let limite = '';
   if (data.fecha_limite) {
@@ -345,8 +354,11 @@ function crearPedido(db, data, ctx) {
     token: crypto.randomBytes(24).toString('base64url'), estado: 'ENVIADO', fecha_limite: limite, vence_en: sumarDias_(dias),
     creado_por: String(ctx.email).toLowerCase(), creado_por_nombre: nombres[String(ctx.email).toLowerCase()] || ctx.email,
     fecha_creacion: ahora_(), primera_apertura: '', ultima_actividad: ahora_(), enviado_en: '', envios: 0,
-    remitente_nombre: '', remitente_contacto: '', comentario: '', cerrado_por: '', fecha_cierre: '', actualizado_en: ahora_()
+    remitente_nombre: '', remitente_contacto: '', comentario: '', cerrado_por: '', fecha_cierre: '', actualizado_en: ahora_(),
+    cliente_fuera_base: fueraBase
   };
+  // La carpeta de R2 se fija al crear: vincular después el cliente no mueve los archivos.
+  p.carpeta_r2 = 'respaldo/' + slug_(p.cliente_id || 'fuera-de-la-base') + '/' + periodoClave_(p) + '/' + p.pedido_id;
   agregarFila_(db, 'RD_PEDIDOS', p);
   elegidos.forEach((x, i) => {
     const t = catalogo.get(String(x.tipo_id));
@@ -356,8 +368,83 @@ function crearPedido(db, data, ctx) {
       nota_cliente: '', observacion: '', revisado_por: '', fecha_revision: ''
     });
   });
-  registrar_(db, p.pedido_id, ctx.email, 'CREADO', p.folio + ' · ' + cli.nombre + ' · ' + periodoTxt + ' · ' + elegidos.length + ' documentos');
+  registrar_(db, p.pedido_id, ctx.email, 'CREADO', p.folio + ' · ' + cli.nombre + (fueraBase ? ' (fuera de la base)' : '') + ' · ' + periodoTxt + ' · ' + elegidos.length + ' documentos');
   return { pedido: detalle_(db, p, ctx), enlace: enlace_(p.token) };
+}
+
+// --- clientes fuera de la base ----------------------------------------------------------------
+// Para pedir documentos a quien aún no está en el maestro (p. ej. un cliente nuevo). El pedido
+// queda marcado «fuera de la base»; el equipo corrige el nombre y los datos, y lo vincula con el
+// maestro cuando el cliente ya esté creado. Nunca se escribe en CAT_CLIENTES desde aquí.
+function datosFueraBase_(db, d) {
+  const M = maestro_();
+  d = d || {};
+  const nombre = linea_(d.nombre, 120);
+  if (nombre.length < 2) return { error: errorValidacion('cliente_nombre', 'Escribe la razón social o el nombre del cliente.') };
+  let rut = '';
+  if (String(d.rut || '').trim()) {
+    if (!M.rutValido_(d.rut)) return { error: errorValidacion('cliente_rut', 'El RUT no es válido. Revísalo o déjalo en blanco por ahora.') };
+    rut = M.rutBonito_(d.rut);
+    const enBase = clientesVigentes_(db).find((c) => M.rutNorm_(c.rut) === M.rutNorm_(rut));
+    if (enBase) return { error: errorValidacion('cliente_rut', 'Ese RUT ya está en la base: ' + enBase.nombre + '. Elígelo de la lista (o usa «Vincular con la base»).') };
+  }
+  const correo = String(d.correo || '').trim();
+  if (correo && !correo_(correo)) return { error: errorValidacion('cliente_correo', 'El correo no es válido.') };
+  return { cli: { cliente_id: '', nombre, rut, correo: correo_(correo), telefono: linea_(d.telefono, 30), contacto: '' } };
+}
+function clienteFueraBase_(db, d) { return datosFueraBase_(db, d); }
+function mismoCliente_(p, cli) {
+  if (cli.cliente_id) return p.cliente_id === cli.cliente_id;
+  if (p.cliente_id) return false;
+  const M = maestro_();
+  if (cli.rut && p.cliente_rut) return M.rutNorm_(cli.rut) === M.rutNorm_(p.cliente_rut);
+  return M.nombreNorm_(cli.nombre) === M.nombreNorm_(p.cliente_nombre);
+}
+
+/**
+ * Datos del cliente de un pedido.
+ *  { pedido_id, cliente_id }                       vincula un pedido «fuera de la base» con un cliente del maestro.
+ *  { pedido_id, nombre, rut, correo, telefono }    corrige los datos. En un pedido de un cliente de la base solo
+ *                                                   cambian correo y teléfono de este pedido (nombre y RUT
+ *                                                   mandan desde el maestro).
+ */
+function editarCliente(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  const p = pedidoPorId_(db, data.pedido_id);
+  if (!p) return errorValidacion('pedido_id', 'Ese pedido no existe.');
+  const fuera = si_(p.cliente_fuera_base);
+  let cambios, detalle;
+  if (data.cliente_id) {
+    if (!fuera) return errorValidacion('cliente_id', 'Este pedido ya es de un cliente de la base.');
+    const cli = clientesVigentes_(db).find((c) => c.cliente_id === String(data.cliente_id));
+    if (!cli) return errorValidacion('cliente_id', 'Elige un cliente vigente de la base de SIGSO.');
+    const otro = leer_(db, 'RD_PEDIDOS').find((x) => x.pedido_id !== p.pedido_id && x.cliente_id === cli.cliente_id && String(x.periodo) === String(p.periodo) && abierto_(x));
+    if (otro && abierto_(p)) return errorValidacion('cliente_id', cli.nombre + ' ya tiene un pedido abierto para ' + p.periodo_txt + ' (' + otro.folio + '). Cierra o anula uno de los dos.');
+    cambios = {
+      cliente_id: cli.cliente_id, cliente_nombre: cli.nombre, cliente_rut: cli.rut,
+      cliente_correo: cli.correo || p.cliente_correo || '', cliente_telefono: cli.telefono || p.cliente_telefono || '', cliente_fuera_base: false,
+      carpeta_r2: p.carpeta_r2 || ('respaldo/' + slug_(p.cliente_id) + '/' + periodoClave_(p) + '/' + p.pedido_id)
+    };
+    detalle = 'Vinculó con el cliente de la base ' + cli.nombre + (cli.rut ? ' (' + cli.rut + ')' : '') + '; antes: ' + p.cliente_nombre;
+  } else {
+    const correo = String(data.correo || '').trim();
+    if (correo && !correo_(correo)) return errorValidacion('cliente_correo', 'El correo no es válido.');
+    cambios = { cliente_correo: correo_(correo), cliente_telefono: linea_(data.telefono, 30) };
+    if (fuera) {
+      const r = datosFueraBase_(db, data);
+      if (r.error) return r.error;
+      cambios.cliente_nombre = r.cli.nombre; cambios.cliente_rut = r.cli.rut;
+    }
+    const antes = [p.cliente_nombre, p.cliente_rut, p.cliente_correo, p.cliente_telefono].filter(Boolean).join(' · ');
+    const desp = [cambios.cliente_nombre || p.cliente_nombre, fuera ? cambios.cliente_rut : p.cliente_rut, cambios.cliente_correo, cambios.cliente_telefono].filter(Boolean).join(' · ');
+    if (antes === desp) return detalle_(db, p, ctx);
+    detalle = 'Corrigió los datos del cliente: ' + (antes || '—') + ' → ' + (desp || '—');
+  }
+  cambios.actualizado_en = ahora_();
+  actualizarFilaPorId_(db, 'RD_PEDIDOS', 'pedido_id', p.pedido_id, cambios);
+  registrar_(db, p.pedido_id, ctx.email, data.cliente_id ? 'VINCULO_CLIENTE' : 'EDITO_CLIENTE', detalle);
+  return detalle_(db, pedidoPorId_(db, p.pedido_id), ctx);
 }
 
 function pedidoEditable_(db, data, ctx) {
@@ -542,7 +629,9 @@ function nombreOrdenado_(db, p, item, original, mime) {
   const n = leer_(db, 'RD_ARCHIVOS').filter((a) => a.item_id === item.item_id).length + 1;
   return periodoClave_(p) + '_' + slug_(item.nombre) + '_' + String(n).padStart(3, '0') + '.' + ext;
 }
-function claveR2_(p, archivoId) { return 'respaldo/' + slug_(p.cliente_id) + '/' + periodoClave_(p) + '/' + p.pedido_id + '/' + archivoId; }
+function claveR2_(p, archivoId) {
+  return (p.carpeta_r2 || ('respaldo/' + slug_(p.cliente_id) + '/' + periodoClave_(p) + '/' + p.pedido_id)) + '/' + archivoId;
+}
 
 // --- público: lo que hace el cliente con el enlace -------------------------------------------
 function pedidoPublico_(db, data, meta, max) {
@@ -742,7 +831,7 @@ async function servirArchivo(db, archivoId, llave) {
 
 module.exports = {
   MODULO, MAX_ARCHIVO, ESTADOS, PLANTILLAS, TIPO_OTROS,
-  datos, pedido, crearPedido, revisarArchivo, revisarItem, moverArchivo, gestionarPedido, enviarCorreo,
+  datos, pedido, crearPedido, editarCliente, revisarArchivo, revisarItem, moverArchivo, gestionarPedido, enviarCorreo,
   publicoVer, publicoMarcar, publicoQuitar, publicoEnviar, publicoSubir, servirArchivo,
   detectarTipo_, puede_, limpiarTopes_, periodoTxt_
 };

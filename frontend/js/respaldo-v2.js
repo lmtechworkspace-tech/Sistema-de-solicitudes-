@@ -21,7 +21,7 @@
   var nuevo_ = null, visor_ = '';
   var TONO = { ENVIADO: 'neutro', ABIERTO: 'primario', EN_CURSO: 'primario', RECIBIDO: 'alerta', OBSERVADO: 'critico', CERRADO: 'ok', VENCIDO: 'neutro', ANULADO: 'neutro' };
   var TONO_ITEM = { PENDIENTE: 'neutro', SUBIDO: 'alerta', SIN_MOVIMIENTO: 'neutro', OBSERVADO: 'critico', APROBADO: 'ok' };
-  var FILTROS = [['TODOS', 'Todos'], ['REVISAR', 'Por revisar'], ['ESPERANDO', 'Esperando al cliente'], ['VENCIDO', 'Vencidos'], ['CERRADO', 'Cerrados']];
+  var FILTROS = [['TODOS', 'Todos'], ['REVISAR', 'Por revisar'], ['ESPERANDO', 'Esperando al cliente'], ['VENCIDO', 'Vencidos'], ['CERRADO', 'Cerrados'], ['FUERA', 'Fuera de la base']];
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var MESES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -106,6 +106,7 @@
     if (filtro_ === 'ESPERANDO' && ['ENVIADO', 'ABIERTO', 'EN_CURSO', 'OBSERVADO'].indexOf(p.estado) === -1) return false;
     if (filtro_ === 'VENCIDO' && p.estado !== 'VENCIDO') return false;
     if (filtro_ === 'CERRADO' && p.estado !== 'CERRADO') return false;
+    if (filtro_ === 'FUERA' && !p.fuera_base) return false;
     if (filtro_ === 'TODOS' && p.estado === 'ANULADO') return false;
     if (busca_) {
       var q = busca_.toLowerCase();
@@ -126,7 +127,7 @@
     var filas = lista.map(function (p) {
       var pct = p.total ? Math.round(p.listos / p.total * 100) : 0;
       return '<tr class="sx2-fila--clic js-rd-abrir" data-id="' + esc(p.pedido_id) + '" tabindex="0">' +
-        '<td><div class="rd2-cli"><b>' + esc(p.cliente_nombre) + '</b><span>' + esc(p.cliente_rut) + ' · ' + esc(p.folio) + '</span></div></td>' +
+        '<td><div class="rd2-cli"><b>' + esc(p.cliente_nombre) + (p.fuera_base ? ' <span class="rd2-fuera">Fuera de la base</span>' : '') + '</b><span>' + esc(p.cliente_rut || 'sin RUT') + ' · ' + esc(p.folio) + '</span></div></td>' +
         '<td>' + esc(p.periodo_txt) + '</td>' +
         '<td><div class="rd2-avance">' + U.barra(pct, pct === 100 ? 'ok' : 'primario') + '<span>' + p.listos + '/' + p.total + '</span></div></td>' +
         '<td>' + U.badge(p.estado_txt, TONO[p.estado]) + (p.por_revisar ? ' <span class="rd2-nuevo">' + p.por_revisar + ' por revisar</span>' : '') + '</td>' +
@@ -141,7 +142,7 @@
   // --- nuevo pedido ---------------------------------------------------------------------------
   function iniciarNuevo(clienteId) {
     var pl = datos_.plantillas[0];
-    nuevo_ = { cliente_id: clienteId || '', buscaCli: '', periodoModo: 'mes', periodo: datos_.mes_sugerido, periodo_txt: '', plantilla: pl.id,
+    nuevo_ = { cliente_id: clienteId || '', buscaCli: '', fuera: null, periodoModo: 'mes', periodo: datos_.mes_sugerido, periodo_txt: '', plantilla: pl.id,
       sel: {}, mensaje: '', fecha_limite: '', vigencia: 30, enviando: false, error: '', creado: null };
     aplicarPlantilla(pl.id);
     vista_ = 'nuevo'; pintar();
@@ -157,7 +158,18 @@
     if (n.creado) return pintarCreado();
     var cli = clientePorId(n.cliente_id);
     var bloqueCli;
-    if (cli) {
+    if (n.fuera) {
+      var f = n.fuera;
+      bloqueCli = '<div class="rd2-fuera-caja"><div class="rd2-fila"><span class="rd2-fuera">Cliente fuera de la base</span><span style="flex:1"></span>' +
+        U.boton({ texto: 'Buscar en la base', icono: 'lupa', variante: 'fantasma', sm: true, clase: 'js-rd-fuera-no' }) + '</div>' +
+        '<div class="rd2-fila">' +
+        U.campo('Razón social o nombre', '<input class="sx2-input js-rd-fuera" data-k="nombre" maxlength="120" value="' + esc(f.nombre) + '" placeholder="Como lo conozcas; después se puede corregir">') +
+        U.campo('RUT (opcional)', '<input class="sx2-input js-rd-fuera" data-k="rut" maxlength="12" value="' + esc(f.rut) + '" placeholder="76.123.456-7">') + '</div>' +
+        '<div class="rd2-fila">' +
+        U.campo('Correo (opcional)', '<input class="sx2-input js-rd-fuera" data-k="correo" type="email" maxlength="120" value="' + esc(f.correo) + '">') +
+        U.campo('Celular (opcional)', '<input class="sx2-input js-rd-fuera" data-k="telefono" maxlength="30" value="' + esc(f.telefono) + '" placeholder="9 1234 5678">') + '</div>' +
+        '<p class="rd2-nota">El pedido queda marcado «Fuera de la base». Después puedes corregir el nombre y los datos, y vincularlo con el cliente cuando ya esté creado en la base. No se crea nada en el maestro de clientes.</p></div>';
+    } else if (cli) {
       bloqueCli = '<div class="rd2-cli-elegido"><span class="rd2-cli-ico">' + U.ico('empresa', 20) + '</span><div class="rd2-cli"><b>' + esc(cli.nombre) + '</b><span>' + esc(cli.rut) +
         (cli.correo ? ' · ' + esc(cli.correo) : '') + (cli.telefono ? ' · ' + esc(cli.telefono) : '') + '</span></div>' +
         U.boton({ texto: 'Cambiar', variante: 'fantasma', sm: true, clase: 'js-rd-cli-cambiar' }) + '</div>' +
@@ -170,7 +182,9 @@
       bloqueCli = '<label class="sx2-buscar">' + U.ico('lupa', 16) + '<input class="sx2-input js-rd-cli-buscar" type="search" autocomplete="off" placeholder="Busca por razón social o RUT (' + datos_.clientes.length + ' clientes vigentes)" value="' + esc(n.buscaCli) + '"></label>' +
         (q ? (res.length ? '<ul class="rd2-resultados">' + res.map(function (x) {
           return '<li><button type="button" class="js-rd-cli" data-id="' + esc(x.cliente_id) + '"><b>' + esc(x.nombre) + '</b><span>' + esc(x.rut) + '</span></button></li>';
-        }).join('') + '</ul>' : '<p class="rd2-nota">No hay un cliente vigente con eso. Si es nuevo, primero se agrega a la base de clientes.</p>') : '');
+        }).join('') + '</ul>' : '<p class="rd2-nota">No hay un cliente vigente con eso.</p>') : '') +
+        '<div class="rd2-fila" style="margin-top:8px">' + U.boton({ texto: q && !res.length ? 'Agregar «' + n.buscaCli.trim().slice(0, 40) + '» como cliente fuera de la base' : 'Cliente que no está en la base',
+          icono: 'nueva', variante: q && !res.length ? 'secundario' : 'fantasma', sm: true, clase: 'js-rd-fuera-si' }) + '</div>';
     }
     var tipos = datos_.tipos.filter(function (t) { return t.tipo_id !== 'RDT-otr'; });
     var docs = tipos.map(function (t) {
@@ -198,7 +212,7 @@
       (n.error ? '<p class="rd2-error" role="alert">' + esc(n.error) + '</p>' : '') +
       '<div class="rd2-pie">' + '<span class="rd2-tenue">' + nSel + (nSel === 1 ? ' documento' : ' documentos') + ' + «Otros»</span><span style="flex:1"></span>' +
       U.boton({ texto: 'Cancelar', clase: 'js-rd-volver' }) +
-      U.boton({ texto: n.enviando ? 'Creando…' : 'Crear pedido y enlace', icono: 'enlace', variante: 'primario', clase: 'js-rd-crear', deshabilitado: n.enviando || !cli || !nSel }) + '</div></div></div>';
+      U.boton({ texto: n.enviando ? 'Creando…' : 'Crear pedido y enlace', icono: 'enlace', variante: 'primario', clase: 'js-rd-crear', deshabilitado: n.enviando || !(cli || (n.fuera && n.fuera.nombre.trim().length >= 2)) || !nSel }) + '</div></div></div>';
     U.animar(c);
   }
   function seccion(n, titulo, html) {
@@ -209,7 +223,7 @@
     n.error = ''; n.enviando = true; pintarNuevo();
     var items = datos_.tipos.filter(function (t) { return n.sel[t.tipo_id]; }).map(function (t) { return { tipo_id: t.tipo_id, obligatorio: n.sel[t.tipo_id].obligatorio }; });
     api('respaldoCrearPedido', {
-      cliente_id: n.cliente_id, periodo: n.periodoModo === 'mes' ? n.periodo : '', periodo_txt: n.periodoModo === 'txt' ? n.periodo_txt : '',
+      cliente_id: n.fuera ? '' : n.cliente_id, cliente_nuevo: n.fuera || null, periodo: n.periodoModo === 'mes' ? n.periodo : '', periodo_txt: n.periodoModo === 'txt' ? n.periodo_txt : '',
       items: items, mensaje: n.mensaje, fecha_limite: n.fecha_limite, vigencia_dias: n.vigencia, forzar: !!forzar
     }).then(function (r) {
       n.enviando = false;
@@ -282,7 +296,7 @@
       (p.remitente_nombre || p.comentario ? '<div class="rd2-comentario"><b>' + esc(p.remitente_nombre || 'El cliente') + (p.remitente_contacto ? ' · ' + esc(p.remitente_contacto) : '') + '</b>' +
         (p.comentario ? '<p>' + esc(p.comentario) + '</p>' : '') + '</div>' : '') +
       (p.faltan_obligatorios.length && p.estado !== 'CERRADO' && p.estado !== 'ANULADO' ? '<p class="rd2-falta">' + U.ico('alerta', 14) + ' Falta: ' + esc(p.faltan_obligatorios.join(', ')) + '</p>' : '');
-    var gestion = gestionHtml(p);
+    var gestion = clienteHtml(p) + gestionHtml(p);
     var items = p.items.map(itemHtml).join('');
     var registro = p.registro.length ? '<ol class="rd2-registro">' + p.registro.slice(0, 30).map(function (x) {
       return '<li><span class="rd2-tenue">' + esc(haceCuanto(x.timestamp)) + '</span> <b>' + esc(x.actor) + '</b> ' + esc(x.detalle || x.accion) + (x.dispositivo ? ' <span class="rd2-tenue">(' + esc(x.dispositivo) + ')</span>' : '') + '</li>';
@@ -291,6 +305,50 @@
       '<div class="sx2-grid"><div class="sx2-col-8 sx2-col--apila rd2-items">' + U.card({ cuerpo: resumen }) + items + '</div>' +
       '<div class="sx2-col-4 sx2-col--apila">' + gestion + U.card({ titulo: 'Registro', icono: 'actividad', cuerpo: registro }) + '</div></div></div>';
     U.animar(c);
+  }
+  function clienteHtml(p) {
+    var filas = [['Razón social', p.cliente_nombre], ['RUT', p.cliente_rut || 'sin RUT'], ['Correo', p.cliente_correo || '—'], ['Celular', p.cliente_telefono || '—']];
+    var cuerpo = (p.fuera_base ? '<p class="rd2-aviso-fuera"><span class="rd2-fuera">Fuera de la base</span> Revisa que el nombre esté bien y, cuando el cliente esté creado en la base, vincúlalo.</p>' : '') +
+      '<dl class="rd2-datos">' + filas.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>' +
+      '<div class="rd2-gestion">' + U.boton({ texto: p.fuera_base ? 'Editar datos' : 'Editar contacto', icono: 'editar', sm: true, clase: 'js-rd-cli-editar' }) +
+      (p.fuera_base ? U.boton({ texto: 'Vincular con la base', icono: 'enlace', variante: 'primario', sm: true, clase: 'js-rd-cli-vincular' }) : '') + '</div>' +
+      (p.fuera_base ? '' : '<p class="rd2-nota">El nombre y el RUT vienen de la base de clientes; aquí solo se cambia el contacto de este pedido.</p>');
+    return U.card({ titulo: 'Cliente', icono: 'empresa', cuerpo: cuerpo });
+  }
+  function editarClienteForm() {
+    var p = det_, fb = p.fuera_base;
+    U.formulario({
+      titulo: fb ? 'Datos del cliente' : 'Contacto del cliente en este pedido', boton: 'Guardar',
+      campos: (fb ? U.campo('Razón social o nombre', '<input class="sx2-input" name="nombre" maxlength="120" value="' + esc(p.cliente_nombre) + '">', 'El cliente lo ve en su enlace.') +
+          U.campo('RUT (opcional)', '<input class="sx2-input" name="rut" maxlength="12" value="' + esc(p.cliente_rut) + '">') : '') +
+        U.campo('Correo', '<input class="sx2-input" type="email" name="correo" maxlength="120" value="' + esc(p.cliente_correo) + '">') +
+        U.campo('Celular', '<input class="sx2-input" name="telefono" maxlength="30" value="' + esc(p.cliente_telefono) + '">', 'Para abrir WhatsApp directo con el cliente.'),
+      enviar: function (d) { d.pedido_id = p.pedido_id; return api('respaldoEditarCliente', d); },
+      aviso: 'Datos del cliente guardados.',
+      listo: function (r) { tras(r); }
+    });
+  }
+  function normaNombre(v) { return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(spa|ltda|limitada|eirl|sa|s a)\b/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function vincularForm() {
+    var p = det_, base = normaNombre(p.cliente_nombre), palabras = base.split(' ').filter(function (w) { return w.length > 2; });
+    var rutP = String(p.cliente_rut || '').replace(/[^0-9kK]/g, '').toUpperCase();
+    var puntaje = function (c) {
+      if (rutP && String(c.rut).replace(/[^0-9kK]/g, '').toUpperCase() === rutP) return 100;
+      var n = normaNombre(c.nombre); return n === base ? 90 : palabras.filter(function (w) { return n.indexOf(w) !== -1; }).length;
+    };
+    var lista = datos_.clientes.map(function (c) { return { c: c, s: puntaje(c) }; }).sort(function (a, b) { return b.s - a.s || a.c.nombre.localeCompare(b.c.nombre, 'es'); });
+    var parecidos = lista.filter(function (x) { return x.s > 0; }).slice(0, 5);
+    U.formulario({
+      titulo: 'Vincular con un cliente de la base', boton: 'Vincular',
+      campos: U.campo('Cliente de la base', '<select class="sx2-select" name="cliente_id"><option value="">Elige el cliente…</option>' +
+          (parecidos.length ? '<optgroup label="Parecidos">' + parecidos.map(function (x) { return '<option value="' + esc(x.c.cliente_id) + '">' + esc(x.c.nombre) + ' · ' + esc(x.c.rut) + '</option>'; }).join('') + '</optgroup>' : '') +
+          '<optgroup label="Todos">' + lista.map(function (x) { return '<option value="' + esc(x.c.cliente_id) + '">' + esc(x.c.nombre) + ' · ' + esc(x.c.rut) + '</option>'; }).join('') + '</optgroup></select>',
+          'El pedido toma el nombre y el RUT de la base. Los archivos ya subidos se mantienen. Si el cliente aún no está en la base, primero hay que crearlo en Clientes.'),
+      preparar: function (d) { return d.cliente_id ? d : 'Elige un cliente de la lista.'; },
+      enviar: function (d) { return api('respaldoEditarCliente', { pedido_id: p.pedido_id, cliente_id: d.cliente_id }); },
+      aviso: 'Pedido vinculado con el cliente de la base.',
+      listo: function (r) { tras(r); }
+    });
   }
   function gestionHtml(p) {
     var vivo = p.estado !== 'ANULADO';
@@ -395,6 +453,14 @@
     else if (cl.contains('js-rd-filtro')) { filtro_ = t.dataset.filtro; pintar(); }
     else if (cl.contains('js-rd-mios')) { soloMios_ = !soloMios_; pintar(); }
     else if (cl.contains('js-rd-cli')) { nuevo_.cliente_id = t.dataset.id; nuevo_.buscaCli = ''; pintarNuevo(); }
+    else if (cl.contains('js-rd-fuera-si')) {
+      var txt = nuevo_.buscaCli.trim(), esRut = /^[\d.\-\skK]+$/.test(txt) && /\d{6}/.test(txt.replace(/\D/g, ''));
+      nuevo_.fuera = { nombre: esRut ? '' : txt, rut: esRut ? txt : '', correo: '', telefono: '' }; nuevo_.cliente_id = ''; pintarNuevo();
+      var fn = contenedor().querySelector('.js-rd-fuera[data-k="' + (esRut || !txt ? 'nombre' : 'rut') + '"]'); if (fn) fn.focus();
+    }
+    else if (cl.contains('js-rd-fuera-no')) { nuevo_.fuera = null; pintarNuevo(); var bb = contenedor().querySelector('.js-rd-cli-buscar'); if (bb) bb.focus(); }
+    else if (cl.contains('js-rd-cli-editar')) editarClienteForm();
+    else if (cl.contains('js-rd-cli-vincular')) vincularForm();
     else if (cl.contains('js-rd-cli-cambiar')) { nuevo_.cliente_id = ''; pintarNuevo(); var b = contenedor().querySelector('.js-rd-cli-buscar'); if (b) b.focus(); }
     else if (cl.contains('js-rd-plantilla')) { aplicarPlantilla(t.dataset.id); pintarNuevo(); }
     else if (cl.contains('js-rd-pmodo')) { nuevo_.periodoModo = t.dataset.id; pintarNuevo(); }
@@ -448,6 +514,11 @@
     } else if (cl.contains('js-rd-cli-buscar')) {
       nuevo_.buscaCli = t.value; var pos2 = t.selectionStart; pintarNuevo();
       var b2 = contenedor().querySelector('.js-rd-cli-buscar'); if (b2) { b2.focus(); b2.setSelectionRange(pos2, pos2); }
+    } else if (cl.contains('js-rd-fuera')) {
+      var antes = nuevo_.fuera.nombre.trim().length >= 2;
+      nuevo_.fuera[t.dataset.k] = t.value;
+      var b3 = contenedor().querySelector('.js-rd-crear');
+      if (b3 && antes !== (nuevo_.fuera.nombre.trim().length >= 2)) b3.disabled = !(nuevo_.fuera.nombre.trim().length >= 2 && Object.keys(nuevo_.sel).length);
     } else if (cl.contains('js-rd-periodo-txt')) nuevo_.periodo_txt = t.value;
     else if (cl.contains('js-rd-mensaje')) nuevo_.mensaje = t.value;
   }
