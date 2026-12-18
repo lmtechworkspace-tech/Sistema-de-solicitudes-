@@ -89,6 +89,8 @@
     hompy: { icono: 'hompy', nombre: 'Hompy', descripcion: 'La mascota: calendario, salidas a terreno y contenido' },
     // 2026-12-05: Podcast «Vida de Contratistas» (podcast-v2.js): capítulos, sus pasos y la derivación a comercial.
     podcast: { icono: 'megafono', nombre: 'Podcast', descripcion: 'Vida de Contratistas: capítulos, preparación y derivación a comercial' },
+    // 2026-12-18 (v17): Respaldo documental (respaldo-v2.js): pedir documentos a un cliente con un enlace sin clave.
+    respaldo_documental: { icono: 'carpeta', nombre: 'Respaldo documental', descripcion: 'Pide documentos a los clientes con un enlace y revisa lo que suben' },
     // 2026-12-14: % de cumplimiento de jefaturas (cumplimiento-jefaturas-v2.js; reemplaza a Minutas).
     // Lo pinta cuenta.cumplimiento_jefaturas (personas del módulo, Director y administradores).
     cumplimiento_jefaturas: { icono: 'diana', nombre: 'Cumplimiento de jefaturas', descripcion: 'Compromisos y % de cumplimiento mensual de las jefaturas' },
@@ -154,6 +156,7 @@
     oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
     biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' },
     podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' },
+    respaldo_documental: { acento: '#DA8509', suave: 'rgba(218,133,9,.13)' },
     cumplimiento_jefaturas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
     reuniones: { acento: '#1D4E89', suave: 'rgba(29,78,137,.12)' }
   };
@@ -681,6 +684,9 @@
         break;
       case 'podcast':
         if (window.SigsoPodcast) window.SigsoPodcast.refrescar();
+        break;
+      case 'respaldo_documental':
+        if (window.SigsoRespaldo) window.SigsoRespaldo.refrescar();
         break;
       case 'cumplimiento_jefaturas':
         if (window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.refrescar();
@@ -1443,6 +1449,8 @@
     if (propios.indexOf('reuniones') === -1) propios.push('reuniones');
     // Podcast (2026-12-05): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).
     if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('podcast') === -1) propios.push('podcast');
+    // Respaldo documental (2026-12-18): módulo de la cuenta; el Administrador lo ve siempre (el servidor igual).
+    if (cuenta.rol === 'ADM' && propios.indexOf('respaldo_documental') === -1) propios.push('respaldo_documental');
     // E1.3 (16-12-2026): la configuración de pausas salió de Administración a su módulo,
     // así que el Administrador ve Coordinación de pausas siempre (el servidor ya lo deja).
     if (cuenta.rol === 'ADM' && propios.indexOf('pausas_coordinacion') === -1) propios.push('pausas_coordinacion');
@@ -1483,7 +1491,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: '', modulos: ['home'] },
     { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
-    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'pausas_coordinacion'] },
+    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
     // E5 (17-12-2026): Finanzas y Credenciales no son configuración: van en «Bóvedas».
     { titulo: 'Bóvedas', modulos: ['finanzas', 'credenciales'] },
@@ -1695,7 +1703,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'cumplimiento_jefaturas', 'reuniones', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'cumplimiento_jefaturas', 'reuniones', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1902,6 +1910,7 @@
     if (id === 'portal_clientes' && window.SigsoPortalClientesAdmin) window.SigsoPortalClientesAdmin.cargar();
     if (id === 'hompy' && window.SigsoHompy) window.SigsoHompy.cargar();
     if (id === 'podcast' && window.SigsoPodcast) window.SigsoPodcast.cargar();
+    if (id === 'respaldo_documental' && window.SigsoRespaldo) window.SigsoRespaldo.cargar();
     if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
     if (id === 'reuniones' && window.SigsoReuniones) window.SigsoReuniones.cargar();
     if (id === 'pausas' && moduloImpl_('pausas')) {

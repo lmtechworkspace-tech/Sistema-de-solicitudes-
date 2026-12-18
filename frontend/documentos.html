@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="preconnect" href="https://api.ctrly.cl" crossorigin />
+  <title>HomePymes — Envío de documentos</title>
+  <meta name="description" content="Sube los documentos que te pidió HomePymes: fotos o archivos, sin clave." />
+  <!-- El enlace es personal: que ningún buscador lo guarde y que la dirección (con el token) no viaje a otros sitios. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#1F2131" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="HomePymes" />
+  <meta property="og:title" content="HomePymes · Envío de documentos" />
+  <meta property="og:description" content="Sube aquí los documentos que te pedimos. No necesitas clave." />
+  <meta property="og:image" content="https://sigso.ctrly.cl/assets/homepymes/logo-homepymes.png" />
+  <meta property="og:locale" content="es_CL" />
+  <link rel="icon" type="image/png" href="assets/homepymes/icono-homepymes.png" />
+  <link rel="apple-touch-icon" href="assets/homepymes/icono-homepymes.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/respaldo-publico.css" />
+</head>
+<body>
+  <header class="rd-cabecera">
+    <img class="rd-logo" src="assets/homepymes/logo-homepymes.png" alt="HomePymes, Asesoría integral a pymes" width="640" height="562" />
+  </header>
+
+  <main id="rd-app" class="rd-app" aria-live="polite">
+    <div class="rd-cargando" id="rd-cargando">
+      <span class="rd-giro" aria-hidden="true"></span>
+      <p>Cargando tu pedido…</p>
+    </div>
+  </main>
+
+  <footer class="rd-pie">
+    <p>Tus archivos se guardan de forma segura y solo los ve el equipo de HomePymes.
+      Tratamos tus datos según la Ley 19.628 sobre protección de la vida privada.</p>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/respaldo-publico.js"></script>
+</body>
+</html>
