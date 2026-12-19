@@ -206,6 +206,44 @@ function plantillas_(db, conInactivas) {
   }).sort((a, b) => a.orden - b.orden);
 }
 
+// --- departamentos (v19) ---------------------------------------------------------------------
+// El cliente ve el departamento que le pide los documentos, no el nombre de quien creó el pedido.
+// La lista se edita en «Catálogo» y se guarda en RD_CONFIG (clave «departamentos», JSON).
+const DEPARTAMENTOS_INICIALES = ['Departamento de Contabilidad'];
+function departamentos_(db) {
+  let lista = [];
+  try { lista = JSON.parse(config_(db, 'departamentos') || '[]'); } catch (e) { lista = []; }
+  lista = (Array.isArray(lista) ? lista : []).map((x) => linea_(x, 60)).filter(Boolean);
+  return lista.length ? lista : DEPARTAMENTOS_INICIALES.slice();
+}
+/** El último departamento que usó esta persona (para dejarlo elegido en un pedido nuevo). */
+function departamentoSugerido_(db, email, lista) {
+  const mios = leer_(db, 'RD_PEDIDOS').filter((p) => String(p.creado_por || '').toLowerCase() === String(email || '').toLowerCase() && p.departamento)
+    .sort((a, b) => String(b.fecha_creacion).localeCompare(String(a.fecha_creacion)));
+  const ultimo = mios.length ? mios[0].departamento : '';
+  return lista.indexOf(ultimo) !== -1 ? ultimo : lista[0];
+}
+/** Lo que ve el cliente como «quién pide»; los pedidos anteriores a v19 no tienen departamento. */
+function departamentoDe_(p) { return linea_(p.departamento, 60) || 'HomePymes'; }
+/** data: { departamentos: [nombre, …] } — reemplaza la lista completa (en ese orden). */
+function guardarDepartamentos(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const norm = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const lista = [], vistos = new Set();
+  for (const x of (Array.isArray(data && data.departamentos) ? data.departamentos : [])) {
+    const n = linea_(x, 60);
+    if (!n) continue;
+    if (n.length < 3) return errorValidacion('departamentos', '«' + n + '» es muy corto: escribe el nombre completo del departamento.');
+    if (vistos.has(norm(n))) return errorValidacion('departamentos', '«' + n + '» está repetido.');
+    vistos.add(norm(n)); lista.push(n);
+  }
+  if (!lista.length) return errorValidacion('departamentos', 'Deja al menos un departamento.');
+  if (lista.length > 20) return errorValidacion('departamentos', 'Hasta 20 departamentos.');
+  fijarConfig_(db, 'departamentos', JSON.stringify(lista), String(ctx.email).toLowerCase());
+  registrarCatalogo_(db, ctx, 'DEPARTAMENTOS', lista.join(' · '));
+  return catalogo(db, {}, ctx);
+}
+
 // --- catálogo editable (equipo) --------------------------------------------------------------
 // Cambiar el catálogo NO cambia los pedidos ya creados: cada ítem guarda su copia del tipo.
 function registrarCatalogo_(db, ctx, accion, detalle) { registrar_(db, 'CATALOGO', ctx.email, accion, detalle); }
@@ -215,7 +253,7 @@ function catalogo(db, data, ctx) {
   leer_(db, 'RD_ITEMS').forEach((i) => { uso[i.tipo_id] = (uso[i.tipo_id] || 0) + 1; });
   return {
     tipos: tipos_(db).map((t) => Object.assign(t, { usos: uso[t.tipo_id] || 0 })),
-    plantillas: plantillas_(db, true), grupos: GRUPOS, respuestas: RESPUESTAS
+    plantillas: plantillas_(db, true), grupos: GRUPOS, respuestas: RESPUESTAS, departamentos: departamentos_(db)
   };
 }
 /** data: { tipo_id?, nombre, ayuda?, pregunta?, respuesta_tipo?, grupo?, activo? } — crea o edita. */
@@ -406,6 +444,7 @@ function resumenPedido_(p, items, archivos, miEmail) {
     por_revisar: archivos.filter((a) => !a.revision).length, archivos: archivos.length,
     fecha_limite: p.fecha_limite || '', vence_en: p.vence_en || '', ultima_actividad: p.ultima_actividad || p.fecha_creacion,
     primera_apertura: p.primera_apertura || '', enviado_en: p.enviado_en || '',
+    departamento: departamentoDe_(p),
     creado_por: p.creado_por, creado_por_nombre: p.creado_por_nombre || p.creado_por, mio: String(p.creado_por || '').toLowerCase() === String(miEmail || '').toLowerCase(),
     fecha_creacion: p.fecha_creacion
   };
@@ -431,6 +470,7 @@ function datos(db, data, ctx) {
   });
   const vivos = pedidos.filter((p) => p.estado !== 'ANULADO');
   const mesActual = hoy_().slice(0, 7);
+  const deptos = departamentos_(db);
   return {
     tipos: tipos_(db).filter((t) => t.activo),
     plantillas: plantillas_(db),
@@ -447,7 +487,8 @@ function datos(db, data, ctx) {
       total_mes: vivos.filter((p) => String(p.periodo) === mesAnterior_(mesActual)).length
     },
     clientes_exp: resumenClientes_(filas, itemsPor, archPor),
-    mes_sugerido: mesAnterior_(mesActual), estados: ESTADOS
+    mes_sugerido: mesAnterior_(mesActual), estados: ESTADOS,
+    departamentos: deptos, departamento_sugerido: departamentoSugerido_(db, ctx.email, deptos)
   };
 }
 function mesAnterior_(ym) {
@@ -539,6 +580,9 @@ function crearPedido(db, data, ctx) {
     if (limite < hoy_()) return errorValidacion('fecha_limite', 'La fecha límite ya pasó.');
   }
   const dias = Math.min(VIGENCIA_DIAS.max, Math.max(VIGENCIA_DIAS.min, Math.round(Number(data.vigencia_dias) || VIGENCIA_DIAS.def)));
+  const deptos = departamentos_(db);
+  const departamento = data.departamento ? linea_(data.departamento, 60) : departamentoSugerido_(db, ctx.email, deptos);
+  if (deptos.indexOf(departamento) === -1) return errorValidacion('departamento', 'Elige un departamento de la lista (se edita en «Catálogo»).');
   const nombres = nombres_(db);
   const p = {
     pedido_id: crypto.randomUUID(), folio: siguienteFolio_(db), cliente_id: cli.cliente_id, cliente_nombre: cli.nombre, cliente_rut: cli.rut,
@@ -547,7 +591,7 @@ function crearPedido(db, data, ctx) {
     creado_por: String(ctx.email).toLowerCase(), creado_por_nombre: nombres[String(ctx.email).toLowerCase()] || ctx.email,
     fecha_creacion: ahora_(), primera_apertura: '', ultima_actividad: ahora_(), enviado_en: '', envios: 0,
     remitente_nombre: '', remitente_contacto: '', comentario: '', cerrado_por: '', fecha_cierre: '', actualizado_en: ahora_(),
-    cliente_fuera_base: fueraBase
+    cliente_fuera_base: fueraBase, departamento
   };
   // La carpeta de R2 se fija al crear: vincular después el cliente no mueve los archivos.
   p.carpeta_r2 = 'respaldo/' + slug_(p.cliente_id || 'fuera-de-la-base') + '/' + periodoClave_(p) + '/' + p.pedido_id;
@@ -736,6 +780,13 @@ function gestionarPedido(db, data, ctx) {
     tocar_(db, p, { vence_en: new Date(base + dias * 864e5).toISOString() });
     registrar_(db, p.pedido_id, ctx.email, 'EXTENDIDO', dias + ' días');
     return detalle_(db, p, ctx);
+  } else if (accion === 'DEPARTAMENTO') {
+    const d = linea_(data.departamento, 60);
+    if (departamentos_(db).indexOf(d) === -1) return errorValidacion('departamento', 'Elige un departamento de la lista.');
+    if (d === p.departamento) return detalle_(db, p, ctx);
+    tocar_(db, p, { departamento: d });
+    registrar_(db, p.pedido_id, ctx.email, 'DEPARTAMENTO', (p.departamento || '—') + ' → ' + d);
+    return detalle_(db, p, ctx);
   } else if (accion === 'NUEVO_ENLACE') {
     tocar_(db, p, { token: crypto.randomBytes(24).toString('base64url') });
   } else return errorValidacion('accion', 'Acción no válida.');
@@ -778,7 +829,7 @@ function correoHtml_(p, items) {
     '<div style="padding:20px 4px">' + limite + '<p style="margin:0 0 8px">Te pedimos:</p><ul style="margin:0 0 20px;padding-left:20px">' + lista + '</ul>' +
     '<p style="text-align:center;margin:24px 0"><a href="' + esc_(enlace_(p.token)) + '" style="background:#DA8509;color:#1F2131;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:12px;display:inline-block">Subir mis documentos</a></p>' +
     '<p style="color:#6b7280;font-size:13px">No necesitas clave. Puedes subir fotos desde el celular o archivos desde el computador, y volver al mismo enlace si te falta algo.</p>' +
-    '<p style="color:#6b7280;font-size:12px">' + esc_(p.creado_por_nombre || '') + ' · HomePymes, Asesoría integral a pymes</p></div></div>';
+    '<p style="color:#6b7280;font-size:12px">' + esc_(departamentoDe_(p) === 'HomePymes' ? 'HomePymes' : departamentoDe_(p) + ' · HomePymes') + ', Asesoría integral a pymes</p></div></div>';
 }
 function fechaLarga_(f) {
   const d = fecha_(f);
@@ -841,7 +892,7 @@ function vistaPublica_(db, p) {
   const av = avance_(items);
   return {
     folio: p.folio, empresa: p.cliente_nombre, rut: p.cliente_rut, periodo_txt: p.periodo_txt, mensaje: p.mensaje || '',
-    pedido_por: p.creado_por_nombre || '', fecha_limite: p.fecha_limite || '', vence_en: p.vence_en || '',
+    departamento: departamentoDe_(p), fecha_limite: p.fecha_limite || '', vence_en: p.vence_en || '',
     estado: e, abierto: abierto_(p), enviado_en: p.enviado_en || '', remitente_nombre: p.remitente_nombre || '',
     comentario: p.comentario || '', listos: av.listos, total: av.total, faltan_obligatorios: av.faltan_obligatorios,
     max_archivo_mb: MAX_ARCHIVO / 1048576,
@@ -1216,7 +1267,7 @@ function anotarRecordatorio(db, data, ctx) {
 module.exports = {
   MODULO, MAX_ARCHIVO, ESTADOS, PLANTILLAS, TIPO_OTROS,
   datos, pedido, crearPedido, editarCliente, revisarArchivo, revisarItem, moverArchivo, gestionarPedido, enviarCorreo,
-  catalogo, guardarTipo, eliminarTipo, moverTipo, guardarPlantilla, eliminarPlantilla, expediente, armarZip, anotarRecordatorio, crearZip_,
+  catalogo, guardarTipo, eliminarTipo, moverTipo, guardarPlantilla, eliminarPlantilla, guardarDepartamentos, expediente, armarZip, anotarRecordatorio, crearZip_,
   publicoVer, publicoMarcar, publicoQuitar, publicoEnviar, publicoSubir, servirArchivo,
   detectarTipo_, puede_, limpiarTopes_, periodoTxt_
 };

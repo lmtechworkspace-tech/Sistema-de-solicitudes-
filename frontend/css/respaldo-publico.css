@@ -84,8 +84,8 @@ button { cursor: pointer; }
 .rd-portada__chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .rd-quien, .rd-plazo { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; background: rgba(255,255,255,.09);
   border: 1px solid rgba(255,255,255,.12); border-radius: 99px; padding: 5px 11px 5px 5px; }
-.rd-plazo { padding-left: 9px; }
-.rd-plazo svg { width: 16px; height: 16px; color: var(--hp-acento-claro); }
+.rd-plazo, .rd-quien { padding-left: 9px; }
+.rd-plazo svg, .rd-quien svg { width: 16px; height: 16px; flex: none; color: var(--hp-acento-claro); }
 .rd-plazo--urgente { background: var(--hp-acento); border-color: var(--hp-acento); color: var(--hp-base); }
 .rd-plazo--urgente svg { color: var(--hp-base); }
 .rd-quien__ini { width: 24px; height: 24px; border-radius: 50%; background: var(--hp-acento); color: var(--hp-base); font-weight: 800; font-size: 12.5px;

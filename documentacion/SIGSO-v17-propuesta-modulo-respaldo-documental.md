@@ -382,3 +382,19 @@ más de 7 días). Botón de WhatsApp con el mensaje y el enlace listos; no se re
 **Pruebas**: `backend/test/respaldo-documental-v18.test.js` (7 casos) además de los 11 de la v17.
 
 **Queda para después**: unir varias fotos en un PDF, y recordatorios automáticos por correo.
+
+## v19: el cliente ve el departamento, no a la persona (19-12-2026, rama `feat/respaldo-departamento`)
+
+Pedido del equipo: el cliente no debe leer «Te lo pidió Francisca», sino el departamento que pide.
+
+- **Departamentos editables.** En **Catálogo › Departamentos que piden** se agregan, renombran, ordenan y eliminan (mínimo uno, hasta 20, sin repetidos). Se guardan en `RD_CONFIG` (clave `departamentos`, JSON). La lista parte con «Departamento de Contabilidad». Acción nueva: `respaldoGuardarDepartamentos` (re-verifica el módulo).
+- **Al crear un pedido** (paso 4, «Quién pide, mensaje y plazo») se elige el departamento. Se propone el último que usó esa persona, o el primero de la lista. Se guarda en la columna nueva `RD_PEDIDOS.departamento`.
+- **En el detalle del pedido** se ve «Lo pide (ve el cliente)» con el botón **Cambiar** (acción `DEPARTAMENTO` de `respaldoGestionarPedido`, queda en el registro) y aparte «Lo creó», con el nombre de la persona, solo para el equipo.
+- **Lo que ve el cliente:**
+  - Enlace: «Te lo pide el Departamento de Contabilidad».
+  - Comprobante: «El Departamento de Contabilidad ya tiene tus documentos…».
+  - WhatsApp y recordatorio: «te escribimos desde el Departamento de Contabilidad de HomePymes».
+  - Firma del correo: «Departamento de Contabilidad · HomePymes».
+  La vista pública ya no envía el nombre de la persona (`pedido_por` se reemplazó por `departamento`).
+- **Pedidos anteriores a v19**, sin departamento, muestran «HomePymes». Renombrar o quitar un departamento no cambia los pedidos ya creados.
+- Pruebas: `backend/test/respaldo-documental-v19.test.js`.

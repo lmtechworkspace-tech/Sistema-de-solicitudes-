@@ -1350,7 +1350,9 @@ const COLUMNAS = {
     'periodo', 'periodo_txt', 'mensaje', 'token', 'estado', 'fecha_limite', 'vence_en',
     'creado_por', 'creado_por_nombre', 'fecha_creacion', 'primera_apertura', 'ultima_actividad', 'enviado_en', 'envios',
     'remitente_nombre', 'remitente_contacto', 'comentario', 'cerrado_por', 'fecha_cierre', 'actualizado_en',
-    'cliente_fuera_base', 'carpeta_r2', 'ultimo_recordatorio'
+    'cliente_fuera_base', 'carpeta_r2', 'ultimo_recordatorio',
+    // v19: el cliente ve el departamento que pide, no el nombre de la persona.
+    'departamento'
   ],
   // Lo pedido en cada pedido (copia del tipo al crear). estado: PENDIENTE |
   // SUBIDO | SIN_MOVIMIENTO | OBSERVADO | APROBADO. respuesta: SI | NO | ''.
