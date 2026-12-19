@@ -1226,6 +1226,7 @@ const ACCIONES = {
   respaldoMoverTipo: (db, data, contexto) => Respaldo.moverTipo(db, data, contexto),
   respaldoGuardarPlantilla: (db, data, contexto) => Respaldo.guardarPlantilla(db, data, contexto),
   respaldoEliminarPlantilla: (db, data, contexto) => Respaldo.eliminarPlantilla(db, data, contexto),
+  respaldoGuardarDepartamentos: (db, data, contexto) => Respaldo.guardarDepartamentos(db, data, contexto),
   respaldoExpediente: (db, data, contexto) => Respaldo.expediente(db, data, contexto),
   respaldoAnotarRecordatorio: (db, data, contexto) => Respaldo.anotarRecordatorio(db, data, contexto),
   respaldoPublicoVer: (db, data, meta) => Respaldo.publicoVer(db, data, meta),

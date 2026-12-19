@@ -62,6 +62,11 @@
     el.textContent = t; el.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { el.hidden = true; }, 4200);
   }
+  // v19: el cliente ve el departamento que pide («el Departamento de Contabilidad»), no una persona.
+  function quienPide(d) {
+    d = String(d || '').trim() || 'HomePymes';
+    return /^(departamento|equipo|área|area)\b/i.test(d) ? 'el ' + d : d;
+  }
   var ICO = {
     camara: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
     subir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
@@ -70,6 +75,7 @@
     x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     candado: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    edificio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20.5h16M6 20.5V5.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M15 9.5h2a1 1 0 0 1 1 1v10M9 8h2M9 11.5h2M9 15h2"/></svg>',
     reloj: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     alerta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></svg>',
     escudo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>',
@@ -128,7 +134,7 @@
       '<span class="rd-portada__etiqueta">Pedido de documentos · ' + esc(p.periodo_txt) + '</span>' +
       '<div class="rd-portada__fila"><div class="rd-portada__txt"><h1 id="rd-empresa">' + esc(p.empresa) + '</h1>' +
       '<p class="rd-portada__dato">' + (p.rut ? 'RUT ' + esc(p.rut) : 'Folio ' + esc(p.folio)) + '</p></div>' + anillo(p.listos, p.total) + '</div>' +
-      (p.pedido_por || plazo ? '<div class="rd-portada__chips">' + (p.pedido_por ? '<span class="rd-quien"><span class="rd-quien__ini" aria-hidden="true">' + esc(p.pedido_por.charAt(0)) + '</span>Te lo pidió ' + esc(p.pedido_por.split(' ')[0]) + '</span>' : '') + plazo + '</div>' : '') +
+      '<div class="rd-portada__chips"><span class="rd-quien">' + ICO.edificio + 'Te lo pide ' + esc(quienPide(p.departamento)) + '</span>' + plazo + '</div>' +
       (p.mensaje ? '<p class="rd-portada__mensaje">' + esc(p.mensaje) + '</p>' : '') +
       '</section>';
     var pasos = cerrado ? '' : '<ol class="rd-pasos" aria-label="Cómo funciona">' +
@@ -251,7 +257,8 @@
         i.estado === 'RESPONDIDO' ? (i.respuesta_tipo === 'MONTO' ? pesos(i.respuesta) : 'Respondido') : 'Pendiente';
       return '<div class="rd-resumen__fila"><span>' + esc(i.nombre) + '</span><b' + (e === 'Pendiente' ? ' class="es-pend"' : '') + '>' + esc(e) + '</b></div>';
     }).join('');
-    pantallaEstado('¡Recibido, gracias!', (p.pedido_por ? p.pedido_por.split(' ')[0] + ' ya tiene' : 'HomePymes ya tiene') + ' tus documentos de ' + p.periodo_txt.toLowerCase() +
+    var quien = quienPide(p.departamento);
+    pantallaEstado('¡Recibido, gracias!', quien.charAt(0).toUpperCase() + quien.slice(1) + ' ya tiene tus documentos de ' + p.periodo_txt.toLowerCase() +
       '. Si algo hay que corregir, te avisaremos y lo verás en este mismo enlace.', 'ok',
       '<div class="rd-tarjeta rd-resumen"><div class="rd-resumen__cab"><span>Comprobante</span><b>' + esc(p.folio) + '</b></div><p class="rd-resumen__emp">' + esc(p.empresa) + ' · ' + esc(p.periodo_txt) + '</p>' + filas + '</div>' +
       (p.abierto ? '<button type="button" class="rd-boton" data-accion="volver">Agregar algo que me faltó</button>' : ''));

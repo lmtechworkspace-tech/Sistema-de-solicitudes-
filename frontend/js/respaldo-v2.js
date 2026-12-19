@@ -172,7 +172,8 @@
   function iniciarNuevo(clienteId) {
     var pl = datos_.plantillas[0];
     nuevo_ = { cliente_id: clienteId || '', buscaCli: '', fuera: null, periodoModo: 'mes', periodo: datos_.mes_sugerido, periodo_txt: '', plantilla: pl ? pl.id : '',
-      sel: {}, mensaje: '', fecha_limite: '', vigencia: 30, enviando: false, error: '', creado: null };
+      sel: {}, mensaje: '', fecha_limite: '', vigencia: 30, enviando: false, error: '', creado: null,
+      departamento: datos_.departamento_sugerido || (datos_.departamentos || [])[0] || '' };
     if (pl) aplicarPlantilla(pl.id);
     vista_ = 'nuevo'; pintar();
   }
@@ -235,7 +236,8 @@
         return U.chip({ texto: p.nombre, activo: n.plantilla === p.id, datos: { id: p.id }, clase: 'js-rd-plantilla' });
       }).join('') + '</div>' + docs + '<p class="rd2-nota">«Otros documentos» se agrega siempre como opcional, para lo que el cliente quiera sumar. ¿Falta un documento? ' +
         '<button type="button" class="rd2-enlace-btn js-rd-ir-catalogo">Edítalo en el Catálogo</button>.</p>') +
-      seccion('4', 'Mensaje y plazo', U.campo('Mensaje para el cliente (opcional)', '<textarea class="sx2-input rd2-area js-rd-mensaje" maxlength="1000" rows="3" placeholder="Hola, necesitamos los documentos de ' + esc(n.periodoModo === 'mes' ? mesTxt(n.periodo).toLowerCase() : 'este período') + ' para preparar tu declaración. ¡Gracias!">' + esc(n.mensaje) + '</textarea>') +
+      seccion('4', 'Quién pide, mensaje y plazo', U.campo('Lo pide', '<select class="sx2-select js-rd-depto">' + (datos_.departamentos || []).map(function (d) { return '<option' + (d === n.departamento ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select>',
+        'El cliente ve el departamento, no tu nombre. La lista se edita en el Catálogo.') + U.campo('Mensaje para el cliente (opcional)', '<textarea class="sx2-input rd2-area js-rd-mensaje" maxlength="1000" rows="3" placeholder="Hola, necesitamos los documentos de ' + esc(n.periodoModo === 'mes' ? mesTxt(n.periodo).toLowerCase() : 'este período') + ' para preparar tu declaración. ¡Gracias!">' + esc(n.mensaje) + '</textarea>') +
         '<div class="rd2-fila">' + U.campo('Fecha límite (opcional)', '<input type="date" class="sx2-input js-rd-limite" value="' + esc(n.fecha_limite) + '" min="' + new Date().toISOString().slice(0, 10) + '">', 'Se le muestra al cliente.') +
         U.campo('El enlace dura', '<select class="sx2-select js-rd-vigencia">' + [7, 15, 30, 60, 90].map(function (d) { return '<option value="' + d + '"' + (n.vigencia === d ? ' selected' : '') + '>' + d + ' días</option>'; }).join('') + '</select>', 'Después se puede extender.') + '</div>');
     c.innerHTML = '<div class="sx2-pagina rd2">' + cabecera('Nuevo pedido de documentos', 'Respaldo documental',
@@ -256,7 +258,7 @@
     var items = datos_.tipos.filter(function (t) { return n.sel[t.tipo_id]; }).map(function (t) { return { tipo_id: t.tipo_id, obligatorio: n.sel[t.tipo_id].obligatorio }; });
     api('respaldoCrearPedido', {
       cliente_id: n.fuera ? '' : n.cliente_id, cliente_nuevo: n.fuera || null, periodo: n.periodoModo === 'mes' ? n.periodo : '', periodo_txt: n.periodoModo === 'txt' ? n.periodo_txt : '',
-      items: items, mensaje: n.mensaje, fecha_limite: n.fecha_limite, vigencia_dias: n.vigencia, forzar: !!forzar
+      items: items, mensaje: n.mensaje, fecha_limite: n.fecha_limite, vigencia_dias: n.vigencia, departamento: n.departamento, forzar: !!forzar
     }).then(function (r) {
       n.enviando = false;
       if (!r.ok) { n.error = r.message || 'No se pudo crear.'; pintarNuevo(); return; }
@@ -266,9 +268,15 @@
     });
   }
   function textoWhatsApp(p, enlace) {
-    return 'Hola ' + p.cliente_nombre + ', te escribe ' + primerNombre(p.creado_por_nombre) + ' de HomePymes. Para ' + p.periodo_txt.toLowerCase() +
+    return 'Hola ' + p.cliente_nombre + ', te escribimos ' + desde(p.departamento) + '. Para ' + p.periodo_txt.toLowerCase() +
       ' necesitamos que subas tus documentos en este enlace (no necesitas clave, puedes sacar fotos desde el celular):\n' + enlace +
       (p.fecha_limite ? '\nIdealmente antes del ' + fechaCorta(p.fecha_limite) + '.' : '') + '\n¡Gracias!';
+  }
+  /** v19: el cliente lee el departamento («desde el Departamento de Contabilidad de HomePymes»), no una persona. */
+  function desde(d) {
+    d = String(d || '').trim();
+    if (!d || d === 'HomePymes') return 'desde HomePymes';
+    return 'desde ' + (/^(departamento|equipo|área|area)\b/i.test(d) ? 'el ' : '') + d + ' de HomePymes';
   }
   function telefonoWa(t) {
     var d = String(t || '').replace(/\D/g, '');
@@ -322,7 +330,8 @@
     var resumen = '<div class="rd2-resumen">' +
       '<div><span class="rd2-et">Estado</span>' + U.badge(p.estado_txt, TONO[p.estado]) + '</div>' +
       '<div><span class="rd2-et">Avance</span><div class="rd2-avance">' + U.barra(pct, pct === 100 ? 'ok' : 'primario') + '<span>' + p.listos + ' de ' + p.total + '</span></div></div>' +
-      '<div><span class="rd2-et">Pidió</span>' + esc(p.creado_por_nombre) + ' · ' + esc(fechaCorta(p.fecha_creacion)) + '</div>' +
+      '<div><span class="rd2-et">Lo pide (ve el cliente)</span>' + esc(p.departamento) + (p.estado !== 'ANULADO' ? ' <button type="button" class="rd2-enlace-btn js-rd-depto-cambiar">Cambiar</button>' : '') + '</div>' +
+      '<div><span class="rd2-et">Lo creó</span>' + esc(p.creado_por_nombre) + ' · ' + esc(fechaCorta(p.fecha_creacion)) + '</div>' +
       '<div><span class="rd2-et">El cliente</span>' + (p.primera_apertura ? 'abrió el ' + esc(fechaCorta(p.primera_apertura)) : 'aún no abre el enlace') +
         (p.enviado_en ? ' · envió ' + esc(haceCuanto(p.enviado_en)) : '') + '</div>' +
       (p.fecha_limite ? '<div><span class="rd2-et">Fecha límite</span>' + esc(fechaCorta(p.fecha_limite)) + '</div>' : '') +
@@ -483,7 +492,7 @@
 
   // --- v18: para recordar hoy -------------------------------------------------------------------
   function textoRecordatorio(p) {
-    return 'Hola ' + p.cliente_nombre + ', te escribe ' + primerNombre(p.creado_por_nombre) + ' de HomePymes. Te recordamos que nos falta' +
+    return 'Hola ' + p.cliente_nombre + ', te escribimos ' + desde(p.departamento) + '. Te recordamos que nos falta' +
       (p.faltan_obligatorios.length > 1 ? 'n' : '') + ' ' + p.faltan_obligatorios.join(', ').toLowerCase() + ' de ' + p.periodo_txt.toLowerCase() +
       (p.fecha_limite ? ' (el plazo ' + (p.fecha_limite < new Date().toISOString().slice(0, 10) ? 'era' : 'es') + ' el ' + fechaCorta(p.fecha_limite) + ')' : '') +
       '. Puedes subirlos en el mismo enlace, sin clave:\n' + p.enlace + '\n¡Gracias!';
@@ -673,7 +682,44 @@
       cardAcc({ titulo: 'Documentos que se pueden pedir', icono: 'documento', acciones: U.boton({ texto: 'Nuevo documento', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-rd-tipo-nuevo' }), sinRelleno: true,
         cuerpo: '<div class="sx2-tabla-wrap"><table class="sx2-tabla rd2-cat"><thead><tr><th><span class="rd2-oculto">Orden</span></th><th>Documento y ayuda para el cliente</th><th>Carpeta</th><th>Pregunta al cliente</th><th>Estado</th><th>Uso</th><th><span class="rd2-oculto">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table></div>' }) +
       cardAcc({ titulo: 'Plantillas', icono: 'lista', acciones: U.boton({ texto: 'Nueva plantilla', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-rd-pl-nueva' }),
-        cuerpo: '<p class="rd2-nota">Al crear un pedido, la plantilla marca de una vez sus documentos (en negrita, los obligatorios). «Otros documentos» va siempre.</p>' + plantillas });
+        cuerpo: '<p class="rd2-nota">Al crear un pedido, la plantilla marca de una vez sus documentos (en negrita, los obligatorios). «Otros documentos» va siempre.</p>' + plantillas }) +
+      departamentosHtml();
+  }
+  // v19: departamentos que piden (el cliente ve el departamento, no el nombre de la persona).
+  function departamentosHtml() {
+    var lista = cat_.departamentos || [];
+    var filas = '<ul class="rd2-plantillas">' + lista.map(function (d, i) {
+      return '<li><div class="rd2-plantillas__txt"><b>' + esc(d) + '</b>' + (i === 0 ? '<span class="rd2-tenue">Se propone primero en un pedido nuevo</span>' : '') + '</div><div class="rd2-acc">' +
+        '<button type="button" class="rd2-mini js-rd-dep-mover" data-i="' + i + '" data-dir="-1" aria-label="Subir ' + esc(d) + '"' + (i === 0 ? ' disabled' : '') + '>' + U.ico('arriba', 14) + '</button>' +
+        '<button type="button" class="rd2-mini js-rd-dep-mover" data-i="' + i + '" data-dir="1" aria-label="Bajar ' + esc(d) + '"' + (i === lista.length - 1 ? ' disabled' : '') + '>' + U.ico('abajo', 14) + '</button>' +
+        U.boton({ texto: 'Editar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-rd-dep-editar', datos: { i: i } }) +
+        (lista.length > 1 ? U.boton({ texto: 'Eliminar', icono: 'basura', sm: true, variante: 'fantasma', clase: 'js-rd-dep-eliminar', datos: { i: i } }) : '') + '</div></li>';
+    }).join('') + '</ul>';
+    return cardAcc({ titulo: 'Departamentos que piden', icono: 'usuarios', acciones: U.boton({ texto: 'Nuevo departamento', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-rd-dep-nuevo' }),
+      cuerpo: '<p class="rd2-nota">El cliente ve «Te lo pide el Departamento de…» en su enlace, en WhatsApp y en el correo, en vez del nombre de quien crea el pedido. Cambiar un nombre no cambia los pedidos ya creados.</p>' + filas });
+  }
+  function guardarDepartamentos(lista, msj) {
+    return api('respaldoGuardarDepartamentos', { departamentos: lista }).then(function (r) { if (!r.ok) aviso(r.message, 'error'); else trasCatalogo(r, msj); return r; });
+  }
+  function departamentoForm(i) {
+    var lista = (cat_.departamentos || []).slice(), actual = i == null ? '' : lista[i];
+    U.formulario({
+      titulo: i == null ? 'Nuevo departamento' : 'Editar departamento', boton: 'Guardar',
+      campos: U.campo('Nombre', '<input class="sx2-input" name="nombre" maxlength="60" required value="' + esc(actual) + '" placeholder="Ej.: Departamento de Remuneraciones">', 'Así lo lee el cliente: «Te lo pide el Departamento de…».'),
+      preparar: function (d) { d.nombre = String(d.nombre || '').trim(); return d.nombre.length >= 3 ? d : 'Escribe el nombre del departamento.'; },
+      enviar: function (d) { if (i == null) lista.push(d.nombre); else lista[i] = d.nombre; return api('respaldoGuardarDepartamentos', { departamentos: lista }).then(function (r) { return trasCatalogo(r); }); },
+      aviso: i == null ? 'Departamento agregado.' : 'Departamento actualizado.'
+    });
+  }
+  function cambiarDepartamentoForm() {
+    var p = det_, lista = (datos_ && datos_.departamentos) || (cat_ && cat_.departamentos) || [];
+    U.formulario({
+      titulo: 'Quién pide este pedido', boton: 'Guardar',
+      campos: U.campo('Lo pide', '<select class="sx2-select" name="departamento">' + lista.map(function (d) { return '<option' + (d === p.departamento ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select>', 'El cliente lo ve en su enlace la próxima vez que lo abra.'),
+      enviar: function (d) { return api('respaldoGestionarPedido', { pedido_id: p.pedido_id, accion: 'DEPARTAMENTO', departamento: d.departamento }); },
+      aviso: 'Listo: el cliente verá el departamento nuevo.',
+      listo: function (r) { tras(r); }
+    });
   }
   function tipoForm(t) {
     t = t || { nombre: '', ayuda: '', grupo: 'Otros', respuesta_tipo: '', pregunta: '', activo: true };
@@ -797,6 +843,18 @@
       U.confirmar({ titulo: 'Eliminar «' + tt.nombre + '»', texto: 'Sale del catálogo y de las plantillas.' + (tt.usos ? ' Los ' + tt.usos + ' pedidos que ya lo tienen no cambian.' : '') + ' Si solo quieres dejar de ofrecerlo por un tiempo, mejor desactívalo.', boton: 'Eliminar', peligro: true })
         .then(function (si) { if (si) api('respaldoEliminarTipo', { tipo_id: tt.tipo_id }).then(function (r) { if (!r.ok) aviso(r.message, 'error'); else trasCatalogo(r, 'Documento eliminado del catálogo.'); }); });
     }
+    else if (cl.contains('js-rd-dep-nuevo')) departamentoForm(null);
+    else if (cl.contains('js-rd-dep-editar')) departamentoForm(Number(t.dataset.i));
+    else if (cl.contains('js-rd-dep-mover')) {
+      var ld = cat_.departamentos.slice(), a = Number(t.dataset.i), b = a + Number(t.dataset.dir);
+      if (b >= 0 && b < ld.length) { var x = ld[a]; ld[a] = ld[b]; ld[b] = x; guardarDepartamentos(ld); }
+    }
+    else if (cl.contains('js-rd-dep-eliminar')) {
+      var le = cat_.departamentos.slice(), nd = le[Number(t.dataset.i)];
+      U.confirmar({ titulo: 'Eliminar «' + nd + '»', texto: 'Deja de ofrecerse en los pedidos nuevos. Los pedidos que ya lo tienen siguen mostrándolo.', boton: 'Eliminar', peligro: true })
+        .then(function (si) { if (si) { le.splice(le.indexOf(nd), 1); guardarDepartamentos(le, 'Departamento eliminado.'); } });
+    }
+    else if (cl.contains('js-rd-depto-cambiar')) cambiarDepartamentoForm();
     else if (cl.contains('js-rd-pl-nueva')) plantillaForm();
     else if (cl.contains('js-rd-pl-editar')) plantillaForm(cat_.plantillas.filter(function (x) { return x.id === t.dataset.id; })[0]);
     else if (cl.contains('js-rd-pl-eliminar')) {
@@ -814,6 +872,7 @@
     } else if (cl.contains('js-rd-periodo')) nuevo_.periodo = t.value;
     else if (cl.contains('js-rd-limite')) nuevo_.fecha_limite = t.value;
     else if (cl.contains('js-rd-vigencia')) nuevo_.vigencia = Number(t.value);
+    else if (cl.contains('js-rd-depto')) nuevo_.departamento = t.value;
     else if (cl.contains('js-rd-mover') && t.value) {
       api('respaldoMoverArchivo', { archivo_id: t.dataset.id, item_id: t.value }).then(function (r) { tras(r, 'Archivo movido y renombrado.'); });
     }
