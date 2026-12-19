@@ -82,6 +82,9 @@ function responderJson(res, codigo, payload, msServidor) {
     // X-Respaldo-*: la subida binaria del enlace de Respaldo documental (respaldoDocumental.js).
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Api-Key, If-None-Match, X-Respaldo-Token, X-Respaldo-Item, X-Respaldo-Nombre, X-Respaldo-Clave',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    // El navegador guarda la respuesta al «preflight» un día: la subida de cada
+    // archivo del Respaldo no paga un viaje de más (en el celular se nota).
+    'Access-Control-Max-Age': '86400',
     // Medición (SigsoPerf en api.js): cuánto del tiempo de una llamada fue
     // trabajo del servidor y cuánto red. Solo un número, sin datos.
     'Access-Control-Expose-Headers': 'X-Server-Ms, ETag',
@@ -252,6 +255,26 @@ async function manejar(req, res, db) {
     }, { ip: ipCliente_(req), ua: String(req.headers['user-agent'] || '').slice(0, 300) });
     if (resultado && resultado._validationError) return responderJson(res, 400, { ok: false, error: 'validation', message: resultado.message, fields: resultado.fields });
     return responderJson(res, 200, { ok: true, data: resultado });
+  }
+  // Respaldo documental v18: un pedido, o el expediente de un cliente (todo o un año), en
+  // un ZIP ordenado. Con sesión (portal_token en el cuerpo, nunca en la URL) y el módulo.
+  // Cuerpo text/plain como el resto de la API: sin «preflight».
+  if (req.method === 'POST' && ruta === '/v1/respaldo/zip') {
+    if (!db) return responderJson(res, 500, { ok: false, error: 'Servidor sin base de datos configurada' });
+    let cuerpo;
+    try { cuerpo = await leerCuerpo_(req); } catch (e) { return responderJson(res, 400, { ok: false, error: 'validation', message: 'Petición inválida.' }); }
+    const contexto = resolverContextoPortal_(db, cuerpo.portal_token);
+    if (!contexto) return responderJson(res, 403, { ok: false, error: 'forbidden', message: 'Sesión inválida o expirada. Ingresa de nuevo.' });
+    const r = await Respaldo.armarZip(db, cuerpo.data || {}, contexto);
+    if (r && r._forbidden) return responderJson(res, 403, { ok: false, error: 'forbidden', message: r.message });
+    if (r && r._validationError) return responderJson(res, 400, { ok: false, error: 'validation', message: r.message });
+    res.writeHead(200, {
+      'Content-Type': 'application/zip', 'Content-Length': r.buffer.length,
+      'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(r.nombre),
+      'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Disposition',
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(r.buffer);
   }
   // Los archivos del respaldo, para el equipo (la URL con llave sale solo en el detalle del pedido).
   const mRespaldo = req.method === 'GET' && ruta.match(/^\/v1\/respaldo\/archivo\/([0-9a-f-]{36})$/);

@@ -1332,7 +1332,16 @@ const COLUMNAS = {
   // documentos a un cliente del maestro (CAT_CLIENTES) para un período y le manda
   // un enlace sin clave (documentos.html#t=…); el cliente sube y envía.
   // Tipos de documento que se pueden pedir (catálogo editable; parte sembrado).
-  RD_TIPOS: ['tipo_id', 'nombre', 'ayuda', 'pregunta', 'orden', 'activo', 'creado_por', 'fecha_creacion'],
+  // v18: respuesta_tipo ('' | SINO | MONTO | TEXTO) es cómo contesta el cliente la
+  // pregunta; grupo ordena el expediente del cliente; eliminado = borrado lógico.
+  RD_TIPOS: [
+    'tipo_id', 'nombre', 'ayuda', 'pregunta', 'orden', 'activo', 'creado_por', 'fecha_creacion',
+    'respuesta_tipo', 'grupo', 'eliminado', 'actualizado_por', 'actualizado_en'
+  ],
+  // v18: plantillas editables (antes fijas en el código). tipos = JSON [{tipo_id, obligatorio}].
+  RD_PLANTILLAS: ['plantilla_id', 'nombre', 'tipos', 'orden', 'activo', 'eliminado', 'creado_por', 'fecha_creacion', 'actualizado_por', 'actualizado_en'],
+  // v18: ajustes del módulo y marcas de migraciones que corren una sola vez.
+  RD_CONFIG: ['clave', 'valor', 'actualizado_por', 'actualizado_en'],
   // Un pedido = un cliente + un período. estado: ENVIADO | ABIERTO | EN_CURSO |
   // RECIBIDO | OBSERVADO | CERRADO | ANULADO («vencido» se calcula con vence_en).
   // cliente_* es la foto del maestro al crear (el pedido no cambia si el maestro cambia).
@@ -1341,13 +1350,14 @@ const COLUMNAS = {
     'periodo', 'periodo_txt', 'mensaje', 'token', 'estado', 'fecha_limite', 'vence_en',
     'creado_por', 'creado_por_nombre', 'fecha_creacion', 'primera_apertura', 'ultima_actividad', 'enviado_en', 'envios',
     'remitente_nombre', 'remitente_contacto', 'comentario', 'cerrado_por', 'fecha_cierre', 'actualizado_en',
-    'cliente_fuera_base', 'carpeta_r2'
+    'cliente_fuera_base', 'carpeta_r2', 'ultimo_recordatorio'
   ],
   // Lo pedido en cada pedido (copia del tipo al crear). estado: PENDIENTE |
   // SUBIDO | SIN_MOVIMIENTO | OBSERVADO | APROBADO. respuesta: SI | NO | ''.
   RD_ITEMS: [
     'item_id', 'pedido_id', 'tipo_id', 'nombre', 'ayuda', 'pregunta', 'obligatorio', 'orden', 'estado',
-    'sin_movimiento', 'respuesta', 'nota_cliente', 'observacion', 'revisado_por', 'fecha_revision'
+    'sin_movimiento', 'respuesta', 'nota_cliente', 'observacion', 'revisado_por', 'fecha_revision',
+    'respuesta_tipo', 'grupo'
   ],
   // Cada archivo. llave: la del enlace /v1/respaldo/archivo/<id>?k= (solo el equipo
   // la recibe). revision: '' | APROBADO | OBSERVADO. eliminado: el cliente lo quitó.

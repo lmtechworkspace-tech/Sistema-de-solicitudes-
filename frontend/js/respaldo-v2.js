@@ -11,6 +11,14 @@
  *   Pedido          avance por documento, visor de cada archivo, aprobar u observar,
  *                   mover a otro documento, y la vida del enlace (cerrar, reabrir,
  *                   extender, enlace nuevo, anular). Registro de lo que pasó.
+ *   v18:
+ *   Clientes        el EXPEDIENTE de cada cliente: todo lo que ha mandado, por período
+ *                   o por carpeta (Compras y gastos, Socios, Laboral…), con buscador y
+ *                   descarga en ZIP ordenado (todo, un año o un pedido).
+ *   Catálogo        documentos que se pueden pedir y plantillas: crear, editar, ordenar,
+ *                   activar/desactivar y eliminar. No cambia los pedidos ya creados.
+ *   Para recordar   pedidos con el plazo encima y obligatorios pendientes, con el
+ *                   WhatsApp listo para recordarle al cliente.
  */
 (function () {
   'use strict';
@@ -19,8 +27,10 @@
   var esc = U.esc;
   var datos_ = null, turno_ = 0, vista_ = 'bandeja', abierto_ = '', det_ = null, filtro_ = 'TODOS', busca_ = '', soloMios_ = false;
   var nuevo_ = null, visor_ = '';
+  var seccion_ = 'pedidos', cat_ = null, exp_ = null, expClave_ = '', expModo_ = 'periodo', expAnio_ = '', expBusca_ = '', cliBusca_ = '';
   var TONO = { ENVIADO: 'neutro', ABIERTO: 'primario', EN_CURSO: 'primario', RECIBIDO: 'alerta', OBSERVADO: 'critico', CERRADO: 'ok', VENCIDO: 'neutro', ANULADO: 'neutro' };
-  var TONO_ITEM = { PENDIENTE: 'neutro', SUBIDO: 'alerta', SIN_MOVIMIENTO: 'neutro', OBSERVADO: 'critico', APROBADO: 'ok' };
+  var TONO_ITEM = { PENDIENTE: 'neutro', SUBIDO: 'alerta', RESPONDIDO: 'primario', SIN_MOVIMIENTO: 'neutro', OBSERVADO: 'critico', APROBADO: 'ok' };
+  var RESP_TXT = { '': 'Sin pregunta', SINO: 'Sí o No', MONTO: 'Monto en pesos', TEXTO: 'Texto corto' };
   var FILTROS = [['TODOS', 'Todos'], ['REVISAR', 'Por revisar'], ['ESPERANDO', 'Esperando al cliente'], ['VENCIDO', 'Vencidos'], ['CERRADO', 'Cerrados'], ['FUERA', 'Fuera de la base']];
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var MESES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -57,6 +67,14 @@
   function kb(b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
   function esImagen(mime) { return /^image\/(jpeg|png|gif|webp)$/.test(mime); }
   function primerNombre(n) { return String(n || '').split(' ')[0]; }
+  function pesos(n) { var d = String(n == null ? '' : n).replace(/\D/g, ''); return d ? '$' + Number(d).toLocaleString('es-CL') : ''; }
+  function respuestaTxt(i) {
+    if (!i.respuesta) return 'sin responder';
+    if (i.respuesta_tipo === 'MONTO') return pesos(i.respuesta);
+    if (i.respuesta_tipo === 'TEXTO') return '«' + i.respuesta + '»';
+    return i.respuesta === 'SI' ? 'Sí' : i.respuesta === 'NO' ? 'No' : i.respuesta;
+  }
+  function mb(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1).replace('.', ',') + ' GB' : kb(b); }
 
   // --- carga ----------------------------------------------------------------------------------
   function cargar() {
@@ -68,7 +86,9 @@
       if (t !== turno_) return;
       if (!r.ok) { c.innerHTML = '<div class="sx2-pagina">' + U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: r.message }) + '</div>'; return; }
       datos_ = r.data;
-      if (vista_ === 'pedido' && abierto_) abrirPedido(abierto_, true); else pintar();
+      if (vista_ === 'pedido' && abierto_) abrirPedido(abierto_, true);
+      else if (vista_ === 'expediente' && expClave_) abrirExpediente(expClave_, true);
+      else pintar();
     });
   }
   function refrescar() { cargar(); }
@@ -78,10 +98,19 @@
     if (!c || !datos_) return;
     if (vista_ === 'nuevo') return pintarNuevo();
     if (vista_ === 'pedido' && det_) return pintarPedido();
+    if (vista_ === 'expediente' && exp_) return pintarExpediente();
     vista_ = 'bandeja';
+    var nCli = (datos_.clientes_exp || []).length;
+    var pestanas = '<div class="rd2-pestanas" role="tablist">' + [['pedidos', 'Pedidos', 'bandeja', datos_.pedidos.filter(function (p) { return p.estado !== 'ANULADO'; }).length],
+      ['clientes', 'Documentación de clientes', 'carpeta', nCli], ['catalogo', 'Catálogo', 'ajustes', null]].map(function (t) {
+      return '<button type="button" role="tab" class="rd2-pestana js-rd-sec' + (seccion_ === t[0] ? ' es-activa' : '') + '" aria-selected="' + (seccion_ === t[0]) + '" data-sec="' + t[0] + '">' +
+        U.ico(t[2], 16) + esc(t[1]) + (t[3] != null ? '<span class="rd2-pestana__n">' + t[3] + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+    var cuerpo = seccion_ === 'clientes' ? clientesHtml() : seccion_ === 'catalogo' ? catalogoHtml() : recordarHtml() + kpis() + bandeja();
     c.innerHTML = '<div class="sx2-pagina rd2">' + cabecera('Respaldo documental', 'Documentos que los clientes suben con un enlace, sin clave',
-      U.boton({ texto: 'Nuevo pedido', icono: 'nueva', variante: 'primario', clase: 'js-rd-nuevo' })) + kpis() + bandeja() + '</div>';
+      U.boton({ texto: 'Nuevo pedido', icono: 'nueva', variante: 'primario', clase: 'js-rd-nuevo' })) + pestanas + cuerpo + '</div>';
     U.animar(c);
+    if (seccion_ === 'catalogo' && !cat_) cargarCatalogo();
   }
   function cabecera(titulo, migas, acciones) {
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + esc(migas) + '</span><h1>' + esc(titulo) + '</h1></div>' +
@@ -142,9 +171,9 @@
   // --- nuevo pedido ---------------------------------------------------------------------------
   function iniciarNuevo(clienteId) {
     var pl = datos_.plantillas[0];
-    nuevo_ = { cliente_id: clienteId || '', buscaCli: '', fuera: null, periodoModo: 'mes', periodo: datos_.mes_sugerido, periodo_txt: '', plantilla: pl.id,
+    nuevo_ = { cliente_id: clienteId || '', buscaCli: '', fuera: null, periodoModo: 'mes', periodo: datos_.mes_sugerido, periodo_txt: '', plantilla: pl ? pl.id : '',
       sel: {}, mensaje: '', fecha_limite: '', vigencia: 30, enviando: false, error: '', creado: null };
-    aplicarPlantilla(pl.id);
+    if (pl) aplicarPlantilla(pl.id);
     vista_ = 'nuevo'; pintar();
   }
   function aplicarPlantilla(id) {
@@ -187,11 +216,13 @@
           icono: 'nueva', variante: q && !res.length ? 'secundario' : 'fantasma', sm: true, clase: 'js-rd-fuera-si' }) + '</div>';
     }
     var tipos = datos_.tipos.filter(function (t) { return t.tipo_id !== 'RDT-otr'; });
-    var docs = tipos.map(function (t) {
-      var s = n.sel[t.tipo_id];
-      return '<div class="rd2-doc' + (s ? ' es-sel' : '') + '"><label class="rd2-doc__check"><input type="checkbox" class="js-rd-doc" data-id="' + esc(t.tipo_id) + '"' + (s ? ' checked' : '') + '>' +
-        '<span><b>' + esc(t.nombre) + '</b>' + (t.pregunta ? ' <em>pregunta «' + esc(t.pregunta) + '»</em>' : '') + '<small>' + esc(t.ayuda) + '</small></span></label>' +
-        (s ? U.segmento([{ id: '1', texto: 'Obligatorio' }, { id: '0', texto: 'Opcional' }], s.obligatorio ? '1' : '0', 'js-rd-obl" data-tipo="' + esc(t.tipo_id)) : '') + '</div>';
+    var docs = porGrupo(tipos).map(function (g) {
+      return '<div class="rd2-docs__grupo"><h3 class="rd2-docs__g">' + U.ico('carpeta', 14) + esc(g.grupo) + '</h3><div class="rd2-docs">' + g.lista.map(function (t) {
+        var s = n.sel[t.tipo_id];
+        return '<div class="rd2-doc' + (s ? ' es-sel' : '') + '"><label class="rd2-doc__check"><input type="checkbox" class="js-rd-doc" data-id="' + esc(t.tipo_id) + '"' + (s ? ' checked' : '') + '>' +
+          '<span><b>' + esc(t.nombre) + '</b>' + (t.pregunta ? ' <em>' + (t.respuesta_tipo === 'MONTO' ? 'pide monto' : 'pregunta') + ': «' + esc(t.pregunta) + '»</em>' : '') + '<small>' + esc(t.ayuda) + '</small></span></label>' +
+          (s ? U.segmento([{ id: '1', texto: 'Obligatorio' }, { id: '0', texto: 'Opcional' }], s.obligatorio ? '1' : '0', 'js-rd-obl" data-tipo="' + esc(t.tipo_id)) : '') + '</div>';
+      }).join('') + '</div></div>';
     }).join('');
     var nSel = Object.keys(n.sel).length;
     var periodo = n.periodoModo === 'mes' ?
@@ -202,7 +233,8 @@
       seccion('2', 'Período', '<div class="rd2-fila">' + U.segmento([{ id: 'mes', texto: 'Un mes' }, { id: 'txt', texto: 'Otro (texto)' }], n.periodoModo, 'js-rd-pmodo') + periodo + '</div>') +
       seccion('3', 'Qué documentos', '<div class="rd2-fila">' + datos_.plantillas.map(function (p) {
         return U.chip({ texto: p.nombre, activo: n.plantilla === p.id, datos: { id: p.id }, clase: 'js-rd-plantilla' });
-      }).join('') + '</div><div class="rd2-docs">' + docs + '</div><p class="rd2-nota">«Otros documentos» se agrega siempre como opcional, para lo que el cliente quiera sumar.</p>') +
+      }).join('') + '</div>' + docs + '<p class="rd2-nota">«Otros documentos» se agrega siempre como opcional, para lo que el cliente quiera sumar. ¿Falta un documento? ' +
+        '<button type="button" class="rd2-enlace-btn js-rd-ir-catalogo">Edítalo en el Catálogo</button>.</p>') +
       seccion('4', 'Mensaje y plazo', U.campo('Mensaje para el cliente (opcional)', '<textarea class="sx2-input rd2-area js-rd-mensaje" maxlength="1000" rows="3" placeholder="Hola, necesitamos los documentos de ' + esc(n.periodoModo === 'mes' ? mesTxt(n.periodo).toLowerCase() : 'este período') + ' para preparar tu declaración. ¡Gracias!">' + esc(n.mensaje) + '</textarea>') +
         '<div class="rd2-fila">' + U.campo('Fecha límite (opcional)', '<input type="date" class="sx2-input js-rd-limite" value="' + esc(n.fecha_limite) + '" min="' + new Date().toISOString().slice(0, 10) + '">', 'Se le muestra al cliente.') +
         U.campo('El enlace dura', '<select class="sx2-select js-rd-vigencia">' + [7, 15, 30, 60, 90].map(function (d) { return '<option value="' + d + '"' + (n.vigencia === d ? ' selected' : '') + '>' + d + ' días</option>'; }).join('') + '</select>', 'Después se puede extender.') + '</div>');
@@ -284,7 +316,9 @@
   function pintarPedido() {
     var c = contenedor(), p = det_;
     var pct = p.total ? Math.round(p.listos / p.total * 100) : 0;
-    var acciones = U.boton({ texto: 'Bandeja', icono: 'izquierda', variante: 'fantasma', clase: 'js-rd-volver' });
+    var acciones = U.boton({ texto: 'Bandeja', icono: 'izquierda', variante: 'fantasma', clase: 'js-rd-volver' }) +
+      U.boton({ texto: 'Expediente del cliente', icono: 'carpeta', clase: 'js-rd-exp', datos: { clave: p.cliente_clave } }) +
+      (p.archivos ? U.boton({ texto: 'Descargar ZIP', icono: 'descargar', clase: 'js-rd-zip', datos: { pedido: p.pedido_id } }) : '');
     var resumen = '<div class="rd2-resumen">' +
       '<div><span class="rd2-et">Estado</span>' + U.badge(p.estado_txt, TONO[p.estado]) + '</div>' +
       '<div><span class="rd2-et">Avance</span><div class="rd2-avance">' + U.barra(pct, pct === 100 ? 'ok' : 'primario') + '<span>' + p.listos + ' de ' + p.total + '</span></div></div>' +
@@ -369,7 +403,7 @@
   }
   function itemHtml(i) {
     var cab = '<div class="rd2-item__cab"><div><h3>' + esc(i.nombre) + (i.obligatorio ? '' : ' <span class="rd2-tenue">(opcional)</span>') + '</h3>' +
-      (i.pregunta ? '<span class="rd2-resp">' + esc(i.pregunta) + ' <b>' + (i.respuesta === 'SI' ? 'Sí' : i.respuesta === 'NO' ? 'No' : 'sin responder') + '</b></span>' : '') + '</div>' +
+      (i.pregunta ? '<span class="rd2-resp">' + esc(i.pregunta) + ' <b>' + esc(respuestaTxt(i)) + '</b></span>' : '') + '</div>' +
       U.badge(i.estado_txt, TONO_ITEM[i.estado]) + '</div>';
     var nota = i.nota_cliente ? '<p class="rd2-nota-cli">' + U.ico('comentario', 14) + ' «' + esc(i.nota_cliente) + '»</p>' : '';
     var obs = i.observacion ? '<p class="rd2-obs">Le pediste: ' + esc(i.observacion) + '</p>' : '';
@@ -437,6 +471,260 @@
     }
   }
 
+  // --- v18: carpetas ------------------------------------------------------------------------
+  function ordenGrupos() { return (datos_ && datos_.grupos) || (cat_ && cat_.grupos) || []; }
+  /** [{ grupo, lista }] en el orden de las carpetas; las carpetas propias van al final. */
+  function porGrupo(lista, campo) {
+    var orden = ordenGrupos(), m = {}, claves = [];
+    lista.forEach(function (x) { var g = x[campo || 'grupo'] || 'Otros'; if (!m[g]) { m[g] = []; claves.push(g); } m[g].push(x); });
+    claves.sort(function (a, b) { var ia = orden.indexOf(a), ib = orden.indexOf(b); return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b, 'es'); });
+    return claves.map(function (g) { return { grupo: g, lista: m[g] }; });
+  }
+
+  // --- v18: para recordar hoy -------------------------------------------------------------------
+  function textoRecordatorio(p) {
+    return 'Hola ' + p.cliente_nombre + ', te escribe ' + primerNombre(p.creado_por_nombre) + ' de HomePymes. Te recordamos que nos falta' +
+      (p.faltan_obligatorios.length > 1 ? 'n' : '') + ' ' + p.faltan_obligatorios.join(', ').toLowerCase() + ' de ' + p.periodo_txt.toLowerCase() +
+      (p.fecha_limite ? ' (el plazo ' + (p.fecha_limite < new Date().toISOString().slice(0, 10) ? 'era' : 'es') + ' el ' + fechaCorta(p.fecha_limite) + ')' : '') +
+      '. Puedes subirlos en el mismo enlace, sin clave:\n' + p.enlace + '\n¡Gracias!';
+  }
+  function recordarHtml() {
+    var lista = datos_.pedidos.filter(function (p) { return p.recordar; });
+    if (!lista.length) return '';
+    return '<section class="sx2-card rd2-recordar sx2-entra"><div class="rd2-recordar__cab">' + U.ico('campana', 18) + '<h2>Para recordar hoy</h2><span class="rd2-pestana__n">' + lista.length + '</span>' +
+      '<span class="rd2-tenue">Plazo encima o vencido, y les falta algo obligatorio</span></div><ul class="rd2-recordar__lista">' + lista.map(function (p) {
+        var tel = telefonoWa(p.cliente_telefono);
+        return '<li><div class="rd2-cli"><b>' + esc(p.cliente_nombre) + ' · ' + esc(p.periodo_txt) + '</b><span>Falta: ' + esc(p.faltan_obligatorios.join(', ')) +
+          (p.fecha_limite ? ' · plazo ' + esc(fechaCorta(p.fecha_limite)) : '') + '</span></div>' +
+          '<a class="sx2-boton sx2-boton--primario sx2-boton--sm rd2-wa js-rd-recordar" target="_blank" rel="noopener" data-id="' + esc(p.pedido_id) + '" href="https://wa.me/' + tel + '?text=' + encodeURIComponent(textoRecordatorio(p)) + '">' + U.ico('comentario', 14) + 'Recordar por WhatsApp</a>' +
+          U.boton({ texto: 'Ver', variante: 'fantasma', sm: true, clase: 'js-rd-abrir', datos: { id: p.pedido_id } }) + '</li>';
+      }).join('') + '</ul></section>';
+  }
+
+  // --- v18: documentación de clientes (expedientes) -----------------------------------------
+  function clientesHtml() {
+    var todos = datos_.clientes_exp || [];
+    if (!todos.length) return U.card({ cuerpo: U.vacio({ icono: 'carpeta', titulo: 'Aún no hay documentación', texto: 'Cuando un cliente suba documentos, su expediente aparece aquí, ordenado por año, período y carpeta.' }) });
+    var q = cliBusca_.toLowerCase().replace(/[.\-\s]/g, '');
+    var lista = todos.filter(function (c) { return !q || (c.nombre + c.rut).toLowerCase().replace(/[.\-\s]/g, '').indexOf(q) !== -1; });
+    var tot = todos.reduce(function (s, c) { return { a: s.a + c.archivos, b: s.b + c.bytes, r: s.r + c.por_revisar }; }, { a: 0, b: 0, r: 0 });
+    var kp = '<div class="sx2-fila-kpis">' +
+      U.kpi({ i: 0, icono: 'empresa', tono: 'primario', etiqueta: 'Clientes con documentación', valor: todos.length }) +
+      U.kpi({ i: 1, icono: 'documento', tono: 'neutro', etiqueta: 'Archivos guardados', valor: tot.a, unidad: mb(tot.b) }) +
+      U.kpi({ i: 2, icono: 'bandeja', tono: tot.r ? 'alerta' : 'ok', etiqueta: 'Archivos por revisar', valor: tot.r }) + '</div>';
+    var barra = '<div class="rd2-barra"><label class="sx2-buscar rd2-buscar">' + U.ico('lupa', 16) + '<input class="sx2-input js-rd-cli-filtro" type="search" placeholder="Buscar cliente o RUT" value="' + esc(cliBusca_) + '" aria-label="Buscar cliente"></label></div>';
+    var tarjetas = lista.length ? '<div class="rd2-clientes">' + lista.map(function (c) {
+      return '<button type="button" class="rd2-cliente js-rd-exp" data-clave="' + esc(c.clave) + '">' +
+        '<span class="rd2-cliente__ico">' + U.ico('carpeta', 22) + '</span>' +
+        '<span class="rd2-cliente__txt"><b>' + esc(c.nombre) + (c.fuera_base ? ' <span class="rd2-fuera">Fuera de la base</span>' : '') + '</b>' +
+        '<span>' + esc(c.rut || 'sin RUT') + ' · último: ' + esc(c.ultimo_periodo_txt || '—') + '</span>' +
+        '<span class="rd2-cliente__datos"><i>' + c.pedidos + (c.pedidos === 1 ? ' período' : ' períodos') + '</i><i>' + c.archivos + (c.archivos === 1 ? ' archivo' : ' archivos') + ' · ' + esc(mb(c.bytes)) + '</i>' +
+        (c.abiertos ? '<i class="es-abierto">' + c.abiertos + ' abierto' + (c.abiertos > 1 ? 's' : '') + '</i>' : '') +
+        (c.por_revisar ? '<i class="es-revisar">' + c.por_revisar + ' por revisar</i>' : '') + '</span></span>' + U.ico('derecha', 16) + '</button>';
+    }).join('') + '</div>' : U.vacio({ icono: 'filtro', titulo: 'Ningún cliente con eso', texto: 'Prueba con otra parte del nombre o el RUT.' });
+    return kp + U.card({ sinRelleno: true, cuerpo: barra + '<div class="rd2-clientes-wrap">' + tarjetas + '</div>' });
+  }
+  function abrirExpediente(clave, silencioso) {
+    expClave_ = clave; vista_ = 'expediente';
+    if (!silencioso || !exp_ || exp_.cliente.clave !== clave) { exp_ = null; expAnio_ = ''; expBusca_ = ''; contenedor().innerHTML = '<div class="sx2-pagina">' + U.esqueleto('kpis', 3) + U.esqueleto('tarjetas', 3) + '</div>'; }
+    api('respaldoExpediente', { clave: clave }).then(function (r) {
+      if (vista_ !== 'expediente' || expClave_ !== clave) return;
+      if (!r.ok) { aviso(r.message || 'No se pudo abrir.', 'error'); vista_ = 'bandeja'; pintar(); return; }
+      exp_ = r.data; pintarExpediente();
+    });
+  }
+  function coincide(texto) { return !expBusca_ || String(texto).toLowerCase().indexOf(expBusca_.toLowerCase()) !== -1; }
+  function archivoChip(a) {
+    var est = a.revision === 'APROBADO' ? 'ok' : a.revision === 'OBSERVADO' ? 'critico' : 'alerta';
+    return '<a class="rd2-chip-arch rd2-chip-arch--' + est + '" href="' + esc(a.url) + '" target="_blank" rel="noopener" title="' + esc(a.nombre_original + ' · ' + kb(a.bytes)) + '">' +
+      (esImagen(a.mime) ? '<img src="' + esc(a.url) + '" alt="" loading="lazy">' : '<span class="rd2-chip-arch__ico">' + U.ico('documento', 16) + '</span>') +
+      '<span>' + esc(a.nombre_ordenado || a.nombre_original) + '</span></a>';
+  }
+  function itemExpHtml(i, conPeriodo) {
+    var arch = i.archivos.filter(function (a) { return coincide(i.nombre + ' ' + a.nombre_ordenado + ' ' + a.nombre_original); });
+    if (expBusca_ && !arch.length && !coincide(i.nombre)) return '';
+    var extra = i.sin_movimiento ? '<span class="rd2-tenue">No tuvo en el período</span>' : i.pregunta && i.respuesta ? '<span class="rd2-resp">' + esc(i.pregunta) + ' <b>' + esc(respuestaTxt(i)) + '</b></span>' :
+      !i.archivos.length ? '<span class="rd2-tenue">Sin archivos</span>' : '';
+    return '<div class="rd2-exp-item"><div class="rd2-exp-item__cab"><b>' + esc(conPeriodo || i.nombre) + '</b>' + U.badge(i.estado_txt, TONO_ITEM[i.estado]) + extra + '</div>' +
+      (arch.length ? '<div class="rd2-chips-arch">' + arch.map(archivoChip).join('') + '</div>' : '') + '</div>';
+  }
+  function pintarExpediente() {
+    var c = contenedor(), e = exp_, cli = e.cliente;
+    var periodos = e.periodos.filter(function (p) { return !expAnio_ || p.anio === expAnio_; });
+    var acciones = U.boton({ texto: 'Clientes', icono: 'izquierda', variante: 'fantasma', clase: 'js-rd-volver-cli' }) +
+      (cli.cliente_id ? U.boton({ texto: 'Pedir documentos', icono: 'nueva', clase: 'js-rd-nuevo-cli', datos: { id: cli.cliente_id } }) : '') +
+      (e.totales.archivos ? U.boton({ texto: expAnio_ ? 'Descargar ' + expAnio_ + ' (ZIP)' : 'Descargar todo (ZIP)', icono: 'descargar', variante: 'primario', clase: 'js-rd-zip', datos: { clave: cli.clave, anio: expAnio_ } }) : '');
+    var resumen = '<div class="rd2-exp-resumen"><div class="rd2-exp-ficha"><span class="rd2-cli-ico">' + U.ico('empresa', 22) + '</span><div class="rd2-cli"><b>' + esc(cli.nombre) +
+      (cli.fuera_base ? ' <span class="rd2-fuera">Fuera de la base</span>' : '') + '</b><span>' + esc(cli.rut || 'sin RUT') + (cli.correo ? ' · ' + esc(cli.correo) : '') + (cli.telefono ? ' · ' + esc(cli.telefono) : '') + '</span></div></div>' +
+      '<div class="rd2-exp-num"><div><b>' + e.totales.pedidos + '</b><span>períodos</span></div><div><b>' + e.totales.archivos + '</b><span>archivos</span></div><div><b>' + esc(mb(e.totales.bytes)) + '</b><span>guardado</span></div>' +
+      '<div' + (e.totales.por_revisar ? ' class="es-alerta"' : '') + '><b>' + e.totales.por_revisar + '</b><span>por revisar</span></div></div></div>';
+    var filtros = '<div class="rd2-barra rd2-barra--exp">' +
+      U.chip({ texto: 'Todos los años', activo: !expAnio_, datos: { anio: '' }, clase: 'js-rd-exp-anio' }) +
+      e.totales.anios.map(function (a) { return U.chip({ texto: a, activo: expAnio_ === a, datos: { anio: a }, clase: 'js-rd-exp-anio' }); }).join('') +
+      '<span style="flex:1"></span>' + U.segmento([{ id: 'periodo', texto: 'Por período' }, { id: 'carpeta', texto: 'Por carpeta' }], expModo_, 'js-rd-exp-modo') +
+      '<label class="sx2-buscar rd2-buscar">' + U.ico('lupa', 16) + '<input class="sx2-input js-rd-exp-buscar" type="search" placeholder="Buscar documento o archivo" value="' + esc(expBusca_) + '" aria-label="Buscar en el expediente"></label></div>';
+    var sinRes = U.card({ cuerpo: U.vacio({ icono: 'lupa', titulo: 'Sin resultados', texto: 'No hay documentos ni archivos con «' + expBusca_ + '».' }) });
+    var cuerpo;
+    if (!periodos.length) cuerpo = U.card({ cuerpo: U.vacio({ icono: 'filtro', titulo: 'Nada en ' + expAnio_, texto: 'Elige otro año.' }) });
+    else if (expModo_ === 'carpeta') {
+      // Carpeta → documento → períodos (lo más nuevo primero).
+      var filas = [];
+      periodos.forEach(function (p) { p.items.forEach(function (i) { filas.push({ grupo: i.grupo, i: i, p: p }); }); });
+      cuerpo = porGrupo(filas).map(function (g) {
+        var porDoc = {}, docs = [];
+        g.lista.forEach(function (x) { if (!porDoc[x.i.nombre]) { porDoc[x.i.nombre] = []; docs.push(x.i.nombre); } porDoc[x.i.nombre].push(x); });
+        var html = docs.map(function (d) {
+          var filasDoc = porDoc[d].map(function (x) { return itemExpHtml(x.i, x.p.periodo_txt); }).join('');
+          if (!filasDoc) return '';
+          var nArch = porDoc[d].reduce(function (s, x) { return s + x.i.archivos.length; }, 0);
+          return '<div class="rd2-exp-doc"><h4>' + U.ico('documento', 14) + esc(d) + ' <span class="rd2-tenue">' + nArch + (nArch === 1 ? ' archivo' : ' archivos') + '</span></h4>' + filasDoc + '</div>';
+        }).join('');
+        return html ? '<section class="sx2-card rd2-exp-grupo"><h3 class="rd2-exp-grupo__t">' + U.ico('carpeta', 18) + esc(g.grupo) + '</h3>' + html + '</section>' : '';
+      }).join('') || sinRes;
+    } else {
+      var anioPrev = '';
+      cuerpo = periodos.map(function (p) {
+        var grupos = porGrupo(p.items).map(function (g) {
+          var items = g.lista.map(function (i) { return itemExpHtml(i); }).join('');
+          return items ? '<div class="rd2-exp-sub"><h4>' + U.ico('carpeta', 14) + esc(g.grupo) + '</h4>' + items + '</div>' : '';
+        }).join('');
+        if (!grupos) return '';
+        var sep = p.anio !== anioPrev ? '<h2 class="rd2-exp-anio">' + esc(p.anio) + '</h2>' : '';
+        anioPrev = p.anio;
+        var pct = p.total ? Math.round(p.listos / p.total * 100) : 0;
+        return sep + '<section class="sx2-card rd2-exp-periodo"><div class="rd2-exp-periodo__cab"><div><h3>' + esc(p.periodo_txt) + '</h3><span class="rd2-tenue">' + esc(p.folio) +
+          (p.enviado_en ? ' · enviado ' + esc(fechaCorta(p.enviado_en)) + (p.remitente_nombre ? ' por ' + esc(p.remitente_nombre) : '') : '') + '</span></div>' +
+          '<div class="rd2-avance">' + U.barra(pct, pct === 100 ? 'ok' : 'primario') + '<span>' + p.listos + '/' + p.total + '</span></div>' + U.badge(p.estado_txt, TONO[p.estado]) +
+          '<div class="rd2-fila">' + U.boton({ texto: 'Abrir', icono: 'ojo', sm: true, variante: 'fantasma', clase: 'js-rd-abrir', datos: { id: p.pedido_id } }) +
+          (p.items.some(function (i) { return i.archivos.length; }) ? U.boton({ texto: 'ZIP', icono: 'descargar', sm: true, variante: 'fantasma', clase: 'js-rd-zip', datos: { pedido: p.pedido_id } }) : '') + '</div></div>' +
+          (p.comentario ? '<p class="rd2-nota-cli">' + U.ico('comentario', 14) + ' «' + esc(p.comentario) + '»</p>' : '') + grupos + '</section>';
+      }).join('') || sinRes;
+    }
+    c.innerHTML = '<div class="sx2-pagina rd2">' + cabecera(cli.nombre, 'Documentación del cliente · ' + (cli.rut || 'sin RUT'), acciones) +
+      U.card({ cuerpo: resumen }) + filtros + '<div class="rd2-exp">' + cuerpo + '</div></div>';
+    U.animar(c);
+  }
+
+  // --- v18: descarga ZIP ------------------------------------------------------------------------
+  function descargarZip(datosZip, boton) {
+    var url = String(window.SIGSO_CONFIG.NODE_API_URL || '').replace(/\/v1\/accion\/?$/, '/v1/respaldo/zip');
+    var tok = ''; try { tok = localStorage.getItem('sigso_portal_token') || ''; } catch (e) { /* */ }
+    var antes = boton ? boton.innerHTML : '';
+    if (boton) { boton.disabled = true; boton.textContent = 'Armando ZIP…'; }
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ portal_token: tok, data: datosZip }) })
+      .then(function (r) {
+        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.message || 'No se pudo armar el ZIP.'); });
+        var cd = r.headers.get('Content-Disposition') || '', m = /filename\*=UTF-8''([^;]+)/.exec(cd);
+        return r.blob().then(function (b) { return { b: b, nombre: m ? decodeURIComponent(m[1]) : 'respaldo.zip' }; });
+      })
+      .then(function (x) {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(x.b); a.download = x.nombre;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        aviso('ZIP listo: ' + x.nombre);
+      })
+      .catch(function (e) { aviso(e.message || 'No se pudo armar el ZIP.', 'error'); })
+      .then(function () { if (boton) { boton.disabled = false; boton.innerHTML = antes; } });
+  }
+
+  // --- v18: catálogo editable -------------------------------------------------------------------
+  function cargarCatalogo() {
+    api('respaldoCatalogo').then(function (r) {
+      if (!r.ok) { aviso(r.message || 'No se pudo cargar el catálogo.', 'error'); return; }
+      cat_ = r.data; if (vista_ === 'bandeja' && seccion_ === 'catalogo') pintar();
+    });
+  }
+  function trasCatalogo(r, msj) {
+    if (!r.ok) return r;
+    cat_ = r.data; if (msj) aviso(msj);
+    // Lo que se ofrece al crear un pedido cambia: se recarga en silencio.
+    api('respaldoDatos').then(function (x) { if (x.ok) { datos_ = x.data; if (vista_ === 'bandeja') pintar(); } });
+    if (vista_ === 'bandeja') pintar();
+    return r;
+  }
+  /** Tarjeta con título y botones a la derecha (U.card solo admite un enlace). */
+  function cardAcc(o) {
+    return '<section class="sx2-card sx2-entra' + (o.sinRelleno ? ' sx2-card--sin-relleno' : '') + '"><div class="sx2-card__cab rd2-card-cab"><h2 class="sx2-card__titulo">' +
+      U.ico(o.icono, 18) + esc(o.titulo) + '</h2>' + (o.acciones || '') + '</div>' + o.cuerpo + '</section>';
+  }
+  function catalogoHtml() {
+    if (!cat_) return U.card({ cuerpo: U.esqueleto('tabla', 6) });
+    var tipos = cat_.tipos;
+    var filas = tipos.map(function (t, i) {
+      return '<tr class="' + (t.activo ? '' : 'rd2-inactivo') + '"><td class="rd2-orden">' +
+        '<button type="button" class="rd2-mini js-rd-tipo-mover" data-id="' + esc(t.tipo_id) + '" data-dir="-1" aria-label="Subir ' + esc(t.nombre) + '"' + (i === 0 ? ' disabled' : '') + '>' + U.ico('arriba', 14) + '</button>' +
+        '<button type="button" class="rd2-mini js-rd-tipo-mover" data-id="' + esc(t.tipo_id) + '" data-dir="1" aria-label="Bajar ' + esc(t.nombre) + '"' + (i === tipos.length - 1 ? ' disabled' : '') + '>' + U.ico('abajo', 14) + '</button></td>' +
+        '<td><div class="rd2-cli"><b>' + esc(t.nombre) + (t.fijo ? ' <span class="rd2-tenue">(siempre va)</span>' : '') + '</b><span>' + esc(t.ayuda || '—') + '</span></div></td>' +
+        '<td>' + esc(t.grupo) + '</td>' +
+        '<td>' + (t.respuesta_tipo ? '<div class="rd2-cli"><b>' + esc(RESP_TXT[t.respuesta_tipo]) + '</b><span>«' + esc(t.pregunta) + '»</span></div>' : '<span class="rd2-tenue">—</span>') + '</td>' +
+        '<td>' + U.badge(t.activo ? 'Activo' : 'Desactivado', t.activo ? 'ok' : 'neutro') + '</td>' +
+        '<td class="rd2-tenue">' + (t.usos ? t.usos + (t.usos === 1 ? ' pedido' : ' pedidos') : 'sin uso') + '</td>' +
+        '<td class="rd2-acc"><button type="button" class="rd2-mini js-rd-tipo-editar" data-id="' + esc(t.tipo_id) + '" aria-label="Editar ' + esc(t.nombre) + '" title="Editar">' + U.ico('editar', 14) + '</button>' +
+        (t.fijo ? '' : '<button type="button" class="rd2-mini rd2-mini--peligro js-rd-tipo-eliminar" data-id="' + esc(t.tipo_id) + '" aria-label="Eliminar ' + esc(t.nombre) + '" title="Eliminar">' + U.ico('basura', 14) + '</button>') + '</td></tr>';
+    }).join('');
+    var nombreTipo = {}; tipos.forEach(function (t) { nombreTipo[t.tipo_id] = t.nombre; });
+    var plantillas = cat_.plantillas.length ? '<ul class="rd2-plantillas">' + cat_.plantillas.map(function (pl) {
+      return '<li class="' + (pl.activo ? '' : 'rd2-inactivo') + '"><div class="rd2-plantillas__txt"><b>' + esc(pl.nombre) + (pl.activo ? '' : ' <span class="rd2-tenue">(desactivada)</span>') + '</b>' +
+        '<span class="rd2-plantillas__docs">' + pl.tipos.map(function (x) { return '<i class="' + (x.obligatorio ? 'es-obl' : '') + '">' + esc(nombreTipo[x.tipo_id] || '?') + '</i>'; }).join('') + '<i class="es-otros">Otros documentos</i></span></div>' +
+        '<div class="rd2-acc">' + U.boton({ texto: 'Editar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-rd-pl-editar', datos: { id: pl.id } }) +
+        U.boton({ texto: 'Eliminar', icono: 'basura', sm: true, variante: 'fantasma', clase: 'js-rd-pl-eliminar', datos: { id: pl.id } }) + '</div></li>';
+    }).join('') + '</ul>' : U.vacio({ icono: 'lista', titulo: 'Sin plantillas', texto: 'Crea una para marcar de una vez los documentos de siempre.' });
+    return '<p class="rd2-aviso-cat">' + U.ico('info', 16) + ' Lo que cambies aquí vale para los pedidos <b>nuevos</b>. Los pedidos ya creados guardan su propia copia y no cambian.</p>' +
+      cardAcc({ titulo: 'Documentos que se pueden pedir', icono: 'documento', acciones: U.boton({ texto: 'Nuevo documento', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-rd-tipo-nuevo' }), sinRelleno: true,
+        cuerpo: '<div class="sx2-tabla-wrap"><table class="sx2-tabla rd2-cat"><thead><tr><th><span class="rd2-oculto">Orden</span></th><th>Documento y ayuda para el cliente</th><th>Carpeta</th><th>Pregunta al cliente</th><th>Estado</th><th>Uso</th><th><span class="rd2-oculto">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table></div>' }) +
+      cardAcc({ titulo: 'Plantillas', icono: 'lista', acciones: U.boton({ texto: 'Nueva plantilla', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-rd-pl-nueva' }),
+        cuerpo: '<p class="rd2-nota">Al crear un pedido, la plantilla marca de una vez sus documentos (en negrita, los obligatorios). «Otros documentos» va siempre.</p>' + plantillas });
+  }
+  function tipoForm(t) {
+    t = t || { nombre: '', ayuda: '', grupo: 'Otros', respuesta_tipo: '', pregunta: '', activo: true };
+    var grupos = cat_.grupos.slice(); if (t.grupo && grupos.indexOf(t.grupo) === -1) grupos.push(t.grupo);
+    U.formulario({
+      titulo: t.tipo_id ? 'Editar documento' : 'Nuevo documento', boton: 'Guardar',
+      campos: U.campo('Nombre', '<input class="sx2-input" name="nombre" maxlength="80" required value="' + esc(t.nombre) + '" placeholder="Ej.: Cartolas bancarias">', 'Así lo ve el cliente en su enlace.') +
+        U.campo('Ayuda para el cliente', '<textarea class="sx2-input rd2-area" name="ayuda" maxlength="200" rows="2" placeholder="Ej.: PDF que descargas del banco, uno por cuenta.">' + esc(t.ayuda) + '</textarea>') +
+        U.campo('Carpeta del expediente', '<select class="sx2-select" name="grupo">' + grupos.map(function (g) { return '<option' + (g === t.grupo ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select>', 'Ordena la documentación del cliente.') +
+        U.campo('El cliente responde', '<select class="sx2-select" name="respuesta_tipo">' + Object.keys(cat_.respuestas).map(function (k) { return '<option value="' + k + '"' + (k === (t.respuesta_tipo || '') ? ' selected' : '') + '>' + esc(cat_.respuestas[k]) + '</option>'; }).join('') + '</select>',
+          'Además de subir archivos. «Monto en pesos»: p. ej. cuánto retiraron los socios.') +
+        U.campo('Pregunta', '<input class="sx2-input" name="pregunta" maxlength="120" value="' + esc(t.pregunta) + '" placeholder="Ej.: ¿Cuánto retiraron en total?">', 'Solo si el cliente responde algo.') +
+        (t.fijo ? '' : '<label class="rd2-check-form"><input type="checkbox" name="activo" value="1"' + (t.activo ? ' checked' : '') + '> Activo: se puede pedir en pedidos nuevos</label>'),
+      preparar: function (d, form) {
+        if (d.respuesta_tipo && !d.pregunta) return 'Escribe la pregunta que verá el cliente, o elige «Sin pregunta».';
+        d.activo = t.fijo ? true : !!(form.querySelector('[name=activo]') || {}).checked;
+        if (t.tipo_id) d.tipo_id = t.tipo_id;
+        return d;
+      },
+      enviar: function (d) { return api('respaldoGuardarTipo', d).then(function (r) { return trasCatalogo(r); }); },
+      aviso: t.tipo_id ? 'Documento actualizado.' : 'Documento agregado al catálogo.'
+    });
+  }
+  function plantillaForm(pl) {
+    pl = pl || { nombre: '', tipos: [], activo: true };
+    var sel = {}; pl.tipos.forEach(function (x) { sel[x.tipo_id] = x; });
+    var tipos = cat_.tipos.filter(function (t) { return t.activo && !t.fijo; });
+    U.formulario({
+      titulo: pl.id ? 'Editar plantilla' : 'Nueva plantilla', boton: 'Guardar', ancho: true,
+      campos: U.campo('Nombre', '<input class="sx2-input" name="nombre" maxlength="60" required value="' + esc(pl.nombre) + '" placeholder="Ej.: Cierre anual">') +
+        '<fieldset class="rd2-pl-docs"><legend>Documentos</legend>' + porGrupo(tipos).map(function (g) {
+          return '<p class="rd2-docs__g">' + esc(g.grupo) + '</p>' + g.lista.map(function (t) {
+            var s = sel[t.tipo_id];
+            return '<div class="rd2-pl-doc"><label><input type="checkbox" class="js-pl-sel" value="' + esc(t.tipo_id) + '"' + (s ? ' checked' : '') + '> ' + esc(t.nombre) + '</label>' +
+              '<label class="rd2-tenue"><input type="checkbox" class="js-pl-obl" value="' + esc(t.tipo_id) + '"' + (s && s.obligatorio ? ' checked' : '') + '> obligatorio</label></div>';
+          }).join('');
+        }).join('') + '</fieldset>' +
+        '<label class="rd2-check-form"><input type="checkbox" name="activo" value="1"' + (pl.activo ? ' checked' : '') + '> Activa: aparece al crear un pedido</label>',
+      preparar: function (d, form) {
+        var obl = {}; Array.prototype.forEach.call(form.querySelectorAll('.js-pl-obl:checked'), function (x) { obl[x.value] = true; });
+        d.tipos = Array.prototype.map.call(form.querySelectorAll('.js-pl-sel:checked'), function (x) { return { tipo_id: x.value, obligatorio: !!obl[x.value] }; });
+        if (!d.tipos.length) return 'Marca al menos un documento.';
+        d.activo = !!form.querySelector('[name=activo]').checked;
+        if (pl.id) d.plantilla_id = pl.id;
+        return d;
+      },
+      enviar: function (d) { return api('respaldoGuardarPlantilla', d).then(function (r) { return trasCatalogo(r); }); },
+      aviso: pl.id ? 'Plantilla actualizada.' : 'Plantilla creada.'
+    });
+  }
+
   // --- eventos --------------------------------------------------------------------------------
   function copiar(texto) {
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(texto).then(function () { aviso('Enlace copiado.'); }, function () { aviso('Cópialo a mano desde el cuadro.', 'error'); });
@@ -447,7 +735,7 @@
     if (!t || !contenedor().contains(t)) return;
     var cl = t.classList;
     if (cl.contains('js-rd-nuevo')) iniciarNuevo();
-    else if (cl.contains('js-rd-volver')) { vista_ = 'bandeja'; det_ = null; abierto_ = ''; visor_ = ''; if (!datos_) cargar(); else pintar(); }
+    else if (cl.contains('js-rd-volver')) { vista_ = 'bandeja'; det_ = null; abierto_ = ''; visor_ = ''; exp_ = null; expClave_ = ''; if (!datos_) cargar(); else pintar(); }
     else if (cl.contains('js-rd-abrir')) { visor_ = ''; abrirPedido(t.dataset.id); }
     else if (cl.contains('sx2-kpi--clic')) { filtro_ = filtro_ === t.dataset.filtro ? 'TODOS' : t.dataset.filtro; pintar(); }
     else if (cl.contains('js-rd-filtro')) { filtro_ = t.dataset.filtro; pintar(); }
@@ -491,6 +779,31 @@
       else api('respaldoRevisarItem', { item_id: iid, accion: a }).then(function (r) { tras(r, a === 'APROBAR' ? 'Documento aprobado.' : ''); });
     }
     else if (cl.contains('js-rd-gest')) gestionar(t.dataset.a);
+    // v18
+    else if (cl.contains('js-rd-sec')) { seccion_ = t.dataset.sec; pintar(); }
+    else if (cl.contains('js-rd-ir-catalogo')) { seccion_ = 'catalogo'; vista_ = 'bandeja'; nuevo_ = null; pintar(); }
+    else if (cl.contains('js-rd-exp')) { visor_ = ''; if (t.dataset.clave) abrirExpediente(t.dataset.clave); }
+    else if (cl.contains('js-rd-volver-cli')) { vista_ = 'bandeja'; seccion_ = 'clientes'; exp_ = null; expClave_ = ''; pintar(); }
+    else if (cl.contains('js-rd-nuevo-cli')) iniciarNuevo(t.dataset.id);
+    else if (cl.contains('js-rd-exp-anio')) { expAnio_ = t.dataset.anio || ''; pintarExpediente(); }
+    else if (cl.contains('js-rd-exp-modo')) { expModo_ = t.dataset.id; pintarExpediente(); }
+    else if (cl.contains('js-rd-zip')) { ev.preventDefault(); descargarZip(t.dataset.pedido ? { pedido_id: t.dataset.pedido } : { clave: t.dataset.clave, anio: t.dataset.anio || '' }, t); }
+    else if (cl.contains('js-rd-recordar')) { api('respaldoAnotarRecordatorio', { pedido_id: t.dataset.id }).then(function () { refrescar(); }); }
+    else if (cl.contains('js-rd-tipo-nuevo')) tipoForm();
+    else if (cl.contains('js-rd-tipo-editar')) tipoForm(cat_.tipos.filter(function (x) { return x.tipo_id === t.dataset.id; })[0]);
+    else if (cl.contains('js-rd-tipo-mover')) api('respaldoMoverTipo', { tipo_id: t.dataset.id, dir: Number(t.dataset.dir) }).then(function (r) { if (!r.ok) aviso(r.message, 'error'); else trasCatalogo(r); });
+    else if (cl.contains('js-rd-tipo-eliminar')) {
+      var tt = cat_.tipos.filter(function (x) { return x.tipo_id === t.dataset.id; })[0];
+      U.confirmar({ titulo: 'Eliminar «' + tt.nombre + '»', texto: 'Sale del catálogo y de las plantillas.' + (tt.usos ? ' Los ' + tt.usos + ' pedidos que ya lo tienen no cambian.' : '') + ' Si solo quieres dejar de ofrecerlo por un tiempo, mejor desactívalo.', boton: 'Eliminar', peligro: true })
+        .then(function (si) { if (si) api('respaldoEliminarTipo', { tipo_id: tt.tipo_id }).then(function (r) { if (!r.ok) aviso(r.message, 'error'); else trasCatalogo(r, 'Documento eliminado del catálogo.'); }); });
+    }
+    else if (cl.contains('js-rd-pl-nueva')) plantillaForm();
+    else if (cl.contains('js-rd-pl-editar')) plantillaForm(cat_.plantillas.filter(function (x) { return x.id === t.dataset.id; })[0]);
+    else if (cl.contains('js-rd-pl-eliminar')) {
+      var pp = cat_.plantillas.filter(function (x) { return x.id === t.dataset.id; })[0];
+      U.confirmar({ titulo: 'Eliminar la plantilla «' + pp.nombre + '»', texto: 'Los documentos siguen en el catálogo; solo se borra este atajo.', boton: 'Eliminar', peligro: true })
+        .then(function (si) { if (si) api('respaldoEliminarPlantilla', { plantilla_id: pp.id }).then(function (r) { if (!r.ok) aviso(r.message, 'error'); else trasCatalogo(r, 'Plantilla eliminada.'); }); });
+    }
   }
   function alCambio(ev) {
     var t = ev.target, cl = t.classList;
@@ -519,6 +832,11 @@
       nuevo_.fuera[t.dataset.k] = t.value;
       var b3 = contenedor().querySelector('.js-rd-crear');
       if (b3 && antes !== (nuevo_.fuera.nombre.trim().length >= 2)) b3.disabled = !(nuevo_.fuera.nombre.trim().length >= 2 && Object.keys(nuevo_.sel).length);
+    } else if (cl.contains('js-rd-cli-filtro') || cl.contains('js-rd-exp-buscar')) {
+      var esExp = cl.contains('js-rd-exp-buscar'), sel = esExp ? '.js-rd-exp-buscar' : '.js-rd-cli-filtro';
+      if (esExp) expBusca_ = t.value; else cliBusca_ = t.value;
+      clearTimeout(tBusca);
+      tBusca = setTimeout(function () { var pos = t.selectionStart; if (esExp) pintarExpediente(); else pintar(); var b = contenedor().querySelector(sel); if (b) { b.focus(); b.setSelectionRange(pos, pos); } }, 200);
     } else if (cl.contains('js-rd-periodo-txt')) nuevo_.periodo_txt = t.value;
     else if (cl.contains('js-rd-mensaje')) nuevo_.mensaje = t.value;
   }

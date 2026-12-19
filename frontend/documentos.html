@@ -9,7 +9,8 @@
   <!-- El enlace es personal: que ningún buscador lo guarde y que la dirección (con el token) no viaje a otros sitios. -->
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="theme-color" content="#1F2131" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="format-detection" content="telephone=no" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="HomePymes" />
   <meta property="og:title" content="HomePymes · Envío de documentos" />
@@ -21,11 +22,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/respaldo-publico.css" />
+  <link rel="stylesheet" href="css/respaldo-publico.css?v=18" />
 </head>
 <body>
   <header class="rd-cabecera">
-    <img class="rd-logo" src="assets/homepymes/logo-homepymes.png" alt="HomePymes, Asesoría integral a pymes" width="640" height="562" />
+    <div class="rd-cabecera__marca">
+      <img class="rd-logo" src="assets/homepymes/icono-homepymes.png" alt="" width="256" height="256" />
+      <div class="rd-cabecera__txt"><b>HOMEPYMES</b><span>Asesoría integral a pymes</span></div>
+    </div>
+    <span class="rd-cabecera__sello">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
+      Envío seguro de documentos
+    </span>
   </header>
 
   <main id="rd-app" class="rd-app" aria-live="polite">
@@ -36,12 +44,18 @@
   </main>
 
   <footer class="rd-pie">
-    <p>Tus archivos se guardan de forma segura y solo los ve el equipo de HomePymes.
-      Tratamos tus datos según la Ley 19.628 sobre protección de la vida privada.</p>
+    <div class="rd-pie__dentro">
+      <div class="rd-pie__marca">
+        <svg class="rd-isotipo" viewBox="80 10 480 385" aria-hidden="true"><polygon points="90,388 320,18 381,116 215,388" fill="#FFFFFF"/><polygon points="381,116 396,138 326,214 318,206" fill="#B8B9C4"/><polygon points="322,213 396,138 551,388 430,388" fill="#DA8509"/></svg>
+        <div><b>HOMEPYMES</b><span>Asesoría integral a pymes</span></div>
+      </div>
+      <p>Tus archivos se guardan de forma segura y solo los ve el equipo de HomePymes.
+        Tratamos tus datos según la Ley 19.628 sobre protección de la vida privada.</p>
+    </div>
   </footer>
 
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>
-  <script src="js/respaldo-publico.js"></script>
+  <script src="js/respaldo-publico.js?v=18"></script>
 </body>
 </html>

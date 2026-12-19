@@ -334,3 +334,51 @@ Fase 1 construida en la rama `feat/respaldo-documental`:
   (respuesta a lo conversado con Lisseth: «se presta a que pongan el nombre mal, lo mismo el RUT»).
 - Para producción falta: variable `RESEND_FROM_HOMEPYMES` si el correo debe salir
   con remitente HomePymes (si no, sale con el de SIGSO), y dar el módulo a Francisca y Lisseth.
+
+
+## v18: ajustes del equipo y Fase 2 (19-12-2026, rama `feat/respaldo-v18-mejoras`)
+
+**Lo que pidió el equipo**
+- Catálogo: salen *Facturas de compra*, *Contratos de arriendo*, *Contratos vigentes* y
+  *Liquidaciones*. Se desactivan (no se borran), así los pedidos viejos siguen intactos.
+  La migración corre una sola vez (marca `catalogo_v18` en `RD_CONFIG`).
+- *Retiros de socios* pide el **monto** (`respuesta_tipo = MONTO`): el cliente escribe
+  «¿Cuánto retiraron en total?» y con eso basta, aunque no tenga comprobante.
+- El campo de contacto al enviar quedó como «Correo» (antes «Correo o teléfono»).
+  **Por confirmar** que esto es lo que significaba «quitar número».
+
+**Catálogo editable** (pestaña *Catálogo*, solo con el módulo asignado)
+- Documentos: crear, editar, ordenar, desactivar y eliminar (borrado suave: sale de las
+  plantillas; los pedidos que ya lo tienen no cambian). *Otros documentos* es fijo.
+- Cada documento tiene carpeta (`grupo`) y tipo de respuesta: ninguna, Sí/No, monto o texto corto.
+- Plantillas (`RD_PLANTILLAS`): crear, editar y eliminar; marcan de una vez los documentos y cuáles son obligatorios.
+- Cada cambio queda en `RD_REGISTRO` con `pedido_id = 'CATALOGO'`.
+
+**iPhone** (no subía; mostraba «Sin conexión»)
+- Causa: Safari invalida el `File` elegido cuando se limpia o se vuelve a pintar el
+  `<input type=file>`; la subida salía con status 0. Ahora los bytes se copian a un `Blob`
+  apenas se eligen, antes de limpiar nada.
+- Además: reintentos automáticos (6, con espera creciente) y reanudación al volver la señal
+  o la app (`online`, `visibilitychange`, `pageshow`); respaldo con `<img>` si
+  `createImageBitmap` falla; preflight CORS cacheado 24 h (`Access-Control-Max-Age`).
+- **Falta probarlo en un iPhone real** después de publicar.
+
+**Formulario del cliente con la marca HomePymes**: cabecera con el logo oficial, portada
+azul con anillo de avance, pasos «Cómo funciona», tarjetas con color según estado, barra
+fija abajo en el teléfono y pie con el isotipo.
+
+**Documentación del cliente** (pestaña *Documentación de clientes*)
+- Lista de clientes con documentación: períodos, archivos, peso, abiertos y por revisar; búsqueda por nombre o RUT.
+- Expediente por cliente (`respaldoExpediente`): filtro por año, vista **por período**
+  (año → período → carpeta → documento → archivos) o **por carpeta** (carpeta → documento → períodos),
+  y búsqueda por documento o nombre de archivo.
+- **ZIP ordenado** (`POST /v1/respaldo/zip`): de un pedido, de un año o de todo el cliente.
+  Rutas `RUT_Nombre/Período/Carpeta/Documento/archivo`; si algún archivo no se pudo leer va un `FALTAN.txt`.
+
+**Recordatorios**: en *Pedidos* aparece «Para recordar hoy» con los pedidos abiertos a los
+que les falta algo obligatorio y cuyo plazo vence en 2 días o ya venció (o sin plazo y con
+más de 7 días). Botón de WhatsApp con el mensaje y el enlace listos; no se repite antes de 2 días.
+
+**Pruebas**: `backend/test/respaldo-documental-v18.test.js` (7 casos) además de los 11 de la v17.
+
+**Queda para después**: unir varias fotos en un PDF, y recordatorios automáticos por correo.

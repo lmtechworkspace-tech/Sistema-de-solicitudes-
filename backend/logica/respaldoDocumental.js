@@ -50,30 +50,35 @@ const ESTADOS = {
   ENVIADO: 'Enviado', ABIERTO: 'Abierto, sin subir', EN_CURSO: 'En curso', RECIBIDO: 'Recibido',
   OBSERVADO: 'Observado', CERRADO: 'Cerrado', ANULADO: 'Anulado', VENCIDO: 'Vencido'
 };
-const ESTADOS_ITEM = { PENDIENTE: 'Pendiente', SUBIDO: 'Subido', SIN_MOVIMIENTO: 'No tuvo', OBSERVADO: 'Observado', APROBADO: 'Aprobado' };
+const ESTADOS_ITEM = { PENDIENTE: 'Pendiente', SUBIDO: 'Subido', RESPONDIDO: 'Respondido', SIN_MOVIMIENTO: 'No tuvo', OBSERVADO: 'Observado', APROBADO: 'Aprobado' };
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-// Catálogo inicial (sale del pedido del dueño por WhatsApp, 18-12). Se siembra una vez.
+// Cómo contesta el cliente la pregunta de un documento.
+const RESPUESTAS = { '': 'Sin pregunta', SINO: 'Sí o No', MONTO: 'Monto en pesos', TEXTO: 'Texto corto' };
+// Carpetas del expediente del cliente (cada tipo cae en una).
+const GRUPOS = ['Compras y gastos', 'Ventas', 'Bancos', 'Socios', 'Activos', 'Laboral', 'Legal y municipal', 'Tributario', 'Otros'];
+
+// Catálogo inicial: [id, nombre, ayuda, pregunta, respuesta_tipo, grupo]. Se siembra una
+// vez; después lo edita el equipo en «Catálogo» (respaldo-v2.js).
 const TIPOS_BASE = [
-  ['fac', 'Facturas de compra', 'PDF o XML del SII, o fotos de las facturas del mes.', ''],
-  ['bol', 'Boletas', 'Fotos o PDF de las boletas de compras y gastos.', ''],
-  ['ser', 'Servicios básicos', 'Luz, agua, gas, internet y teléfono.', '¿Se facturan?'],
-  ['arr', 'Arriendos', 'Contrato o comprobantes de pago del arriendo.', '¿Se factura?'],
-  ['ret', 'Retiros de socios', 'Transferencias o retiros hechos por los socios.', ''],
-  ['act', 'Compra de activos fijos', 'Vehículos, maquinaria o equipos: factura y comprobante de pago.', ''],
-  ['pat', 'Patente comercial', 'La patente municipal vigente.', ''],
-  ['carr', 'Contratos de arriendo', 'El contrato firmado y sus anexos.', ''],
-  ['con', 'Contratos vigentes', 'Contratos con clientes o proveedores.', ''],
-  ['trab', 'Documentación de trabajadores', 'Contratos, anexos, finiquitos y licencias.', ''],
-  ['liq', 'Liquidaciones', 'Liquidaciones de sueldo del mes.', ''],
-  ['prev', 'Documentos de prevención', 'Reglamento interno, matrices, capacitaciones.', ''],
-  ['otr', 'Otros documentos', 'Cualquier otro gasto o movimiento relevante de la empresa.', '']
+  ['bol', 'Boletas', 'Fotos o PDF de las boletas de compras y gastos.', '', '', 'Compras y gastos'],
+  ['ser', 'Servicios básicos', 'Luz, agua, gas, internet y teléfono.', '¿Se facturan?', 'SINO', 'Compras y gastos'],
+  ['arr', 'Arriendos', 'Contrato o comprobantes de pago del arriendo.', '¿Se factura?', 'SINO', 'Compras y gastos'],
+  ['ret', 'Retiros de socios', 'Transferencias o retiros hechos por los socios. Si no tienes el respaldo, escribe el monto.', '¿Cuánto retiraron en total?', 'MONTO', 'Socios'],
+  ['act', 'Compra de activos fijos', 'Vehículos, maquinaria o equipos: factura y comprobante de pago.', '', '', 'Activos'],
+  ['pat', 'Patente comercial', 'La patente municipal vigente.', '', '', 'Legal y municipal'],
+  ['trab', 'Documentación de trabajadores', 'Contratos, anexos, finiquitos y licencias.', '', '', 'Laboral'],
+  ['prev', 'Documentos de prevención', 'Reglamento interno, matrices, capacitaciones.', '', '', 'Laboral'],
+  ['otr', 'Otros documentos', 'Cualquier otro gasto o movimiento relevante de la empresa.', '', '', 'Otros']
 ];
-// Plantillas: [tipo, obligatorio]. «Otros documentos» se agrega siempre al final.
+// v18 (pedido del equipo, 18-12): estos salen del catálogo. Se desactivan una sola vez;
+// si alguien los vuelve a activar desde «Catálogo», se respeta.
+const RETIRADOS_V18 = ['fac', 'carr', 'con', 'liq'];
+// Plantillas iniciales: [tipo, obligatorio]. «Otros documentos» se agrega siempre al final.
 const PLANTILLAS = [
-  { id: 'mensual', nombre: 'Cierre mensual', tipos: [['fac', 1], ['bol', 1], ['ser', 1], ['arr', 1], ['ret', 0], ['act', 0]] },
-  { id: 'ingreso', nombre: 'Ingreso de cliente', tipos: [['pat', 1], ['carr', 1], ['con', 0], ['trab', 0]] },
-  { id: 'activos', nombre: 'Activos y otros', tipos: [['act', 1], ['liq', 0], ['prev', 0]] }
+  { id: 'mensual', nombre: 'Cierre mensual', tipos: [['bol', 1], ['ser', 1], ['arr', 1], ['ret', 0], ['act', 0]] },
+  { id: 'ingreso', nombre: 'Ingreso de cliente', tipos: [['pat', 1], ['trab', 0]] },
+  { id: 'activos', nombre: 'Activos y laboral', tipos: [['act', 1], ['trab', 0], ['prev', 0]] }
 ];
 const TIPO_OTROS = 'RDT-otr';
 
@@ -128,17 +133,188 @@ function topeSuperado_(llave, max, ventanaMs) {
 function limpiarTopes_() { golpes_.clear(); }
 
 // --- catálogo -------------------------------------------------------------------------------
+function config_(db, clave) { const f = leer_(db, 'RD_CONFIG').find((x) => x.clave === clave); return f ? String(f.valor || '') : ''; }
+function fijarConfig_(db, clave, valor, por) {
+  const cambios = { valor: String(valor), actualizado_por: por || 'sistema', actualizado_en: ahora_() };
+  if (leer_(db, 'RD_CONFIG').some((x) => x.clave === clave)) actualizarFilaPorId_(db, 'RD_CONFIG', 'clave', clave, cambios);
+  else agregarFila_(db, 'RD_CONFIG', Object.assign({ clave }, cambios));
+}
+/** Respuesta de un tipo o ítem; lo anterior a v18 con pregunta era siempre Sí/No. */
+function respTipo_(x) {
+  const r = String((x && x.respuesta_tipo) || '');
+  if (Object.prototype.hasOwnProperty.call(RESPUESTAS, r) && r) return r;
+  return x && String(x.pregunta || '').trim() ? 'SINO' : '';
+}
+const catalogoListo_ = new WeakSet();
 function asegurarTipos_(db) {
-  const hay = new Set(leer_(db, 'RD_TIPOS').map((t) => t.tipo_id));
-  TIPOS_BASE.forEach((t, i) => {
+  if (catalogoListo_.has(db)) return;
+  const filas = leer_(db, 'RD_TIPOS');
+  const hay = new Set(filas.map((t) => t.tipo_id));
+  let orden = filas.reduce((m, t) => Math.max(m, Number(t.orden) || 0), 0);
+  TIPOS_BASE.forEach((t) => {
     if (hay.has('RDT-' + t[0])) return;
-    agregarFila_(db, 'RD_TIPOS', { tipo_id: 'RDT-' + t[0], nombre: t[1], ayuda: t[2], pregunta: t[3], orden: i + 1, activo: true, creado_por: 'sistema', fecha_creacion: ahora_() });
+    agregarFila_(db, 'RD_TIPOS', {
+      tipo_id: 'RDT-' + t[0], nombre: t[1], ayuda: t[2], pregunta: t[3], respuesta_tipo: t[4], grupo: t[5],
+      orden: ++orden, activo: true, eliminado: false, creado_por: 'sistema', fecha_creacion: ahora_()
+    });
   });
+  // v18, una sola vez: fuera los tipos que el equipo pidió quitar, monto en Retiros de
+  // socios, carpeta para cada tipo base, y las plantillas pasan a la base (editables).
+  if (config_(db, 'catalogo_v18') !== 'ok') {
+    leer_(db, 'RD_TIPOS').forEach((t) => {
+      const corto = String(t.tipo_id).replace(/^RDT-/, '');
+      const base = TIPOS_BASE.find((b) => b[0] === corto);
+      const cambios = {};
+      if (RETIRADOS_V18.indexOf(corto) !== -1) cambios.activo = false;
+      if (base) Object.assign(cambios, { ayuda: base[2], pregunta: base[3], respuesta_tipo: base[4], grupo: base[5] });
+      else if (!t.grupo) cambios.grupo = corto === 'fac' ? 'Compras y gastos' : corto === 'liq' || corto === 'trab' ? 'Laboral' : 'Otros';
+      if (Object.keys(cambios).length) actualizarFilaPorId_(db, 'RD_TIPOS', 'tipo_id', t.tipo_id, Object.assign(cambios, { actualizado_por: 'sistema', actualizado_en: ahora_() }));
+    });
+    if (!leer_(db, 'RD_PLANTILLAS').length) {
+      PLANTILLAS.forEach((pl, i) => agregarFila_(db, 'RD_PLANTILLAS', {
+        plantilla_id: 'RDP-' + pl.id, nombre: pl.nombre, tipos: JSON.stringify(pl.tipos.map((t) => ({ tipo_id: 'RDT-' + t[0], obligatorio: !!t[1] }))),
+        orden: i + 1, activo: true, eliminado: false, creado_por: 'sistema', fecha_creacion: ahora_()
+      }));
+    }
+    fijarConfig_(db, 'catalogo_v18', 'ok');
+  }
+  catalogoListo_.add(db);
 }
 function tipos_(db) {
   asegurarTipos_(db);
-  return leer_(db, 'RD_TIPOS').map((t) => ({ tipo_id: t.tipo_id, nombre: t.nombre, ayuda: t.ayuda || '', pregunta: t.pregunta || '', orden: Number(t.orden) || 99, activo: si_(t.activo) }))
-    .sort((a, b) => a.orden - b.orden);
+  return leer_(db, 'RD_TIPOS').filter((t) => !si_(t.eliminado)).map((t) => ({
+    tipo_id: t.tipo_id, nombre: t.nombre, ayuda: t.ayuda || '', pregunta: t.pregunta || '', respuesta_tipo: respTipo_(t),
+    grupo: t.grupo || 'Otros', orden: Number(t.orden) || 99, activo: si_(t.activo), fijo: t.tipo_id === TIPO_OTROS
+  })).sort((a, b) => a.orden - b.orden);
+}
+/** tipo_id → carpeta, incluidos los tipos eliminados (los pedidos viejos los usan). */
+function mapaGrupos_(db) {
+  const m = {};
+  leer_(db, 'RD_TIPOS').forEach((t) => { m[t.tipo_id] = t.grupo || 'Otros'; });
+  return m;
+}
+function plantillas_(db, conInactivas) {
+  asegurarTipos_(db);
+  const vivos = new Map(tipos_(db).filter((t) => t.activo).map((t) => [t.tipo_id, t]));
+  return leer_(db, 'RD_PLANTILLAS').filter((p) => !si_(p.eliminado) && (conInactivas || si_(p.activo))).map((p) => {
+    let tipos = [];
+    try { tipos = JSON.parse(p.tipos || '[]'); } catch (e) { tipos = []; }
+    return {
+      id: p.plantilla_id, nombre: p.nombre, orden: Number(p.orden) || 99, activo: si_(p.activo),
+      tipos: (Array.isArray(tipos) ? tipos : []).filter((t) => t && vivos.has(t.tipo_id) && t.tipo_id !== TIPO_OTROS).map((t) => ({ tipo_id: t.tipo_id, obligatorio: !!t.obligatorio }))
+    };
+  }).sort((a, b) => a.orden - b.orden);
+}
+
+// --- catálogo editable (equipo) --------------------------------------------------------------
+// Cambiar el catálogo NO cambia los pedidos ya creados: cada ítem guarda su copia del tipo.
+function registrarCatalogo_(db, ctx, accion, detalle) { registrar_(db, 'CATALOGO', ctx.email, accion, detalle); }
+function catalogo(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const uso = {};
+  leer_(db, 'RD_ITEMS').forEach((i) => { uso[i.tipo_id] = (uso[i.tipo_id] || 0) + 1; });
+  return {
+    tipos: tipos_(db).map((t) => Object.assign(t, { usos: uso[t.tipo_id] || 0 })),
+    plantillas: plantillas_(db, true), grupos: GRUPOS, respuestas: RESPUESTAS
+  };
+}
+/** data: { tipo_id?, nombre, ayuda?, pregunta?, respuesta_tipo?, grupo?, activo? } — crea o edita. */
+function guardarTipo(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  const nombre = linea_(data.nombre, 80);
+  if (nombre.length < 2) return errorValidacion('nombre', 'Escribe el nombre del documento.');
+  const respuesta = Object.prototype.hasOwnProperty.call(RESPUESTAS, String(data.respuesta_tipo || '')) ? String(data.respuesta_tipo || '') : null;
+  if (respuesta === null) return errorValidacion('respuesta_tipo', 'Tipo de respuesta no válido.');
+  const pregunta = respuesta ? linea_(data.pregunta, 120) : '';
+  if (respuesta && !pregunta) return errorValidacion('pregunta', 'Escribe la pregunta que verá el cliente.');
+  const grupo = linea_(data.grupo, 40) || 'Otros';
+  const todos = tipos_(db);
+  const actual = data.tipo_id ? todos.find((t) => t.tipo_id === String(data.tipo_id)) : null;
+  if (data.tipo_id && !actual) return errorValidacion('tipo_id', 'Ese documento ya no existe en el catálogo.');
+  const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (todos.some((t) => t !== actual && norm(t.nombre) === norm(nombre))) return errorValidacion('nombre', 'Ya hay un documento con ese nombre en el catálogo.');
+  const activo = data.activo === undefined ? true : si_(data.activo);
+  if (actual && actual.fijo && !activo) return errorValidacion('activo', '«Otros documentos» siempre está disponible.');
+  const fila = { nombre, ayuda: linea_(data.ayuda, 200), pregunta, respuesta_tipo: respuesta, grupo, activo, actualizado_por: String(ctx.email).toLowerCase(), actualizado_en: ahora_() };
+  if (actual) {
+    actualizarFilaPorId_(db, 'RD_TIPOS', 'tipo_id', actual.tipo_id, fila);
+    registrarCatalogo_(db, ctx, 'TIPO_EDITADO', actual.nombre + (actual.nombre !== nombre ? ' → ' + nombre : '') + (activo ? '' : ' (desactivado)'));
+  } else {
+    const orden = todos.reduce((m, t) => Math.max(m, t.orden), 0) + 1;
+    agregarFila_(db, 'RD_TIPOS', Object.assign(fila, { tipo_id: 'RDT-' + crypto.randomUUID().slice(0, 8), orden, eliminado: false, creado_por: String(ctx.email).toLowerCase(), fecha_creacion: ahora_() }));
+    registrarCatalogo_(db, ctx, 'TIPO_CREADO', nombre);
+  }
+  return catalogo(db, {}, ctx);
+}
+/** data: { tipo_id }. Borrado lógico; sale también de las plantillas. Los pedidos viejos no cambian. */
+function eliminarTipo(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const t = tipos_(db).find((x) => x.tipo_id === String((data && data.tipo_id) || ''));
+  if (!t) return errorValidacion('tipo_id', 'Ese documento ya no existe en el catálogo.');
+  if (t.fijo) return errorValidacion('tipo_id', '«Otros documentos» no se puede eliminar.');
+  actualizarFilaPorId_(db, 'RD_TIPOS', 'tipo_id', t.tipo_id, { eliminado: true, activo: false, actualizado_por: String(ctx.email).toLowerCase(), actualizado_en: ahora_() });
+  leer_(db, 'RD_PLANTILLAS').forEach((p) => {
+    let tipos = [];
+    try { tipos = JSON.parse(p.tipos || '[]'); } catch (e) { tipos = []; }
+    const quedan = tipos.filter((x) => x && x.tipo_id !== t.tipo_id);
+    if (quedan.length !== tipos.length) actualizarFilaPorId_(db, 'RD_PLANTILLAS', 'plantilla_id', p.plantilla_id, { tipos: JSON.stringify(quedan) });
+  });
+  registrarCatalogo_(db, ctx, 'TIPO_ELIMINADO', t.nombre);
+  return catalogo(db, {}, ctx);
+}
+/** data: { tipo_id, dir: -1 | 1 }. Sube o baja un documento en el orden en que se muestra. */
+function moverTipo(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const lista = tipos_(db);
+  const i = lista.findIndex((x) => x.tipo_id === String((data && data.tipo_id) || ''));
+  if (i === -1) return errorValidacion('tipo_id', 'Ese documento ya no existe en el catálogo.');
+  const j = i + (Number(data.dir) < 0 ? -1 : 1);
+  if (j < 0 || j >= lista.length) return catalogo(db, {}, ctx);
+  const [a, b] = [lista[i], lista[j]];
+  const oa = a.orden === b.orden ? i + 1 : a.orden, ob = a.orden === b.orden ? j + 1 : b.orden;
+  actualizarFilaPorId_(db, 'RD_TIPOS', 'tipo_id', a.tipo_id, { orden: ob });
+  actualizarFilaPorId_(db, 'RD_TIPOS', 'tipo_id', b.tipo_id, { orden: oa });
+  return catalogo(db, {}, ctx);
+}
+/** data: { plantilla_id?, nombre, tipos: [{tipo_id, obligatorio}], activo? } */
+function guardarPlantilla(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  const nombre = linea_(data.nombre, 60);
+  if (nombre.length < 2) return errorValidacion('nombre', 'Escribe el nombre de la plantilla.');
+  const vivos = new Set(tipos_(db).filter((t) => t.activo && !t.fijo).map((t) => t.tipo_id));
+  const vistos = new Set();
+  const tipos = (Array.isArray(data.tipos) ? data.tipos : []).filter((x) => {
+    const id = String((x && x.tipo_id) || '');
+    if (!vivos.has(id) || vistos.has(id)) return false;
+    vistos.add(id); return true;
+  }).map((x) => ({ tipo_id: String(x.tipo_id), obligatorio: !!x.obligatorio }));
+  if (!tipos.length) return errorValidacion('tipos', 'Marca al menos un documento para la plantilla.');
+  const todas = plantillas_(db, true);
+  const actual = data.plantilla_id ? todas.find((p) => p.id === String(data.plantilla_id)) : null;
+  if (data.plantilla_id && !actual) return errorValidacion('plantilla_id', 'Esa plantilla ya no existe.');
+  if (todas.some((p) => p !== actual && p.nombre.toLowerCase() === nombre.toLowerCase())) return errorValidacion('nombre', 'Ya hay una plantilla con ese nombre.');
+  const fila = { nombre, tipos: JSON.stringify(tipos), activo: data.activo === undefined ? true : si_(data.activo), actualizado_por: String(ctx.email).toLowerCase(), actualizado_en: ahora_() };
+  if (actual) {
+    actualizarFilaPorId_(db, 'RD_PLANTILLAS', 'plantilla_id', actual.id, fila);
+    registrarCatalogo_(db, ctx, 'PLANTILLA_EDITADA', nombre + ' · ' + tipos.length + ' documentos');
+  } else {
+    agregarFila_(db, 'RD_PLANTILLAS', Object.assign(fila, {
+      plantilla_id: 'RDP-' + crypto.randomUUID().slice(0, 8), orden: todas.reduce((m, p) => Math.max(m, p.orden), 0) + 1,
+      eliminado: false, creado_por: String(ctx.email).toLowerCase(), fecha_creacion: ahora_()
+    }));
+    registrarCatalogo_(db, ctx, 'PLANTILLA_CREADA', nombre + ' · ' + tipos.length + ' documentos');
+  }
+  return catalogo(db, {}, ctx);
+}
+function eliminarPlantilla(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const p = plantillas_(db, true).find((x) => x.id === String((data && data.plantilla_id) || ''));
+  if (!p) return errorValidacion('plantilla_id', 'Esa plantilla ya no existe.');
+  actualizarFilaPorId_(db, 'RD_PLANTILLAS', 'plantilla_id', p.id, { eliminado: true, activo: false, actualizado_por: String(ctx.email).toLowerCase(), actualizado_en: ahora_() });
+  registrarCatalogo_(db, ctx, 'PLANTILLA_ELIMINADA', p.nombre);
+  return catalogo(db, {}, ctx);
 }
 
 // --- clientes (maestro) ---------------------------------------------------------------------
@@ -182,6 +358,9 @@ function estadoItem_(item, archivos) {
   if (String(item.observacion || '').trim() || suyos.some((a) => a.revision === 'OBSERVADO')) return 'OBSERVADO';
   if (suyos.length) return suyos.every((a) => a.revision === 'APROBADO') ? 'APROBADO' : 'SUBIDO';
   if (si_(item.sin_movimiento)) return 'SIN_MOVIMIENTO';
+  // Un monto o un texto contestado basta (p. ej. «Retiros de socios: $1.200.000» sin comprobante).
+  const rt = respTipo_(item);
+  if ((rt === 'MONTO' || rt === 'TEXTO') && String(item.respuesta || '').trim()) return 'RESPONDIDO';
   return 'PENDIENTE';
 }
 function recalcularItems_(db, pedidoId) {
@@ -221,6 +400,7 @@ function resumenPedido_(p, items, archivos, miEmail) {
   const av = avance_(items);
   return {
     pedido_id: p.pedido_id, folio: p.folio, cliente_id: p.cliente_id, cliente_nombre: p.cliente_nombre, cliente_rut: p.cliente_rut,
+    cliente_clave: claveCliente_(p), cliente_telefono: p.cliente_telefono || '', ultimo_recordatorio: p.ultimo_recordatorio || '',
     periodo: p.periodo, periodo_txt: p.periodo_txt, estado: e, estado_txt: ESTADOS[e] || e, fuera_base: si_(p.cliente_fuera_base),
     listos: av.listos, total: av.total, faltan_obligatorios: av.faltan_obligatorios,
     por_revisar: archivos.filter((a) => !a.revision).length, archivos: archivos.length,
@@ -242,11 +422,19 @@ function datos(db, data, ctx) {
   const pedidos = leer_(db, 'RD_PEDIDOS')
     .map((p) => resumenPedido_(p, itemsPor.get(p.pedido_id) || [], archPor.get(p.pedido_id) || [], ctx.email))
     .sort((a, b) => String(b.ultima_actividad).localeCompare(String(a.ultima_actividad)));
+  const filas = leer_(db, 'RD_PEDIDOS');
+  const recordar = new Set(paraRecordar_(filas, itemsPor, archPor));
+  const porId = new Map(filas.map((f) => [f.pedido_id, f]));
+  pedidos.forEach((p) => {
+    p.recordar = recordar.has(p.pedido_id);
+    if (p.recordar) p.enlace = enlace_(porId.get(p.pedido_id).token); // para el mensaje de WhatsApp
+  });
   const vivos = pedidos.filter((p) => p.estado !== 'ANULADO');
   const mesActual = hoy_().slice(0, 7);
   return {
     tipos: tipos_(db).filter((t) => t.activo),
-    plantillas: PLANTILLAS.map((pl) => ({ id: pl.id, nombre: pl.nombre, tipos: pl.tipos.map((t) => ({ tipo_id: 'RDT-' + t[0], obligatorio: !!t[1] })) })),
+    plantillas: plantillas_(db),
+    grupos: GRUPOS,
     clientes: clientesVigentes_(db),
     pedidos,
     indicadores: {
@@ -254,9 +442,11 @@ function datos(db, data, ctx) {
       esperando: vivos.filter((p) => ['ENVIADO', 'ABIERTO', 'EN_CURSO', 'OBSERVADO'].indexOf(p.estado) !== -1).length,
       vencidos: vivos.filter((p) => p.estado === 'VENCIDO').length,
       fuera_base: vivos.filter((p) => p.fuera_base).length,
+      recordar: vivos.filter((p) => p.recordar).length,
       cerrados_mes: vivos.filter((p) => p.estado === 'CERRADO' && String(p.periodo) === mesAnterior_(mesActual)).length,
       total_mes: vivos.filter((p) => String(p.periodo) === mesAnterior_(mesActual)).length
     },
+    clientes_exp: resumenClientes_(filas, itemsPor, archPor),
     mes_sugerido: mesAnterior_(mesActual), estados: ESTADOS
   };
 }
@@ -275,6 +465,7 @@ function pedido(db, data, ctx) {
 function detalle_(db, p, ctx) {
   const { items, archivos } = recalcularItems_(db, p.pedido_id);
   const nombres = nombres_(db);
+  const grupos = mapaGrupos_(db);
   const registro = leer_(db, 'RD_REGISTRO').filter((r) => r.pedido_id === p.pedido_id)
     .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 80)
     .map((r) => ({ timestamp: r.timestamp, actor: r.actor === 'CLIENTE' ? 'Cliente' : (nombres[String(r.actor).toLowerCase()] || r.actor), accion: r.accion, detalle: r.detalle, dispositivo: r.dispositivo }));
@@ -284,6 +475,7 @@ function detalle_(db, p, ctx) {
     envios: Number(p.envios) || 0, enlace: p.estado === 'ANULADO' ? '' : enlace_(p.token), abierto: abierto_(p),
     items: items.map((i) => ({
       item_id: i.item_id, tipo_id: i.tipo_id, nombre: i.nombre, ayuda: i.ayuda || '', pregunta: i.pregunta || '', obligatorio: si_(i.obligatorio),
+      respuesta_tipo: respTipo_(i), grupo: i.grupo || grupos[i.tipo_id] || 'Otros',
       estado: i.estado, estado_txt: ESTADOS_ITEM[i.estado] || i.estado, sin_movimiento: si_(i.sin_movimiento), respuesta: i.respuesta || '',
       nota_cliente: i.nota_cliente || '', observacion: i.observacion || '',
       archivos: archivos.filter((a) => a.item_id === i.item_id).sort((a, b) => String(a.subido_en).localeCompare(String(b.subido_en))).map((a) => ({
@@ -364,6 +556,7 @@ function crearPedido(db, data, ctx) {
     const t = catalogo.get(String(x.tipo_id));
     agregarFila_(db, 'RD_ITEMS', {
       item_id: crypto.randomUUID(), pedido_id: p.pedido_id, tipo_id: t.tipo_id, nombre: t.nombre, ayuda: t.ayuda, pregunta: t.pregunta,
+      respuesta_tipo: t.respuesta_tipo, grupo: t.grupo,
       obligatorio: !!x.obligatorio && t.tipo_id !== TIPO_OTROS, orden: i + 1, estado: 'PENDIENTE', sin_movimiento: false, respuesta: '',
       nota_cliente: '', observacion: '', revisado_por: '', fecha_revision: ''
     });
@@ -654,7 +847,7 @@ function vistaPublica_(db, p) {
     max_archivo_mb: MAX_ARCHIVO / 1048576,
     items: items.map((i) => ({
       item_id: i.item_id, nombre: i.nombre, ayuda: i.ayuda || '', pregunta: i.pregunta || '', obligatorio: si_(i.obligatorio),
-      estado: i.estado, sin_movimiento: si_(i.sin_movimiento), respuesta: i.respuesta || '', nota_cliente: i.nota_cliente || '',
+      respuesta_tipo: respTipo_(i), estado: i.estado, sin_movimiento: si_(i.sin_movimiento), respuesta: i.respuesta || '', nota_cliente: i.nota_cliente || '',
       observacion: i.observacion || '', es_otros: i.tipo_id === TIPO_OTROS,
       archivos: archivos.filter((a) => a.item_id === i.item_id).sort((a, b) => String(a.subido_en).localeCompare(String(b.subido_en))).map((a) => ({
         archivo_id: a.archivo_id, nombre: a.nombre_original, bytes: Number(a.bytes) || 0, revision: a.revision || '',
@@ -697,8 +890,14 @@ function publicoMarcar(db, data, meta) {
     if (sm) cambios.observacion = '';
   }
   if (data.respuesta !== undefined) {
-    if (!i.pregunta) return errorValidacion('respuesta', 'Este documento no tiene pregunta.');
-    cambios.respuesta = data.respuesta === 'SI' || data.respuesta === 'NO' ? data.respuesta : '';
+    const rt = respTipo_(i);
+    if (!rt) return errorValidacion('respuesta', 'Este documento no tiene pregunta.');
+    if (rt === 'SINO') cambios.respuesta = data.respuesta === 'SI' || data.respuesta === 'NO' ? data.respuesta : '';
+    else if (rt === 'MONTO') {
+      const dig = String(data.respuesta == null ? '' : data.respuesta).split(/[,]/)[0].replace(/\D/g, '');
+      if (dig.length > 13) return errorValidacion('respuesta', 'Ese monto es demasiado grande. Revísalo.');
+      cambios.respuesta = dig ? String(Number(dig)) : '';
+    } else cambios.respuesta = linea_(data.respuesta, 200);
   }
   if (data.nota !== undefined) cambios.nota_cliente = txt_(data.nota, 500);
   if (!Object.keys(cambios).length) return vistaPublica_(db, p);
@@ -829,9 +1028,195 @@ async function servirArchivo(db, archivoId, llave) {
   return { buffer: Buffer.from(d.contenido_base64, 'base64'), mime: a.mime || d.content_type, nombre: a.nombre_ordenado || a.nombre_original || 'archivo' };
 }
 
+// --- expediente del cliente (equipo) ---------------------------------------------------------
+// Todo lo que un cliente ha mandado, ordenado: año → período → carpeta → documento. La llave
+// de un cliente de la base es su cliente_id; la de uno «fuera de la base», su RUT o su nombre.
+function claveCliente_(p) {
+  if (p.cliente_id) return 'id:' + p.cliente_id;
+  const M = maestro_();
+  return 'fb:' + (p.cliente_rut ? M.rutNorm_(p.cliente_rut) : slug_(M.nombreNorm_(p.cliente_nombre)).toLowerCase());
+}
+function ordenPeriodo_(p) { return /^\d{4}-\d{2}$/.test(p.periodo) ? p.periodo : String(p.fecha_creacion || '').slice(0, 7); }
+function anioDe_(p) { return ordenPeriodo_(p).slice(0, 4); }
+function cuenta_(p, archPor) { return p.estado !== 'ANULADO' || (archPor.get(p.pedido_id) || []).length > 0; }
+
+function resumenClientes_(filas, itemsPor, archPor) {
+  const m = new Map();
+  filas.filter((p) => cuenta_(p, archPor)).sort((a, b) => String(a.fecha_creacion).localeCompare(String(b.fecha_creacion))).forEach((p) => {
+    const k = claveCliente_(p);
+    const e = m.get(k) || { clave: k, nombre: '', rut: '', fuera_base: false, pedidos: 0, abiertos: 0, archivos: 0, bytes: 0, por_revisar: 0, ultimo_periodo: '', ultimo_periodo_txt: '', ultima_actividad: '', anios: [] };
+    const arch = archPor.get(p.pedido_id) || [];
+    e.nombre = p.cliente_nombre; e.rut = p.cliente_rut || e.rut; e.fuera_base = si_(p.cliente_fuera_base);
+    e.pedidos++; if (abierto_(p)) e.abiertos++;
+    e.archivos += arch.length; e.bytes += arch.reduce((s, a) => s + (Number(a.bytes) || 0), 0);
+    if (p.estado !== 'CERRADO' && p.estado !== 'ANULADO') e.por_revisar += arch.filter((a) => !a.revision).length;
+    if (ordenPeriodo_(p) >= (e.ultimo_orden || '')) { e.ultimo_orden = ordenPeriodo_(p); e.ultimo_periodo = p.periodo; e.ultimo_periodo_txt = p.periodo_txt; }
+    const act = p.ultima_actividad || p.fecha_creacion || '';
+    if (act > e.ultima_actividad) e.ultima_actividad = act;
+    const anio = anioDe_(p);
+    if (anio && e.anios.indexOf(anio) === -1) e.anios.push(anio);
+    m.set(k, e);
+  });
+  return Array.from(m.values()).map((e) => { delete e.ultimo_orden; e.anios.sort().reverse(); return e; })
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/** data: { clave }. El expediente completo de un cliente. */
+function expediente(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const clave = String((data && data.clave) || '');
+  const archTodos = leer_(db, 'RD_ARCHIVOS').filter((a) => !si_(a.eliminado));
+  const archPor = new Map();
+  archTodos.forEach((a) => { if (!archPor.has(a.pedido_id)) archPor.set(a.pedido_id, []); archPor.get(a.pedido_id).push(a); });
+  const pedidos = leer_(db, 'RD_PEDIDOS').filter((p) => claveCliente_(p) === clave && cuenta_(p, archPor))
+    .sort((a, b) => ordenPeriodo_(b).localeCompare(ordenPeriodo_(a)) || String(b.fecha_creacion).localeCompare(String(a.fecha_creacion)));
+  if (!pedidos.length) return errorValidacion('clave', 'Ese cliente no tiene documentos en Respaldo documental.');
+  const grupos = mapaGrupos_(db);
+  const itemsPor = new Map();
+  leer_(db, 'RD_ITEMS').forEach((i) => { if (!itemsPor.has(i.pedido_id)) itemsPor.set(i.pedido_id, []); itemsPor.get(i.pedido_id).push(i); });
+  const ultimo = pedidos.slice().sort((a, b) => String(b.fecha_creacion).localeCompare(String(a.fecha_creacion)))[0];
+  const periodos = pedidos.map((p) => {
+    const arch = archPor.get(p.pedido_id) || [];
+    const items = (itemsPor.get(p.pedido_id) || []).sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0));
+    const e = estadoEfectivo_(p);
+    return {
+      pedido_id: p.pedido_id, folio: p.folio, periodo: p.periodo, periodo_txt: p.periodo_txt, anio: anioDe_(p), orden: ordenPeriodo_(p),
+      estado: e, estado_txt: ESTADOS[e] || e, fecha_creacion: p.fecha_creacion, enviado_en: p.enviado_en || '', comentario: p.comentario || '',
+      remitente_nombre: p.remitente_nombre || '', listos: items.filter(listo_).length, total: items.length,
+      items: items.map((i) => ({
+        item_id: i.item_id, tipo_id: i.tipo_id, nombre: i.nombre, grupo: i.grupo || grupos[i.tipo_id] || 'Otros', estado: i.estado,
+        estado_txt: ESTADOS_ITEM[i.estado] || i.estado, obligatorio: si_(i.obligatorio), sin_movimiento: si_(i.sin_movimiento),
+        pregunta: i.pregunta || '', respuesta: i.respuesta || '', respuesta_tipo: respTipo_(i), nota_cliente: i.nota_cliente || '',
+        archivos: arch.filter((a) => a.item_id === i.item_id).sort((a, b) => String(a.subido_en).localeCompare(String(b.subido_en))).map((a) => ({
+          archivo_id: a.archivo_id, nombre_ordenado: a.nombre_ordenado, nombre_original: a.nombre_original, mime: a.mime,
+          bytes: Number(a.bytes) || 0, subido_en: a.subido_en, revision: a.revision || '', observacion: a.observacion || '', url: urlArchivo_(a)
+        }))
+      }))
+    };
+  });
+  const todos = periodos.reduce((l, p) => l.concat(...p.items.map((i) => i.archivos)), []);
+  return {
+    cliente: {
+      clave, nombre: ultimo.cliente_nombre, rut: ultimo.cliente_rut || '', correo: ultimo.cliente_correo || '', telefono: ultimo.cliente_telefono || '',
+      fuera_base: si_(ultimo.cliente_fuera_base), cliente_id: ultimo.cliente_id || ''
+    },
+    periodos,
+    totales: {
+      pedidos: periodos.length, archivos: todos.length, bytes: todos.reduce((s, a) => s + a.bytes, 0),
+      por_revisar: periodos.filter((p) => p.estado !== 'CERRADO' && p.estado !== 'ANULADO').reduce((s, p) => s + p.items.reduce((t, i) => t + i.archivos.filter((a) => !a.revision).length, 0), 0),
+      anios: periodos.map((p) => p.anio).filter((a, i, l) => a && l.indexOf(a) === i)
+    },
+    grupos: GRUPOS
+  };
+}
+
+// --- descarga en ZIP (equipo) ------------------------------------------------------------------
+// ZIP «guardado» (sin comprimir: fotos y PDF ya vienen comprimidos), con nombres UTF-8 y
+// carpetas ordenadas: <RUT_Cliente>/<período>/<carpeta>/<documento>/<archivo>.
+const MAX_ZIP_BYTES = 400 * 1024 * 1024;
+const CRC_TABLA_ = (() => {
+  const t = new Int32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c; }
+  return t;
+})();
+function crc32_(buf) { let c = -1; for (let i = 0; i < buf.length; i++) c = CRC_TABLA_[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+function horaDos_(d) {
+  const f = d instanceof Date && !isNaN(d) ? d : new Date();
+  const anio = Math.max(1980, f.getFullYear());
+  return { hora: (f.getHours() << 11) | (f.getMinutes() << 5) | Math.floor(f.getSeconds() / 2), dia: ((anio - 1980) << 9) | ((f.getMonth() + 1) << 5) | f.getDate() };
+}
+function crearZip_(entradas) {
+  const partes = [], central = [];
+  let off = 0;
+  entradas.forEach((e) => {
+    const nombre = Buffer.from(e.nombre, 'utf8'), len = e.buffer.length, crc = crc32_(e.buffer), t = horaDos_(e.fecha);
+    const loc = Buffer.alloc(30);
+    loc.writeUInt32LE(0x04034b50, 0); loc.writeUInt16LE(20, 4); loc.writeUInt16LE(0x0800, 6); loc.writeUInt16LE(0, 8);
+    loc.writeUInt16LE(t.hora, 10); loc.writeUInt16LE(t.dia, 12); loc.writeUInt32LE(crc, 14); loc.writeUInt32LE(len, 18); loc.writeUInt32LE(len, 22);
+    loc.writeUInt16LE(nombre.length, 26); loc.writeUInt16LE(0, 28);
+    partes.push(loc, nombre, e.buffer);
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(20, 4); cen.writeUInt16LE(20, 6); cen.writeUInt16LE(0x0800, 8); cen.writeUInt16LE(0, 10);
+    cen.writeUInt16LE(t.hora, 12); cen.writeUInt16LE(t.dia, 14); cen.writeUInt32LE(crc, 16); cen.writeUInt32LE(len, 20); cen.writeUInt32LE(len, 24);
+    cen.writeUInt16LE(nombre.length, 28); cen.writeUInt32LE(off, 42);
+    central.push(cen, nombre);
+    off += 30 + nombre.length + len;
+  });
+  const tam = central.reduce((s, b) => s + b.length, 0);
+  const fin = Buffer.alloc(22);
+  fin.writeUInt32LE(0x06054b50, 0); fin.writeUInt16LE(entradas.length, 8); fin.writeUInt16LE(entradas.length, 10);
+  fin.writeUInt32LE(tam, 12); fin.writeUInt32LE(off, 16);
+  return Buffer.concat(partes.concat(central, [fin]));
+}
+/** data: { pedido_id } | { clave, anio? }. → { buffer, nombre } o error. */
+async function armarZip(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  let pedidos;
+  if (data.pedido_id) {
+    const p = pedidoPorId_(db, data.pedido_id);
+    if (!p) return errorValidacion('pedido_id', 'Ese pedido no existe.');
+    pedidos = [p];
+  } else if (data.clave) {
+    pedidos = leer_(db, 'RD_PEDIDOS').filter((p) => claveCliente_(p) === String(data.clave) && (!data.anio || anioDe_(p) === String(data.anio)));
+  } else return errorValidacion('pedido_id', 'Indica qué descargar.');
+  const archivos = [];
+  pedidos.forEach((p) => archivosDe_(db, p.pedido_id).forEach((a) => archivos.push({ a, p })));
+  if (!archivos.length) return errorValidacion('pedido_id', 'No hay archivos para descargar.');
+  const total = archivos.reduce((s, x) => s + (Number(x.a.bytes) || 0), 0);
+  if (total > MAX_ZIP_BYTES) return errorValidacion('pedido_id', 'Son más de ' + (MAX_ZIP_BYTES / 1048576) + ' MB. Descarga por año o por pedido.');
+  const items = new Map(leer_(db, 'RD_ITEMS').map((i) => [i.item_id, i]));
+  const grupos = mapaGrupos_(db);
+  const cli = pedidos[0];
+  const raiz = [cli.cliente_rut ? String(cli.cliente_rut).replace(/\./g, '') : '', slug_(cli.cliente_nombre)].filter(Boolean).join('_');
+  const usados = new Set(), entradas = [], faltan = [];
+  for (const x of archivos) {
+    const d = await Almacenamiento.descargarArchivo_(claveR2_(x.p, x.a.archivo_id));
+    if (!d || !d.ok) { faltan.push(x.p.periodo_txt + ' · ' + x.a.nombre_original); continue; }
+    const it = items.get(x.a.item_id) || {};
+    let ruta = raiz + '/' + periodoClave_(x.p) + '/' + slug_(it.grupo || grupos[it.tipo_id] || 'Otros') + '/' + slug_(it.nombre || 'Documentos') + '/' + nombreSeguro_(x.a.nombre_ordenado || x.a.nombre_original);
+    for (let n = 2; usados.has(ruta); n++) ruta = ruta.replace(/(\.[^./]+)?$/, (m) => '-' + n + m);
+    usados.add(ruta);
+    entradas.push({ nombre: ruta, buffer: Buffer.from(d.contenido_base64, 'base64'), fecha: new Date(x.a.subido_en) });
+  }
+  if (!entradas.length) return errorValidacion('pedido_id', 'No se pudieron leer los archivos. Intenta de nuevo en un rato.');
+  if (faltan.length) entradas.push({ nombre: raiz + '/FALTAN.txt', buffer: Buffer.from('No se pudieron incluir:\r\n' + faltan.join('\r\n'), 'utf8'), fecha: new Date() });
+  pedidos.forEach((p) => registrar_(db, p.pedido_id, ctx.email, 'ZIP_DESCARGADO', entradas.length + ' archivos'));
+  const sufijo = data.pedido_id ? '_' + periodoClave_(cli) : data.anio ? '_' + data.anio : '';
+  return { buffer: crearZip_(entradas), nombre: (raiz || 'respaldo') + sufijo + '.zip' };
+}
+
+// --- recordatorios (equipo) ---------------------------------------------------------------------
+// «Para recordar hoy»: pedidos abiertos a los que les falta algo obligatorio y cuyo plazo está
+// encima o pasó (o que llevan una semana sin respuesta). Sin API de WhatsApp: el equipo abre el
+// chat con el mensaje listo y aquí queda anotado, para no recordar dos veces el mismo día.
+function paraRecordar_(filas, itemsPor, archPor) {
+  const hoy = hoy_();
+  const en2 = new Date(Date.parse(hoy + 'T12:00:00Z') + 2 * 864e5).toISOString().slice(0, 10);
+  return filas.filter((p) => {
+    if (!abierto_(p)) return false;
+    const items = itemsPor.get(p.pedido_id) || [];
+    const faltan = items.filter((i) => si_(i.obligatorio) && !listo_(i));
+    if (!faltan.length) return false;
+    if (p.ultimo_recordatorio && String(p.ultimo_recordatorio).slice(0, 10) >= new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10)) return false;
+    if (p.fecha_limite) return p.fecha_limite <= en2;
+    return !p.enviado_en && Date.parse(p.fecha_creacion) < Date.now() - 7 * 864e5;
+  }).map((p) => p.pedido_id);
+}
+/** data: { pedido_id }. Anota que se le recordó al cliente (WhatsApp lo abre el navegador). */
+function anotarRecordatorio(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const p = pedidoPorId_(db, data && data.pedido_id);
+  if (!p) return errorValidacion('pedido_id', 'Ese pedido no existe.');
+  tocar_(db, p, { ultimo_recordatorio: ahora_() });
+  registrar_(db, p.pedido_id, ctx.email, 'RECORDATORIO', String((data && data.canal) || 'WhatsApp'));
+  return { ok: true };
+}
+
 module.exports = {
   MODULO, MAX_ARCHIVO, ESTADOS, PLANTILLAS, TIPO_OTROS,
   datos, pedido, crearPedido, editarCliente, revisarArchivo, revisarItem, moverArchivo, gestionarPedido, enviarCorreo,
+  catalogo, guardarTipo, eliminarTipo, moverTipo, guardarPlantilla, eliminarPlantilla, expediente, armarZip, anotarRecordatorio, crearZip_,
   publicoVer, publicoMarcar, publicoQuitar, publicoEnviar, publicoSubir, servirArchivo,
   detectarTipo_, puede_, limpiarTopes_, periodoTxt_
 };
