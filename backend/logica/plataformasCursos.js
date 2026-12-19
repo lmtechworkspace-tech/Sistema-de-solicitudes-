@@ -762,7 +762,7 @@ module.exports = {
   getMiFormacionPlat, getMatrizFormacionPlat, getDetalleFormacionPlat, empezarModuloPlat, responderModuloPlat,
   asignarPlataformaPlat, declararNivelPlat, guardarPracticaPlat, comentarFormacionPlat, confirmarNivelPlat, descargarCertificadoPlat,
   getCursosPlat, guardarCursoPlat, guardarModuloPlat, guardarPreguntaPlat,
-  nivelEn_, requiereRevision_, puedeRevisar_, notasParaPractica_, sembrar_,
+  nivelEn_, requiereRevision_, puedeRevisar_, notasParaPractica_, sembrar_, cache_, estadoModulo_,
   COLORES, NOTA_HAB, PEDIDOS_HAB,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

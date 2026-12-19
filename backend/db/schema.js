@@ -602,6 +602,20 @@ const COLUMNAS = {
   PLAT_PRACTICA_EVAL: ['eval_id', 'usuario_email', 'plataforma', 'criterios', 'comentario', 'fecha', 'evaluado_por'],
   PLAT_FORMACION_HIST: ['hist_id', 'usuario_email', 'plataforma', 'fecha', 'accion', 'texto', 'por_email', 'por_nombre'],
   PLAT_IMPORTACIONES: ['importacion_id', 'fuente', 'fecha', 'usuario_email', 'leidos', 'nuevos', 'actualizados', 'archivo'],
+  // Departamento de Plataformas (19-12-2026, logica/deptoPlataformas.js): solo lo que el Intranet RLD
+  // no cubre. Capacitaciones a clientes, soporte, tickets y empresas se registran en el Intranet.
+  DP_PLATAFORMAS: ['plataforma_id', 'nombre', 'descripcion', 'turno', 'orden', 'responsable', 'jefaturas', 'paso', 'paso_en',
+    'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por'],
+  DP_ENTREGAS: ['entrega_id', 'plataforma_id', 'titulo', 'responsable', 'plazo', 'enlace', 'nota', 'estado', 'subida_en', 'subida_por',
+    'recibida_en', 'recibida_por', 'orden', 'activo', 'creado_en', 'creado_por'],
+  DP_PROCEDIMIENTOS: ['proc_id', 'plataforma_id', 'titulo', 'resumen', 'contenido', 'estado', 'autor_email', 'aprobado_en', 'aprobado_por',
+    'activo', 'creado_en', 'actualizado_en', 'actualizado_por'],
+  DP_TAREAS: ['tarea_id', 'usuario_email', 'plataforma_id', 'titulo', 'fecha', 'hecha', 'hecha_en', 'activo', 'creado_en', 'creado_por'],
+  DP_BITACORA: ['bit_id', 'usuario_email', 'fecha', 'plataforma_id', 'texto', 'estado', 'comentario', 'revisada_en', 'revisada_por', 'activo', 'creado_en'],
+  DP_AVANCE: ['avance_id', 'plataforma_id', 'modulo_id', 'usuario_email', 'fecha', 'por_email'],
+  DP_NOTAS: ['nota_id', 'usuario_email', 'nota', 'comentario', 'fecha', 'por_email'],
+  DP_MIGRACION: ['mig_id', 'cliente_id', 'partes', 'encargado_email', 'nota', 'actualizado_en', 'actualizado_por'],
+  DP_HIST: ['hist_id', 'fecha', 'usuario_email', 'plataforma_id', 'accion', 'texto'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
   SGC_PERSONA_DOCUMENTOS: [
     'doc_id', 'persona_id', 'tipo', 'nombre',

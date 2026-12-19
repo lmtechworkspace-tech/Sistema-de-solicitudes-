@@ -155,17 +155,19 @@
   // Una pestaña por pregunta. Lo que antes era una pantalla aparte ahora es una vista
   // dentro de su pestaña (Clientes: Traspaso / Módulos / Cruce de listas). Lo personal
   // (Mi formación) y la administración (Configuración) quedan fuera de las pestañas.
+  // 19-12-2026: la Biblioteca vuelve a ser solo la Biblioteca (videos para todo el grupo). Lo del
+  // departamento se fue a su módulo (depto-plataformas-v2.js); pedidos, capacitaciones a clientes y
+  // soporte se registran en el Intranet RLD. «Por plataforma» queda aquí: es donde el equipo rinde
+  // las pruebas de su ruta.
   var AREAS = [
-    { id: 'pedidos', nombre: 'Pedidos', icono: 'bandeja', descripcion: 'Lo que se le pide al departamento', vistas: [['midia', 'Mi día'], ['bandejaped', 'Bandeja'], ['nuevopedido', 'Nuevo pedido'], ['mispedidos', 'Mis pedidos']] },
-    { id: 'resumen', nombre: 'Resumen', icono: 'calendario', descripcion: 'Lo que toca hoy y el avance a la meta', vistas: [['hoyplat', 'Hoy'], ['reporteplat', 'Reporte del mes']] },
-    { id: 'clientesplat', nombre: 'Clientes', icono: 'empresa', descripcion: 'En qué va cada cliente', vistas: [['plataformas', 'Traspaso'], ['checklist', 'Módulos'], ['cruce', 'Cruce de listas']] },
-    { id: 'capacitaciones', nombre: 'Capacitaciones', icono: 'equipo', descripcion: 'Qué capacitaciones hay y quién asistió', vistas: [['capacitaciones', 'Capacitaciones']] },
-    { id: 'soporte', nombre: 'Soporte', icono: 'comentario', descripcion: 'Qué consultas faltan por responder', vistas: [['soporte', 'Soporte']] },
     { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Qué le envío a este cliente', vistas: [['clientes', 'Para clientes'], ['interno', 'Material interno'], ['queenvio', '¿Qué envío?'], ['envios', 'Mis envíos'], ['porrevisar', 'Por revisar']] },
-    { id: 'equipo', nombre: 'Equipo', icono: 'medalla', descripcion: 'Cómo va la formación del equipo', vistas: [['matrizform', 'Por plataforma'], ['equipoform', 'Formación del equipo'], ['practicantes', 'Practicantes'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones']] },
     { id: 'miformacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción y tus certificados', propia: true, vistas: [['induccion', 'Mi inducción'], ['formplat', 'Por plataforma'], ['certificados', 'Mis capacitaciones']] },
-    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['tipospedido', 'Tipos y plazos'], ['cursosplat', 'Cursos'], ['catalogo', 'Catálogo'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['catalogo', 'Catálogo'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
   ];
+  // Las pantallas que eran del departamento: quien entra por un link viejo va al módulo nuevo.
+  var AL_DEPTO = { hoyplat: 'inicio', reporteplat: 'inicio', midia: 'equipo', bandejaped: 'inicio', nuevopedido: 'inicio', mispedidos: 'inicio', tipospedido: 'ajustes',
+    plataformas: 'migracion', checklist: 'migracion', cruce: 'migracion', capacitaciones: 'inicio', soporte: 'inicio',
+    matrizform: 'equipo', equipoform: 'equipo', practicantes: 'equipo', cursosplat: 'plataformas' };
   // «Por revisar»: quien administra, los revisores y quien tiene un video suyo observado.
   function veRevision() { var r = datos_ && datos_.revision; return admin() || !!(r && (r.soy_revisor || r.observadas)); }
   function pendRevision() { var r = datos_ && datos_.revision; return r ? (r.pendientes || 0) + (r.observadas || 0) : 0; }
@@ -182,7 +184,7 @@
       // 2026-12-08: la Biblioteca pasa a ser el módulo del Departamento de Plataformas.
       // 2026-12-09: el árbol sigue las mismas áreas que las pestañas de la página.
       // E5 (17-12-2026): el módulo se llama «Clientes y plataformas».
-      nombre: 'Clientes y plataformas',
+      nombre: 'Biblioteca',
       submodulos: AREAS.map(function (a) {
         return { id: a.id, nombre: a.nombre, icono: a.icono, descripcion: a.descripcion, plano: a.vistas.length === 1 ? true : false,
           items: a.vistas.map(function (v) {
@@ -208,7 +210,7 @@
     if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
     // v4 (2026-12-09): las pestañas y vistas viven en la barra lateral (tres niveles);
     // la página solo dice dónde estás: «Plataformas · Clientes» y el nombre de la pantalla.
-    var modulo = vePlat() || esPed(vista_) ? 'Clientes y plataformas' : 'Material';
+    var modulo = 'Biblioteca';
     var vs = vistasDe(area);
     var nombre = vs.length > 1 ? (vs.filter(function (x) { return x[0] === vista_; })[0] || [0, v.titulo])[1] : area.nombre;
     var migas = modulo + (vs.length > 1 && area.nombre !== modulo ? ' · ' + area.nombre : '');
@@ -301,11 +303,8 @@
       if (SOLO_ADMIN.indexOf(vista_) !== -1 && !admin()) vista_ = 'clientes';
       if (vista_ === 'porrevisar' && !veRevision()) vista_ = 'clientes';
       if (soloEquipo(vista_) && !vePlat()) { vista_ = 'clientes'; r.length = 1; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_); }
-      // Al entrar al módulo sin una vista pedida, el equipo de Plataformas parte en «Hoy».
-      if (porDefecto_) {
-        porDefecto_ = false;
-        if (vePlat() && vista_ === 'clientes') { vista_ = 'midia'; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_); mostrarVista(); return; }
-      }
+      // 19-12-2026: todos parten en «Para clientes»; el día del departamento está en su módulo.
+      porDefecto_ = false;
       if (r[1]) guardarExtra(vista_, r[1]);
       pintar(!!silencioso);
     });
@@ -1861,6 +1860,7 @@
 
   function irA(v) {
     if (v === 'explorar') v = 'clientes'; // la ruta antigua
+    if (AL_DEPTO[v]) { if (window.SigsoShell && SigsoShell.irAItem) { SigsoShell.irAItem('depto_plataformas', AL_DEPTO[v]); return; } v = 'clientes'; }
     if (pendiente_ && pendiente_.vista !== v) pendiente_ = null; // se fue a otra parte: la acción pendiente ya no corresponde
     vista_ = VISTAS[v] ? v : 'clientes';
     if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'clientes';

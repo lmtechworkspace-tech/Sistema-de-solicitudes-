@@ -1,0 +1,75 @@
+/* Departamento de Plataformas (19-12-2026, depto-plataformas-v2.js). */
+.dp .dp-sub { font-size: .875rem; max-width: 760px; line-height: 1.5; }
+.dp .dp-dos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: var(--sx-e-4); align-items: start; }
+@media (max-width: 960px) { .dp .dp-dos { grid-template-columns: 1fr; } }
+.dp .dp-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: var(--sx-e-4); }
+
+/* Pasos del traspaso */
+.dp .dp-pasos { display: inline-flex; gap: 4px; min-width: 120px; flex: 1 1 140px; }
+.dp .dp-paso { flex: 1; height: 8px; border-radius: 4px; background: var(--sx-borde-suave); }
+.dp .dp-paso--listo { background: var(--sx-ok); }
+.dp .dp-paso--actual { background: var(--sx-primario); }
+.dp .dp-lista-plat { display: flex; flex-direction: column; gap: 8px; }
+.dp .dp-fila-plat {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; width: 100%; text-align: left; cursor: pointer;
+  padding: 10px 12px; border-radius: var(--sx-radio); border: 1px solid var(--sx-borde-suave); background: var(--sx-superficie-2);
+  font: inherit; color: var(--sx-texto);
+}
+.dp .dp-fila-plat:hover { background: var(--sx-superficie-hover); }
+.dp .dp-fila-plat__n { font-weight: 600; flex: 1 1 160px; }
+.dp .dp-pasos-grandes { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.dp .dp-pg { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: var(--sx-radio); border: 1px solid var(--sx-borde-suave); background: var(--sx-superficie); font-size: .875rem; color: var(--sx-texto-2); }
+.dp .dp-pg--listo { background: var(--sx-ok-suave, rgba(16, 128, 80, .1)); border-color: transparent; color: var(--sx-texto); }
+.dp .dp-pg--actual { background: var(--sx-primario); border-color: transparent; color: var(--sx-sobre-primario, #fff); }
+.dp .dp-pg__n, .dp .dp-pg__sub { font-size: .75rem; line-height: 1.4; }
+
+/* Tarjetas */
+.dp .dp-tarjeta, .dp .dp-proc { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; cursor: pointer; font: inherit; color: var(--sx-texto); width: 100%; }
+.dp .dp-tarjeta:hover, .dp .dp-proc:hover { box-shadow: var(--sx-sombra-2); }
+.dp .dp-tarjeta .dp-pasos { width: 100%; }
+.dp .dp-tarjeta__n { font-size: 1.125rem; font-weight: 700; }
+.dp .dp-tarjeta__pie { font-size: .8125rem; }
+
+/* Tablas y piezas */
+.dp .dp-tabla td { vertical-align: top; }
+.dp .dp-tabla .sx2-barra { margin-top: 6px; }
+.dp .dp-nota { display: block; font-size: .75rem; margin-top: 2px; }
+.dp .dp-link { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: .8125rem; }
+.dp .dp-acc { text-align: right; white-space: nowrap; }
+.dp .dp-acc .sx2-boton + .sx2-boton { margin-left: 4px; }
+.dp .dp-centro { text-align: center; }
+.dp .dp-vencida { color: var(--sx-critico); font-weight: 600; }
+.dp .dp-nada { text-align: center; padding: 24px; }
+.dp .dp-pie { margin: 10px 0 0; font-size: .8125rem; line-height: 1.5; }
+.dp .dp-pie--relleno { padding: 0 18px 16px; }
+.dp-acciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.dp .dp-tabs { margin-top: -4px; }
+.dp .dp-aviso { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--sx-radio); background: var(--sx-primario-suave); color: var(--sx-texto); font-size: .875rem; line-height: 1.5; }
+.dp .dp-aviso svg { flex: none; margin-top: 2px; color: var(--sx-primario); }
+.dp .dp-buscar { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
+.dp .dp-buscar .sx2-input { max-width: 360px; }
+
+/* Pendientes */
+.dp .dp-pend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dp .dp-pend li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: var(--sx-radio-sm); background: var(--sx-superficie-2); font-size: .875rem; }
+.dp .dp-pend li.js-dp-plat { cursor: pointer; }
+.dp .dp-pend li.js-dp-plat:hover { background: var(--sx-superficie-hover); }
+.dp .dp-pend li > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.dp .dp-punto { flex: none; width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; background: var(--sx-tono, var(--sx-primario)); }
+
+/* Tareas */
+.dp .dp-tareas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dp .dp-tarea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-radius: var(--sx-radio-sm); background: var(--sx-superficie-2); font-size: .875rem; }
+.dp .dp-tarea label { flex: 1 1 260px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.dp .dp-tarea--hecha label span { text-decoration: line-through; color: var(--sx-texto-3); }
+.dp .dp-marcas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: .8125rem; }
+.dp .dp-marca { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.dp .dp-marca--auto { color: var(--sx-texto-3); cursor: default; }
+
+/* Bitácora */
+.dp .dp-bit { display: flex; flex-direction: column; gap: 8px; }
+.dp .dp-bit__cab { display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: .8125rem; }
+.dp-bit__txt { margin: 0; white-space: pre-wrap; line-height: 1.55; }
+.dp .dp-bit__com { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: .875rem; color: var(--sx-texto-2); }
+.dp-texto-largo { min-height: 180px; font-family: inherit; line-height: 1.5; }
+.dp .gde-migas .sx2-enlace { color: inherit; padding: 0; font: inherit; text-decoration: underline; text-underline-offset: 2px; }

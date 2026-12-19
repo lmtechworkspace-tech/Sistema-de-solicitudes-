@@ -88,6 +88,8 @@ function perfilPublico(cuenta, db) {
   // % de cumplimiento de jefaturas (2026-12-14): quien está en el módulo, el Director, sus
   // administradores (o un ADM mientras no haya ninguno). Solo pinta el menú.
   if (db && cumplimientoDe_(db, cuenta)) perfil.cumplimiento_jefaturas = true;
+  // Departamento de Plataformas (19-12-2026): su equipo, las jefaturas y Gerencia. Solo pinta el menú.
+  if (db && deptoPlataformasDe_(db, cuenta)) perfil.depto_plataformas = true;
   return perfil;
 }
 function contextoDe_(cuenta) {
@@ -106,6 +108,11 @@ function portalClientesDe_(db, cuenta) { try { return require('./portalClientes'
 function cumplimientoDe_(db, cuenta) {
   try {
     return require('./cumplimientoJefaturas').accesoMenu_(db, Object.assign(contextoDe_(cuenta), { emails: parsearListaPortal(cuenta.emails), super_admin: cuenta.super_admin === true || cuenta.super_admin === 'TRUE' || cuenta.super_admin === 1 }));
+  } catch (e) { return false; }
+}
+function deptoPlataformasDe_(db, cuenta) {
+  try {
+    return require('./deptoPlataformas').veDepto_(db, Object.assign(contextoDe_(cuenta), { emails: parsearListaPortal(cuenta.emails), super_admin: cuenta.super_admin === true || cuenta.super_admin === 'TRUE' || cuenta.super_admin === 1 }));
   } catch (e) { return false; }
 }
 function asistenteDe_(cuenta) {

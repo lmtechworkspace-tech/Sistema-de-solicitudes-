@@ -56,7 +56,11 @@
     // 2026-12-01: Biblioteca de material (biblioteca-v2.js). CORE como novedades:
     // todo el personal, y quien recién ingresa, ve y comparte el material del grupo.
     // 2026-12-08: módulo del Departamento de Plataformas (clientes y traspaso + la Biblioteca como «Material»).
-    biblioteca: { icono: 'libro', nombre: 'Clientes y plataformas', descripcion: 'Clientes y plataformas, y el material del grupo: mira, aprende y comparte' },
+    // 19-12-2026: vuelve a ser solo la Biblioteca (videos para todo el grupo); el departamento tiene su módulo.
+    biblioteca: { icono: 'libro', nombre: 'Biblioteca', descripcion: 'El material del grupo: mira, aprende y comparte' },
+    // 19-12-2026: Departamento de Plataformas (depto-plataformas-v2.js). Solo su equipo, las jefaturas
+    // que le entregan plataformas y Gerencia (cuenta.depto_plataformas lo calcula el servidor).
+    depto_plataformas: { icono: 'capas', nombre: 'Dpto. de Plataformas', descripcion: 'Traspaso de plataformas, rutas, equipo y migración GDE' },
     // v7.0 (Fase 2, modulo de Gestion Operacional): compromisos con
     // check-in de 1 clic (documentacion/SIGSO-v7.0-propuesta-modulo-
     // gestion-operacional.md §4.4/§5.1). No es core como 'novedades' --
@@ -155,6 +159,7 @@
     hompy: { acento: 'var(--mod-hompy)', suave: 'var(--mod-hompy-suave)' },
     oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
     biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' },
+    depto_plataformas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
     podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' },
     respaldo_documental: { acento: '#DA8509', suave: 'rgba(218,133,9,.13)' },
     cumplimiento_jefaturas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
@@ -693,6 +698,9 @@
         break;
       case 'reuniones':
         if (window.SigsoReuniones) window.SigsoReuniones.refrescar();
+        break;
+      case 'depto_plataformas':
+        if (window.SigsoDeptoPlataformas) window.SigsoDeptoPlataformas.refrescar();
         break;
       default:
         break; // nueva_solicitud / administracion: sin auto-refresco
@@ -1433,6 +1441,7 @@
     if (cuenta.credenciales === true) propios.push('credenciales');
     if (cuenta.portal_clientes === true) propios.push('portal_clientes');
     if (cuenta.cumplimiento_jefaturas === true) propios.push('cumplimiento_jefaturas');
+    if (cuenta.depto_plataformas === true) propios.push('depto_plataformas');
     // Solicitudes, etapa 2: quien está en la lista de un departamento recibe
     // sus pedidos en la Bandeja (la cola del área), tenga o no el módulo.
     if ((cuenta.colas_solicitudes || []).length && propios.indexOf('bandeja') === -1) propios.push('bandeja');
@@ -1491,7 +1500,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: '', modulos: ['home'] },
     { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
-    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
+    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'depto_plataformas', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
     // E5 (17-12-2026): Finanzas y Credenciales no son configuración: van en «Bóvedas».
     { titulo: 'Bóvedas', modulos: ['finanzas', 'credenciales'] },
@@ -1560,6 +1569,7 @@
     novedades: function (id) { return window.SigsoNovedades && window.SigsoNovedades.irAItem && window.SigsoNovedades.irAItem(id); },
     pausas_coordinacion: function (id) { return window.SigsoCoordinacion && window.SigsoCoordinacion.irAItem && window.SigsoCoordinacion.irAItem(id); },
     reuniones: function (id) { return window.SigsoReuniones && window.SigsoReuniones.irAItem(id); },
+    depto_plataformas: function (id) { return window.SigsoDeptoPlataformas && window.SigsoDeptoPlataformas.irAItem(id); },
     hompy: function (id) { return window.SigsoHompy && window.SigsoHompy.irAItem(id); },
     finanzas: function (id) { return window.SigsoFinanzas && window.SigsoFinanzas.irAItem && window.SigsoFinanzas.irAItem(id); },
     // Biblioteca (2026-12-02): sin esto, el menú marcaba la vista pero la pantalla no cambiaba.
@@ -1703,7 +1713,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'cumplimiento_jefaturas', 'reuniones', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'cumplimiento_jefaturas', 'reuniones', 'depto_plataformas', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1913,6 +1923,7 @@
     if (id === 'respaldo_documental' && window.SigsoRespaldo) window.SigsoRespaldo.cargar();
     if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
     if (id === 'reuniones' && window.SigsoReuniones) window.SigsoReuniones.cargar();
+    if (id === 'depto_plataformas' && window.SigsoDeptoPlataformas) window.SigsoDeptoPlataformas.cargar();
     if (id === 'pausas' && moduloImpl_('pausas')) {
       moduloImpl_('pausas').cargar();
     }
