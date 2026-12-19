@@ -46,7 +46,7 @@ const invalido = (r) => r && r._validationError === true;
 function nuevo(db, extra) {
   return R.crearPedido(db, Object.assign({
     cliente_id: 'CL-1', periodo: '2026-11', mensaje: 'Hola, los de noviembre',
-    items: [{ tipo_id: 'RDT-fac', obligatorio: true }, { tipo_id: 'RDT-bol', obligatorio: true }, { tipo_id: 'RDT-ser', obligatorio: false }]
+    items: [{ tipo_id: 'RDT-pat', obligatorio: true }, { tipo_id: 'RDT-bol', obligatorio: true }, { tipo_id: 'RDT-ser', obligatorio: false }]
   }, extra || {}), FRANCISCA);
 }
 const tokenDe = (r) => r.enlace.split('#t=')[1];
@@ -65,9 +65,11 @@ test('acceso: solo con el módulo, o Administrador', () => {
 test('datos: catálogo sembrado, plantillas y solo clientes vigentes', () => {
   const { db } = crear();
   const d = R.datos(db, {}, FRANCISCA);
-  assert.ok(d.tipos.length >= 13);
-  assert.ok(d.tipos.some((t) => t.nombre === 'Servicios básicos' && t.pregunta === '¿Se facturan?'));
-  assert.deepEqual(d.plantillas.map((p) => p.id), ['mensual', 'ingreso', 'activos']);
+  assert.ok(d.tipos.length >= 9);
+  assert.ok(d.tipos.some((t) => t.nombre === 'Servicios básicos' && t.pregunta === '¿Se facturan?' && t.respuesta_tipo === 'SINO'));
+  assert.ok(d.tipos.some((t) => t.nombre === 'Retiros de socios' && t.respuesta_tipo === 'MONTO'));
+  ['Facturas de compra', 'Contratos de arriendo', 'Contratos vigentes', 'Liquidaciones'].forEach((n) => assert.ok(!d.tipos.some((t) => t.nombre === n), n + ' salió del catálogo (v18)'));
+  assert.deepEqual(d.plantillas.map((p) => p.id), ['RDP-mensual', 'RDP-ingreso', 'RDP-activos']);
   assert.deepEqual(d.clientes.map((c) => c.cliente_id), ['CL-1'], 'el bloqueado no se ofrece');
   assert.equal(d.clientes[0].rut, '76.543.210-3');
   assert.match(d.mes_sugerido, /^\d{4}-\d{2}$/);
@@ -75,20 +77,20 @@ test('datos: catálogo sembrado, plantillas y solo clientes vigentes', () => {
 
 test('crear pedido: valida, agrega «Otros», folio correlativo y no duplica el período', () => {
   const { db } = crear();
-  assert.ok(invalido(R.crearPedido(db, { cliente_id: 'CL-2', periodo: '2026-11', items: [{ tipo_id: 'RDT-fac' }] }, FRANCISCA)), 'cliente bloqueado');
+  assert.ok(invalido(R.crearPedido(db, { cliente_id: 'CL-2', periodo: '2026-11', items: [{ tipo_id: 'RDT-pat' }] }, FRANCISCA)), 'cliente bloqueado');
   assert.ok(invalido(R.crearPedido(db, { cliente_id: 'CL-1', periodo: '2026-11', items: [] }, FRANCISCA)), 'sin documentos');
-  assert.ok(invalido(R.crearPedido(db, { cliente_id: 'CL-1', periodo: '', items: [{ tipo_id: 'RDT-fac' }] }, FRANCISCA)), 'sin período');
+  assert.ok(invalido(R.crearPedido(db, { cliente_id: 'CL-1', periodo: '', items: [{ tipo_id: 'RDT-pat' }] }, FRANCISCA)), 'sin período');
   assert.ok(invalido(nuevo(db, { fecha_limite: '2020-01-01' })), 'fecha límite pasada');
   const r = nuevo(db);
   assert.match(r.pedido.folio, /^RD-\d{4}-0001$/);
   assert.equal(r.pedido.periodo_txt, 'Noviembre 2026');
   assert.equal(r.pedido.estado, 'ENVIADO');
   assert.equal(r.pedido.creado_por_nombre, 'Francisca Rojas');
-  assert.deepEqual(r.pedido.items.map((i) => i.nombre), ['Facturas de compra', 'Boletas', 'Servicios básicos', 'Otros documentos']);
+  assert.deepEqual(r.pedido.items.map((i) => i.nombre), ['Patente comercial', 'Boletas', 'Servicios básicos', 'Otros documentos']);
   assert.equal(r.pedido.items[3].obligatorio, false);
   assert.match(r.enlace, /\/documentos\.html#t=[A-Za-z0-9_-]{32}$/);
   assert.ok(invalido(nuevo(db)), 'ya hay uno abierto para ese cliente y período');
-  const r2 = R.crearPedido(db, { cliente_id: 'CL-1', periodo_txt: 'Renta AT2027', items: [{ tipo_id: 'RDT-fac' }] }, LISSETH);
+  const r2 = R.crearPedido(db, { cliente_id: 'CL-1', periodo_txt: 'Renta AT2027', items: [{ tipo_id: 'RDT-pat' }] }, LISSETH);
   assert.match(r2.pedido.folio, /-0002$/);
   assert.equal(r2.pedido.periodo_txt, 'Renta AT2027');
   const d = R.datos(db, {}, FRANCISCA);
@@ -112,7 +114,7 @@ test('página pública: enlace inválido, apertura, «no tuve» y pregunta', () 
   assert.equal(v.token, undefined, 'la vista pública no repite datos internos');
   assert.equal(R.pedido(db, { pedido_id: r.pedido.pedido_id }, FRANCISCA).estado, 'ABIERTO');
   const ser = v.items.find((i) => i.nombre === 'Servicios básicos');
-  const fac = v.items.find((i) => i.nombre === 'Facturas de compra');
+  const fac = v.items.find((i) => i.nombre === 'Patente comercial');
   assert.ok(invalido(R.publicoMarcar(db, { t, item_id: fac.item_id, respuesta: 'SI' }, CEL)), 'facturas no tiene pregunta');
   let v2 = R.publicoMarcar(db, { t, item_id: ser.item_id, respuesta: 'SI' }, CEL);
   assert.equal(v2.items.find((i) => i.item_id === ser.item_id).respuesta, 'SI');
@@ -120,7 +122,7 @@ test('página pública: enlace inválido, apertura, «no tuve» y pregunta', () 
   const s = v2.items.find((i) => i.item_id === ser.item_id);
   assert.equal(s.estado, 'SIN_MOVIMIENTO');
   assert.equal(v2.listos, 1);
-  assert.ok(v2.faltan_obligatorios.includes('Facturas de compra'));
+  assert.ok(v2.faltan_obligatorios.includes('Patente comercial'));
   assert.equal(R.pedido(db, { pedido_id: r.pedido.pedido_id }, FRANCISCA).estado, 'EN_CURSO');
 });
 
@@ -147,7 +149,7 @@ test('subir: tipo por firma, reintento sin duplicar, mismo archivo, quitar y apr
   assert.equal(rep.archivo_id, s1.archivo_id);
   const mismo = await R.publicoSubir(db, { t: tok, item_id: bol.item_id, nombre: 'copia.jpg', clave: 'c-2', buffer: JPG(1) }, CEL);
   assert.equal(mismo.repetido, true);
-  assert.match(mismo.aviso, /Facturas de compra/);
+  assert.match(mismo.aviso, /Patente comercial/);
   assert.equal(bucket.size, 1, 'ni el reintento ni la copia vuelven a subir');
 
   // Dos subidas simultáneas con la misma clave: una sola fila.
@@ -159,8 +161,8 @@ test('subir: tipo por firma, reintento sin duplicar, mismo archivo, quitar y apr
   const filas = leerFilas_(db, 'RD_ARCHIVOS', COLUMNAS.RD_ARCHIVOS);
   assert.equal(filas.length, 2);
   assert.equal(filas[0].dispositivo, 'celular');
-  assert.equal(filas[0].nombre_ordenado, '2026-11_Facturas-de-compra_001.jpg');
-  assert.equal(filas[1].nombre_ordenado, '2026-11_Facturas-de-compra_002.pdf');
+  assert.equal(filas[0].nombre_ordenado, '2026-11_Patente-comercial_001.jpg');
+  assert.equal(filas[1].nombre_ordenado, '2026-11_Patente-comercial_002.pdf');
 
   const v2 = R.publicoVer(db, { t: tok }, CEL);
   assert.equal(v2.items[0].estado, 'SUBIDO');
@@ -197,7 +199,7 @@ test('enviar: pide nombre, queda Recibido y avisa a quien pidió', () => {
   assert.equal(avisos.length, 1);
   assert.equal(avisos[0].destinatario_email, 'francisca@homepymes.cl');
   assert.match(avisos[0].titulo, /Constructora Los Aromos SpA envió/);
-  assert.match(avisos[0].mensaje, /falta: Facturas de compra, Boletas/);
+  assert.match(avisos[0].mensaje, /falta: Patente comercial, Boletas/);
   const det = R.pedido(db, { pedido_id: r.pedido.pedido_id }, FRANCISCA);
   assert.equal(det.comentario, 'La de Copec es de dos meses.');
   assert.equal(det.envios, 1);
@@ -224,7 +226,7 @@ test('revisión: observar un documento lo reabre para el cliente; subir lo respo
   const arch = R.pedido(db, { pedido_id: r.pedido.pedido_id }, FRANCISCA).items[1].archivos[0];
   assert.ok(invalido(R.revisarArchivo(db, { archivo_id: arch.archivo_id, revision: 'OBSERVADO' }, FRANCISCA)));
   det = R.moverArchivo(db, { archivo_id: arch.archivo_id, item_id: v.items[0].item_id }, FRANCISCA);
-  assert.equal(det.items[0].archivos[0].nombre_ordenado, '2026-11_Facturas-de-compra_001.jpg');
+  assert.equal(det.items[0].archivos[0].nombre_ordenado, '2026-11_Patente-comercial_001.jpg');
   assert.equal(det.items[1].archivos.length, 0);
   det = R.revisarItem(db, { item_id: v.items[0].item_id, accion: 'APROBAR' }, FRANCISCA);
   assert.equal(det.items[0].estado, 'APROBADO');
@@ -295,7 +297,7 @@ test('router: las acciones públicas no piden sesión y las del equipo sí', asy
 
 test('cliente fuera de la base: se pide igual, se corrige y se vincula después sin perder archivos', async (t) => {
   const { db, bucket } = crear(t);
-  const items = [{ tipo_id: 'RDT-fac', obligatorio: true }];
+  const items = [{ tipo_id: 'RDT-pat', obligatorio: true }];
   // Validaciones: nombre, RUT válido, y si el RUT ya está en la base, que lo elijan de la lista.
   assert.ok(invalido(R.crearPedido(db, { cliente_nuevo: { nombre: ' ' }, periodo: '2026-11', items }, FRANCISCA)));
   assert.ok(invalido(R.crearPedido(db, { cliente_nuevo: { nombre: 'Nueva SpA', rut: '12.345.678-0' }, periodo: '2026-11', items }, FRANCISCA)));
