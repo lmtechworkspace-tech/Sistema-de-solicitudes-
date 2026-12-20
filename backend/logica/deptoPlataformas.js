@@ -13,11 +13,16 @@
  *                  sobre PLAT_CURSOS) y el procedimiento escrito («procesos, no personas»).
  *   Equipo         tareas del día, nivel por plataforma (PLAT_HABILITACIONES) y la nota interna
  *                  de práctica: 70 % evaluaciones de las rutas + 30 % jefatura (acordado el 19-12).
- *   Bitácora       lo que el equipo aprende, paso a paso; Constanza lo revisa.
+ *   Bitácora       lo que el equipo aprende, paso a paso; la jefatura del departamento lo revisa.
  *   Migración GDE  los clientes al GDE nuevo, con sus 4 partes. Meta: todos, con su información.
- *   Acceso         quién entra y con qué rol (PLAT_EQUIPO). La encargada también da acceso.
+ *   Acceso         quién entra y con qué rol (PLAT_EQUIPO). Lo da la jefatura del departamento.
  *
- * Roles: JEFATURA (o quien administra la Biblioteca), ENCARGADA, PRACTICANTE, APOYO; Gerencia
+ * Roles (19-12). Los códigos son los de PLAT_EQUIPO, que también usa la formación de la Biblioteca:
+ *   ENCARGADA = jefatura del departamento (Constanza): todo y en todas las plataformas.
+ *   JEFATURA  = jefatura de plataforma (quien la entrega: Hernán, Camila, Lisseth): solo en las
+ *               plataformas donde figura.
+ *   PRACTICANTE y APOYO = el equipo (Carolina, Catalina). Quien administra la Biblioteca
+ *   (ADMIN) puede lo mismo que la jefatura del departamento. Gerencia
  * (Dirección) solo mira. Nadie más ve el módulo: los videos para todos están en la Biblioteca.
  */
 
@@ -27,12 +32,12 @@ const { COLUMNAS } = require('../db/schema');
 
 const PASOS = [
   [1, 'Entregas de la jefatura', 'Funciones, planificación, horarios, material y reportabilidad'],
-  [2, 'Nivelación', 'Prueba a la encargada: qué sabe hoy'],
+  [2, 'Nivelación', 'Prueba al equipo: qué sabe hoy'],
   [3, 'Ruta de capacitación', 'Videos de la Biblioteca y sesiones técnicas'],
   [4, 'Opera acompañada', 'Con la jefatura al lado'],
   [5, 'Opera sola', 'La jefatura la suelta']
 ];
-const ROLES = [['JEFATURA', 'Jefatura'], ['ENCARGADA', 'Encargada'], ['PRACTICANTE', 'Practicante'], ['APOYO', 'Apoyo']];
+const ROLES = [['ENCARGADA', 'Jefatura del departamento'], ['JEFATURA', 'Jefatura de plataforma'], ['PRACTICANTE', 'Practicante'], ['APOYO', 'Apoyo']];
 const PARTES = [['empresa', 'Empresa'], ['trabajadores', 'Trabajadores'], ['documentos', 'Documentos'], ['usuarios', 'Usuarios']];
 const PESO_EVAL = 0.7;
 const NOTA_MODULO = 80;
@@ -41,12 +46,12 @@ const NOTA_MODULO = 80;
 const BASE = [
   { id: 'GDE', nombre: 'GDE', turno: 'Turno 1', responsable: 'Camila y Lisseth', paso: 1,
     descripcion: 'RR.HH. y Prevención. Migración al GDE nuevo antes de febrero; canal oficial desde marzo.',
-    entregas: [['Lista de funciones de la encargada en GDE', 'Camila y Lisseth', '2026-12-23'], ['Planificación y horarios de capacitación', 'Camila y Lisseth', '2026-12-31'],
+    entregas: [['Lista de funciones del departamento en GDE', 'Camila y Lisseth', '2026-12-23'], ['Planificación y horarios de capacitación', 'Camila y Lisseth', '2026-12-31'],
       ['Material de capacitación (videos en la Biblioteca)', 'Camila', '2026-12-31'], ['Reportabilidad: clientes y servicios', 'Lisseth', '2026-12-31'],
-      ['Prueba de nivelación de la encargada', 'Camila', '2026-12-31'], ['Cronograma de migración de clientes', 'Camila', '2026-12-31']] },
+      ['Prueba de nivelación del equipo', 'Camila', '2026-12-31'], ['Cronograma de migración de clientes', 'Camila', '2026-12-31']] },
   { id: 'GI', nombre: 'Gestión Integral', turno: 'Turno 1', responsable: 'Hernán', paso: 1,
     descripcion: 'Junto con GDE. La parametrización la sigue haciendo RLD.',
-    entregas: [['Lista de funciones de la encargada en Gestión Integral', 'Hernán', '2026-12-23'], ['Capacitación técnica: centro de costo, administrador y superusuario', 'Hernán', '2026-12-31'],
+    entregas: [['Lista de funciones del departamento en Gestión Integral', 'Hernán', '2026-12-23'], ['Capacitación técnica: centro de costo, administrador y superusuario', 'Hernán', '2026-12-31'],
       ['Material de capacitación (videos en la Biblioteca)', 'Hernán', '2026-12-31'], ['Reportabilidad: obras, clientes y servicios', 'Hernán', '2026-12-31'],
       ['Calendario de salidas a terreno con la practicante', 'Hernán', '2026-12-31']] },
   { id: 'NAV', nombre: 'Navieras', turno: 'Turno 2', responsable: 'Hernán', paso: 0, descripcion: 'La siguiente después de GDE (Director, 15-12).', entregas: [] },
@@ -81,31 +86,32 @@ function equipo_(db) {
 function administra_(db, contexto) {
   try { return require('./biblioteca').administra_(db, contexto); } catch (err) { return contexto.super_admin === true || contexto.rol === 'ADM'; }
 }
-/** Rol de quien pregunta. JEFATURA si lo es en el equipo o administra; DIRECCION si es Gerencia. */
+/** Rol de quien pregunta: el del equipo; ADMIN si administra la Biblioteca y no está en él; DIRECCION si es Gerencia. */
 function acceso_(db, contexto) {
   if (!contexto || !contexto.email) return { ve: false };
   const mios = new Set(misCorreos_(contexto));
   const yo = equipo_(db).find((e) => mios.has(e.usuario_email));
   const adm = administra_(db, contexto);
   let rol = yo ? yo.rol : '';
-  if (adm && rol !== 'JEFATURA') rol = 'JEFATURA';
+  if (adm && rol !== 'ENCARGADA') rol = 'ADMIN';
   if (!rol && contexto.rol === 'GERENCIA') rol = 'DIRECCION';
-  const jef = rol === 'JEFATURA', enc = rol === 'ENCARGADA';
+  // depto: jefatura del departamento (o administración); plat: jefatura de plataforma.
+  const depto = rol === 'ENCARGADA' || rol === 'ADMIN', plat = rol === 'JEFATURA', prac = rol === 'PRACTICANTE' || rol === 'APOYO';
   return {
     ve: !!rol, rol, mios, email: correo_(contexto.email), nombre: (yo && yo.nombre) || contexto.nombre || contexto.email, administra: adm,
-    jefatura: jef, encargada: enc, practicante: rol === 'PRACTICANTE' || rol === 'APOYO', direccion: rol === 'DIRECCION',
+    depto, jefatura_plat: plat, practicante: prac, direccion: rol === 'DIRECCION',
     puede: {
-      acceso: jef || enc, plataformas: jef, recibir: jef || enc, tareas: jef || enc, revisar: jef || enc, nota: jef || enc,
-      procedimiento: jef || enc || rol === 'PRACTICANTE', bitacora: enc || rol === 'PRACTICANTE' || rol === 'APOYO', migracion: jef || enc || rol === 'PRACTICANTE' || rol === 'APOYO'
+      acceso: depto, plataformas: depto, recibir: depto, tareas: depto, revisar: depto, nota: depto,
+      procedimiento: depto || plat || prac, bitacora: depto || prac, migracion: depto || prac
     }
   };
 }
-// La jefatura de una plataforma: la que figura en ella o, si no tiene ninguna, cualquier jefatura.
+// Quien manda en una plataforma: la jefatura del departamento (en todas) o la jefatura de
+// plataforma que figura en ella.
 function esJefaturaDe_(a, plat) {
-  if (!a.jefatura) return false;
-  if (a.administra) return true;
-  const js = json_(plat.jefaturas, []);
-  return !js.length || js.some((j) => a.mios.has(correo_(j)));
+  if (a.depto) return true;
+  if (!a.jefatura_plat) return false;
+  return json_(plat.jefaturas, []).some((j) => a.mios.has(correo_(j)));
 }
 function hist_(db, a, plataforma, accion, txt) {
   agregarFila_(db, 'DP_HIST', { hist_id: id_('dh'), fecha: ahora_(), usuario_email: a.email, plataforma_id: plataforma || '', accion, texto: texto_(txt, 500) });
@@ -318,9 +324,9 @@ function guardarEntrega(db, data, contexto) {
   const p = plataforma_(db, actual ? actual.plataforma_id : data.plataforma_id);
   if (!p) return invalido_('Elige la plataforma.');
   const ahora = ahora_();
-  // Recibir: la encargada o una jefatura marca que llegó (o lo deshace).
+  // Recibir: la jefatura del departamento marca que llegó (o lo deshace).
   if (data.recibir !== undefined) {
-    if (!a.puede || !a.puede.recibir) return prohibido_('La recibe la encargada.');
+    if (!a.puede || !a.puede.recibir) return prohibido_('La recibe la jefatura del departamento.');
     if (!actual) return invalido_('Elige la entrega.');
     const si = esVerdadero_(data.recibir);
     actualizarFilaPorId_(db, 'DP_ENTREGAS', 'entrega_id', actual.entrega_id, si
@@ -401,13 +407,13 @@ function guardarModuloRuta(db, data, contexto) {
   return { ok: true, modulo_id: fila.modulo_id };
 }
 
-/** Una sesión técnica o práctica no tiene prueba: la jefatura o la encargada la marca como hecha. */
+/** Una sesión técnica o práctica no tiene prueba: la jefatura del departamento o la de la plataforma la marca como hecha. */
 function marcarModulo(db, data, contexto) {
   const a = acceso_(db, contexto);
   data = data || {};
   const p = plataforma_(db, data.plataforma_id);
   if (!p) return invalido_('Elige la plataforma.');
-  if (!esJefaturaDe_(a, p) && !a.encargada) return prohibido_('La marca la jefatura de la plataforma o la encargada.');
+  if (!esJefaturaDe_(a, p)) return prohibido_('La marca la jefatura del departamento o la de la plataforma.');
   const email = correo_(data.usuario_email);
   if (!equipo_(db).some((e) => e.usuario_email === email)) return invalido_('Esa persona no está en el equipo.');
   const curso = cursoDe_(db, p.plataforma_id);
@@ -464,10 +470,10 @@ function guardarProcedimiento(db, data, contexto) {
     hist_(db, a, p.plataforma_id, si ? 'PROC_APROBADO' : 'PROC_DEVUELTO', actual.titulo);
     return { ok: true };
   }
-  if (!a.puede || !a.puede.procedimiento) return prohibido_('El procedimiento lo escribe la encargada.');
+  if (!a.puede || !a.puede.procedimiento) return prohibido_('El procedimiento lo escribe el equipo del departamento.');
   if (actual && a.practicante && correo_(actual.autor_email) !== a.email) return prohibido_('Solo puedes editar lo que propusiste.');
   if (actual && data.borrar) {
-    if (!a.encargada && !esJefaturaDe_(a, p) && correo_(actual.autor_email) !== a.email) return prohibido_('No puedes borrarlo.');
+    if (!esJefaturaDe_(a, p) && correo_(actual.autor_email) !== a.email) return prohibido_('No puedes borrarlo.');
     actualizarFilaPorId_(db, 'DP_PROCEDIMIENTOS', 'proc_id', actual.proc_id, { activo: 'FALSE', actualizado_en: ahora, actualizado_por: a.email });
     return { ok: true };
   }
@@ -497,7 +503,7 @@ function guardarTarea(db, data, contexto) {
     actualizarFilaPorId_(db, 'DP_TAREAS', 'tarea_id', actual.tarea_id, { hecha: si ? 'TRUE' : 'FALSE', hecha_en: si ? ahora_() : '' });
     return { ok: true };
   }
-  if (!a.puede.tareas) return prohibido_('Las tareas las asigna la encargada.');
+  if (!a.puede.tareas) return prohibido_('Las tareas las asigna la jefatura del departamento.');
   if (actual && data.borrar) { actualizarFilaPorId_(db, 'DP_TAREAS', 'tarea_id', actual.tarea_id, { activo: 'FALSE' }); return { ok: true }; }
   const email = correo_(data.usuario_email || (actual && actual.usuario_email));
   if (!equipo_(db).some((e) => e.usuario_email === email)) return invalido_('Elige a quién va la tarea.');
@@ -519,11 +525,11 @@ function guardarBitacora(db, data, contexto) {
   const actual = data.bit_id ? leer_(db, 'DP_BITACORA').filter(vivo_).find((b) => b.bit_id === data.bit_id) : null;
   if (data.bit_id && !actual) return invalido_('Esa entrada ya no existe.');
   if (actual && (data.revisar !== undefined || data.comentario !== undefined) && !a.mios.has(correo_(actual.usuario_email))) {
-    if (!a.puede.revisar) return prohibido_('La bitácora la revisa la encargada.');
+    if (!a.puede.revisar) return prohibido_('La bitácora la revisa la jefatura del departamento.');
     actualizarFilaPorId_(db, 'DP_BITACORA', 'bit_id', actual.bit_id, { estado: 'REVISADA', comentario: texto_(data.comentario, 1000), revisada_en: ahora_(), revisada_por: a.email });
     return { ok: true };
   }
-  if (!a.puede.bitacora) return prohibido_('La bitácora la escriben la encargada y las practicantes.');
+  if (!a.puede.bitacora) return prohibido_('La bitácora la escriben el equipo y su jefatura.');
   if (actual && !a.mios.has(correo_(actual.usuario_email))) return prohibido_('Solo puedes editar lo tuyo.');
   if (actual && data.borrar) { actualizarFilaPorId_(db, 'DP_BITACORA', 'bit_id', actual.bit_id, { activo: 'FALSE' }); return { ok: true }; }
   const txt = texto_(data.texto, 4000);
@@ -534,7 +540,7 @@ function guardarBitacora(db, data, contexto) {
     return { ok: true, bit_id: actual.bit_id };
   }
   const fila = { bit_id: id_('db'), usuario_email: a.email, fecha: fecha_(data.fecha) || hoy_(), plataforma_id: plat ? plat.plataforma_id : '', texto: txt,
-    estado: a.encargada ? 'REVISADA' : 'PENDIENTE', comentario: '', revisada_en: '', revisada_por: '', activo: 'TRUE', creado_en: ahora_() };
+    estado: a.depto ? 'REVISADA' : 'PENDIENTE', comentario: '', revisada_en: '', revisada_por: '', activo: 'TRUE', creado_en: ahora_() };
   agregarFila_(db, 'DP_BITACORA', fila);
   return { ok: true, bit_id: fila.bit_id };
 }
@@ -542,7 +548,7 @@ function guardarBitacora(db, data, contexto) {
 // --- Nota de jefatura (30 %) -----------------------------------------------------------------------------
 function guardarNota(db, data, contexto) {
   const a = acceso_(db, contexto);
-  if (!a.puede || !a.puede.nota) return prohibido_('La nota de jefatura la ponen la encargada o una jefatura.');
+  if (!a.puede || !a.puede.nota) return prohibido_('La nota de jefatura la pone la jefatura del departamento.');
   data = data || {};
   const email = correo_(data.usuario_email);
   if (!equipo_(db).some((e) => e.usuario_email === email)) return invalido_('Esa persona no está en el equipo.');
@@ -556,15 +562,12 @@ function guardarNota(db, data, contexto) {
 // --- Acceso al módulo ------------------------------------------------------------------------------------
 function guardarMiembro(db, data, contexto) {
   const a = acceso_(db, contexto);
-  if (!a.puede || !a.puede.acceso) return prohibido_('El acceso lo dan la jefatura y la encargada.');
+  if (!a.puede || !a.puede.acceso) return prohibido_('El acceso lo da la jefatura del departamento.');
   data = data || {};
   const email = correo_(data.usuario_email);
   if (!email || email.indexOf('@') === -1) return invalido_('Escribe el correo de la persona (el de su cuenta de SIGSO).');
   const rol = ROLES.some((r) => r[0] === data.rol) ? data.rol : 'PRACTICANTE';
   const actual = leer_(db, 'PLAT_EQUIPO').find((e) => correo_(e.usuario_email) === email);
-  // La encargada da acceso a practicantes y apoyo; las jefaturas y la encargada las nombra una jefatura.
-  if (!a.jefatura && (rol === 'JEFATURA' || rol === 'ENCARGADA' || (actual && esVerdadero_(actual.activo) && (actual.rol === 'JEFATURA' || actual.rol === 'ENCARGADA'))))
-    return prohibido_('Las jefaturas y la encargada las nombra una jefatura.');
   if (a.mios.has(email) && data.activo !== undefined && !esVerdadero_(data.activo)) return invalido_('No puedes quitarte el acceso a ti misma.');
   const activo = data.activo === undefined ? true : esVerdadero_(data.activo);
   if (actual) {
@@ -580,7 +583,7 @@ function guardarMiembro(db, data, contexto) {
 // --- Migración al GDE nuevo ---------------------------------------------------------------------------------
 function guardarMigracion(db, data, contexto) {
   const a = acceso_(db, contexto);
-  if (!a.puede || !a.puede.migracion) return prohibido_('La migración la llevan la encargada y su equipo.');
+  if (!a.puede || !a.puede.migracion) return prohibido_('La migración la lleva el equipo del departamento.');
   data = data || {};
   let clientes = [];
   try { clientes = P_().clientesPublicos_(db); } catch (err) { clientes = []; }

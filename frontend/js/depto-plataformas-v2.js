@@ -22,7 +22,8 @@
     { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes', descripcion: 'Acceso y plataformas' }
   ];
   var NIVEL = { FORMACION: ['En formación', 'alerta'], HABILITADA: ['Habilitada', 'ok'], FORMADORA: ['Formadora', 'primario'] };
-  var ROL = { JEFATURA: 'Jefatura', ENCARGADA: 'Encargada', PRACTICANTE: 'Practicante', APOYO: 'Apoyo', DIRECCION: 'Dirección' };
+  // Códigos de PLAT_EQUIPO (19-12): ENCARGADA es la jefatura del departamento; JEFATURA, la de una plataforma.
+  var ROL = { ENCARGADA: 'Jefatura del departamento', JEFATURA: 'Jefatura de plataforma', PRACTICANTE: 'Practicante', APOYO: 'Apoyo', DIRECCION: 'Dirección', ADMIN: 'Administración' };
   var ENTREGA = { PENDIENTE: ['Pendiente', 'neutro'], SUBIDA: ['Subida', 'info'], RECIBIDA: ['Recibida', 'ok'] };
   var PROC = { BORRADOR: ['Borrador', 'neutro'], PROPUESTO: ['Por aprobar', 'alerta'], APROBADO: ['Aprobado', 'ok'] };
 
@@ -43,6 +44,7 @@
   function puede(k) { return !!(datos_ && datos_.yo && datos_.yo.puede && datos_.yo.puede[k]); }
   function rol() { return datos_ && datos_.yo ? datos_.yo.rol : ''; }
   function practicante() { return rol() === 'PRACTICANTE' || rol() === 'APOYO'; }
+  function jefaDepto() { return rol() === 'ENCARGADA' || rol() === 'ADMIN'; }
   function nombre(email) { return (datos_ && datos_.nombres && datos_.nombres[email]) || email || '—'; }
   function platDe(id) { return (datos_ && datos_.plataformas || []).filter(function (p) { return p.id === id; })[0] || null; }
   function nombrePlat(id) { var p = platDe(id); return p ? p.nombre : (id || ''); }
@@ -148,8 +150,8 @@
   // --- Inicio ----------------------------------------------------------------------------------
   function vInicio() {
     var r = datos_.resumen, yo = datos_.yo;
-    var titulo = rol() === 'JEFATURA' || rol() === 'DIRECCION' ? 'Departamento de Plataformas' : 'Buen día, ' + String(yo.nombre || '').split(' ')[0];
-    var sub = rol() === 'JEFATURA' || rol() === 'DIRECCION' ? 'Constanza a cargo desde el 17-12, con las practicantes hasta marzo. Lo de clientes (capacitaciones, soporte, tickets) se registra en el Intranet RLD.'
+    var titulo = !practicante() ? 'Departamento de Plataformas' : 'Buen día, ' + String(yo.nombre || '').split(' ')[0];
+    var sub = !practicante() ? 'A cargo de Constanza desde el 17-12, con Carolina y Catalina. Lo de clientes (capacitaciones, soporte, tickets) se registra en el Intranet RLD.'
       : 'Tus tareas de hoy, tu ruta y lo que falta del traspaso.';
     var kpis;
     if (practicante()) {
@@ -232,12 +234,12 @@
     var ent = U.card({ titulo: 'Entregas de la jefatura', icono: 'bandeja', sinRelleno: true, i: 3, sub: p.entregas.length ? p.entregas_recibidas + '/' + p.entregas.length : '',
       accion: p.soy_jefatura ? { texto: 'Agregar entrega', clase: 'js-dp-entrega-nueva' } : null,
       cuerpo: tabla(['Entrega', 'Responsable', 'Plazo', 'Estado', ''], filas, p.paso ? 'Sin entregas registradas.' : 'La jefatura todavía no empieza las entregas.') +
-        '<p class="sx2-tenue dp-pie dp-pie--relleno">Cada entrega es un archivo o link que la jefatura sube sin esperar que se lo pidan (15-12). La encargada la marca como recibida.</p>' });
+        '<p class="sx2-tenue dp-pie dp-pie--relleno">Cada entrega es un archivo o link que la jefatura sube sin esperar que se lo pidan (15-12). La jefatura del departamento la marca como recibida.</p>' });
     return pasosHtml + botonesPaso + ent;
   }
   function tRuta(p) {
     var r = p.ruta;
-    var aviso_ = '<div class="dp-aviso">' + U.ico('info', 16) + '<span>Videos de la Biblioteca y sesiones técnicas de la jefatura. Un módulo con prueba se aprueba con 80 % (se rinde en Biblioteca › Mi formación); una sesión la marca la jefatura o la encargada. Con la ruta completa, la jefatura confirma la habilitación.</span></div>';
+    var aviso_ = '<div class="dp-aviso">' + U.ico('info', 16) + '<span>Videos de la Biblioteca y sesiones técnicas de la jefatura. Un módulo con prueba se aprueba con 80 % (se rinde en Biblioteca › Mi formación); una sesión la marca la jefatura del departamento o la de la plataforma, que también confirma la habilitación cuando la ruta está completa.</span></div>';
     var mods = r.modulos.map(function (m, i) {
       return '<tr><td class="bb-mono">' + (i + 1) + '</td><td><b>' + U.esc(m.titulo) + '</b>' + (m.tipo === 'PREPARACION' ? ' ' + U.badge('Opcional', 'neutro') : '') + '</td><td>' + U.esc(m.fuente) + '</td><td>' + U.esc(m.prueba) + '</td>' +
         '<td>' + (practicante() ? '' : m.listos + ' de ' + r.personas.length) + '</td><td class="dp-acc">' + (p.soy_jefatura ? U.boton({ texto: 'Editar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-dp-modulo', datos: { id: m.modulo_id } }) : '') + '</td></tr>';
@@ -245,7 +247,7 @@
     var tablaMods = U.card({ titulo: 'Ruta de capacitación', icono: 'libro', sinRelleno: true, i: 2, sub: r.modulos.length ? String(r.modulos.length) : '',
       accion: p.soy_jefatura ? { texto: 'Agregar módulo', clase: 'js-dp-modulo-nuevo' } : null,
       cuerpo: tabla(['#', 'Módulo', 'Fuente', 'Prueba', practicante() ? '' : 'Listos', ''], mods, p.soy_jefatura ? 'Sin módulos. Agrega el primero con «Agregar módulo».' : 'La jefatura todavía no arma la ruta.') });
-    var marcaSesiones = (p.soy_jefatura || rol() === 'ENCARGADA') && r.modulos.some(function (m) { return !m.preguntas; });
+    var marcaSesiones = p.soy_jefatura && r.modulos.some(function (m) { return !m.preguntas; });
     var personas = r.personas.map(function (x) {
       var niv = NIVEL[x.nivel] || NIVEL.FORMACION;
       var marcas = marcaSesiones ? '<div class="dp-marcas">' + r.modulos.filter(function (m) { return !m.preguntas; }).map(function (m) {
@@ -266,7 +268,7 @@
   }
   function tProcedimiento(p) {
     var acc = puede('procedimiento') ? U.boton({ texto: practicante() ? 'Proponer un paso a paso' : 'Escribir procedimiento', icono: 'mas', variante: 'primario', sm: true, clase: 'js-dp-proc-nuevo' }) : '';
-    var intro = '<div class="dp-aviso">' + U.ico('info', 16) + '<span>Cómo se opera esta plataforma, por escrito. «Procesos, no personas» (Director, 15-12): lo que se enseña a una practicante queda aquí para la siguiente. Lo escribe la encargada (las practicantes proponen) y lo aprueba la jefatura de la plataforma.</span></div>';
+    var intro = '<div class="dp-aviso">' + U.ico('info', 16) + '<span>Cómo se opera esta plataforma, por escrito. «Procesos, no personas» (Director, 15-12): lo que se enseña a una practicante queda aquí para la siguiente. Lo escribe el equipo (las practicantes proponen) y lo aprueba la jefatura del departamento o la de la plataforma.</span></div>';
     var cards = p.procedimientos.map(function (q, i) {
       var e = PROC[q.estado] || PROC.BORRADOR;
       return '<button type="button" class="sx2-card sx2-entra dp-proc js-dp-proc" data-id="' + U.esc(q.proc_id) + '" style="--i:' + (i + 2) + '">' + U.badge(e[0], e[1]) +
@@ -314,7 +316,7 @@
         '<p class="dp-bit__txt">' + U.esc(b.texto) + '</p>' + (b.comentario ? '<p class="dp-bit__com">' + U.ico('comentario', 14) + U.esc(b.comentario) + ' <span class="sx2-tenue">— ' + U.esc(nombre(b.revisada_por)) + '</span></p>' : '') +
         (acciones ? '<div class="dp-acciones">' + acciones + '</div>' : '') + '</article>';
     }).join('');
-    return cabecera('Bitácora de práctica', 'Lo que el equipo aprende y hace, paso a paso. La encargada lo revisa y lo aprobado alimenta el procedimiento de cada plataforma.', acc) +
+    return cabecera('Bitácora de práctica', 'Lo que el equipo aprende y hace, paso a paso. La jefatura del departamento lo revisa y lo aprobado alimenta el procedimiento de cada plataforma.', acc) +
       (lista || U.card({ cuerpo: U.vacio({ icono: 'documento', titulo: 'La bitácora está vacía', texto: puede('bitacora') ? 'Cuenta qué hiciste hoy y cómo, paso a paso.' : 'Aquí aparece lo que anota el equipo.' }) }));
   }
 
@@ -351,17 +353,17 @@
         '<td class="dp-acc">' + (e.yo ? '' : U.boton({ texto: 'Cambiar', sm: true, variante: 'fantasma', clase: 'js-dp-miembro', datos: { email: e.usuario_email } })) + '</td></tr>';
     }).join('');
     var personas = U.card({ titulo: 'Personas con acceso', icono: 'equipo', sinRelleno: true, i: 1, cuerpo: tabla(['Persona', 'Rol', ''], filas) +
-      '<p class="sx2-tenue dp-pie dp-pie--relleno">Usa el correo de su cuenta de SIGSO. La encargada da acceso a practicantes y apoyo; las jefaturas y la encargada las nombra una jefatura. La Dirección ve el módulo sin estar en la lista.</p>' });
+      '<p class="sx2-tenue dp-pie dp-pie--relleno">Usa el correo de su cuenta de SIGSO. El acceso lo da la jefatura del departamento. La jefatura de plataforma solo edita las plataformas donde figura (en «Plataformas»). La Dirección ve el módulo sin estar en la lista.</p>' });
     var plats = puede('plataformas') ? U.card({ titulo: 'Plataformas', icono: 'capas', sinRelleno: true, i: 2, accion: { texto: 'Nueva plataforma', clase: 'js-dp-plat-nueva' },
-      cuerpo: tabla(['Plataforma', 'Turno', 'La entrega', 'Jefaturas que editan', ''], datos_.plataformas.map(function (p) {
-        return '<tr><td><b>' + U.esc(p.nombre) + '</b></td><td>' + U.esc(p.turno) + '</td><td>' + U.esc(p.responsable || '—') + '</td><td>' + (p.jefaturas.length ? p.jefaturas.map(function (j) { return U.esc(nombre(j)); }).join(', ') : '<span class="sx2-tenue">Cualquier jefatura</span>') + '</td>' +
+      cuerpo: tabla(['Plataforma', 'Turno', 'La entrega', 'Jefatura de plataforma', ''], datos_.plataformas.map(function (p) {
+        return '<tr><td><b>' + U.esc(p.nombre) + '</b></td><td>' + U.esc(p.turno) + '</td><td>' + U.esc(p.responsable || '—') + '</td><td>' + (p.jefaturas.length ? p.jefaturas.map(function (j) { return U.esc(nombre(j)); }).join(', ') : '<span class="sx2-tenue">Solo la jefatura del departamento</span>') + '</td>' +
           '<td class="dp-acc">' + U.boton({ texto: 'Editar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-dp-plat-editar', datos: { id: p.id } }) + '</td></tr>';
       }).join('')) }) : '';
-    var permisos = [['Ver el módulo', 'Sí', 'Sí', 'Lo suyo', 'Sí'], ['Dar o quitar acceso', 'Sí', 'Practicantes', '—', '—'], ['Crear plataformas y ordenar el turno', 'Sí', '—', '—', '—'],
-      ['Subir entregas y confirmar pasos', 'La suya', '—', '—', '—'], ['Marcar entregas recibidas', 'Sí', 'Sí', '—', '—'], ['Armar la ruta y habilitar', 'La suya', 'Marca sesiones', '—', '—'],
-      ['Procedimiento', 'Aprueba', 'Escribe', 'Propone', '—'], ['Tareas del día', 'Asigna', 'Asigna', 'Marca las suyas', '—'], ['Bitácora', 'Revisa', 'Escribe y revisa', 'Escribe', '—'],
-      ['Nota de jefatura (30 %)', 'Sí', 'Sí', '—', '—'], ['Migración GDE', 'Sí', 'Sí', 'Sí', 'Ve']];
-    var tPerm = U.card({ titulo: 'Quién puede hacer qué', icono: 'candado', sinRelleno: true, i: 3, cuerpo: tabla(['Acción', 'Jefatura', 'Encargada', 'Practicante', 'Dirección'],
+    var permisos = [['Ver el módulo', 'Sí', 'Sí', 'Lo suyo', 'Sí'], ['Dar o quitar acceso', 'Sí', '—', '—', '—'], ['Crear plataformas y ordenar el turno', 'Sí', '—', '—', '—'],
+      ['Subir entregas y confirmar pasos', 'Todas', 'La suya', '—', '—'], ['Marcar entregas recibidas', 'Sí', '—', '—', '—'], ['Armar la ruta y habilitar', 'Todas', 'La suya', '—', '—'],
+      ['Procedimiento', 'Escribe y aprueba', 'Aprueba la suya', 'Propone', '—'], ['Tareas del día', 'Asigna', '—', 'Marca las suyas', '—'], ['Bitácora', 'Escribe y revisa', '—', 'Escribe', '—'],
+      ['Nota de jefatura (30 %)', 'Sí', '—', '—', '—'], ['Migración GDE', 'Sí', 'Ve', 'Sí', 'Ve']];
+    var tPerm = U.card({ titulo: 'Quién puede hacer qué', icono: 'candado', sinRelleno: true, i: 3, cuerpo: tabla(['Acción', 'Jefatura del departamento', 'Jefatura de plataforma', 'Practicante', 'Dirección'],
       permisos.map(function (r) { return '<tr><td><b>' + U.esc(r[0]) + '</b></td><td>' + r.slice(1).map(U.esc).join('</td><td>') + '</td></tr>'; }).join('')) });
     return cabecera('Ajustes', 'Quién entra al módulo y con qué rol, y las plataformas del departamento.', acc) + personas + plats + tPerm;
   }
@@ -380,7 +382,7 @@
         '<div class="pf-dos">' + U.campo('Turno', '<input class="sx2-input" name="turno" maxlength="40" list="dp-turnos" value="' + U.esc(p.turno) + '" /><datalist id="dp-turnos"><option value="Turno 1"></option><option value="Turno 2"></option><option value="Turno 3"></option><option value="Por fijar"></option><option value="Más adelante"></option></datalist>') +
         U.campo('Orden', '<input class="sx2-input" name="orden" inputmode="numeric" maxlength="2" value="' + U.esc(p.orden || '') + '" />') + '</div>' +
         U.campo('La entrega', '<input class="sx2-input" name="responsable" maxlength="120" placeholder="Ej.: Camila y Lisseth" value="' + U.esc(p.responsable) + '" />', 'El nombre que se muestra.') +
-        U.campo('Jefaturas que la editan', '<input class="sx2-input" name="jefaturas" placeholder="correo@rld.cl, otro@gde.cl" value="' + U.esc((p.jefaturas || []).join(', ')) + '" />', 'Correos de cuentas con rol Jefatura. Vacío: cualquier jefatura.') +
+        U.campo('Jefaturas de plataforma', '<input class="sx2-input" name="jefaturas" placeholder="correo@rld.cl, otro@gde.cl" value="' + U.esc((p.jefaturas || []).join(', ')) + '" />', 'Correos de quienes entregan esta plataforma (con rol «Jefatura de plataforma» en Ajustes). La jefatura del departamento edita todas.') +
         (nueva ? '' : '<p><button type="button" class="pf-eliminar js-dp-plat-borrar" data-id="' + U.esc(p.id) + '">Quitar esta plataforma</button></p>'),
       boton: 'Guardar', aviso: 'Plataforma guardada.',
       enviar: function (d) { if (!nueva) d.plataforma_id = p.id; return api('guardarPlataformaDepto', d); },
@@ -395,7 +397,7 @@
       campos: U.campo('Qué se entrega', '<input class="sx2-input" name="titulo" maxlength="200" required value="' + U.esc(e.titulo) + '" />') +
         '<div class="pf-dos">' + U.campo('Responsable', '<input class="sx2-input" name="responsable" maxlength="120" value="' + U.esc(e.responsable) + '" />') +
         U.campo('Plazo', '<input class="sx2-input" type="date" name="plazo" value="' + U.esc(e.plazo) + '" />') + '</div>' +
-        U.campo('Link (Drive, documento o video)', '<input class="sx2-input" type="url" name="enlace" placeholder="https://…" value="' + U.esc(e.enlace) + '" />', 'Al pegar el link queda como «subida» y la encargada la recibe.') +
+        U.campo('Link (Drive, documento o video)', '<input class="sx2-input" type="url" name="enlace" placeholder="https://…" value="' + U.esc(e.enlace) + '" />', 'Al pegar el link queda como «subida» y la jefatura del departamento la recibe.') +
         U.campo('Nota', '<textarea class="sx2-input" name="nota" rows="2" maxlength="1000">' + U.esc(e.nota) + '</textarea>') +
         (nueva ? '' : '<p><button type="button" class="pf-eliminar js-dp-entrega-borrar" data-id="' + U.esc(e.entrega_id) + '">Quitar esta entrega</button></p>'),
       boton: 'Guardar', aviso: 'Entrega guardada.',
@@ -421,7 +423,7 @@
   function fProcedimiento(p, q) {
     var nuevo = !q;
     var mio = q && q.autor_email === datos_.yo.email;
-    var edita = nuevo || p.soy_jefatura || rol() === 'ENCARGADA' || mio;
+    var edita = nuevo || p.soy_jefatura || mio;
     q = q || { titulo: '', resumen: '', contenido: '' };
     var aprobar = !nuevo && p.soy_jefatura && q.estado !== 'APROBADO';
     U.formulario({
@@ -431,7 +433,7 @@
         U.campo('En una línea', '<input class="sx2-input" name="resumen" maxlength="300" value="' + U.esc(q.resumen) + '"' + (edita ? '' : ' readonly') + ' />') +
         U.campo('Paso a paso', '<textarea class="sx2-input dp-texto-largo" name="contenido" rows="14" maxlength="20000"' + (edita ? '' : ' readonly') + ' placeholder="1) …&#10;2) …">' + U.esc(q.contenido) + '</textarea>') +
         (aprobar ? '<p class="dp-acciones">' + U.boton({ texto: 'Aprobar tal como está', icono: 'check', variante: 'primario', sm: true, clase: 'js-dp-proc-aprobar', datos: { id: q.proc_id } }) + '</p>' : '') +
-        (!nuevo && (mio || rol() === 'ENCARGADA' || p.soy_jefatura) ? '<p><button type="button" class="pf-eliminar js-dp-proc-borrar" data-id="' + U.esc(q.proc_id) + '">Quitar</button></p>' : ''),
+        (!nuevo && (mio || p.soy_jefatura) ? '<p><button type="button" class="pf-eliminar js-dp-proc-borrar" data-id="' + U.esc(q.proc_id) + '">Quitar</button></p>' : ''),
       boton: edita ? (p.soy_jefatura ? 'Guardar y aprobar' : 'Guardar y enviar a aprobar') : 'Cerrar',
       aviso: function (r) { return r.data && r.data.estado === 'APROBADO' ? 'Procedimiento aprobado.' : 'Enviado a la jefatura para aprobar.'; },
       enviar: function (d) { if (!edita) return Promise.resolve({ ok: true }); d.plataforma_id = p.id; if (!nuevo) d.proc_id = q.proc_id; return api('guardarProcedimientoDepto', d); },
@@ -483,7 +485,7 @@
   function fMiembro(e) {
     var nuevo = !e;
     e = e || { usuario_email: '', nombre: '', rol: 'PRACTICANTE' };
-    var roles = (datos_.roles || []).filter(function (r) { return rol() === 'JEFATURA' || r.id === 'PRACTICANTE' || r.id === 'APOYO'; }).map(function (r) { return [r.id, r.nombre]; });
+    var roles = (datos_.roles || []).filter(function () { return jefaDepto(); }).map(function (r) { return [r.id, r.nombre]; });
     U.formulario({
       titulo: nuevo ? 'Dar acceso al módulo' : e.nombre,
       campos: U.campo('Correo de su cuenta de SIGSO', '<input class="sx2-input" type="email" name="usuario_email" required value="' + U.esc(e.usuario_email) + '"' + (nuevo ? '' : ' readonly') + ' />') +
