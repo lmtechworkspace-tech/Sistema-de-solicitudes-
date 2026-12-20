@@ -37,7 +37,7 @@ const ESTADOS = [
 const LISTOS = ['CAPACITADO', 'OPERANDO'];
 const FUENTES = [['SIGSO', 'SIGSO'], ['HP', 'Planilla HomePymes'], ['RLD', 'Intranet RLD']];
 const COL_FUENTE = { SIGSO: 'en_sigso', HP: 'en_hp', RLD: 'en_rld' };
-const ROLES_EQUIPO = [['ENCARGADA', 'Encargada'], ['PRACTICANTE', 'Practicante'], ['APOYO', 'Apoyo']];
+const ROLES_EQUIPO = [['JEFATURA', 'Jefatura'], ['ENCARGADA', 'Encargada'], ['PRACTICANTE', 'Practicante'], ['APOYO', 'Apoyo']];
 const META_TRASPASO = '2027-01-10';
 const TOPE_TRASPASO = '2027-01-15';
 

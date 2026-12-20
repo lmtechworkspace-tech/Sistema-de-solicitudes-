@@ -20,7 +20,7 @@
   var VISTA = 'PERSONAS';
   var NOMBRE = {
     mi_trabajo: 'Mi trabajo', novedades: 'Novedades', reuniones: 'Reuniones', cumplimiento_jefaturas: 'Cumplimiento de jefaturas', proyectos: 'Proyectos',
-    calidad: 'Calidad', biblioteca: 'Clientes y plataformas', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy', respaldo_documental: 'Respaldo documental',
+    calidad: 'Calidad', biblioteca: 'Biblioteca', depto_plataformas: 'Dpto. de Plataformas', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy', respaldo_documental: 'Respaldo documental',
     oficina: 'Oficina virtual', finanzas: 'Finanzas', credenciales: 'Credenciales', administracion: 'Administración'
   };
   var CORTO = { mi_trabajo: 'MT', novedades: 'NO', reuniones: 'RE', cumplimiento_jefaturas: 'CU', proyectos: 'PR', calidad: 'CA', biblioteca: 'PL',
