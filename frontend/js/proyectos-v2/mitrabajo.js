@@ -153,14 +153,20 @@
   }
   // E2-a: cerrar un compromiso desde Mi trabajo, con la misma regla de Cumplimiento (evidencia).
   function cerrarCompromiso(id) {
+    // 20-12-2026: para marcarla cumplida hay que dejar una prueba (foto, archivo o
+    // enlace). El formulario es el del módulo de cumplimiento, que sabe subir fotos.
+    var CJ = window.SigsoCumplimientoJefaturas;
+    if (CJ && CJ.cerrarConEvidencia) { CJ.cerrarConEvidencia(id, function () { host_.recargar(); }); return; }
     U.formulario({
       titulo: 'Marcar cumplida', boton: 'Marcar cumplida',
-      campos: '<p class="sx2-tenue" style="margin:0 0 10px;font-size:.8125rem">Cuenta qué entregaste y dónde se puede ver (un enlace a Drive, un correo, a quién se lo entregaste). La fecha la pone SIGSO: hoy. Si no sirve, el administrador o el Director la objetan y se reabre.</p>' +
-        U.campo('¿Qué entregaste?', '<textarea class="sx2-input" name="contenido" rows="3" required placeholder="https://drive… o «Se la entregué al Director en la reunión del 18-12»"></textarea>'),
+      campos: '<p class="sx2-tenue" style="margin:0 0 10px;font-size:.8125rem">Cuenta qué hiciste y deja el enlace donde se puede ver (Drive, correo, plataforma). La fecha la pone SIGSO: hoy.</p>' +
+        U.campo('¿Qué hiciste?', '<textarea class="sx2-input" name="comentario" rows="3" required></textarea>') +
+        U.campo('Enlace de la prueba', '<input class="sx2-input" type="url" name="enlace" required placeholder="https://…">'),
       preparar: function (dd) {
-        var txt = String(dd.contenido || '').trim();
-        if (txt.length < 3) return 'Cuenta qué entregaste.';
-        return { compromiso_id: id, evidencia: { tipo: /^https?:\/\//i.test(txt) ? 'enlace' : 'comentario', contenido: txt } };
+        var txt = String(dd.comentario || '').trim(), enl = String(dd.enlace || '').trim();
+        if (txt.length < 3) return 'Cuenta qué hiciste.';
+        if (!/^https?:\/\/\S+$/i.test(enl)) return 'Pega el enlace completo (https://…).';
+        return { compromiso_id: id, evidencia: { comentario: txt, enlace: enl } };
       },
       enviar: function (datos) { return PY.api('cmpCerrarCompromiso', datos); },
       aviso: 'Compromiso cumplido. Ya cuenta en tu % de cumplimiento.',

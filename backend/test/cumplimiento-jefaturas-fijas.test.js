@@ -81,19 +81,23 @@ test('F02 · el % final es el promedio de fijas y variables; sin fijas, el de va
   assert.equal(r.pct_total, 50);
 });
 
-test('F03 · el administrador carga la fija, espera al Director; al aprobarla se crean sus tareas con fecha', () => {
+test('F03 · la gestión carga la fija y queda aprobada (salvo la propia, que aprueba el otro); se crean sus tareas con fecha', () => {
   ['cmpPlantillasFijas', 'cmpGuardarPlantillaFija', 'cmpResolverPlantillaFija', 'cmpBajaPlantillaFija'].forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
   const db = crearDb();
   assert.ok(C.guardarPlantillaFija(db, { persona_email: ANA, texto: 'Enviar planilla de apertura', regla: 'dia_mes', dia: 30 }, ctx(LIS))._forbidden, 'una jefatura no carga fijas');
   assert.ok(C.guardarPlantillaFija(db, { persona_email: ANA, texto: 'Enviar planilla', regla: 'semanal', dia: 7 }, ctx(ADMIN))._validationError);
   assert.ok(C.guardarPlantillaFija(db, { persona_email: 'nadie@x.cl', texto: 'Enviar planilla', regla: 'ultimo_habil' }, ctx(ADMIN))._validationError);
-  const p = C.guardarPlantillaFija(db, { persona_email: LIS, texto: 'Enviar planilla de apertura del mes', regla: 'dia_mes', dia: 30, fuente: 'Descriptor Jefa RR.HH.' }, ctx(ADMIN));
-  assert.equal(p.estado, 'PENDIENTE');
-  assert.equal(p.tareas_nuevas, 0, 'sin aprobar no crea tareas');
-  assert.deepEqual(p.proximas, ['2026-12-30', '2027-01-29'], 'enero 30 es sábado: el viernes 29');
-  assert.ok(C.resolverPlantillaFija(db, { plantilla_id: p.plantilla_id, aprobar: true }, ctx(ADMIN))._forbidden, 'la aprueba el Director');
-  const ok = C.resolverPlantillaFija(db, { plantilla_id: p.plantilla_id, aprobar: true }, ctx(DIRECTOR));
+  // La propia del administrador espera al Director (nadie aprueba lo suyo).
+  const propia = C.guardarPlantillaFija(db, { persona_email: ADMIN, texto: 'Preparar el informe de control', regla: 'ultimo_habil' }, ctx(ADMIN));
+  assert.equal(propia.estado, 'PENDIENTE');
+  assert.equal(propia.tareas_nuevas, 0, 'sin aprobar no crea tareas');
+  assert.match(C.resolverPlantillaFija(db, { plantilla_id: propia.plantilla_id, aprobar: true }, ctx(ADMIN)).message, /tuya/);
+  assert.equal(C.resolverPlantillaFija(db, { plantilla_id: propia.plantilla_id, aprobar: true }, ctx(DIRECTOR)).estado, 'APROBADA');
+  // 20-12: la de otra persona, cargada por el administrador, queda aprobada al tiro.
+  const ok = C.guardarPlantillaFija(db, { persona_email: LIS, texto: 'Enviar planilla de apertura del mes', regla: 'dia_mes', dia: 30, fuente: 'Descriptor Jefa RR.HH.' }, ctx(ADMIN));
+  const p = ok;
   assert.equal(ok.estado, 'APROBADA');
+  assert.deepEqual(ok.proximas, ['2026-12-30', '2027-01-29'], 'enero 30 es sábado: el viernes 29');
   assert.equal(ok.tareas_nuevas, 2, 'este mes y el siguiente');
   const fijas = compromisos(db).filter((c) => c.plantilla_id === p.plantilla_id).sort((a, b) => (a.fecha_limite < b.fecha_limite ? -1 : 1));
   assert.deepEqual(fijas.map((c) => [c.tipo, c.fecha_limite, c.texto]), [
@@ -103,8 +107,8 @@ test('F03 · el administrador carga la fija, espera al Director; al aprobarla se
   assert.match(fijas[0].detalle, /Día 30 de cada mes.*Descriptor Jefa RR\.HH\./s);
   // Idempotente: el proceso diario no duplica.
   assert.equal(C.procesoDiario(db, new Date('2026-12-17T10:00:00-03:00')).fijas_creadas, 0);
-  // La lista: la ve el Director; Ana no ve la de Lisseth; Lisseth sí.
-  assert.equal(C.plantillasFijas(db, {}, ctx(DIRECTOR)).plantillas.length, 1);
+  // La lista: la ve el Director (las dos); Ana no ve la de Lisseth; Lisseth sí.
+  assert.equal(C.plantillasFijas(db, {}, ctx(DIRECTOR)).plantillas.length, 2);
   assert.equal(C.plantillasFijas(db, {}, ctx(ANA)).plantillas.length, 0);
   assert.equal(C.plantillasFijas(db, {}, ctx(LIS)).plantillas[0].tareas_creadas, 2);
 });
@@ -121,20 +125,27 @@ test('F04 · una fecha que ya pasó no se crea; el mes siguiente se crea al lleg
   assert.deepEqual(compromisos(db).filter((c) => c.plantilla_id === p.plantilla_id).map((c) => c.fecha_limite).sort(), ['2027-01-04', '2027-02-01']);
 });
 
-test('F05 · editar lo medido vuelve a «por aprobar»; rechazo con motivo; baja anula lo que viene', () => {
+test('F05 · editar lo medido rehace lo que viene (aprobado por la gestión, o espera si es lo propio); rechazo con motivo; baja', () => {
   const db = crearDb();
   const p = C.guardarPlantillaFija(db, { persona_email: ANA, texto: 'Subir asistencia a plataformas', regla: 'semanal', dia: 1 }, ctx(DIRECTOR));
   assert.equal(p.tareas_nuevas, 2 + 4, 'lunes 21 y 28 de diciembre + los 4 lunes de enero');
   // El administrador cambia solo el detalle: sigue aprobada.
   assert.equal(C.guardarPlantillaFija(db, { plantilla_id: p.plantilla_id, detalle: 'En Mutual y SEREMI' }, ctx(ADMIN)).estado, 'APROBADA');
-  // Cambia la regla: espera al Director.
-  const e = C.guardarPlantillaFija(db, { plantilla_id: p.plantilla_id, dia: 2 }, ctx(ADMIN));
+  // Cambia la regla una jefatura… no puede; la cambia la gestión y queda aprobada (20-12).
+  assert.ok(C.guardarPlantillaFija(db, { plantilla_id: p.plantilla_id, dia: 2 }, ctx(LIS))._forbidden);
+  assert.equal(C.guardarPlantillaFija(db, { plantilla_id: p.plantilla_id, dia: 2 }, ctx(ADMIN)).estado, 'APROBADA');
+  // Lo que viene se rehace con la regla nueva: los lunes se anulan y nacen los martes.
+  const vivas = () => compromisos(db).filter((c) => c.plantilla_id === p.plantilla_id && !c.anulado_en).map((c) => c.fecha_limite).sort();
+  assert.deepEqual(vivas(), ['2026-12-22', '2026-12-29', '2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26']);
+  // Si la persona pasa a ser el propio administrador, el cambio espera al Director y lo que venía se anula.
+  const e = C.guardarPlantillaFija(db, { plantilla_id: p.plantilla_id, persona_email: ADMIN, dia: 3 }, ctx(ADMIN));
   assert.equal(e.estado, 'PENDIENTE');
+  assert.deepEqual(vivas(), [], 'sin aprobar no quedan tareas de la regla anterior');
   assert.ok(C.resolverPlantillaFija(db, { plantilla_id: p.plantilla_id, aprobar: false }, ctx(DIRECTOR))._validationError, 'rechazar pide motivo');
   assert.equal(C.resolverPlantillaFija(db, { plantilla_id: p.plantilla_id, aprobar: false, motivo: 'Se queda el lunes' }, ctx(DIRECTOR)).estado, 'RECHAZADA');
-  // Baja: las 6 por delante se anulan.
+  // Baja: ya no queda nada por delante que anular.
   const b = C.bajaPlantillaFija(db, { plantilla_id: p.plantilla_id, motivo: 'Ya no corresponde' }, ctx(ADMIN));
-  assert.equal(b.anuladas.length, 6);
+  assert.equal(b.anuladas.length, 0);
   assert.equal(C.plantillasFijas(db, {}, ctx(ADMIN)).plantillas.length, 0);
   assert.equal(C.procesoDiario(db, new Date('2026-12-18T00:10:00-03:00')).fijas_creadas, 0, 'dada de baja no crea más');
 });
@@ -151,8 +162,8 @@ test('F06 · tablero y ficha: fijas, variables y final; su gente no suma; la car
   const fija = compromisos(db).find((c) => c.tipo === 'fija' && c.fecha_limite === '2026-12-18');
   const variable = compromisos(db).find((c) => c.texto === 'Actualizar la matriz de riesgos');
   relojEn('2026-12-18T11:00:00');
-  C.cerrarCompromiso(db, { compromiso_id: fija.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Enviado por correo' } }, ctx(LIS));
-  C.cerrarCompromiso(db, { compromiso_id: variable.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Matriz al día' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: fija.compromiso_id, evidencia: { comentario: 'Enviado por correo', enlace: 'https://drive.google.com/evidencia' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: variable.compromiso_id, evidencia: { comentario: 'Matriz al día', enlace: 'https://drive.google.com/evidencia' } }, ctx(LIS));
   relojEn('2026-12-19T10:00:00');
   const t = C.tablero(db, { periodo_id: '2026-12' }, ctx(DIRECTOR));
   const lis = t.tarjetas.find((x) => x.persona_id === LIS);

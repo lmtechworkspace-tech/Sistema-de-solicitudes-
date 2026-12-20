@@ -55,7 +55,7 @@ function conTareas(db) {
   t('Planificación Gestión Integral 2027', HER, '2026-12-29');
   t('Capacitar a Pedro en GDE', PEDRO, '2026-12-22');
   t('Ordenar carpetas de clientes', ANA, '2026-12-22');
-  C.cerrarCompromiso(db, { compromiso_id: lis1.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Enviada a RR.HH.' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: lis1.compromiso_id, evidencia: { comentario: 'Enviada a RR.HH.', enlace: 'https://drive.google.com/evidencia' } }, ctx(LIS));
   relojEn('2026-12-16T10:00:00'); // vence lo de Hernán del 15
   C.procesoDiario(db, new Date('2026-12-16T10:00:00-03:00'));
   relojEn('2026-12-16T10:00:00');
@@ -179,17 +179,18 @@ test('P06 · descriptores: estado por persona, funciones con su regla y conversi
   assert.equal(f.find((y) => /asistencia/.test(y.texto)).regla_sugerida, 'diaria');
   assert.equal(f.find((y) => /F30/.test(y.texto)).regla_sugerida, 'dia_mes');
   assert.ok(f.find((y) => /cuando/.test(y.texto)).eventual);
-  // El administrador convierte dos: quedan por aprobar (no crean tareas aún).
+  // El administrador convierte dos: desde el 20-12 quedan aprobadas y crean sus tareas.
   const r = C.crearDesdeDescriptor(db, { persona_email: LIS, items: [
     { texto: 'Revisar la asistencia del personal', regla: 'diaria' },
     { texto: 'Enviar el F30 de cada cliente', regla: 'dia_mes', dia: 10 }
   ] }, A);
   assert.equal(r.creadas.length, 2);
-  assert.ok(r.creadas.every((c) => c.estado === 'PENDIENTE'));
-  assert.equal(r.tareas_nuevas, 0);
+  assert.ok(r.creadas.every((c) => c.estado === 'APROBADA'));
+  assert.ok(r.aprobadas);
+  assert.ok(r.tareas_nuevas >= 5);
   x = C.descriptores(db, { persona_email: LIS }, A);
   assert.equal(x.personas[0].estado, 'parcial');
-  assert.equal(x.personas[0].actividades.por_aprobar, 2);
+  assert.equal(x.personas[0].actividades.aprobadas, 2);
   assert.ok(x.personas[0].funciones.find((y) => /asistencia/.test(y.texto)).ya_es_fija);
   // Una línea mala: no se crea ninguna.
   const malo = C.crearDesdeDescriptor(db, { persona_email: LIS, items: [{ texto: 'Emitir liquidaciones', regla: 'dia_habil', dia: 5 }, { texto: 'Algo', regla: 'semanal', dia: 9 }] }, A);
@@ -199,9 +200,6 @@ test('P06 · descriptores: estado por persona, funciones con su regla y conversi
   assert.ok(C.crearDesdeDescriptor(db, { persona_email: LIS, items: [{ texto: 'x x x x x', regla: 'diaria' }] }, ctx(LIS))._forbidden);
   const suyo = C.descriptores(db, {}, ctx(LIS)).personas.map((p) => p.email).sort();
   assert.deepEqual(suyo, [ANA, LIS].sort());
-  // El Director aprueba: desde ahí se crean las tareas.
-  const pend = C.plantillasFijas(db, {}, ctx(DIRECTOR)).plantillas.filter((p) => p.estado === 'PENDIENTE');
-  pend.forEach((p) => C.resolverPlantillaFija(db, { plantilla_id: p.plantilla_id, aprobar: true }, ctx(DIRECTOR)));
   assert.ok(compromisos(db).some((c) => c.tipo === 'fija' && c.fecha_limite === '2027-01-08'), 'F30: el 10 de enero es domingo → viernes 8');
   assert.ok(compromisos(db).filter((c) => /asistencia/.test(c.texto)).length >= 5);
 });
@@ -212,13 +210,15 @@ test('P07 · marcar varias hechas con un comentario; lo ajeno no se cierra', () 
   const a = C.crearCompromiso(db, { texto: 'Revisar planillas de IVA', responsables: [LIS], fecha_limite: '2026-12-18' }, A);
   const b = C.crearCompromiso(db, { texto: 'Subir estados de pago', responsables: [LIS], fecha_limite: '2026-12-18' }, A);
   const h = C.crearCompromiso(db, { texto: 'Visita a obra Precon', responsables: [HER], fecha_limite: '2026-12-18' }, A);
-  const r = C.cerrarVarios(db, { ids: [a.compromiso_id, b.compromiso_id, h.compromiso_id], comentario: 'Hecho y subido a la carpeta de diciembre' }, ctx(LIS));
+  // 20-12: el comentario solo no alcanza: la misma prueba (enlace o archivos) vale para todas.
+  assert.equal(C.cerrarVarios(db, { ids: [a.compromiso_id], comentario: 'Hecho' }, ctx(LIS)).codigo, 'FALTA_PRUEBA');
+  const r = C.cerrarVarios(db, { ids: [a.compromiso_id, b.compromiso_id, h.compromiso_id], evidencia: { comentario: 'Hecho y subido a la carpeta de diciembre', enlace: 'https://drive.google.com/dic' } }, ctx(LIS));
   assert.equal(r.hechas.length, 2);
   assert.equal(r.a_tiempo, 2);
   assert.equal(r.no_cerradas.length, 1);
   assert.equal(r.no_cerradas[0].compromiso_id, h.compromiso_id);
   assert.match(C.cerrarVarios(db, { ids: [a.compromiso_id], comentario: '' }, ctx(LIS)).message, /qué hiciste/);
   const ev = leerFilas_(db, 'CMP_EVIDENCIAS', COLUMNAS.CMP_EVIDENCIAS).filter((e) => e.es_cierre === true || e.es_cierre === 'TRUE' || e.es_cierre === 1);
-  assert.equal(ev.length, 2);
+  assert.equal(ev.length, 4, 'cada una con su comentario y su enlace');
   ['cmpDescriptores', 'cmpCrearDesdeDescriptor', 'cmpCerrarVarios'].forEach((k) => assert.equal(typeof ACCIONES[k], 'function', k));
 });

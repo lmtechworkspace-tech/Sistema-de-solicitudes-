@@ -19,8 +19,9 @@
  *  - administrador: CMP_AJUSTES.administradores (mientras no haya ninguno, un
  *    ADM de SIGSO puede dejarlo configurado);
  *  - jefatura / integrante: CMP_PERSONAS (es_jefatura).
- * Regla de integridad (análisis B4): nadie aprueba ni valida algo propio; lo
- * de una jefatura (o del propio administrador) lo resuelve el Director.
+ * Regla de integridad (análisis B4): nadie aprueba ni valida algo propio.
+ * 20-12-2026: el administrador resuelve como el Director (antes, lo de una
+ * jefatura quedaba solo para el Director); lo propio lo resuelve el otro.
  */
 
 const crypto = require('node:crypto');
@@ -30,6 +31,8 @@ const { errorValidacion, errorForbidden } = require('./errores');
 const Utils = require('./utils');
 const M = require('./cumplimientoJefaturasMotor');
 const { analizarImportacion } = require('./cumplimientoJefaturasImportar');
+const Almacenamiento = require('./almacenamiento');
+const ArchivosSolicitud = require('./archivosSolicitud');
 
 const TZ = 'America/Santiago';
 const SISTEMA = 'sistema';
@@ -37,7 +40,6 @@ const ORIGENES = ['reunion', 'minuta_importada', 'tarea_directa', 'bloqueo', 'ta
 // 2026-12-17 (D2 A): el % del módulo es el promedio de fijas y variables. El
 // motor conserva la fórmula del SPEC ('pesos') para sus pruebas.
 const DEFECTO_MODULO = { formula: 'fijas_variables' };
-const TIPOS_EVIDENCIA = ['archivo', 'enlace', 'comentario'];
 const GENERICOS = /^(encargados?|todos|jefes? de departamento|jefaturas?|equipo|varios)$/i;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -359,14 +361,14 @@ function recortarTablero_(db, t, r, d) {
  * objeción): el administrador; el Director si algún responsable es jefatura o
  * si quien resuelve es responsable (nadie se aprueba a sí mismo).
  */
-function puedeAprobar_(r, c, d) {
-  if (r.director && !esResponsable_(r, c)) return true;
-  if (!r.admin || esResponsable_(r, c)) return false;
-  const porId = personasPorId_(d.personas);
-  return !c.responsables_principales.some((e) => porId[e] && porId[e].es_jefatura);
+// 20-12-2026 (pedido de Luis): el administrador del módulo observa, corrige y
+// resuelve todo igual que el Director. Se mantiene una sola regla: nadie
+// resuelve lo propio (lo de cada uno lo resuelve el otro de la gestión).
+function puedeAprobar_(r, c) {
+  return (r.director || r.admin) && !esResponsable_(r, c);
 }
 function mensajeAprobador_(r, c) {
-  return esResponsable_(r, c) ? 'Es un compromiso tuyo: lo resuelve el Director.' : 'Lo de una jefatura lo resuelve el Director.';
+  return esResponsable_(r, c) ? 'Es un compromiso tuyo: lo resuelve otra persona de la gestión (Director o administrador).' : 'Lo resuelve el Director o el administrador del módulo.';
 }
 
 function validarResponsables_(lista, d, max) {
@@ -556,7 +558,7 @@ function crearCompromiso(db, data, ctx) {
 
 function actualizarCompromiso(db, data, ctx) {
   const r = roles_(db, ctx);
-  if (!r.admin) return errorForbidden('Solo el administrador del módulo edita compromisos.');
+  if (!r.gestiona) return errorForbidden('Solo el Director o el administrador del módulo editan tareas.');
   const d = datos_(db);
   const b = buscar_(d, data.compromiso_id);
   if (!b) return errorValidacion('compromiso_id', 'No existe el compromiso.');
@@ -614,22 +616,112 @@ function registrarAvance(db, data, ctx) {
   return vistaCompromiso_(b2.fila, b2.c, d2);
 }
 
+// ---------------------------------------------------------------- evidencia (20-12-2026)
+// Pedido de Luis: «que quede evidencia de que claramente se completó». Antes
+// bastaba un texto; ahora el cierre pide qué se hizo (comentario) Y una prueba:
+// un enlace (Drive, correo, plataforma), una foto o un archivo. Los archivos
+// van al mismo almacén que los adjuntos de solicitudes (R2) y se abren con la
+// misma URL con llave (/v1/archivo/<id>?k=…): quien no tiene el enlace no los ve.
+const CARPETA_EVIDENCIA = 'cmp-evidencias';
+const TOPE_ARCHIVOS_DIA = 60;
+const TOPE_ARCHIVOS_CIERRE = 10;
+function nombreArchivo_(n) { return String(n || 'archivo').replace(/[\\/\u0000-\u001f"]/g, '_').slice(0, 180) || 'archivo'; }
+function archivoEvidencia_(a) {
+  return { archivo_id: a.archivo_id, url: a.url, nombre: a.nombre_original || 'archivo', tipo_mime: a.tipo_mime || '', tamano_bytes: Number(a.tamano_bytes) || 0, es_imagen: /^image\//.test(a.tipo_mime || '') };
+}
+
+/**
+ * Sube una foto o un archivo de evidencia y devuelve su referencia, para
+ * mandarla después al cerrar. data = { compromiso_id?, nombre_archivo, contenido_base64 }.
+ * Sin compromiso_id sirve para «Marcar hechas» (la misma prueba para varias).
+ */
+async function subirEvidencia(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
+  if (data.compromiso_id) {
+    const d = datos_(db);
+    const b = buscar_(d, data.compromiso_id);
+    if (!b) return errorValidacion('compromiso_id', 'No existe el compromiso.');
+    if (!esResponsable_(r, b.c) && !r.gestiona) return errorForbidden('Solo un responsable de la tarea sube su evidencia.');
+  }
+  if (!data.nombre_archivo || !data.contenido_base64) return errorValidacion('archivo', 'Falta el archivo.');
+  let bytes;
+  try { bytes = Buffer.from(String(data.contenido_base64), 'base64'); } catch (e) { bytes = null; }
+  if (!bytes || !bytes.length) return errorValidacion('archivo', 'El archivo llegó vacío: vuelve a elegirlo.');
+  const tipo = ArchivosSolicitud.resolverTipo_(bytes, data.nombre_archivo);
+  if (!tipo) return errorValidacion('archivo', 'Formato no admitido: fotos JPG, PNG o GIF; documentos PDF, Word, Excel o PowerPoint.');
+  const tope = ArchivosSolicitud.LIMITES_TAMANO[tipo.categoria];
+  if (bytes.length > tope) return errorValidacion('archivo', 'El archivo pesa más de ' + Math.round(tope / 1048576) + ' MB.');
+  const hoy = hoy_();
+  const hoyMios = leer_(db, 'ARCHIVOS').filter((a) => a.solicitud_id === CARPETA_EVIDENCIA && norm_(a.subido_por) === r.email && Utils.claveDia_(new Date(a.fecha_subida), TZ) === hoy).length;
+  if (hoyMios >= TOPE_ARCHIVOS_DIA) return errorValidacion('archivo', 'Llegaste al máximo de ' + TOPE_ARCHIVOS_DIA + ' archivos de evidencia por día.');
+  const archivoId = uuid_();
+  const subida = await Almacenamiento.subirArchivo_('solicitudes/' + CARPETA_EVIDENCIA + '/' + archivoId, bytes.toString('base64'), tipo.mime);
+  if (!subida || !subida.ok) return errorValidacion('archivo', (subida && subida.message) || 'No se pudo guardar el archivo.');
+  const url = ArchivosSolicitud.URL_PUBLICA + '/v1/archivo/' + archivoId + '?k=' + crypto.randomBytes(24).toString('base64url');
+  const fila = {
+    archivo_id: archivoId, solicitud_id: CARPETA_EVIDENCIA, subsolicitud_id: texto_(data.compromiso_id, 60),
+    nombre_original: nombreArchivo_(data.nombre_archivo), url, tipo_mime: tipo.mime, tamano_bytes: bytes.length,
+    fecha_subida: ahora_(), subido_por: r.email
+  };
+  agregarFila_(db, 'ARCHIVOS', fila);
+  return archivoEvidencia_(fila);
+}
+
+/**
+ * Lee la evidencia de un cierre: { comentario, enlace?, archivos?: [archivo_id] }.
+ * Acepta también el formato anterior { tipo, contenido } (un enlace solo vale
+ * como prueba). Con `exigirPrueba`, el texto solo ya no alcanza.
+ */
+function evidenciaCierre_(db, valor, exigirPrueba) {
+  const ev = objeto_(valor);
+  let comentario = texto_(ev.comentario, 2000);
+  let enlace = texto_(ev.enlace, 1000);
+  if (!comentario && !enlace && ev.contenido !== undefined) {
+    const c = texto_(ev.contenido, 2000);
+    if (ev.tipo === 'enlace' || /^https?:\/\/\S+$/i.test(c)) { enlace = c; comentario = c; } else comentario = c;
+  }
+  if (enlace && !/^https?:\/\/\S+$/i.test(enlace)) return { error: errorValidacion('enlace', 'El enlace debe ser una dirección completa (https://…), sin espacios.') };
+  const ids = arreglo_(ev.archivos).map(String).filter((x, i, a) => x && a.indexOf(x) === i);
+  if (ids.length > TOPE_ARCHIVOS_CIERRE) return { error: errorValidacion('archivos', 'Máximo ' + TOPE_ARCHIVOS_CIERRE + ' archivos por cierre.') };
+  const todos = ids.length ? leer_(db, 'ARCHIVOS').filter((a) => a.solicitud_id === CARPETA_EVIDENCIA) : [];
+  const archivos = ids.map((id) => todos.find((a) => a.archivo_id === id));
+  if (archivos.some((a) => !a)) return { error: errorValidacion('archivos', 'Uno de los archivos no se encontró: vuelve a subirlo.') };
+  if (comentario.length < 3) return { error: errorValidacion('comentario', 'Cuenta en una línea qué hiciste.') };
+  if (exigirPrueba && !enlace && !archivos.length) {
+    return { error: errorCodigo_('evidencia', 'Para marcarla cumplida deja una prueba: un enlace (Drive, correo, plataforma), una foto o un archivo. El texto solo no alcanza.', 'FALTA_PRUEBA') };
+  }
+  const filas = [];
+  if (comentario && comentario !== enlace) filas.push({ tipo: 'comentario', contenido: comentario });
+  if (enlace) filas.push({ tipo: 'enlace', contenido: enlace });
+  archivos.forEach((a) => filas.push({ tipo: 'archivo', contenido: JSON.stringify(archivoEvidencia_(a)) }));
+  return { filas };
+}
+function guardarEvidenciaCierre_(db, compromisoId, filas, por, cuando) {
+  filas.forEach((x) => agregarFila_(db, 'CMP_EVIDENCIAS', { evidencia_id: uuid_(), compromiso_id: compromisoId, tipo: x.tipo, contenido: x.contenido, es_cierre: true, subido_por: por, subido_en: cuando, objetada_por: '', objetada_en: '', objecion_motivo: '' }));
+}
+function vistaEvidencia_(e) {
+  const v = { evidencia_id: e.evidencia_id, tipo: e.tipo, contenido: e.contenido, es_cierre: verdadero_(e.es_cierre), subido_por: e.subido_por, subido_en: e.subido_en, objetada_en: e.objetada_en || '', objecion_motivo: e.objecion_motivo || '' };
+  if (e.tipo === 'archivo') {
+    try { v.archivo = JSON.parse(e.contenido); v.contenido = v.archivo.nombre || 'archivo'; } catch (err) { v.archivo = null; }
+  }
+  return v;
+}
+
 /** Regla 4: sin evidencia no se cierra; la fecha real la pone el servidor (no editable). El sistema decide a tiempo / con atraso. */
 function cerrarCompromiso(db, data, ctx) {
   const r = roles_(db, ctx);
   const d = datos_(db);
   const b = buscar_(d, data.compromiso_id);
   if (!b) return errorValidacion('compromiso_id', 'No existe el compromiso.');
-  if (!esResponsable_(r, b.c) && !r.admin) return errorForbidden('Solo un responsable del compromiso lo cierra.');
+  if (!esResponsable_(r, b.c) && !r.gestiona) return errorForbidden('Solo un responsable del compromiso lo cierra.');
   const est = estadoHoy_(b.c, d).estado;
   if (est === 'borrador') return errorValidacion('compromiso_id', 'Un borrador no se cierra: primero necesita fecha y responsable con cuenta.');
   if (!abierto_(est)) return errorValidacion('compromiso_id', 'El compromiso ya está cerrado o anulado.');
-  const ev = objeto_(data.evidencia);
-  const tipo = TIPOS_EVIDENCIA.indexOf(ev.tipo) !== -1 ? ev.tipo : '';
-  const contenido = texto_(ev.contenido, 2000);
-  if (!tipo || contenido.length < 3) return errorValidacion('evidencia', 'Para cerrar adjunta la evidencia: un enlace (por ejemplo, al archivo en Drive) o un comentario verificable (regla 4).');
+  const ev = evidenciaCierre_(db, data.evidencia, true);
+  if (ev.error) return ev.error;
   const ahora = ahora_();
-  agregarFila_(db, 'CMP_EVIDENCIAS', { evidencia_id: uuid_(), compromiso_id: b.fila.compromiso_id, tipo, contenido, es_cierre: true, subido_por: r.email, subido_en: ahora, objetada_por: '', objetada_en: '', objecion_motivo: '' });
+  guardarEvidenciaCierre_(db, b.fila.compromiso_id, ev.filas, r.email, ahora);
   actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', b.fila.compromiso_id, { fecha_cierre_real: ahora, cerrado_por: r.email, actualizado_por: r.email, actualizado_en: ahora });
   bitacora_(db, 'compromiso', b.fila.compromiso_id, 'cerrar', est, ahora, r.email);
   // Si tenía una reprogramación pendiente, ya no corresponde.
@@ -788,7 +880,7 @@ function anularCompromiso(db, data, ctx) {
   const est = estadoHoy_(b.c, d).estado;
   // Un borrador lo puede descartar el administrador (nunca entró a ningún conteo).
   if (est !== 'borrador' && !puedeAprobar_(r, b.c, d)) return errorForbidden(r.gestiona ? mensajeAprobador_(r, b.c) : 'Anular requiere la aprobación del administrador o del Director.');
-  if (est === 'borrador' && !r.admin) return errorForbidden('Solo el administrador descarta borradores.');
+  if (est === 'borrador' && !r.gestiona) return errorForbidden('Solo la gestión del módulo descarta borradores.');
   if (est === 'cumplido_a_tiempo' || est === 'cumplido_con_atraso') return errorValidacion('compromiso_id', 'Un compromiso cumplido no se anula.');
   if (est === 'anulado') return errorValidacion('compromiso_id', 'Ya está anulado.');
   const motivo = texto_(data.motivo, 800);
@@ -800,6 +892,126 @@ function anularCompromiso(db, data, ctx) {
   bitacora_(db, 'compromiso', b.fila.compromiso_id, 'anular', est, motivo, r.email);
   recalcularEstado_(db, b.fila.compromiso_id, r.email);
   const d2 = datos_(db); const b2 = buscar_(d2, b.fila.compromiso_id);
+  return vistaCompromiso_(b2.fila, b2.c, d2);
+}
+
+// ---------------------------------------------------------------- control de la gestión (20-12-2026)
+// Pedido de Luis: con su usuario administrador quiere «observar, editar y
+// controlar» las tareas de todos: cambiar fechas y estados. Siempre con motivo
+// (queda en la bitácora con su nombre), nunca sobre lo propio y nunca sobre lo
+// que ya contó en un mes cerrado.
+function controlGestion_(db, r, data) {
+  const d = datos_(db);
+  const b = buscar_(d, data.compromiso_id);
+  if (!b) return { error: errorValidacion('compromiso_id', 'No existe la tarea.') };
+  if (!r.gestiona) return { error: errorForbidden('Solo el Director o el administrador del módulo corrigen tareas.') };
+  if (esResponsable_(r, b.c)) return { error: errorForbidden('Es una tarea tuya: la corrige otra persona de la gestión.') };
+  const motivo = texto_(data.motivo, 600);
+  if (motivo.length < 5) return { error: errorValidacion('motivo', 'Escribe el motivo del cambio (queda en la bitácora).') };
+  const q = M.periodoQueCuenta(b.c, hoy_());
+  if (q && periodoCerrado_(db, q.id)) return { error: errorValidacion('compromiso_id', 'Ya contó en un mes cerrado (' + q.id + '): no se cambia.') };
+  return { d, b, motivo, est: estadoHoy_(b.c, d).estado };
+}
+function rechazarPedidosPendientes_(db, d, compromisoId, motivo, ahora) {
+  (d.reprogs[compromisoId] || []).filter((x) => x.estado === 'PENDIENTE').forEach((x) => {
+    actualizarFilaPorId_(db, 'CMP_REPROGRAMACIONES', 'reprogramacion_id', x.reprogramacion_id, { estado: 'RECHAZADA', resuelto_por: SISTEMA, resuelto_en: ahora, motivo_rechazo: motivo });
+  });
+}
+
+/**
+ * Cambiar la fecha límite. data = { compromiso_id, fecha_limite, motivo, como_reprogramacion }.
+ * Corrección (por defecto): la fecha estaba mal; no cuenta como reprogramación.
+ * Como reprogramación: queda aprobada a nombre de quien la hace y cuenta para la regla 6.
+ */
+function cambiarFecha(db, data, ctx) {
+  const r = roles_(db, ctx);
+  const x = controlGestion_(db, r, data);
+  if (x.error) return x.error;
+  const { d, b, motivo, est } = x;
+  if (est === 'anulado') return errorValidacion('compromiso_id', 'Está anulada: no tiene fecha que cambiar.');
+  const nueva = fecha_(data.fecha_limite);
+  if (!nueva) return errorValidacion('fecha_limite', 'Elige la fecha nueva.');
+  if (periodoCerrado_(db, M.periodoDe(nueva).id)) return errorValidacion('fecha_limite', 'La fecha nueva cae en un mes cerrado.');
+  const id = b.fila.compromiso_id;
+  const vigente = M.fechaVigenteEn(b.c, hoy_()) || '';
+  if (nueva === vigente) return errorValidacion('fecha_limite', 'Es la misma fecha que tiene.');
+  const ahora = ahora_();
+  const reprogs = d.reprogs[id] || [];
+  const aprobadas = reprogs.filter((y) => y.estado === 'APROBADA').sort((a, c) => (Number(a.numero) || 0) - (Number(c.numero) || 0));
+  const comoReprog = verdadero_(data.como_reprogramacion) && !!vigente;
+  if (comoReprog) {
+    const numero = reprogs.reduce((m, y) => Math.max(m, Number(y.numero) || 0), 0) + 1;
+    agregarFila_(db, 'CMP_REPROGRAMACIONES', {
+      reprogramacion_id: uuid_(), compromiso_id: id, numero, fecha_anterior: vigente, fecha_nueva: nueva, motivo, estado: 'APROBADA',
+      solicitado_por: r.email, solicitado_en: ahora, resuelto_por: r.email, resuelto_en: ahora, motivo_rechazo: ''
+    });
+    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', id, { fecha_limite: nueva, fecha_limite_original: b.fila.fecha_limite_original || vigente, actualizado_por: r.email, actualizado_en: ahora });
+  } else if (aprobadas.length) {
+    // La última reprogramación aprobada es la que manda: se corrige su fecha.
+    const ult = aprobadas[aprobadas.length - 1];
+    actualizarFilaPorId_(db, 'CMP_REPROGRAMACIONES', 'reprogramacion_id', ult.reprogramacion_id, { fecha_nueva: nueva });
+    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', id, { fecha_limite: nueva, actualizado_por: r.email, actualizado_en: ahora });
+  } else {
+    const cambios = { fecha_limite: nueva, actualizado_por: r.email, actualizado_en: ahora };
+    if (b.fila.fecha_limite_original) cambios.fecha_limite_original = nueva;
+    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', id, cambios);
+  }
+  rechazarPedidosPendientes_(db, d, id, 'La fecha la cambió la gestión del módulo.', ahora);
+  bitacora_(db, 'compromiso', id, comoReprog ? 'reprogramar_gestion' : 'corregir_fecha', vigente, nueva + ' · ' + motivo, r.email);
+  recalcularEstado_(db, id, r.email);
+  const d2 = datos_(db); const b2 = buscar_(d2, id);
+  return vistaCompromiso_(b2.fila, b2.c, d2);
+}
+
+/**
+ * Cambiar el estado. data = { compromiso_id, estado: 'abierta'|'cumplida'|'anulada', motivo,
+ * fecha_cierre? (cumplida: el día en que se hizo, hasta hoy), enlace?, archivos? }.
+ */
+function cambiarEstado(db, data, ctx) {
+  const r = roles_(db, ctx);
+  const a = String(data.estado || '');
+  if (['abierta', 'cumplida', 'anulada'].indexOf(a) === -1) return errorValidacion('estado', 'Elige el estado: abierta, cumplida o anulada.');
+  if (a === 'anulada') {
+    const y = controlGestion_(db, r, data);
+    if (y.error) return y.error;
+    return anularCompromiso(db, { compromiso_id: data.compromiso_id, motivo: data.motivo }, ctx);
+  }
+  const x = controlGestion_(db, r, data);
+  if (x.error) return x.error;
+  const { d, b, motivo, est } = x;
+  const id = b.fila.compromiso_id;
+  const ahora = ahora_();
+  if (a === 'abierta') {
+    if (abierto_(est) || est === 'borrador') return errorValidacion('estado', 'Ya está abierta.');
+    const cambios = { actualizado_por: r.email, actualizado_en: ahora };
+    if (b.fila.fecha_cierre_real) {
+      leer_(db, 'CMP_EVIDENCIAS').filter((e) => e.compromiso_id === id && verdadero_(e.es_cierre) && !e.objetada_en)
+        .forEach((e) => actualizarFilaPorId_(db, 'CMP_EVIDENCIAS', 'evidencia_id', e.evidencia_id, { objetada_por: r.email, objetada_en: ahora, objecion_motivo: 'Reabierta: ' + motivo }));
+      Object.assign(cambios, { fecha_cierre_real: '', cerrado_por: '' });
+    }
+    if (b.fila.anulado_en) Object.assign(cambios, { anulado_en: '', anulado_por: '', anulado_motivo: '' });
+    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', id, cambios);
+    bitacora_(db, 'compromiso', id, 'reabrir', est, motivo, r.email);
+    recalcularEstado_(db, id, r.email);
+    const d2 = datos_(db); const b2 = buscar_(d2, id);
+    seguirEnMinuta_(db, b2.fila, false, r.email);
+    return vistaCompromiso_(b2.fila, b2.c, d2);
+  }
+  // cumplida: la registra la gestión, con el día en que se hizo.
+  if (!abierto_(est)) return errorValidacion('estado', est === 'borrador' ? 'Primero ponle fecha: un borrador no se cierra.' : 'Solo se marca cumplida una tarea abierta.');
+  const dia = fecha_(data.fecha_cierre) || hoy_();
+  if (dia > hoy_()) return errorValidacion('fecha_cierre', 'El día en que se hizo no puede ser futuro.');
+  if (periodoCerrado_(db, M.periodoDe(dia).id)) return errorValidacion('fecha_cierre', 'Ese día cae en un mes cerrado.');
+  const ev = evidenciaCierre_(db, { comentario: 'Registrada por la gestión: ' + motivo, enlace: data.enlace, archivos: data.archivos }, false);
+  if (ev.error) return ev.error;
+  const cierre = dia === hoy_() ? ahora : dia + 'T16:00:00.000Z';
+  guardarEvidenciaCierre_(db, id, ev.filas, r.email, ahora);
+  actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', id, { fecha_cierre_real: cierre, cerrado_por: r.email, actualizado_por: r.email, actualizado_en: ahora });
+  rechazarPedidosPendientes_(db, d, id, 'La tarea se cerró.', ahora);
+  bitacora_(db, 'compromiso', id, 'cerrar_gestion', est, dia + ' · ' + motivo, r.email);
+  recalcularEstado_(db, id, r.email);
+  const d2 = datos_(db); const b2 = buscar_(d2, id);
+  seguirEnMinuta_(db, b2.fila, true, r.email);
   return vistaCompromiso_(b2.fila, b2.c, d2);
 }
 
@@ -839,15 +1051,16 @@ function getCompromiso(db, data, ctx) {
   const b = buscar_(d, data.compromiso_id);
   if (!b) return errorValidacion('compromiso_id', 'No existe el compromiso.');
   if (!puedeVer_(db, r, b.c, b.fila)) return errorForbidden('No puedes ver este compromiso.');
-  const evidencias = leer_(db, 'CMP_EVIDENCIAS').filter((e) => e.compromiso_id === b.fila.compromiso_id)
-    .map((e) => ({ evidencia_id: e.evidencia_id, tipo: e.tipo, contenido: e.contenido, es_cierre: verdadero_(e.es_cierre), subido_por: e.subido_por, subido_en: e.subido_en, objetada_en: e.objetada_en || '', objecion_motivo: e.objecion_motivo || '' }));
+  const evidencias = leer_(db, 'CMP_EVIDENCIAS').filter((e) => e.compromiso_id === b.fila.compromiso_id).map(vistaEvidencia_);
   const bit = r.gestiona ? leer_(db, 'CMP_BITACORA').filter((x) => x.entidad_id === b.fila.compromiso_id) : [];
   return vistaCompromiso_(b.fila, b.c, d, {
     evidencias, bitacora: bit,
     puede: {
-      avanzar: (esResponsable_(r, b.c) || r.admin), cerrar: (esResponsable_(r, b.c) || r.admin),
-      reprogramar: (esResponsable_(r, b.c) || r.admin), bloquear: esResponsable_(r, b.c),
-      aprobar: puedeAprobar_(r, b.c, d), editar: r.admin
+      avanzar: (esResponsable_(r, b.c) || r.gestiona), cerrar: (esResponsable_(r, b.c) || r.gestiona),
+      reprogramar: (esResponsable_(r, b.c) || r.gestiona), bloquear: esResponsable_(r, b.c),
+      aprobar: puedeAprobar_(r, b.c, d), editar: r.gestiona,
+      // 20-12: la gestión corrige fecha y estado de lo ajeno (con motivo, queda en la bitácora).
+      corregir: r.gestiona && !esResponsable_(r, b.c)
     }
   });
 }
@@ -1528,7 +1741,7 @@ function generarFijas_(db, por) {
   const q = M.periodoDe(hoy);
   const meses = [q, M.periodoSiguiente(q)];
   const feriados = feriados_(db);
-  const ya = new Set(leer_(db, 'CMP_COMPROMISOS').filter((c) => c.plantilla_id).map((c) => c.plantilla_id + '|' + fecha_(c.ocurrencia)));
+  const ya = new Set(leer_(db, 'CMP_COMPROMISOS').filter((c) => c.plantilla_id && !(c.anulado_en && c.anulado_motivo === MOTIVO_REHACER)).map((c) => c.plantilla_id + '|' + fecha_(c.ocurrencia)));
   const quien = { email: por || SISTEMA };
   const creadas = [];
   plantillasVivas_(db).filter((p) => p.estado === 'APROBADA').forEach((p) => {
@@ -1617,18 +1830,69 @@ function lineasDescriptor_(desc) {
   return todas.filter((x) => { const k = sinTildes_(x.texto); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, 80);
 }
 /** El descriptor vigente de una persona (por su correo) y su ficha de Calidad. */
+// 20-12-2026: la ficha de Calidad se toma del vínculo hecho en el módulo
+// (CMP_PERSONAS.sgc_persona_id) y, si no hay, de la ficha con su correo.
+function vinculoFicha_(db, email) {
+  const p = personasModulo_(db).find((x) => norm_(x.persona_email) === email);
+  return p ? String(p.sgc_persona_id || '') : '';
+}
+function fichaActiva_(p) { return p.activa !== false && p.activa !== 'FALSE'; }
 function descriptorDe_(db, email) {
-  const per = leer_(db, 'SGC_PERSONAS').filter((p) => norm_(p.usuario_email) === email && p.activa !== false && p.activa !== 'FALSE');
-  if (!per.length) return { ficha: false, descriptor: null, persona: null };
+  const vinc = vinculoFicha_(db, email);
+  const todas = leer_(db, 'SGC_PERSONAS').filter(fichaActiva_);
+  const per = vinc ? todas.filter((p) => p.persona_id === vinc) : todas.filter((p) => norm_(p.usuario_email) === email);
+  if (!per.length) return { ficha: false, descriptor: null, persona: null, vinculo: '' };
   const ids = per.map((p) => p.persona_id);
   const desc = leer_(db, 'SGC_DESCRIPTORES').filter((x) => ids.indexOf(x.persona_id) !== -1 && verdadero_(x.vigente)).pop() || null;
-  return { ficha: true, descriptor: desc, persona: (desc && per.find((p) => p.persona_id === desc.persona_id)) || per[0] };
+  return { ficha: true, descriptor: desc, persona: (desc && per.find((p) => p.persona_id === desc.persona_id)) || per[0], vinculo: vinc ? 'manual' : 'correo' };
+}
+// Nombre comparable: sin tildes, en minúsculas, por palabras.
+function palabrasNombre_(n) { return sinTildes_(n).split(' ').filter((w) => w.length > 1); }
+function nombreCalza_(a, b) {
+  const x = palabrasNombre_(a), y = palabrasNombre_(b);
+  if (!x.length || !y.length) return false;
+  const [corto, largo] = x.length <= y.length ? [x, y] : [y, x];
+  return corto.every((w) => largo.indexOf(w) !== -1);
+}
+/** Las fichas de Calidad › Personas, para elegir con cuál se vincula a alguien del módulo. */
+function fichasSgc_(db, personasModulo) {
+  const descs = leer_(db, 'SGC_DESCRIPTORES').filter((x) => verdadero_(x.vigente));
+  const vinculos = {};
+  personasModulo.forEach((p) => {
+    const v = vinculoFicha_(db, p.id);
+    if (v) (vinculos[v] = vinculos[v] || []).push(p.id);
+  });
+  return leer_(db, 'SGC_PERSONAS').filter(fichaActiva_).map((f) => {
+    const d = descs.filter((x) => x.persona_id === f.persona_id).pop() || null;
+    return {
+      persona_id: f.persona_id, nombre: f.nombre || '', cargo: f.cargo || '', usuario_email: norm_(f.usuario_email),
+      descriptor: d ? { version: d.version || '', fecha: fecha_(d.fecha), cargo: f.cargo || '' } : null,
+      vinculada_a: (vinculos[f.persona_id] || []).concat(personasModulo.filter((p) => !vinculoFicha_(db, p.id) && norm_(f.usuario_email) === p.id).map((p) => p.id))
+    };
+  }).sort((a, b) => (b.descriptor ? 1 : 0) - (a.descriptor ? 1 : 0) || (a.nombre < b.nombre ? -1 : 1));
+}
+/**
+ * Vincular a una persona del módulo con su ficha de Calidad › Personas (donde
+ * vive su descriptor). data = { persona_email, sgc_persona_id } ('' = quitar).
+ */
+function vincularFicha(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.gestiona) return errorForbidden('El vínculo con la ficha de Calidad lo hace el Director o el administrador del módulo.');
+  const email = norm_(data.persona_email);
+  const fila = personasModulo_(db).find((x) => norm_(x.persona_email) === email);
+  if (!fila) return errorValidacion('persona_email', 'Elige a una persona del módulo.');
+  const sgc = texto_(data.sgc_persona_id, 80);
+  if (sgc && !leer_(db, 'SGC_PERSONAS').some((p) => p.persona_id === sgc && fichaActiva_(p))) return errorValidacion('sgc_persona_id', 'Esa ficha no existe en Calidad › Personas.');
+  actualizarFilaPorId_(db, 'CMP_PERSONAS', 'persona_email', fila.persona_email, { sgc_persona_id: sgc, actualizado_por: r.email, actualizado_en: ahora_() });
+  bitacora_(db, 'persona', email, sgc ? 'vincular_ficha' : 'quitar_ficha', String(fila.sgc_persona_id || ''), sgc, r.email);
+  return descriptores(db, { persona_email: email }, ctx);
 }
 /** Funciones del descriptor de cargo vigente (Calidad › Personas), con su regla sugerida y si ya son actividad. */
 function sugerenciasDescriptor_(db, email, existentes) {
   const x = descriptorDe_(db, email);
-  if (!x.descriptor) return { descriptor: null, ficha: x.ficha, funciones: [] };
-  return {
+  const vinc = { vinculo: x.vinculo || '', sgc_persona_id: (x.persona && x.persona.persona_id) || '' };
+  if (!x.descriptor) return Object.assign({ descriptor: null, ficha: x.ficha, funciones: [] }, vinc);
+  return Object.assign(vinc, {
     ficha: true,
     descriptor: { descriptor_id: x.descriptor.descriptor_id || '', cargo: (x.persona && x.persona.cargo) || '', version: x.descriptor.version || '', fecha: fecha_(x.descriptor.fecha), objetivo: texto_(x.descriptor.objetivo, 600) },
     funciones: lineasDescriptor_(x.descriptor).map((l) => {
@@ -1640,7 +1904,7 @@ function sugerenciasDescriptor_(db, email, existentes) {
         regla_texto: sug ? M.describirRegla(sug) : 'Eventual: se hace cuando aparece (no se programa)'
       };
     })
-  };
+  });
 }
 
 /**
@@ -1667,7 +1931,8 @@ function descriptores(db, data, ctx) {
     const estado = !s.ficha ? 'sin_ficha' : !s.descriptor ? 'sin_descriptor' : !total ? 'sin_funciones' : !suyas.length ? 'sin_actividades' : cubiertas >= programables ? 'completo' : 'parcial';
     const out = {
       email: p.id, nombre: p.nombre, cargo: p.cargo || (s.descriptor && s.descriptor.cargo) || '', es_jefatura: p.es_jefatura, jefatura_email: p.jefatura_id || '',
-      estado, descriptor: s.descriptor, funciones_total: total, funciones_programables: programables, funciones_cubiertas: cubiertas,
+      estado, descriptor: s.descriptor, vinculo: s.vinculo || '', sgc_persona_id: s.sgc_persona_id || '',
+      funciones_total: total, funciones_programables: programables, funciones_cubiertas: cubiertas,
       actividades: { aprobadas: suyas.filter((x) => x.estado === 'APROBADA').length, por_aprobar: suyas.filter((x) => x.estado === 'PENDIENTE').length, total: suyas.length,
         diarias: suyas.filter((x) => x.regla === 'diaria' && x.estado === 'APROBADA').length }
     };
@@ -1677,9 +1942,19 @@ function descriptores(db, data, ctx) {
   // Primero lo que se puede hacer ya (pasar funciones), después lo que espera un descriptor, al final lo que está al día.
   const PRIORIDAD = { sin_actividades: 0, parcial: 1, sin_funciones: 2, sin_descriptor: 3, sin_ficha: 4, completo: 5 };
   personas.sort((a, b) => (b.es_jefatura - a.es_jefatura) || (PRIORIDAD[a.estado] - PRIORIDAD[b.estado]));
+  // La gestión ve las fichas de Calidad para vincular; a quien no tiene, se le sugiere la de su nombre.
+  let fichas = [];
+  if (r.gestiona) {
+    fichas = fichasSgc_(db, d.personas.filter((p) => p.en_modulo));
+    personas.forEach((p) => {
+      if (p.estado !== 'sin_ficha' && p.estado !== 'sin_descriptor') return;
+      const libre = fichas.filter((f) => f.descriptor && f.persona_id !== p.sgc_persona_id && !f.vinculada_a.length && nombreCalza_(f.nombre, p.nombre));
+      if (libre.length === 1) p.ficha_sugerida = { persona_id: libre[0].persona_id, nombre: libre[0].nombre, cargo: libre[0].cargo, version: libre[0].descriptor.version };
+    });
+  }
   const cuenta = (e) => personas.filter((x) => x.estado === e).length;
   return {
-    personas,
+    personas, fichas,
     resumen: { total: personas.length, sin_descriptor: cuenta('sin_ficha') + cuenta('sin_descriptor') + cuenta('sin_funciones'), sin_actividades: cuenta('sin_actividades'), parcial: cuenta('parcial'), completo: cuenta('completo') },
     reglas: M.REGLAS_FIJAS,
     puede: { crear: r.gestiona, aprobar: r.director }
@@ -1718,7 +1993,7 @@ function crearDesdeDescriptor(db, data, ctx) {
     const v = guardarPlantillaFija(db, { persona_email: persona, texto: it.texto, regla: it.regla, dia: it.dia, ajuste: it.ajuste || '', fuente, detalle: texto_(it.detalle, 1500) }, ctx);
     if (v && v.plantilla_id) { creadas.push({ plantilla_id: v.plantilla_id, texto: v.texto, estado: v.estado, regla_texto: v.regla_texto }); tareas += v.tareas_nuevas || 0; }
   });
-  return { persona_email: persona, creadas, tareas_nuevas: tareas, aprobadas: r.director };
+  return { persona_email: persona, creadas, tareas_nuevas: tareas, aprobadas: creadas.length > 0 && creadas.every((x) => x.estado === 'APROBADA') };
 }
 
 /**
@@ -1732,12 +2007,12 @@ function cerrarVarios(db, data, ctx) {
   const ids = arreglo_(data.ids).map(String).filter((x, i, a) => x && a.indexOf(x) === i);
   if (!ids.length) return errorValidacion('ids', 'Marca al menos una tarea.');
   if (ids.length > 60) return errorValidacion('ids', 'Máximo 60 por vez.');
-  const comentario = texto_(data.comentario, 2000);
-  if (comentario.length < 3) return errorValidacion('comentario', 'Cuenta en una línea qué hiciste (queda como evidencia de cada una).');
-  const tipo = /^https?:\/\//i.test(comentario) ? 'enlace' : 'comentario';
+  const evidencia = data.evidencia ? objeto_(data.evidencia) : { comentario: texto_(data.comentario, 2000), enlace: /^https?:\/\/\S+$/i.test(texto_(data.comentario, 2000)) ? texto_(data.comentario, 2000) : '' };
+  const ev = evidenciaCierre_(db, evidencia, true);
+  if (ev.error) return ev.error;
   const hechas = [], no = [];
   ids.forEach((id) => {
-    const v = cerrarCompromiso(db, { compromiso_id: id, evidencia: { tipo, contenido: comentario } }, ctx);
+    const v = cerrarCompromiso(db, { compromiso_id: id, evidencia }, ctx);
     if (v && v.compromiso_id) hechas.push({ compromiso_id: v.compromiso_id, codigo: v.codigo, estado: v.estado });
     else no.push({ compromiso_id: id, motivo: (v && v.message) || 'No se pudo.' });
   });
@@ -1792,8 +2067,9 @@ function guardarPlantillaFija(db, data, ctx) {
     vigente_desde: desde, fuente: texto_(val('fuente'), 200), actualizado_por: r.email, actualizado_en: ahora_()
   };
   const cambiaLoMedido = !previa || ['persona_email', 'texto', 'regla', 'dia', 'ajuste', 'vigente_desde'].some((k) => String(fila[k]) !== String(k === 'persona_email' ? norm_(previa[k]) : previa[k] || ''));
+  const apruebaYa = (r.director || r.admin) && !esMio_(r, persona);
   if (cambiaLoMedido || previa.estado === 'RECHAZADA') {
-    Object.assign(fila, r.director
+    Object.assign(fila, apruebaYa
       ? { estado: 'APROBADA', aprobada_por: r.email, aprobada_en: ahora_(), motivo_rechazo: '' }
       : { estado: 'PENDIENTE', aprobada_por: '', aprobada_en: '', motivo_rechazo: '' });
   }
@@ -1801,11 +2077,12 @@ function guardarPlantillaFija(db, data, ctx) {
   if (previa) {
     id = previa.plantilla_id;
     actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', id, fila);
+    if (cambiaLoMedido && previa.estado === 'APROBADA') anularOcurrenciasFuturas_(db, id, r.email, MOTIVO_REHACER);
     bitacora_(db, 'plantilla', id, 'editar', JSON.stringify({ texto: previa.texto, regla: previa.regla, dia: previa.dia, estado: previa.estado }), JSON.stringify({ texto, regla: fila.regla, dia: fila.dia, estado: fila.estado || previa.estado }), r.email);
   } else {
     id = uuid_();
     agregarFila_(db, 'CMP_PLANTILLAS_FIJAS', Object.assign({ plantilla_id: id, vigente_hasta: '', baja_motivo: '', creado_por: r.email, creado_en: ahora_(), activa: true }, fila));
-    bitacora_(db, 'plantilla', id, r.director ? 'crear_aprobada' : 'crear_pendiente', '', JSON.stringify({ persona, texto, regla: fila.regla, dia: fila.dia }), r.email);
+    bitacora_(db, 'plantilla', id, apruebaYa ? 'crear_aprobada' : 'crear_pendiente', '', JSON.stringify({ persona, texto, regla: fila.regla, dia: fila.dia }), r.email);
   }
   const creadas = generarFijas_(db, r.email);
   const ahora = plantillasVivas_(db).find((x) => x.plantilla_id === id);
@@ -1815,9 +2092,10 @@ function guardarPlantillaFija(db, data, ctx) {
 /** El Director aprueba (y desde ese momento se crean sus tareas) o rechaza con motivo. */
 function resolverPlantillaFija(db, data, ctx) {
   const r = roles_(db, ctx);
-  if (!r.director) return errorForbidden('Las tareas fijas las aprueba el Director.');
+  if (!r.gestiona) return errorForbidden('Las actividades del cargo las aprueba el Director o el administrador del módulo.');
   const p = plantillasVivas_(db).find((x) => x.plantilla_id === data.plantilla_id);
   if (!p) return errorValidacion('plantilla_id', 'No existe esa tarea fija.');
+  if (esMio_(r, p.persona_email)) return errorForbidden('Es una actividad tuya: la aprueba otra persona de la gestión.');
   if (p.estado !== 'PENDIENTE') return errorValidacion('plantilla_id', 'Esa tarea fija no está esperando aprobación.');
   const ahora = ahora_();
   if (!verdadero_(data.aprobar)) {
@@ -1850,18 +2128,26 @@ function bajaPlantillaFija(db, data, ctx) {
   const hoy = hoy_();
   actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', p.plantilla_id, { activa: false, vigente_hasta: M.periodoDe(hoy).id, baja_motivo: motivo, actualizado_por: r.email, actualizado_en: ahora });
   bitacora_(db, 'plantilla', p.plantilla_id, 'baja', '', motivo, r.email);
+  const anuladas = anularOcurrenciasFuturas_(db, p.plantilla_id, r.email, 'Tarea fija dada de baja: ' + motivo);
+  return { plantilla_id: p.plantilla_id, activa: false, anuladas };
+}
+// Las tareas que vienen (abiertas, de hoy en adelante) de una plantilla se anulan.
+const MOTIVO_REHACER = 'Cambió la actividad del cargo: se rehace con la regla nueva.';
+function anularOcurrenciasFuturas_(db, plantillaId, por, motivo) {
   const d = datos_(db);
+  const hoy = hoy_();
+  const ahora = ahora_();
   const anuladas = [];
-  d.filas.filter((f) => f.plantilla_id === p.plantilla_id && !f.anulado_en).forEach((f) => {
+  d.filas.filter((f) => f.plantilla_id === plantillaId && !f.anulado_en).forEach((f) => {
     const c = d.motor.find((x) => x.id === f.compromiso_id);
     const est = estadoHoy_(c, d).estado;
     if ((est !== 'pendiente' && est !== 'en_curso' && est !== 'borrador') || (c.fecha_limite && c.fecha_limite < hoy)) return;
-    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', f.compromiso_id, { anulado_en: ahora, anulado_por: r.email, anulado_motivo: 'Tarea fija dada de baja: ' + motivo, actualizado_por: r.email, actualizado_en: ahora });
-    bitacora_(db, 'compromiso', f.compromiso_id, 'anular', est, 'Tarea fija dada de baja: ' + motivo, r.email);
-    recalcularEstado_(db, f.compromiso_id, r.email);
+    actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', f.compromiso_id, { anulado_en: ahora, anulado_por: por, anulado_motivo: motivo, actualizado_por: por, actualizado_en: ahora });
+    bitacora_(db, 'compromiso', f.compromiso_id, 'anular', est, motivo, por);
+    recalcularEstado_(db, f.compromiso_id, por);
     anuladas.push(f.codigo);
   });
-  return { plantilla_id: p.plantilla_id, activa: false, anuladas };
+  return anuladas;
 }
 
 function notificaciones_() { return require('./notificaciones'); }
@@ -1974,5 +2260,6 @@ module.exports = {
   tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
   plantillasFijas, guardarPlantillaFija, resolverPlantillaFija, bajaPlantillaFija, generarFijas_,
   descriptores, crearDesdeDescriptor, cerrarVarios, reglaSugerida_,
-  accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_
+  subirEvidencia, cambiarFecha, cambiarEstado, vincularFicha,
+  accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_, CARPETA_EVIDENCIA
 };

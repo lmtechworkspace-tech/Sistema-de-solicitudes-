@@ -795,6 +795,11 @@ const ACCIONES = {
   cmpDescriptores: (db, data, contexto) => require('../logica/cumplimientoJefaturas').descriptores(db, data, contexto),
   cmpCrearDesdeDescriptor: (db, data, contexto) => require('../logica/cumplimientoJefaturas').crearDesdeDescriptor(db, data, contexto),
   cmpCerrarVarios: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cerrarVarios(db, data, contexto),
+  // 2026-12-20: evidencia con foto o archivo, control de la gestión (fecha y estado) y vínculo con la ficha de Calidad.
+  cmpSubirEvidencia: (db, data, contexto) => require('../logica/cumplimientoJefaturas').subirEvidencia(db, data, contexto),
+  cmpCambiarFecha: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cambiarFecha(db, data, contexto),
+  cmpCambiarEstado: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cambiarEstado(db, data, contexto),
+  cmpVincularFicha: (db, data, contexto) => require('../logica/cumplimientoJefaturas').vincularFicha(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Derivación a comercial de una minuta (podcast): Word editable / PDF.
   getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),
