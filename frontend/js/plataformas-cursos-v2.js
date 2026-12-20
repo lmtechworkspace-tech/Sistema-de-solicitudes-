@@ -167,7 +167,7 @@
   function verVideo(btn) {
     var link = btn.getAttribute('data-link');
     if (link) window.open(link, '_blank', 'noopener');
-    ctx_.api('marcarVisto', { material_id: btn.getAttribute('data-mat') }).then(function (r) {
+    ctx_.api('marcarVistoBiblioteca', { material_id: btn.getAttribute('data-mat') }).then(function (r) {
       if (r && r.ok) ctx_.recargar(ctx_.vista());
       else if (r && r.message) ctx_.aviso(r.message, 'error');
     });

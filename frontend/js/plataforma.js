@@ -576,8 +576,11 @@
       tomarItemDeRuta: tomarItemDeRuta_,
       // Para que el modulo publique en que seccion quedo, sin conocer el
       // formato de la URL.
-      publicarItem: function (itemId) {
+      // itemMenu (opcional): la hoja del menú que se marca cuando la pantalla no está en el menú
+      // (p. ej. la página de un video de la Biblioteca marca «Inicio»; la URL lleva el video).
+      publicarItem: function (itemId, itemMenu) {
         if (window.SigsoRutas && moduloActivo_) SigsoRutas.escribir(moduloActivo_, itemId);
+        itemId = itemMenu || itemId;
         // v13.0: el arbol del sidebar marca la hoja activa y deja su rama
         // abierta. Sin esto, navegar dentro del modulo no se reflejaria en la
         // navegacion -- que es justamente donde el usuario mira para saber

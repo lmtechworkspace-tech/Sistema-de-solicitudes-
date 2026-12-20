@@ -187,6 +187,58 @@ function notaDePct_(pct) {
   return Math.round(Math.max(1, Math.min(7, n)) * 10) / 10;
 }
 
+// --- Mi ruta (fase 2, 20-12) ----------------------------------------------------------------------
+// La ruta de quien mira, con lo necesario para hacerla dentro del módulo: cada módulo con su estado,
+// sus videos (vista previa, duración y cuánto lleva visto de cada uno) y si tiene prueba. Los
+// videos se registran en la Biblioteca (la misma constancia «Lo vi completo») y la prueba es la de
+// «Mi formación» (plataformasCursos.js): todo cuenta igual en los dos lugares.
+function enRuta_(equipo, a) { return equipo.find((e) => a.mios.has(e.usuario_email) && (e.rol === 'PRACTICANTE' || e.rol === 'APOYO')) || null; }
+function miRuta_(db, a, cache, marcas, habs) {
+  const B = require('./biblioteca');
+  const vistos = new Set(cache.vistas.filter((v) => a.mios.has(correo_(v.usuario_email))).map((v) => v.material_id));
+  const niveles = B.nivelesDe_(db, a.mios, cache.vistas);
+  const porCodigo = new Map(cache.materiales.map((m) => [m.codigo, m]));
+  return plataformas_(db).map((p) => {
+    const curso = cache.cursos.find((c) => c.plataforma === p.plataforma_id);
+    const mods = curso ? cache.modulos.filter((m) => m.curso_id === curso.curso_id) : [];
+    if (!mods.length) return null;
+    const modulos = mods.map((m) => {
+      const s = C_().estadoModulo_(m, cache, a.mios, vistos);
+      const marca = marcas.find((x) => x.modulo_id === m.modulo_id && a.mios.has(correo_(x.usuario_email)));
+      const videos = json_(m.codigos, []).map((cod) => {
+        const mat = porCodigo.get(cod);
+        if (!mat) return { codigo: cod, titulo: cod, falta: true };
+        const n = niveles.get(mat.material_id);
+        return { codigo: cod, material_id: mat.material_id, titulo: mat.titulo, duracion: mat.duracion || '', link: mat.link || '',
+          vista_previa: B.vistaPrevia_(mat.link), vertical: /^\s*9\s*:\s*16/.test(String(mat.formato || '')), umbral: B.umbralDe_(mat),
+          nivel: n ? n.nivel : '', segundos: n ? n.segundos : 0 };
+      });
+      return { modulo_id: m.modulo_id, titulo: m.titulo, descripcion: m.descripcion || '', tipo: m.tipo, evaluable: s.evaluable, preguntas: s.preguntas,
+        estado: marca && !s.listo ? 'HECHO' : s.estado, listo: s.listo || !!marca, marcado: !!marca, mejor_pct: s.mejor_pct, intentos: s.intentos,
+        vio_todo: s.vio_todo, videos };
+    });
+    const oblig = modulos.filter((m) => m.tipo !== 'PREPARACION');
+    const hechos = oblig.filter((m) => m.listo).length;
+    return { plataforma_id: p.plataforma_id, nombre: p.nombre, nivel: nivelDe_(habs, a.email, p.plataforma_id), hechos, total: oblig.length,
+      completa: oblig.length > 0 && hechos === oblig.length, modulos };
+  }).filter(Boolean);
+}
+/** Para «Mi formación» de la Biblioteca: el avance de la ruta, con la misma cuenta que «Mi ruta». */
+function getMiRuta(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve || !enRuta_(equipo_(db), a)) return { en_ruta: false, plataformas: [] };
+  sembrar_(db);
+  try { C_().sembrar_(db); } catch (err) { /* sin cursos base */ }
+  const ruta = miRuta_(db, a, C_().cache_(db), leer_(db, 'DP_AVANCE'), habilitaciones_(db));
+  return { en_ruta: true, plataformas: ruta.map((p) => ({ plataforma_id: p.plataforma_id, nombre: p.nombre, nivel: p.nivel, hechos: p.hechos, total: p.total, completa: p.completa })) };
+}
+// Lunes y domingo de la semana de una fecha (AAAA-MM-DD).
+function semanaDe_(hoy) {
+  const dia = new Date(hoy + 'T12:00:00Z').getUTCDay();
+  const lunes = sumarDias_(hoy, dia === 0 ? -6 : 1 - dia);
+  return { desde: lunes, hasta: sumarDias_(lunes, 6) };
+}
+
 // --- Lectura: todo el módulo en una llamada ------------------------------------------------------
 function getDepto(db, data, contexto) {
   const a = acceso_(db, contexto);
@@ -194,7 +246,8 @@ function getDepto(db, data, contexto) {
   sembrar_(db);
   try { C_().sembrar_(db); } catch (err) { /* sin cursos base: la ruta parte vacía */ }
   const equipo = equipo_(db);
-  const personas = equipo.filter((e) => e.rol !== 'JEFATURA');
+  // La ruta es del equipo que se forma: las jefaturas (del departamento y de plataforma) no la hacen.
+  const personas = equipo.filter((e) => e.rol !== 'JEFATURA' && e.rol !== 'ENCARGADA');
   const verTodo = !a.practicante;
   const cache = C_().cache_(db);
   const marcas = leer_(db, 'DP_AVANCE');
@@ -223,6 +276,12 @@ function getDepto(db, data, contexto) {
     .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
     .map((t) => ({ tarea_id: t.tarea_id, usuario_email: correo_(t.usuario_email), plataforma_id: t.plataforma_id || '', titulo: t.titulo, fecha: t.fecha || '', hecha: esVerdadero_(t.hecha), atrasada: !esVerdadero_(t.hecha) && (t.fecha || '') < hoy }));
   const notas = leer_(db, 'DP_NOTAS');
+  // Fase 2: las observaciones de práctica las leen las jefaturas y Dirección (la practicante no).
+  const nombresEq = {}; equipo.forEach((e) => { nombresEq[e.usuario_email] = e.nombre; });
+  const obs = a.practicante ? [] : leer_(db, 'DP_OBSERVACIONES').filter((o) => esVerdadero_(o.activo));
+  const sem = semanaDe_(hoy);
+  const tareasTodas = leer_(db, 'DP_TAREAS').filter(vivo_);
+  const bitTodas = leer_(db, 'DP_BITACORA').filter(vivo_);
   const team = equipo.filter((e) => verTodo || a.mios.has(e.usuario_email)).map((e) => {
     const nj = notas.filter((n) => correo_(n.usuario_email) === e.usuario_email).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))).pop();
     const pcts = plats.map((p) => (p.ruta.personas.find((x) => x.usuario_email === e.usuario_email) || {}).eval_pct).filter((x) => x !== null && x !== undefined);
@@ -232,7 +291,17 @@ function getDepto(db, data, contexto) {
     const final = notaEval !== null && notaJef !== null ? Math.round((PESO_EVAL * notaEval + (1 - PESO_EVAL) * notaJef) * 10) / 10 : null;
     return { usuario_email: e.usuario_email, nombre: e.nombre, rol: e.rol, yo: a.mios.has(e.usuario_email),
       niveles: plats.map((p) => { const r = p.ruta.personas.find((x) => x.usuario_email === e.usuario_email); return { plataforma: p.id, nivel: nivelDe_(habs, e.usuario_email, p.id), hechos: r ? r.hechos : 0, total: r ? r.total : 0 }; }),
-      nota_eval: notaEval, nota_jefatura: notaJef, nota_comentario: nj ? nj.comentario || '' : '', nota_final: final, practica: e.rol === 'PRACTICANTE' };
+      nota_eval: notaEval, nota_jefatura: notaJef, nota_comentario: nj ? nj.comentario || '' : '', nota_final: final, practica: e.rol === 'PRACTICANTE',
+      nota_fecha: nj ? nj.fecha || '' : '',
+      observaciones: a.practicante ? null : obs.filter((o) => correo_(o.usuario_email) === e.usuario_email)
+        .sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).slice(0, 30)
+        .map((o) => ({ obs_id: o.obs_id, texto: o.texto, fecha: o.fecha || '', por_email: correo_(o.por_email), por_nombre: nombresEq[correo_(o.por_email)] || correo_(o.por_email),
+          mia: a.mios.has(correo_(o.por_email)) || a.depto })),
+      semana: (() => {
+        const ts = tareasTodas.filter((t) => correo_(t.usuario_email) === e.usuario_email && (t.fecha || '') >= sem.desde && (t.fecha || '') <= sem.hasta);
+        const bs = bitTodas.filter((b) => correo_(b.usuario_email) === e.usuario_email && String(b.fecha || b.creado_en || '').slice(0, 10) >= sem.desde && String(b.fecha || b.creado_en || '').slice(0, 10) <= sem.hasta);
+        return { desde: sem.desde, hasta: sem.hasta, tareas_hechas: ts.filter((t) => esVerdadero_(t.hecha)).length, tareas_total: ts.length, bitacora: bs.length };
+      })() };
   });
   const bitacora = leer_(db, 'DP_BITACORA').filter(vivo_).filter((b) => verTodo || a.mios.has(correo_(b.usuario_email)))
     .sort((x, y) => String(y.creado_en).localeCompare(String(x.creado_en))).slice(0, 200)
@@ -240,12 +309,20 @@ function getDepto(db, data, contexto) {
       estado: b.estado || 'PENDIENTE', comentario: b.comentario || '', revisada_por: correo_(b.revisada_por) }));
   const mig = migracion_(db);
   const nombres = {}; equipo.forEach((e) => { nombres[e.usuario_email] = e.nombre; });
-  const hoyData = hoyDe_(a, plats, tareas, team, bitacora, marcas, hoy);
+  // Fase 2: avanzar en la ruta es también mirar sus videos y rendir sus pruebas (en «Mi ruta»).
+  const actividad = {};
+  const anotar = (email, f) => { f = String(f || '').slice(0, 10); if (f && (!actividad[email] || f > actividad[email])) actividad[email] = f; };
+  const codigosRuta = new Set(); cache.modulos.forEach((m) => json_(m.codigos, []).forEach((c) => codigosRuta.add(c)));
+  marcas.forEach((m) => anotar(correo_(m.usuario_email), m.fecha));
+  cache.intentos.forEach((i) => anotar(correo_(i.usuario_email), i.fecha));
+  cache.vistas.filter((v) => codigosRuta.has(v.codigo)).forEach((v) => anotar(correo_(v.usuario_email), v.actualizado_en || v.fecha));
+  const hoyData = hoyDe_(a, plats, tareas, team, bitacora, actividad, hoy);
   return {
     hoy: hoyData,
     yo: { email: a.email, nombre: a.nombre, rol: a.rol, puede: a.puede },
     pasos: PASOS.map(([n, titulo, sub]) => ({ n, titulo, sub })), roles: ROLES.map(([id, nombre]) => ({ id, nombre })), partes: PARTES.map(([id, nombre]) => ({ id, nombre })),
     plataformas: plats, tareas, equipo: team, bitacora, migracion: mig, nombres,
+    mi_ruta: enRuta_(equipo, a) ? miRuta_(db, a, cache, marcas, habs) : null,
     resumen: {
       traspasadas: plats.filter((p) => p.paso >= 5).length, total_plataformas: plats.length,
       entregas_recibidas: plats.reduce((x, p) => x + p.entregas_recibidas, 0), entregas_total: plats.reduce((x, p) => x + p.entregas.length, 0),
@@ -265,7 +342,7 @@ function sumarDias_(fecha, n) { const d = new Date(fecha + 'T12:00:00Z'); d.setU
 // El día hábil anterior (lunes → viernes).
 function habilAnterior_(fecha) { let d = sumarDias_(fecha, -1); while ([0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay())) d = sumarDias_(d, -1); return d; }
 function dm_(f) { return f ? f.slice(8, 10) + '-' + f.slice(5, 7) : ''; }
-function hoyDe_(a, plats, tareas, team, bitacora, marcas, hoy) {
+function hoyDe_(a, plats, tareas, team, bitacora, actividad, hoy) {
   const bandeja = [], alertas = [];
   const enTres = sumarDias_(hoy, 3);
   plats.forEach((p) => {
@@ -300,11 +377,11 @@ function hoyDe_(a, plats, tareas, team, bitacora, marcas, hoy) {
     const ayer = habilAnterior_(hoy), hace3 = sumarDias_(hoy, -3);
     practicantes.forEach((t) => {
       const atrasadas = tareas.filter((x) => x.usuario_email === t.usuario_email && x.atrasada).length;
-      if (atrasadas) alertas.push({ tono: 'alerta', texto: t.nombre + ' tiene ' + atrasadas + (atrasadas === 1 ? ' tarea atrasada.' : ' tareas atrasadas.'), vista: 'equipo' });
+      if (atrasadas) alertas.push({ tono: 'alerta', texto: t.nombre + ' tiene ' + atrasadas + (atrasadas === 1 ? ' tarea atrasada.' : ' tareas atrasadas.'), vista: 'equipo', persona: t.usuario_email });
       const enRuta = t.niveles.some((n) => n.total && n.hechos < n.total && n.nivel === 'FORMACION');
-      const ultimo = marcas.filter((m) => correo_(m.usuario_email) === t.usuario_email).map((m) => String(m.fecha || '').slice(0, 10)).sort().pop() || '';
-      if (enRuta && !ultimo) alertas.push({ tono: 'info', texto: t.nombre + ' todavía no empieza su ruta.', vista: 'equipo' });
-      else if (enRuta && ultimo < hace3) alertas.push({ tono: 'alerta', texto: t.nombre + ' lleva más de 3 días sin avanzar en su ruta.', vista: 'equipo' });
+      const ultimo = actividad[t.usuario_email] || '';
+      if (enRuta && !ultimo) alertas.push({ tono: 'info', texto: t.nombre + ' todavía no empieza su ruta.', vista: 'equipo', persona: t.usuario_email });
+      else if (enRuta && ultimo < hace3) alertas.push({ tono: 'alerta', texto: t.nombre + ' lleva más de 3 días sin avanzar en su ruta.', vista: 'equipo', persona: t.usuario_email });
       const suyas = bitacora.filter((b) => b.usuario_email === t.usuario_email);
       if (t.rol === 'PRACTICANTE' && !suyas.length) alertas.push({ tono: 'info', texto: t.nombre + ' todavía no escribe en la bitácora.', vista: 'bitacora' });
       else if (t.rol === 'PRACTICANTE' && !suyas.some((b) => (b.fecha || '') >= ayer)) alertas.push({ tono: 'info', texto: t.nombre + ' no escribe en la bitácora desde el ' + dm_(ayer) + '.', vista: 'bitacora' });
@@ -361,6 +438,7 @@ function guardarPlataforma(db, data, contexto) {
     if (data.orden !== undefined && data.orden !== '') cambios.orden = Number(data.orden) || actual.orden;
     if (jefaturas !== undefined) cambios.jefaturas = JSON.stringify(jefaturas);
     actualizarFilaPorId_(db, 'DP_PLATAFORMAS', 'plataforma_id', actual.plataforma_id, cambios);
+    sumarJefaturas_(db, a, jefaturas, data.nombres);
     return { ok: true, plataforma_id: actual.plataforma_id };
   }
   let id = nombre.toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'PLAT';
@@ -370,7 +448,22 @@ function guardarPlataforma(db, data, contexto) {
     orden: plataformas_(db).length + 1, responsable: texto_(data.responsable, 120), jefaturas: JSON.stringify(jefaturas || []), paso: 0, paso_en: '',
     activo: 'TRUE', creado_en: ahora, creado_por: a.email, actualizado_en: ahora, actualizado_por: a.email });
   hist_(db, a, id, 'CREADA', nombre);
+  sumarJefaturas_(db, a, jefaturas, data.nombres);
   return { ok: true, plataforma_id: id };
+}
+// Fase 2 (20-12): quien queda como jefatura de una plataforma entra al módulo con ese rol (si no
+// estaba). A quien ya está en el equipo no se le cambia el rol.
+function sumarJefaturas_(db, a, jefaturas, nombres) {
+  if (!jefaturas || !jefaturas.length) return;
+  const filas = leer_(db, 'PLAT_EQUIPO');
+  jefaturas.forEach((email) => {
+    const fila = filas.find((e) => correo_(e.usuario_email) === email);
+    if (fila && esVerdadero_(fila.activo)) return;
+    const nombre = texto_((nombres || {})[email], 120) || (fila && fila.nombre) || email;
+    if (fila) actualizarFilaPorId_(db, 'PLAT_EQUIPO', 'equipo_id', fila.equipo_id, { activo: true, rol: 'JEFATURA', nombre });
+    else agregarFila_(db, 'PLAT_EQUIPO', { equipo_id: id_('PE'), usuario_email: email, nombre, rol: 'JEFATURA', activo: true, creado_en: ahora_(), creado_por: a.email });
+    hist_(db, a, '', 'ACCESO', email + ' · JEFATURA');
+  });
 }
 
 /** La jefatura de la plataforma confirma un paso (o lo devuelve). */
@@ -632,6 +725,30 @@ function guardarNota(db, data, contexto) {
   return { ok: true };
 }
 
+// --- Observaciones de práctica (fase 2, 20-12) ---------------------------------------------------------
+// Lo que las jefaturas anotan de cada persona: queda en su ficha con fecha y autor. Las escriben la
+// jefatura del departamento y las jefaturas de plataforma; Dirección las lee; la practicante no.
+function guardarObservacion(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve || !(a.depto || a.jefatura_plat)) return prohibido_('Las observaciones las escriben las jefaturas.');
+  data = data || {};
+  if (data.obs_id) {
+    const o = leer_(db, 'DP_OBSERVACIONES').find((x) => x.obs_id === data.obs_id && esVerdadero_(x.activo));
+    if (!o) return invalido_('Esa observación ya no está.');
+    if (!a.depto && !a.mios.has(correo_(o.por_email))) return prohibido_('Solo quien la escribió o la jefatura del departamento puede borrarla.');
+    actualizarFilaPorId_(db, 'DP_OBSERVACIONES', 'obs_id', o.obs_id, { activo: 'FALSE' });
+    return { ok: true };
+  }
+  const email = correo_(data.usuario_email);
+  if (!equipo_(db).some((e) => e.usuario_email === email && e.rol !== 'JEFATURA')) return invalido_('Esa persona no está en el equipo.');
+  if (a.mios.has(email)) return invalido_('No puedes escribir observaciones sobre ti misma.');
+  const txt = texto_(data.texto, 1000);
+  if (!txt) return invalido_('Escribe la observación.');
+  const fila = { obs_id: id_('do'), usuario_email: email, texto: txt, fecha: ahora_(), por_email: a.email, activo: 'TRUE' };
+  agregarFila_(db, 'DP_OBSERVACIONES', fila);
+  return { ok: true, obs_id: fila.obs_id };
+}
+
 // --- Acceso al módulo ------------------------------------------------------------------------------------
 function guardarMiembro(db, data, contexto) {
   const a = acceso_(db, contexto);
@@ -682,6 +799,7 @@ function veDepto_(db, contexto) { try { return acceso_(db, contexto).ve; } catch
 module.exports = {
   getDepto, guardarPlataforma, cambiarPaso, guardarEntrega, guardarModuloRuta, marcarModulo, habilitar,
   guardarProcedimiento, guardarTarea, guardarBitacora, guardarNota, guardarMiembro, guardarMigracion,
+  guardarObservacion, getMiRuta,
   veDepto_, acceso_, notaDePct_, sembrar_, PASOS, PARTES,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

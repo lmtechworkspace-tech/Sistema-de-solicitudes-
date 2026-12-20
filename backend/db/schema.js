@@ -617,6 +617,8 @@ const COLUMNAS = {
   DP_BITACORA: ['bit_id', 'usuario_email', 'fecha', 'plataforma_id', 'texto', 'estado', 'comentario', 'revisada_en', 'revisada_por', 'activo', 'creado_en'],
   DP_AVANCE: ['avance_id', 'plataforma_id', 'modulo_id', 'usuario_email', 'fecha', 'por_email'],
   DP_NOTAS: ['nota_id', 'usuario_email', 'nota', 'comentario', 'fecha', 'por_email'],
+  // Fase 2 (20-12): lo que las jefaturas anotan de cada persona en su práctica (ficha de persona).
+  DP_OBSERVACIONES: ['obs_id', 'usuario_email', 'texto', 'fecha', 'por_email', 'activo'],
   DP_MIGRACION: ['mig_id', 'cliente_id', 'partes', 'encargado_email', 'nota', 'actualizado_en', 'actualizado_por'],
   DP_HIST: ['hist_id', 'fecha', 'usuario_email', 'plataforma_id', 'accion', 'texto'],
   // Carpeta digital de la persona (CV, titulo, contrato, certificados...).
