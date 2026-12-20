@@ -332,6 +332,7 @@
             renderNav_();
           }
         }
+        abrirRutaDiferida_();
       })
       .catch(function () { /* sin red: seguir con la cuenta cacheada */ });
   }
@@ -535,9 +536,15 @@
     // silencio (el backend igual rechaza cada accion por su cuenta).
     var rutaInicial = window.SigsoRutas ? SigsoRutas.leer() : { modulo: '', item: '' };
     var moduloInicial = 'home';
+    rutaDiferida_ = null;
     if (rutaInicial.modulo && puedeAbrirModulo_(rutaInicial.modulo)) {
       moduloInicial = rutaInicial.modulo;
       itemPendienteDeRuta_ = rutaInicial.item;
+    } else if (rutaInicial.modulo && rutaInicial.modulo !== 'home' && !moduloObjetivoEnlace_) {
+      // 19-12: con la cuenta cacheada, un módulo recién dado (p. ej. tras un
+      // despliegue) todavía no figura. Se guarda la ruta y, si la cuenta
+      // fresca de revalidarSesionEnSegundoPlano_ lo trae, se abre ahí.
+      rutaDiferida_ = rutaInicial;
     } else if (moduloObjetivoEnlace_ && puedeAbrirModulo_(moduloObjetivoEnlace_)) {
       moduloInicial = moduloObjetivoEnlace_;
     }
@@ -1768,6 +1775,20 @@
   // v12.1: item pedido por la URL, para que el modulo lo abra al montarse.
   // Se consume una sola vez: despues manda la navegacion del usuario.
   var itemPendienteDeRuta_ = '';
+  // Ruta del enlace que la cuenta cacheada no dejaba abrir (ver iniciarSesion_).
+  var rutaDiferida_ = null;
+
+  // Abre la ruta diferida si la cuenta fresca ya la permite y la persona
+  // sigue en Inicio (si ya se movió a otro lado, no se la saca de ahí).
+  function abrirRutaDiferida_() {
+    var r = rutaDiferida_;
+    rutaDiferida_ = null;
+    if (!r || document.getElementById('vista-shell').hidden) return;
+    if (moduloActivo_ && moduloActivo_ !== 'home') return;
+    if (!puedeAbrirModulo_(r.modulo)) return;
+    itemPendienteDeRuta_ = r.item;
+    mostrarModulo_(r.modulo);
+  }
 
   // 'home' no esta en MODULOS_SHELL pero es un destino valido del shell.
   function puedeAbrirModulo_(id) {
