@@ -185,7 +185,9 @@ function datos_(db) {
   });
   const feriados = feriados_(db);
   const cfg = M.configurar(configPara_(db, M.periodoDe(hoy_()).id).valores);
-  return { filas, reprogs, bloqueos, motor, personas, nombres, cuentas, feriados, cfg };
+  const reglaDe = {};
+  leer_(db, 'CMP_PLANTILLAS_FIJAS').forEach((p) => { reglaDe[p.plantilla_id] = p.regla; });
+  return { filas, reprogs, bloqueos, motor, personas, nombres, cuentas, feriados, cfg, reglaDe };
 }
 function personasPorId_(personas) { const m = {}; personas.forEach((p) => { m[p.id] = p; }); return m; }
 function feriados_(db) { return leer_(db, 'CONFIG_FERIADOS').map((f) => fecha_(f.fecha)).filter(Boolean); }
@@ -289,6 +291,7 @@ function vistaCompromiso_(fila, c, d, extra) {
   return Object.assign({
     compromiso_id: fila.compromiso_id, codigo: fila.codigo, texto: fila.texto, detalle: fila.detalle || '',
     tipo: fila.tipo === 'fija' ? 'fija' : 'variable', plantilla_id: fila.plantilla_id || '',
+    frecuencia: fila.tipo === 'fija' ? (frecuenciaDeRegla_((d.reglaDe || {})[fila.plantilla_id]) || 'mensual') : '',
     origen_tipo: fila.origen_tipo || '', origen_ref: fila.origen_ref || '',
     responsables: c.responsables_principales.map((e) => ({ email: e, nombre: d.nombres[e] || e, con_cuenta: !!d.cuentas[e] })),
     apoyos: arreglo_(fila.apoyos).map((a) => ({ email: a.indexOf('@') !== -1 ? norm_(a) : '', nombre: d.nombres[norm_(a)] || a })),
@@ -322,6 +325,35 @@ function puedeVer_(db, r, c, fila) {
   return false;
 }
 function esResponsable_(r, c) { return c.responsables_principales.some((e) => esMio_(r, e)); }
+/** ¿Puede ver las tareas (ficha) de esta persona? Ella misma, su jefatura directa y la gestión. */
+function puedeVerPersona_(db, r, email, p) {
+  if (r.gestiona || esMio_(r, email)) return true;
+  if (!r.jefatura) return false;
+  const jefe = p && p.jefatura_id ? p.jefatura_id : jefeDe_(db, email);
+  return !!jefe && esMio_(r, jefe);
+}
+/**
+ * Para una jefatura (no gestión) el resumen muestra el % de todas (eso
+ * incentiva la competencia, pidió el Director), pero los conteos y tareas
+ * solo de ella y de su gente. Las tarjetas ajenas quedan con el % y nada más.
+ */
+const CAMPOS_PCT_ = ['persona_id', 'nombre', 'area', 'pct_total', 'pct_total_mostrado', 'pct_fijas', 'pct_variables', 'semaforo', 'sin_medicion', 'diferencia'];
+function recortarTablero_(db, t, r, d) {
+  if (r.gestiona) { t.alcance = 'todo'; return t; }
+  const porId = personasPorId_(d.personas);
+  t.tarjetas = (t.tarjetas || []).map((x) => {
+    if (puedeVerPersona_(db, r, x.persona_id, porId[x.persona_id])) return Object.assign({}, x, { propia: esMio_(r, x.persona_id), privada: false });
+    const y = { privada: true, propia: false };
+    CAMPOS_PCT_.forEach((k) => { if (x[k] !== undefined) y[k] = x[k]; });
+    return y;
+  });
+  // Los totales de arriba (cumplidas, vencidas, por vencer) son los suyos y los de su gente.
+  const visibles = vistasVivas_(d).filter((v) => v.responsables.some((x) => puedeVerPersona_(db, r, x.email, porId[x.email])));
+  t.tareas = contar_(visibles, hoy_(), d.cfg, t.periodo && t.periodo.id);
+  t.alcance = 'propio';
+  delete t.responsables_sin_tarjeta;
+  return t;
+}
 /**
  * Quién aprueba algo de este compromiso (reprogramación, bloqueo, anulación,
  * objeción): el administrador; el Director si algún responsable es jefatura o
@@ -902,7 +934,7 @@ function tablero(db, data, ctx) {
   if (!periodoId) return errorValidacion('periodo_id', 'Mes inválido (AAAA-MM).');
   const d = datos_(db);
   const cerrado = periodoCerrado_(db, periodoId);
-  if (cerrado) return tableroCongelado_(db, cerrado, d);
+  if (cerrado) return recortarTablero_(db, tableroCongelado_(db, cerrado, d), r, d);
   const t = M.tablero(entradaMotor_(db, d, periodoId, { anteriores: anteriores_(db, periodoId) }));
   t.tarjetas.sort((a, b) => ((personasPorId_(d.personas)[a.persona_id].orden || 0) - (personasPorId_(d.personas)[b.persona_id].orden || 0)) || (a.nombre < b.nombre ? -1 : 1));
   t.tarjetas = t.tarjetas.map(sinDetalle_);
@@ -911,7 +943,7 @@ function tablero(db, data, ctx) {
     const avisados = avisarNoCuadra_(db, periodoId, t.errores);
     if (!r.gestiona) return errorCodigo_('periodo_id', 'El tablero no cuadra y no se publica; ' + (avisados ? 'se avisó por correo al administrador del módulo.' : 'avisa al administrador del módulo.'), 'NO_CUADRA');
   }
-  return t;
+  return recortarTablero_(db, t, r, d);
 }
 
 function detalleJefatura(db, data, ctx) {
@@ -922,10 +954,11 @@ function detalleJefatura(db, data, ctx) {
   const d = datos_(db);
   const p = personasPorId_(d.personas)[persona];
   if (!p) return errorValidacion('persona_email', 'Esa persona no está en el módulo.');
-  // Detalle de una jefatura: lo ven todas las jefaturas (reunión de seguimiento). De un integrante: solo su jefatura, el administrador y el Director (§4).
-  const esYo = esMio_(r, persona);
-  const permitido = r.gestiona || esYo || (p.es_jefatura ? r.jefatura : (r.jefatura && p.jefatura_id === r.email));
-  if (!permitido) return errorForbidden('No puedes ver el detalle de esta persona.');
+  // 2026-12-20: las tareas de una persona las ven ella, su jefatura directa,
+  // el administrador y el Director. Entre jefaturas se comparte solo el % (en
+  // el resumen), no las tareas: antes cualquier jefatura abría la ficha de otra.
+  const permitido = puedeVerPersona_(db, r, persona, p);
+  if (!permitido) return errorForbidden('Las tareas de otra jefatura no se comparten: en el resumen ves solo su %.');
   const cerrado = periodoCerrado_(db, periodoId);
   let resultado;
   if (cerrado) {
@@ -1214,7 +1247,8 @@ function reuniones(db, data, ctx) {
   if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
   const d = datos_(db);
   const hoy = hoy_();
-  const visibles = (r.gestiona || r.jefatura) ? d.filas : visiblesPara_(db, r, d);
+  // 2026-12-20: una jefatura ve en cada reunión solo sus tareas y las de su gente.
+  const visibles = r.gestiona ? d.filas : visiblesPara_(db, r, d);
   const grupos = {};
   const minutaDe_ = {};
   leer_(db, 'MINUTA_COMPROMISOS').forEach((c) => { minutaDe_[c.compromiso_id] = c.minuta_id; });
@@ -1478,8 +1512,12 @@ function vigenteEnMes_(p, mesId) {
 }
 function textoOcurrencia_(p, fecha) {
   const [y, m, d] = fecha.split('-');
-  return p.regla === 'semanal' ? p.texto + ' · ' + Number(d) + '-' + m : p.texto + ' · ' + MESES_[Number(m) - 1] + ' ' + y;
+  return p.regla === 'semanal' || p.regla === 'diaria' ? p.texto + ' · ' + Number(d) + '-' + m : p.texto + ' · ' + MESES_[Number(m) - 1] + ' ' + y;
 }
+// Las diarias se crean de a poco (los próximos días hábiles), no el mes entero:
+// así la lista de cada uno muestra lo de esta semana y no 40 casillas.
+const VENTANA_DIARIA_DIAS = 7;
+function frecuenciaDeRegla_(regla) { return regla === 'diaria' ? 'diaria' : regla === 'semanal' ? 'semanal' : regla ? 'mensual' : ''; }
 /**
  * Crea las tareas fijas que faltan del mes en curso y del siguiente.
  * Idempotente: una (plantilla, fecha) ya creada —aunque después se anule— no
@@ -1496,8 +1534,9 @@ function generarFijas_(db, por) {
   plantillasVivas_(db).filter((p) => p.estado === 'APROBADA').forEach((p) => {
     meses.forEach((mes) => {
       if (!vigenteEnMes_(p, mes.id)) return;
+      const tope = p.regla === 'diaria' ? M.sumarDias(hoy, VENTANA_DIARIA_DIAS) : '9999-12-31';
       M.fechasDePlantilla(p, mes, feriados).forEach((f) => {
-        if (f < hoy || ya.has(p.plantilla_id + '|' + f)) return;
+        if (f < hoy || f > tope || ya.has(p.plantilla_id + '|' + f)) return;
         ya.add(p.plantilla_id + '|' + f);
         const fila = filaNueva_(quien, {
           codigo: siguienteCodigo_(db, hoy.slice(0, 4)), texto: texto_(textoOcurrencia_(p, f), 400),
@@ -1523,7 +1562,7 @@ function vistaPlantilla_(p, d, feriados) {
   const e = norm_(p.persona_email);
   return {
     plantilla_id: p.plantilla_id, persona_email: e, persona: d.nombres[e] || e, texto: p.texto, detalle: p.detalle || '',
-    regla: p.regla, dia: Number(p.dia) || null, ajuste: p.ajuste || '', regla_texto: M.describirRegla(p),
+    regla: p.regla, dia: Number(p.dia) || null, ajuste: p.ajuste || '', regla_texto: M.describirRegla(p), frecuencia: frecuenciaDeRegla_(p.regla),
     vigente_desde: M.idPeriodo(p.vigente_desde) || '', vigente_hasta: M.idPeriodo(p.vigente_hasta) || '', fuente: p.fuente || '',
     estado: p.estado, aprobada_por: p.aprobada_por || '', aprobada_en: p.aprobada_en || '', motivo_rechazo: p.motivo_rechazo || '',
     activa: activa_(p), proximas, tareas_creadas: tareas.length, creado_por: p.creado_por || '', creado_en: p.creado_en || ''
@@ -1541,20 +1580,168 @@ function plantillasDe_(db, d, email, periodoId) {
     return v;
   });
 }
-/** Funciones del descriptor de cargo vigente (Calidad › Personas), para sugerir fijas. */
-function sugerenciasDescriptor_(db, email, existentes) {
+// ================================================================= DESCRIPTOR DE CARGO (2026-12-20)
+// Reunión de jefaturas 18-12 (MIN del 18-12, punto 1): «Dos partes del %:
+// actividades diarias según el descriptor de cargo y tareas extra que asigna
+// el Director». El descriptor vive en Calidad › Personas (SGC_DESCRIPTORES):
+// aquí se lee, se sugiere cada cuánto se repite cada función y, con un clic,
+// se convierte en «actividad del cargo» (plantilla fija). Faltaban los de
+// Hernán y Leo, y el de Constanza había que crearlo: la vista lo muestra.
+const DIAS_TXT_ = { lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5 };
+/**
+ * Regla probable según el texto de la función (la persona que la carga la
+ * corrige). null = eventual: se hace cuando aparece y no se programa.
+ */
+function reglaSugerida_(texto) {
+  const s = sinTildes_(texto);
+  if (/\b(diari\w*|cada dia|todos los dias|a diario|dia a dia)\b/.test(s)) return { regla: 'diaria', dia: '' };
+  const dia = Object.keys(DIAS_TXT_).find((k) => new RegExp('\\b' + k + '\\b').test(s));
+  if (/\b(semanal\w*|cada semana|todas las semanas)\b/.test(s) || dia) return { regla: 'semanal', dia: DIAS_TXT_[dia] || 1 };
+  const n = /\b(?:el )?dia (\d{1,2})\b/.exec(s);
+  if (n && Number(n[1]) >= 1 && Number(n[1]) <= 31) return { regla: 'dia_mes', dia: Number(n[1]) };
+  if (/\b(fin de mes|cierre de mes|cierre mensual|ultimo dia)\b/.test(s)) return { regla: 'ultimo_habil', dia: '' };
+  if (/\b(cuando|ante |en caso|eventual\w*|segun se requiera|si corresponde|a solicitud)\b/.test(s)) return null;
+  if (/\b(mensual\w*|cada mes|todos los meses|del mes|liquidacion\w*|imposicion\w*|f30|iva|planilla\w*)\b/.test(s)) return { regla: 'dia_habil', dia: 5 };
+  return { regla: 'dia_habil', dia: 5 };
+}
+function lineasDescriptor_(desc) {
+  const deTexto = (v) => String(v || '').split(/\r?\n|;|•/).map((l) => l.replace(/^[\s\-*·–\d.)]+/, '').trim());
+  let items = desc.items_responsabilidades;
+  if (typeof items === 'string') { try { items = JSON.parse(items); } catch (e) { items = items.split('\n'); } }
+  const deItems = (Array.isArray(items) ? items : []).map((x) => (x && typeof x === 'object' ? (x.texto || x.descripcion || x.nombre || '') : x)).map((x) => String(x || '').trim());
+  const todas = deTexto(desc.funciones).map((t) => ({ texto: t, origen: 'funciones' }))
+    .concat(deItems.map((t) => ({ texto: t, origen: 'responsabilidades' })))
+    .concat(deTexto(desc.responsabilidades).map((t) => ({ texto: t, origen: 'responsabilidades' })))
+    .filter((x) => x.texto.length >= 5);
+  const vistos = new Set();
+  return todas.filter((x) => { const k = sinTildes_(x.texto); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, 80);
+}
+/** El descriptor vigente de una persona (por su correo) y su ficha de Calidad. */
+function descriptorDe_(db, email) {
   const per = leer_(db, 'SGC_PERSONAS').filter((p) => norm_(p.usuario_email) === email && p.activa !== false && p.activa !== 'FALSE');
+  if (!per.length) return { ficha: false, descriptor: null, persona: null };
   const ids = per.map((p) => p.persona_id);
-  const desc = leer_(db, 'SGC_DESCRIPTORES').filter((x) => ids.indexOf(x.persona_id) !== -1 && verdadero_(x.vigente)).pop();
-  if (!desc) return { descriptor: null, funciones: [] };
-  const persona = per.find((p) => p.persona_id === desc.persona_id) || {};
-  const lineas = String(desc.funciones || '').split(/\r?\n|;|•/).map((l) => l.replace(/^[\s\-*·–\d.)]+/, '').trim()).filter((l) => l.length >= 5);
+  const desc = leer_(db, 'SGC_DESCRIPTORES').filter((x) => ids.indexOf(x.persona_id) !== -1 && verdadero_(x.vigente)).pop() || null;
+  return { ficha: true, descriptor: desc, persona: (desc && per.find((p) => p.persona_id === desc.persona_id)) || per[0] };
+}
+/** Funciones del descriptor de cargo vigente (Calidad › Personas), con su regla sugerida y si ya son actividad. */
+function sugerenciasDescriptor_(db, email, existentes) {
+  const x = descriptorDe_(db, email);
+  if (!x.descriptor) return { descriptor: null, ficha: x.ficha, funciones: [] };
   return {
-    descriptor: { cargo: persona.cargo || '', version: desc.version || '', fecha: fecha_(desc.fecha) },
-    funciones: lineas.filter((l, i) => lineas.indexOf(l) === i).slice(0, 60).map((l) => ({
-      texto: l.slice(0, 400), ya_es_fija: existentes.some((p) => parecido_(p.texto, l) >= 0.5)
-    }))
+    ficha: true,
+    descriptor: { descriptor_id: x.descriptor.descriptor_id || '', cargo: (x.persona && x.persona.cargo) || '', version: x.descriptor.version || '', fecha: fecha_(x.descriptor.fecha), objetivo: texto_(x.descriptor.objetivo, 600) },
+    funciones: lineasDescriptor_(x.descriptor).map((l) => {
+      const igual = existentes.find((p) => parecido_(p.texto, l.texto) >= 0.5) || null;
+      const sug = reglaSugerida_(l.texto);
+      return {
+        texto: l.texto.slice(0, 400), origen: l.origen, ya_es_fija: !!igual, plantilla_id: igual ? igual.plantilla_id : '',
+        regla_sugerida: sug ? sug.regla : '', dia_sugerido: sug ? sug.dia : '', eventual: !sug,
+        regla_texto: sug ? M.describirRegla(sug) : 'Eventual: se hace cuando aparece (no se programa)'
+      };
+    })
   };
+}
+
+/**
+ * Estado de los descriptores de las personas del módulo: quién tiene
+ * descriptor, cuántas de sus funciones ya son actividades del cargo y cuáles
+ * faltan. Gestión: todas; una jefatura: ella y su gente; los demás: lo suyo.
+ */
+function descriptores(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.ve) return errorForbidden('No tienes acceso al módulo de cumplimiento.');
+  const d = datos_(db);
+  const vivas = plantillasVivas_(db);
+  const pedida = norm_(data.persona_email);
+  // El Director asigna y revisa: no se mide, así que no tiene actividades del cargo que cargar.
+  const director = norm_(ajuste_(db, 'director_email'));
+  const lista = d.personas.filter((p) => p.en_modulo && p.id !== director && puedeVerPersona_(db, r, p.id, p) && (!pedida || p.id === pedida))
+    .sort((a, b) => (a.orden - b.orden) || (a.nombre < b.nombre ? -1 : 1));
+  const personas = lista.map((p) => {
+    const suyas = vivas.filter((x) => norm_(x.persona_email) === p.id);
+    const s = sugerenciasDescriptor_(db, p.id, suyas);
+    const total = s.funciones.length;
+    const cubiertas = s.funciones.filter((f) => f.ya_es_fija).length;
+    const programables = s.funciones.filter((f) => !f.eventual).length;
+    const estado = !s.ficha ? 'sin_ficha' : !s.descriptor ? 'sin_descriptor' : !total ? 'sin_funciones' : !suyas.length ? 'sin_actividades' : cubiertas >= programables ? 'completo' : 'parcial';
+    const out = {
+      email: p.id, nombre: p.nombre, cargo: p.cargo || (s.descriptor && s.descriptor.cargo) || '', es_jefatura: p.es_jefatura, jefatura_email: p.jefatura_id || '',
+      estado, descriptor: s.descriptor, funciones_total: total, funciones_programables: programables, funciones_cubiertas: cubiertas,
+      actividades: { aprobadas: suyas.filter((x) => x.estado === 'APROBADA').length, por_aprobar: suyas.filter((x) => x.estado === 'PENDIENTE').length, total: suyas.length,
+        diarias: suyas.filter((x) => x.regla === 'diaria' && x.estado === 'APROBADA').length }
+    };
+    if (pedida) out.funciones = s.funciones;
+    return out;
+  });
+  // Primero lo que se puede hacer ya (pasar funciones), después lo que espera un descriptor, al final lo que está al día.
+  const PRIORIDAD = { sin_actividades: 0, parcial: 1, sin_funciones: 2, sin_descriptor: 3, sin_ficha: 4, completo: 5 };
+  personas.sort((a, b) => (b.es_jefatura - a.es_jefatura) || (PRIORIDAD[a.estado] - PRIORIDAD[b.estado]));
+  const cuenta = (e) => personas.filter((x) => x.estado === e).length;
+  return {
+    personas,
+    resumen: { total: personas.length, sin_descriptor: cuenta('sin_ficha') + cuenta('sin_descriptor') + cuenta('sin_funciones'), sin_actividades: cuenta('sin_actividades'), parcial: cuenta('parcial'), completo: cuenta('completo') },
+    reglas: M.REGLAS_FIJAS,
+    puede: { crear: r.gestiona, aprobar: r.director }
+  };
+}
+
+/**
+ * Convertir varias funciones del descriptor en actividades del cargo de una
+ * vez. data = { persona_email, items: [{ texto, regla, dia, ajuste }] }. Se
+ * valida todo antes de guardar: con una línea mala no se crea ninguna. Lo del
+ * Director queda aprobado; lo del administrador espera su aprobación.
+ */
+function crearDesdeDescriptor(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.gestiona) return errorForbidden('Las actividades del cargo las carga el administrador del módulo y las aprueba el Director.');
+  const persona = norm_(data.persona_email);
+  const d = datos_(db);
+  const p = personasPorId_(d.personas)[persona];
+  if (!p || !p.en_modulo) return errorValidacion('persona_email', 'Elige a una persona del módulo.');
+  const items = arreglo_(data.items);
+  if (!items.length) return errorValidacion('items', 'Marca al menos una función.');
+  if (items.length > 40) return errorValidacion('items', 'Máximo 40 por vez.');
+  const s = sugerenciasDescriptor_(db, persona, plantillasVivas_(db).filter((x) => norm_(x.persona_email) === persona));
+  const fuente = s.descriptor ? texto_('Descriptor de cargo' + (s.descriptor.cargo ? ' ' + s.descriptor.cargo : '') + (s.descriptor.version ? ' (' + s.descriptor.version + ')' : ''), 200) : 'Descriptor de cargo';
+  const errores = [];
+  items.forEach((it, i) => {
+    const sinDia = it.regla === 'ultimo_habil' || it.regla === 'diaria';
+    const malo = M.validarRegla({ regla: it.regla, dia: sinDia ? '' : it.dia });
+    if (texto_(it.texto, 300).length < 5) errores.push('Línea ' + (i + 1) + ': escribe la actividad.');
+    else if (malo) errores.push('Línea ' + (i + 1) + ' («' + texto_(it.texto, 40) + '»): ' + malo);
+  });
+  if (errores.length) return Object.assign(errorValidacion('items', errores.join(' ')), { codigo: 'LINEAS_CON_ERROR', errores });
+  const creadas = [];
+  let tareas = 0;
+  items.forEach((it) => {
+    const v = guardarPlantillaFija(db, { persona_email: persona, texto: it.texto, regla: it.regla, dia: it.dia, ajuste: it.ajuste || '', fuente, detalle: texto_(it.detalle, 1500) }, ctx);
+    if (v && v.plantilla_id) { creadas.push({ plantilla_id: v.plantilla_id, texto: v.texto, estado: v.estado, regla_texto: v.regla_texto }); tareas += v.tareas_nuevas || 0; }
+  });
+  return { persona_email: persona, creadas, tareas_nuevas: tareas, aprobadas: r.director };
+}
+
+/**
+ * «Marcar hechas» varias tareas propias de una vez, con un solo comentario
+ * (el uso diario que pidió la reunión del 18-12: «cada jefatura entra,
+ * comenta lo que hizo y marca sus tareas»). Cada una se cierra con la misma
+ * regla que cerrarCompromiso; las que no se puedan se informan sin frenar al resto.
+ */
+function cerrarVarios(db, data, ctx) {
+  const r = roles_(db, ctx);
+  const ids = arreglo_(data.ids).map(String).filter((x, i, a) => x && a.indexOf(x) === i);
+  if (!ids.length) return errorValidacion('ids', 'Marca al menos una tarea.');
+  if (ids.length > 60) return errorValidacion('ids', 'Máximo 60 por vez.');
+  const comentario = texto_(data.comentario, 2000);
+  if (comentario.length < 3) return errorValidacion('comentario', 'Cuenta en una línea qué hiciste (queda como evidencia de cada una).');
+  const tipo = /^https?:\/\//i.test(comentario) ? 'enlace' : 'comentario';
+  const hechas = [], no = [];
+  ids.forEach((id) => {
+    const v = cerrarCompromiso(db, { compromiso_id: id, evidencia: { tipo, contenido: comentario } }, ctx);
+    if (v && v.compromiso_id) hechas.push({ compromiso_id: v.compromiso_id, codigo: v.codigo, estado: v.estado });
+    else no.push({ compromiso_id: id, motivo: (v && v.message) || 'No se pudo.' });
+  });
+  return { hechas, no_cerradas: no, a_tiempo: hechas.filter((x) => x.estado === 'cumplido_a_tiempo').length };
 }
 
 /** Lista de tareas fijas. Gestión: todas; una jefatura: las suyas y las de su equipo; cada persona: las suyas. */
@@ -1593,7 +1780,8 @@ function guardarPlantillaFija(db, data, ctx) {
   if (!p || !p.en_modulo) return errorValidacion('persona_email', 'Elige a una persona del módulo.');
   const texto = texto_(val('texto'), 300);
   if (texto.length < 5) return errorValidacion('texto', 'Escribe la tarea: verbo + resultado («Enviar la planilla de apertura del mes»).');
-  const regla = { regla: String(val('regla') || ''), dia: val('regla') === 'ultimo_habil' ? '' : Number(val('dia')) || '', ajuste: AJUSTES_FIJA.indexOf(val('ajuste')) !== -1 ? val('ajuste') : '' };
+  const sinDia = val('regla') === 'ultimo_habil' || val('regla') === 'diaria';
+  const regla = { regla: String(val('regla') || ''), dia: sinDia ? '' : Number(val('dia')) || '', ajuste: val('regla') !== 'diaria' && AJUSTES_FIJA.indexOf(val('ajuste')) !== -1 ? val('ajuste') : '' };
   const malo = M.validarRegla(regla);
   if (malo) return errorValidacion('regla', malo);
   const mesActual = M.periodoDe(hoy_()).id;
@@ -1785,5 +1973,6 @@ module.exports = {
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
   tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
   plantillasFijas, guardarPlantillaFija, resolverPlantillaFija, bajaPlantillaFija, generarFijas_,
+  descriptores, crearDesdeDescriptor, cerrarVarios, reglaSugerida_,
   accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_
 };
