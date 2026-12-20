@@ -14,7 +14,8 @@
   var U = UIv2;
   var MOD = 'depto_plataformas';
   var VISTAS = [
-    { id: 'inicio', nombre: 'Inicio', icono: 'inicio', descripcion: 'Cómo va el departamento' },
+    { id: 'inicio', nombre: 'Hoy', icono: 'inicio', descripcion: 'Lo que espera tu decisión' },
+    { id: 'ruta', nombre: 'Mi ruta', icono: 'libro', descripcion: 'Lo que te falta en cada plataforma' },
     { id: 'plataformas', nombre: 'Plataformas', icono: 'capas', descripcion: 'Traspaso, ruta y procedimiento' },
     { id: 'equipo', nombre: 'Equipo', icono: 'equipo', descripcion: 'Tareas de hoy, nivel y nota' },
     { id: 'bitacora', nombre: 'Bitácora', icono: 'documento', descripcion: 'Lo aprendido, paso a paso' },
@@ -66,20 +67,32 @@
   }
 
   // --- Árbol del sidebar -----------------------------------------------------------------
-  function visible(id) {
-    if (id === 'ajustes') return puede('acceso');
-    return true;
+  // Fase 1 (20-12): cada rol ve su propio menú. La jefatura dirige y la practicante trabaja.
+  var MENU = {
+    depto: [['inicio', 'Hoy'], ['plataformas', 'Plataformas'], ['equipo', 'Equipo'], ['bitacora', 'Bitácora'], ['migracion', 'Migración GDE'], ['ajustes', 'Ajustes']],
+    plat: [['inicio', 'Hoy'], ['plataformas', 'Mis plataformas']],
+    prac: [['inicio', 'Hoy'], ['ruta', 'Mi ruta'], ['bitacora', 'Mi bitácora'], ['migracion', 'Migración GDE'], ['plataformas', 'Plataformas']],
+    dir: [['inicio', 'Resumen'], ['plataformas', 'Plataformas'], ['equipo', 'Equipo'], ['migracion', 'Migración GDE']]
+  };
+  function menu() {
+    if (!datos_) return MENU.depto;
+    return jefaDepto() ? MENU.depto : rol() === 'JEFATURA' ? MENU.plat : practicante() ? MENU.prac : MENU.dir;
   }
+  function nombreVista(id) { var m = menu().filter(function (x) { return x[0] === id; })[0]; return m ? m[1] : ''; }
+  function visible(id) { return menu().some(function (x) { return x[0] === id; }); }
   function registrarArbol() {
     if (!window.SigsoNav) return;
     SigsoNav.registrar(MOD, {
       nombre: 'Dpto. de Plataformas',
-      submodulos: VISTAS.map(function (v) {
-        var it = { id: v.id, nombre: v.nombre };
+      submodulos: menu().map(function (m) {
+        var v = VISTAS.filter(function (x) { return x.id === m[0]; })[0];
+        var it = { id: v.id, nombre: m[1] };
         var r = datos_ && datos_.resumen;
         if (r && v.id === 'bitacora' && puede('revisar') && r.bitacora_por_revisar) { it.badge = r.bitacora_por_revisar; it.tono = 'alerta'; }
-        if (r && v.id === 'plataformas' && r.entregas_vencidas) { it.badge = r.entregas_vencidas; it.tono = 'critico'; }
-        return { id: v.id, nombre: v.nombre, icono: v.icono, descripcion: v.descripcion, plano: true, items: [it] };
+        if (r && v.id === 'plataformas' && r.entregas_vencidas && !practicante()) { it.badge = r.entregas_vencidas; it.tono = 'critico'; }
+        var h = datos_ && datos_.hoy;
+        if (h && v.id === 'inicio' && h.bandeja.length) { it.badge = h.bandeja.length; it.tono = 'alerta'; }
+        return { id: v.id, nombre: m[1], icono: v.icono, descripcion: v.descripcion, plano: true, items: [it] };
       }),
       visible: function (id) { return visible(id); }
     });
@@ -109,13 +122,14 @@
       }
       datos_ = r.data;
       registrarArbol();
+      if (vista_ !== 'plataforma' && !visible(vista_)) vista_ = 'inicio';
       pintar();
     });
   }
   function irA(v, extra) {
     if (v === 'plataforma' && extra) { plat_ = extra; tab_ = 'traspaso'; }
     vista_ = v === 'plataforma' || VISTAS.some(function (x) { return x.id === v; }) ? v : 'inicio';
-    if (vista_ === 'ajustes' && datos_ && !puede('acceso')) vista_ = 'inicio';
+    if (datos_ && vista_ !== 'plataforma' && !visible(vista_)) vista_ = 'inicio';
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'plataforma' ? 'plataformas' : vista_);
     window.scrollTo(0, 0);
     if (datos_) pintar(); else cargar();
@@ -127,6 +141,7 @@
     if (vista_ === 'plataformas') html = vPlataformas();
     else if (vista_ === 'plataforma') html = vFicha();
     else if (vista_ === 'equipo') html = vEquipo();
+    else if (vista_ === 'ruta') html = vRuta();
     else if (vista_ === 'bitacora') html = vBitacora();
     else if (vista_ === 'migracion') html = vMigracion();
     else if (vista_ === 'ajustes') html = vAjustes();
@@ -147,59 +162,109 @@
       (filas || '<tr><td colspan="' + cabs.length + '" class="sx2-tenue dp-nada">' + U.esc(vacio || 'Nada todavía.') + '</td></tr>') + '</tbody></table></div>';
   }
 
-  // --- Inicio ----------------------------------------------------------------------------------
+  // --- Hoy (fase 1, 20-12) -------------------------------------------------------------------
+  // La jefatura ve lo que espera su decisión, con el botón ahí mismo; las alertas que el sistema
+  // detecta; los próximos plazos y cómo va el equipo. La practicante, sus tareas, su ruta y su bitácora.
+  var TIPO_HOY = {
+    RECIBIR: ['Recibir', 'info', 'Recibir'], SUBIR: ['Subir', 'info', 'Subir'], HABILITAR: ['Habilitar', 'ok', 'Habilitar'], APROBAR: ['Aprobar', 'primario', 'Revisar'],
+    PASO: ['Paso', 'primario', 'Pasar al paso 2'], REVISAR: ['Bitácora', 'alerta', 'Leer'], NOTA: ['Nota', 'neutro', 'Poner nota']
+  };
+  function lineaResumen() {
+    var r = datos_.resumen;
+    return 'Plataformas ' + r.traspasadas + ' de ' + r.total_plataformas + ' traspasadas · Entregas ' + r.entregas_recibidas + ' de ' + r.entregas_total +
+      ' · Equipo habilitado ' + r.habilitadas + ' de ' + r.equipo + ' · Migración ' + r.clientes_completos + ' de ' + r.clientes_total;
+  }
+  function filaHoy(x) {
+    var t = TIPO_HOY[x.tipo] || ['', 'neutro', 'Abrir'];
+    return '<li class="dp-hoy"><span class="dp-hoy__tipo sx2-tono-' + t[1] + '">' + U.esc(t[0]) + '</span>' +
+      '<span class="dp-hoy__txt"><b>' + U.esc(x.titulo) + '</b><span class="sx2-tenue">' + U.esc(x.sub || '') + '</span></span>' +
+      (x.enlace ? '<a class="sx2-enlace dp-hoy__ver" href="' + U.esc(x.enlace) + '" target="_blank" rel="noopener">Ver</a>' : '') +
+      U.boton({ texto: t[2], sm: true, variante: 'primario', clase: 'js-dp-hoy', datos: { tipo: x.tipo, plat: x.plataforma || '', ref: x.ref || '', vista: x.vista || '' } }) + '</li>';
+  }
   function vInicio() {
-    var r = datos_.resumen, yo = datos_.yo;
-    var titulo = !practicante() ? 'Departamento de Plataformas' : 'Buen día, ' + String(yo.nombre || '').split(' ')[0];
-    var sub = !practicante() ? 'A cargo de Constanza desde el 17-12, con Carolina y Catalina. Lo de clientes (capacitaciones, soporte, tickets) se registra en el Intranet RLD.'
-      : 'Tus tareas de hoy, tu ruta y lo que falta del traspaso.';
-    var kpis;
-    if (practicante()) {
-      var mias = datos_.tareas.filter(function (t) { return !t.hecha; });
-      var yoEq = datos_.equipo.filter(function (e) { return e.yo; })[0];
-      var rutas = yoEq ? yoEq.niveles.filter(function (n) { return n.total; }) : [];
-      kpis = U.kpi({ i: 1, icono: 'tareas', tono: mias.some(function (t) { return t.atrasada; }) ? 'alerta' : 'primario', etiqueta: 'Tareas pendientes', valor: mias.length, filtro: 'equipo' }) +
-        rutas.slice(0, 2).map(function (n, i) { return U.kpi({ i: 2 + i, icono: 'libro', tono: n.hechos === n.total ? 'ok' : 'info', etiqueta: 'Ruta ' + nombrePlat(n.plataforma), valor: n.hechos + ' de ' + n.total, unidad: 'módulos', filtro: 'plat:' + n.plataforma }); }).join('') +
-        U.kpi({ i: 4, icono: 'documento', tono: 'neutro', etiqueta: 'Bitácora', valor: datos_.bitacora.filter(function (b) { return b.usuario_email === yo.email; }).length, unidad: 'entradas', filtro: 'bitacora' });
-    } else {
-      kpis = U.kpi({ i: 1, icono: 'capas', tono: 'primario', etiqueta: 'Plataformas traspasadas', valor: r.traspasadas + ' de ' + r.total_plataformas, unidad: 'operan solas', filtro: 'plataformas' }) +
-        U.kpi({ i: 2, icono: 'bandeja', tono: r.entregas_vencidas ? 'critico' : 'info', etiqueta: 'Entregas recibidas', valor: r.entregas_recibidas + ' de ' + r.entregas_total, unidad: r.entregas_vencidas ? r.entregas_vencidas + ' vencidas' : 'de las jefaturas', filtro: 'plataformas' }) +
-        U.kpi({ i: 3, icono: 'medalla', tono: 'ok', etiqueta: 'Equipo habilitado', valor: r.habilitadas + ' de ' + r.equipo, unidad: 'en alguna plataforma', filtro: 'equipo' }) +
-        U.kpi({ i: 4, icono: 'empresa', tono: 'neutro', etiqueta: 'Migración GDE', valor: r.clientes_completos + ' de ' + r.clientes_total, unidad: 'con su información completa', filtro: 'migracion', progreso: r.clientes_total ? r.clientes_completos * 100 / r.clientes_total : 0 });
-    }
-    var filas = datos_.plataformas.map(function (p) {
-      return '<button type="button" class="dp-fila-plat js-dp-plat" data-id="' + U.esc(p.id) + '"><span class="dp-fila-plat__n">' + U.esc(p.nombre) + '</span><span class="sx2-tenue">' + U.esc(p.turno) + '</span>' +
-        pasos(p.paso) + '<span class="sx2-tenue">' + U.esc(pasoTxt(p.paso)) + '</span></button>';
+    if (practicante()) return vHoyPracticante();
+    var h = datos_.hoy || { bandeja: [], alertas: [], plazos: [], equipo: [] }, yo = datos_.yo;
+    var esDir = rol() === 'DIRECCION';
+    var titulo = esDir ? 'Resumen del departamento' : 'Hoy';
+    var sub = lineaResumen();
+    var bandeja = esDir ? '' : U.card({ titulo: 'Espera tu decisión', icono: 'bandeja', i: 1, sub: h.bandeja.length ? String(h.bandeja.length) : '',
+      cuerpo: h.bandeja.length ? '<ul class="dp-hoys">' + h.bandeja.map(filaHoy).join('') + '</ul>'
+        : '<p class="sx2-tenue dp-nada">Nada espera tu decisión. ' + (puede('tareas') ? 'Puedes asignar las tareas de mañana desde Equipo.' : '') + '</p>' });
+    var alertas = h.alertas.length ? '<section class="sx2-card sx2-entra dp-alertas" style="--i:2"><h2 class="dp-alertas__t">' + U.ico('alerta', 16) + ' Alertas</h2><ul>' +
+      h.alertas.slice(0, 6).map(function (a) {
+        var dest = a.plataforma ? ' class="js-dp-plat" data-id="' + U.esc(a.plataforma) + '" tabindex="0"' : a.vista ? ' class="js-dp-ir" data-v="' + U.esc(a.vista) + '" tabindex="0"' : '';
+        return '<li' + dest + '><span class="dp-punto sx2-tono-' + (a.tono === 'critico' ? 'critico' : a.tono === 'info' ? 'info' : 'alerta') + '"></span><span>' + U.esc(a.texto) + '</span></li>';
+      }).join('') + '</ul>' + (h.alertas.length > 6 ? '<p class="sx2-tenue dp-pie">Y ' + (h.alertas.length - 6) + ' más.</p>' : '') + '</section>' : '';
+    var plazos = U.card({ titulo: 'Próximos plazos', icono: 'calendario', i: 3,
+      cuerpo: h.plazos.length ? '<ul class="dp-plazos">' + h.plazos.map(function (z) {
+        var cerca = z.fecha <= hoy();
+        return '<li class="js-dp-plat" data-id="' + U.esc(z.plataforma) + '" tabindex="0"><span class="dp-plazos__f' + (z.vencida ? ' dp-vencida' : cerca ? ' dp-cerca' : '') + '">' + fecha(z.fecha) + '</span>' +
+          '<span><b>' + U.esc(z.titulo) + '</b><span class="sx2-tenue">' + U.esc(z.plataforma_nombre + (z.responsable ? ' · ' + z.responsable : '')) + '</span></span></li>';
+      }).join('') + '</ul>' + (h.plazos_total > h.plazos.length ? '<p class="sx2-tenue dp-pie">Y ' + (h.plazos_total - h.plazos.length) + ' más en cada plataforma.</p>' : '')
+        : '<p class="sx2-tenue dp-nada">Sin plazos pendientes.</p>' });
+    var equipo = h.equipo.length ? U.card({ titulo: 'Equipo hoy', icono: 'equipo', i: 4,
+      cuerpo: '<ul class="dp-eqhoy">' + h.equipo.map(function (e) {
+        var ruta = e.ruta.map(function (r) { return nombrePlat(r.plataforma) + ' ' + Math.round(100 * r.hechos / r.total) + ' %'; }).join(' · ');
+        var pct = e.tareas_total ? Math.round(100 * e.tareas_hechas / e.tareas_total) : 0;
+        return '<li><span class="dp-eqhoy__n"><b>' + U.esc(e.nombre) + '</b><span class="sx2-tenue">' + (e.tareas_total ? e.tareas_hechas + ' de ' + e.tareas_total + ' tareas' : 'Sin tareas hoy') + (ruta ? ' · ' + U.esc(ruta) : '') + '</span></span>' +
+          '<span class="dp-eqhoy__barra" aria-hidden="true"><span style="width:' + pct + '%"></span></span></li>';
+      }).join('') + '</ul>' + (puede('tareas') ? '<div class="dp-acciones">' + U.boton({ texto: 'Asignar tareas', icono: 'mas', sm: true, variante: 'fantasma', clase: 'js-dp-tarea-nueva' }) + '</div>' : '') }) : '';
+    var lado = alertas + plazos + equipo;
+    if (esDir) return cabecera(titulo, sub) + '<div class="dp-dos">' + tablaPlataformas(datos_.plataformas, 5) + '<div class="dp-lado">' + alertas + plazos + '</div></div>';
+    return cabecera(titulo, sub) + '<div class="dp-dos">' + bandeja + '<div class="dp-lado">' + lado + '</div></div>';
+  }
+  function vHoyPracticante() {
+    var yo = datos_.yo;
+    var mias = datos_.tareas;
+    var tareas = mias.length ? '<ul class="dp-tareas">' + mias.map(function (t) {
+      return '<li class="dp-tarea' + (t.hecha ? ' dp-tarea--hecha' : '') + '"><label><input type="checkbox" class="js-dp-tarea" data-id="' + U.esc(t.tarea_id) + '"' + (t.hecha ? ' checked' : '') + ' /> <span>' + U.esc(t.titulo) + '</span></label>' +
+        '<span class="sx2-tenue">' + (t.plataforma_id ? U.esc(nombrePlat(t.plataforma_id)) + ' · ' : '') + '<span class="' + (t.atrasada ? 'dp-vencida' : '') + '">' + fecha(t.fecha) + '</span></span></li>';
+    }).join('') + '</ul>' : '<p class="sx2-tenue dp-nada">Sin tareas para hoy.</p>';
+    var cTareas = U.card({ titulo: 'Mis tareas de hoy', icono: 'tareas', i: 1, cuerpo: tareas });
+    var yoEq = datos_.equipo.filter(function (e) { return e.yo; })[0];
+    var rutas = yoEq ? yoEq.niveles.filter(function (n) { return n.total; }) : [];
+    var cRuta = U.card({ titulo: 'Mi ruta', icono: 'libro', i: 2, accion: { texto: 'Ver todo', clase: 'js-dp-ir', datos: { v: 'ruta' } },
+      cuerpo: rutas.length ? '<ul class="dp-eqhoy">' + rutas.map(function (n) {
+        var niv = NIVEL[n.nivel] || NIVEL.FORMACION;
+        return '<li class="js-dp-ruta" data-id="' + U.esc(n.plataforma) + '" tabindex="0"><span class="dp-eqhoy__n"><b>' + U.esc(nombrePlat(n.plataforma)) + '</b><span class="sx2-tenue">' + n.hechos + ' de ' + n.total + ' módulos · ' + niv[0] + '</span></span>' +
+          '<span class="dp-eqhoy__barra" aria-hidden="true"><span style="width:' + Math.round(100 * n.hechos / n.total) + '%"></span></span></li>';
+      }).join('') + '</ul>' : '<p class="sx2-tenue dp-nada">Todavía no tienes una ruta asignada.</p>' });
+    var hoyBit = datos_.bitacora.some(function (b) { return b.usuario_email === yo.email && b.fecha === hoy(); });
+    var cBit = U.card({ titulo: 'Mi bitácora', icono: 'documento', i: 3,
+      cuerpo: '<p class="dp-nada' + (hoyBit ? ' sx2-tenue' : '') + '">' + (hoyBit ? 'Ya escribiste lo de hoy.' : 'Todavía no escribes lo de hoy: qué hiciste y cómo, paso a paso.') + '</p>' +
+        '<div class="dp-acciones">' + U.boton({ texto: hoyBit ? 'Escribir otra entrada' : 'Escribir lo de hoy', icono: 'mas', sm: true, variante: hoyBit ? 'fantasma' : 'primario', clase: 'js-dp-bit-nueva' }) + '</div>' });
+    return cabecera('Buen día, ' + String(yo.nombre || '').split(' ')[0], 'Tus tareas, tu ruta y tu bitácora. Lo de clientes (capacitaciones, soporte, tickets) se registra en el Intranet RLD.') +
+      '<div class="dp-dos">' + cTareas + '<div class="dp-lado">' + cRuta + cBit + '</div></div>';
+  }
+  // Mi ruta (practicante): cada plataforma con su ruta, sin pasar por la ficha.
+  function vRuta() {
+    var plats = datos_.plataformas.filter(function (p) { return p.ruta.modulos.length; });
+    var cuerpo = plats.length ? plats.map(function (p) {
+      return '<h2 class="dp-ruta__t">' + U.esc(p.nombre) + '</h2>' + tRuta(p);
+    }).join('') : U.card({ cuerpo: U.vacio({ icono: 'libro', titulo: 'Todavía sin ruta', texto: 'La jefatura arma la ruta de cada plataforma; aparecerá aquí.' }) });
+    return cabecera('Mi ruta', 'Lo que te falta para habilitarte en cada plataforma. Las pruebas se rinden en Biblioteca › Mi formación.') + cuerpo;
+  }
+  // Tabla de plataformas: todas a la vista, con su paso, quién entrega y el próximo plazo.
+  function tablaPlataformas(lista, i) {
+    var filas = lista.map(function (p) {
+      var prox = p.entregas.filter(function (e) { return e.estado !== 'RECIBIDA' && e.plazo; }).sort(function (x, y) { return x.plazo.localeCompare(y.plazo); })[0];
+      return '<tr class="dp-fila js-dp-plat" data-id="' + U.esc(p.id) + '" tabindex="0"><td><b>' + U.esc(p.nombre) + '</b><span class="sx2-tenue dp-nota">' + U.esc(p.turno) + '</span></td>' +
+        '<td>' + pasos(p.paso) + '<span class="sx2-tenue dp-nota">' + U.esc(pasoTxt(p.paso)) + '</span></td>' +
+        '<td>' + U.esc(p.responsable || '—') + (p.entregas.length ? '<span class="sx2-tenue dp-nota">' + p.entregas_recibidas + ' de ' + p.entregas.length + ' recibidas</span>' : '') + '</td>' +
+        '<td>' + (prox ? '<span class="' + (prox.vencida ? 'dp-vencida' : '') + '">' + fecha(prox.plazo) + '</span><span class="sx2-tenue dp-nota">' + U.esc(prox.titulo) + '</span>' : '<span class="sx2-tenue">Por fijar</span>') + '</td></tr>';
     }).join('');
-    var traspaso = U.card({ titulo: 'Traspaso de plataformas', icono: 'capas', i: 5, cuerpo: '<div class="dp-lista-plat">' + filas + '</div>' +
-      '<p class="sx2-tenue dp-pie">Cada plataforma pasa en 5 pasos: entregas de la jefatura, nivelación, ruta de capacitación, opera acompañada y opera sola. La jefatura de cada una confirma el paso.</p>' });
-    var pend = [];
-    datos_.plataformas.forEach(function (p) {
-      p.entregas.filter(function (e) { return e.estado !== 'RECIBIDA'; }).forEach(function (e) {
-        pend.push({ txt: e.titulo, sub: p.nombre + ' · ' + (e.responsable || 'jefatura') + ' · ' + (e.plazo ? fecha(e.plazo) : 'sin plazo') + (e.estado === 'SUBIDA' ? ' · subida, falta recibir' : ''), tono: e.vencida ? 'critico' : e.estado === 'SUBIDA' ? 'info' : 'alerta', plat: p.id });
-      });
-      p.procedimientos.filter(function (q) { return q.estado === 'PROPUESTO'; }).forEach(function (q) { pend.push({ txt: 'Aprobar: ' + q.titulo, sub: p.nombre + ' · procedimiento', tono: 'alerta', plat: p.id }); });
-    });
-    if (practicante()) pend = datos_.tareas.filter(function (t) { return !t.hecha; }).map(function (t) { return { txt: t.titulo, sub: (t.plataforma_id ? nombrePlat(t.plataforma_id) + ' · ' : '') + fecha(t.fecha), tono: t.atrasada ? 'critico' : 'primario' }; });
-    var lado = U.card({ titulo: practicante() ? 'Lo que te toca' : 'Pendiente', icono: 'alerta', i: 6, sub: pend.length ? String(pend.length) : '',
-      cuerpo: pend.length ? '<ul class="dp-pend">' + pend.slice(0, 8).map(function (x) {
-        return '<li' + (x.plat ? ' class="js-dp-plat" data-id="' + U.esc(x.plat) + '" tabindex="0"' : '') + '><span class="dp-punto sx2-tono-' + x.tono + '"></span><span><b>' + U.esc(x.txt) + '</b><span class="sx2-tenue">' + U.esc(x.sub) + '</span></span></li>';
-      }).join('') + '</ul>' + (pend.length > 8 ? '<p class="sx2-tenue dp-pie">Y ' + (pend.length - 8) + ' más en cada plataforma.</p>' : '') : '<p class="sx2-tenue dp-nada">Nada pendiente.</p>' });
-    return cabecera(titulo, sub) + '<div class="sx2-fila-kpis">' + kpis + '</div><div class="dp-dos">' + traspaso + lado + '</div>';
+    return U.card({ titulo: 'Traspaso de plataformas', icono: 'capas', sinRelleno: true, i: i || 1,
+      cuerpo: tabla(['Plataforma', 'Paso', 'La entrega', 'Próximo plazo'], filas, 'Sin plataformas.') +
+        '<p class="sx2-tenue dp-pie dp-pie--relleno">Cinco pasos: entregas de la jefatura, nivelación, ruta de capacitación, opera acompañada y opera sola.</p>' });
   }
 
   // --- Plataformas -----------------------------------------------------------------------------
   function vPlataformas() {
     var acc = puede('plataformas') ? U.boton({ texto: 'Nueva plataforma', icono: 'mas', variante: 'primario', clase: 'js-dp-plat-nueva' }) : '';
-    var tarjetas = datos_.plataformas.map(function (p, i) {
-      return '<button type="button" class="sx2-card sx2-entra dp-tarjeta js-dp-plat" data-id="' + U.esc(p.id) + '" style="--i:' + (i + 1) + '">' +
-        U.badge(p.turno, p.turno.indexOf('1') !== -1 ? 'primario' : 'neutro') + '<span class="dp-tarjeta__n">' + U.esc(p.nombre) + '</span>' +
-        '<span class="sx2-tenue">' + U.esc(p.descripcion) + '</span>' + pasos(p.paso) +
-        '<span class="sx2-tenue dp-tarjeta__pie">' + U.esc(pasoTxt(p.paso)) + ' · la entrega ' + U.esc(p.responsable || 'una jefatura') + '</span>' +
-        (p.entregas.length ? '<span class="sx2-tenue dp-tarjeta__pie">Entregas: ' + p.entregas_recibidas + ' de ' + p.entregas.length + ' recibidas</span>' : '') + '</button>';
-    }).join('');
-    return cabecera('Plataformas', 'Cada plataforma pasa al departamento en 5 pasos. Su ficha reúne el traspaso, la ruta para aprender a operarla y su procedimiento escrito.', acc) +
-      '<div class="dp-grilla">' + tarjetas + '</div>';
+    // La jefatura de una plataforma ve solo las suyas.
+    var lista = rol() === 'JEFATURA' ? datos_.plataformas.filter(function (p) { return p.soy_jefatura; }) : datos_.plataformas;
+    return cabecera(nombreVista('plataformas') || 'Plataformas', 'Cada plataforma pasa al departamento en 5 pasos. Su ficha reúne el traspaso, la ruta para aprender a operarla y su procedimiento escrito.', acc) +
+      (lista.length ? tablaPlataformas(lista, 1) : U.card({ cuerpo: U.vacio({ icono: 'capas', titulo: 'Sin plataformas a tu cargo', texto: 'La jefatura del departamento te asigna las plataformas que entregas.' }) }));
   }
 
   function vFicha() {
@@ -505,6 +570,24 @@
       api(accion, d).then(function (r) { if (r && r.ok) { cerrarDrawer(); aviso(msg); cargar(true); } else aviso((r && r.message) || 'No se pudo.', 'error'); });
     });
   }
+  // Cada fila de «Hoy» se resuelve sin cambiar de pantalla (o abre lo justo para resolverla).
+  function accionHoy(b) {
+    var tipo = b.getAttribute('data-tipo'), pid = b.getAttribute('data-plat'), ref = b.getAttribute('data-ref'), v = b.getAttribute('data-vista');
+    var p = platDe(pid);
+    if (tipo === 'RECIBIR') return guardar('guardarEntregaDepto', { entrega_id: ref, recibir: true }, 'Entrega recibida.');
+    if (tipo === 'SUBIR' && p) { plat_ = pid; return fEntrega(p, p.entregas.filter(function (e) { return e.entrega_id === ref; })[0]); }
+    if (tipo === 'APROBAR' && p) { plat_ = pid; return fProcedimiento(p, p.procedimientos.filter(function (q) { return q.proc_id === ref; })[0]); }
+    if (tipo === 'HABILITAR' && p) {
+      return U.confirmar({ titulo: '¿Habilitar a ' + nombre(ref) + ' en ' + p.nombre + '?', texto: 'Completó su ruta. Queda registrado con tu nombre.', boton: 'Habilitar' })
+        .then(function (si) { if (si) guardar('habilitarDepto', { plataforma_id: p.id, usuario_email: ref, nivel: 'HABILITADA' }, 'Habilitada.'); });
+    }
+    if (tipo === 'PASO' && p) {
+      return U.confirmar({ titulo: '¿Confirmas el paso 1 de ' + p.nombre + '?', texto: 'Recibiste todas las entregas. Pasa a la nivelación y queda registrado con tu nombre.', boton: 'Sí' })
+        .then(function (si) { if (si) guardar('cambiarPasoDepto', { plataforma_id: p.id, paso: 2 }, 'Paso actualizado.'); });
+    }
+    if (tipo === 'NOTA') return fNota(datos_.equipo.filter(function (e) { return e.usuario_email === ref; })[0]);
+    return irA(v || 'inicio');
+  }
   document.addEventListener('click', function (ev) {
     var t = ev.target, b;
     var raiz = document.getElementById('depto-v2');
@@ -513,6 +596,8 @@
     var p = platDe(plat_);
     if ((b = t.closest('.js-dp-recargar'))) return cargar(true);
     if ((b = t.closest('.js-dp-ir'))) return irA(b.getAttribute('data-v'));
+    if ((b = t.closest('.js-dp-hoy'))) return accionHoy(b);
+    if ((b = t.closest('.js-dp-ruta'))) { tab_ = 'ruta'; plat_ = b.getAttribute('data-id'); vista_ = 'plataforma'; window.scrollTo(0, 0); return pintar(); }
     if ((b = t.closest('.js-dp-plat'))) return irA('plataforma', b.getAttribute('data-id'));
     if ((b = t.closest('.sx2-kpi--clic'))) {
       var f = b.getAttribute('data-filtro') || '';
@@ -579,7 +664,7 @@
     tq_ = setTimeout(function () { var pos = ev.target.selectionStart; pintar(); var i = document.querySelector('.js-dp-buscar-mig'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 200);
   });
   document.addEventListener('keydown', function (ev) {
-    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#depto-v2 li.js-dp-plat')) { ev.preventDefault(); ev.target.click(); }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#depto-v2 li.js-dp-plat, #depto-v2 tr.js-dp-plat, #depto-v2 li.js-dp-ir, #depto-v2 li.js-dp-ruta')) { ev.preventDefault(); ev.target.click(); }
   });
 
   window.SigsoDeptoPlataformas = {

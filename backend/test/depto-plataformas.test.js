@@ -3,7 +3,7 @@
 // Departamento de Plataformas (19-12-2026): solo lo que el Intranet RLD no cubre.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { abrirDb_, sembrarTabla_, agregarFila_ } = require('../db/sqliteRepo');
+const { abrirDb_, sembrarTabla_, agregarFila_, leerFilas_, actualizarFilaPorId_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const D = require('../logica/deptoPlataformas');
 const { ACCIONES } = require('../server/router');
@@ -175,4 +175,52 @@ test('migración: 4 partes por cliente; completo cuando están las 4', () => {
   assert.equal(D.getDepto(db, {}, CONI).migracion.en_curso, 1);
   assert.equal(D.guardarMigracion(db, { cliente_id: 'c1', parte: 'usuarios', lista: true }, CATA).completo, true);
   assert.equal(D.getDepto(db, {}, CONI).resumen.clientes_completos, 1);
+});
+
+// Fase 1 (20-12): «Hoy» junta lo que espera la decisión de cada quien, con la acción para
+// resolverlo, las alertas que el sistema detecta solo y los próximos plazos.
+test('Hoy: bandeja, alertas y plazos según el rol', () => {
+  D._fijarReloj(() => Date.parse('2026-12-22T15:00:00Z'));
+  try {
+    const db = conDuenas_(db_());
+    const gde = D.getDepto(db, {}, CONI).plataformas.find((p) => p.id === 'GDE');
+    const ent = gde.entregas[0];
+    // Camila (jefatura de GDE) tiene por subir las entregas de su plataforma, no las de GI.
+    let h = D.getDepto(db, {}, CAM).hoy;
+    assert.ok(h.bandeja.length >= 6);
+    assert.ok(h.bandeja.every((x) => x.tipo === 'SUBIR' && x.plataforma === 'GDE'));
+    assert.ok(h.plazos.every((z) => z.plataforma === 'GDE'));
+    // Sube una: a Constanza le aparece para recibir, con su enlace.
+    assert.equal(D.guardarEntrega(db, { entrega_id: ent.entrega_id, enlace: 'https://drive.google.com/x' }, CAM).ok, true);
+    h = D.getDepto(db, {}, CONI).hoy;
+    const rec = h.bandeja.find((x) => x.tipo === 'RECIBIR');
+    assert.equal(rec.ref, ent.entrega_id);
+    assert.equal(rec.enlace, 'https://drive.google.com/x');
+    // La practicante sin nota de jefatura aparece para poner nota; sin bitácora, en alertas.
+    assert.ok(h.bandeja.some((x) => x.tipo === 'NOTA' && x.ref === CATA.email));
+    assert.ok(h.alertas.some((a) => /Catalina todavía no escribe en la bitácora/.test(a.texto)));
+    // Las entregas que vencen el 23-12 (en 1 día) son alerta; los plazos van ordenados.
+    assert.ok(h.alertas.some((a) => a.tono === 'alerta' && /vence el 23-12/.test(a.texto)));
+    assert.deepEqual(h.plazos.map((z) => z.fecha), h.plazos.map((z) => z.fecha).slice().sort());
+    // Recibida: sale de la bandeja.
+    assert.equal(D.guardarEntrega(db, { entrega_id: ent.entrega_id, recibir: true }, CONI).ok, true);
+    assert.equal(D.getDepto(db, {}, CONI).hoy.bandeja.some((x) => x.tipo === 'RECIBIR'), false);
+    // Al vencer, la alerta pasa a crítica.
+    D._fijarReloj(() => Date.parse('2026-12-24T15:00:00Z'));
+    assert.ok(D.getDepto(db, {}, CONI).hoy.alertas.some((a) => a.tono === 'critico' && /venció el 23-12/.test(a.texto)));
+    // La practicante no tiene bandeja ni alertas del departamento.
+    const hp = D.getDepto(db, {}, CATA).hoy;
+    assert.equal(hp.bandeja.length, 0);
+    assert.equal(hp.alertas.length, 0);
+  } finally { D._fijarReloj(null); }
+});
+
+test('las entregas sembradas antes del cambio de roles dejan de decir «encargada»', () => {
+  const db = db_();
+  D.getDepto(db, {}, CONI);
+  const fila = leerFilas_(db, 'DP_ENTREGAS', COLUMNAS.DP_ENTREGAS)[0];
+  actualizarFilaPorId_(db, 'DP_ENTREGAS', 'entrega_id', fila.entrega_id, { titulo: 'Lista de funciones de la encargada en GDE' });
+  const titulos = D.getDepto(db, {}, CONI).plataformas.flatMap((p) => p.entregas.map((e) => e.titulo));
+  assert.ok(titulos.includes('Lista de funciones del departamento en GDE'));
+  assert.equal(titulos.some((t) => /encargada/i.test(t)), false);
 });

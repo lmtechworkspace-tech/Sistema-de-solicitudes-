@@ -118,7 +118,14 @@ function hist_(db, a, plataforma, accion, txt) {
 }
 
 // --- Carga inicial ------------------------------------------------------------------------------
+// Fase 1 (20-12): las entregas sembradas antes del cambio de roles decían «de la encargada».
+function corregirTitulos_(db) {
+  leer_(db, 'DP_ENTREGAS').filter((e) => /de la encargada/i.test(e.titulo || '')).forEach((e) => {
+    actualizarFilaPorId_(db, 'DP_ENTREGAS', 'entrega_id', e.entrega_id, { titulo: String(e.titulo).replace(/de la encargada/i, 'del departamento') });
+  });
+}
 function sembrar_(db) {
+  corregirTitulos_(db);
   if (leer_(db, 'DP_PLATAFORMAS').length) return;
   const ahora = ahora_();
   BASE.forEach((p, i) => {
@@ -233,7 +240,9 @@ function getDepto(db, data, contexto) {
       estado: b.estado || 'PENDIENTE', comentario: b.comentario || '', revisada_por: correo_(b.revisada_por) }));
   const mig = migracion_(db);
   const nombres = {}; equipo.forEach((e) => { nombres[e.usuario_email] = e.nombre; });
+  const hoyData = hoyDe_(a, plats, tareas, team, bitacora, marcas, hoy);
   return {
+    hoy: hoyData,
     yo: { email: a.email, nombre: a.nombre, rol: a.rol, puede: a.puede },
     pasos: PASOS.map(([n, titulo, sub]) => ({ n, titulo, sub })), roles: ROLES.map(([id, nombre]) => ({ id, nombre })), partes: PARTES.map(([id, nombre]) => ({ id, nombre })),
     plataformas: plats, tareas, equipo: team, bitacora, migracion: mig, nombres,
@@ -247,6 +256,70 @@ function getDepto(db, data, contexto) {
       bitacora_por_revisar: bitacora.filter((b) => b.estado !== 'REVISADA').length
     }
   };
+}
+
+// --- «Hoy» (fase 1, 20-12) ---------------------------------------------------------------------
+// Lo que espera la decisión de quien mira, con la acción que lo resuelve; las alertas que el
+// sistema detecta solo; los próximos plazos y cómo va el equipo hoy.
+function sumarDias_(fecha, n) { const d = new Date(fecha + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+// El día hábil anterior (lunes → viernes).
+function habilAnterior_(fecha) { let d = sumarDias_(fecha, -1); while ([0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay())) d = sumarDias_(d, -1); return d; }
+function dm_(f) { return f ? f.slice(8, 10) + '-' + f.slice(5, 7) : ''; }
+function hoyDe_(a, plats, tareas, team, bitacora, marcas, hoy) {
+  const bandeja = [], alertas = [];
+  const enTres = sumarDias_(hoy, 3);
+  plats.forEach((p) => {
+    if (!p.soy_jefatura) return;
+    p.entregas.forEach((e) => {
+      if (e.estado === 'SUBIDA' && a.puede.recibir) bandeja.push({ tipo: 'RECIBIR', titulo: e.titulo, sub: p.nombre + ' · ' + (e.responsable || 'jefatura') + ' la subió', plataforma: p.id, ref: e.entrega_id, enlace: e.enlace || '' });
+      else if (e.estado === 'PENDIENTE' && a.jefatura_plat) bandeja.push({ tipo: 'SUBIR', titulo: e.titulo, sub: p.nombre + (e.plazo ? ' · plazo ' + dm_(e.plazo) : ''), plataforma: p.id, ref: e.entrega_id });
+    });
+    p.ruta.personas.forEach((x) => {
+      if (x.total && x.hechos >= x.total && (x.nivel === 'FORMACION' || !x.nivel)) bandeja.push({ tipo: 'HABILITAR', titulo: (x.nombre || x.usuario_email) + ' · ruta de ' + p.nombre + ' completa', sub: x.hechos + ' de ' + x.total + ' módulos', plataforma: p.id, ref: x.usuario_email });
+    });
+    p.procedimientos.filter((q) => q.estado === 'PROPUESTO').forEach((q) => bandeja.push({ tipo: 'APROBAR', titulo: q.titulo, sub: p.nombre + ' · procedimiento propuesto', plataforma: p.id, ref: q.proc_id }));
+    // Todas las entregas recibidas y sigue en el paso 1: lista para la nivelación.
+    if (p.paso === 1 && p.entregas.length && p.entregas.every((e) => e.estado === 'RECIBIDA') && a.puede.plataformas) bandeja.push({ tipo: 'PASO', titulo: p.nombre + ' · lista para el paso 2', sub: 'Recibiste todas las entregas', plataforma: p.id, ref: p.id });
+  });
+  if (a.puede.revisar) {
+    const porRevisar = bitacora.filter((b) => b.estado !== 'REVISADA');
+    if (porRevisar.length) bandeja.push({ tipo: 'REVISAR', titulo: 'Bitácora · ' + porRevisar.length + (porRevisar.length === 1 ? ' entrada' : ' entradas'), sub: 'Lo que el equipo anotó y espera tu lectura', vista: 'bitacora' });
+  }
+  const practicantes = team.filter((t) => t.rol === 'PRACTICANTE' || t.rol === 'APOYO');
+  if (a.puede.nota) {
+    practicantes.filter((t) => t.rol === 'PRACTICANTE' && (t.nota_jefatura === null || t.nota_jefatura === undefined)).forEach((t) => {
+      bandeja.push({ tipo: 'NOTA', titulo: 'Nota de jefatura · ' + t.nombre, sub: 'Todavía no tiene nota de jefatura', vista: 'equipo', ref: t.usuario_email });
+    });
+  }
+  // Alertas: entregas vencidas o que vencen en 3 días, tareas atrasadas, sin avance y sin bitácora.
+  if (!a.practicante) {
+    plats.forEach((p) => p.entregas.filter((e) => e.estado === 'PENDIENTE' && e.plazo).forEach((e) => {
+      if (e.plazo < hoy) alertas.push({ tono: 'critico', texto: '«' + e.titulo + '» (' + p.nombre + ') venció el ' + dm_(e.plazo) + ' y ' + (e.responsable || 'la jefatura') + ' no la sube.', plataforma: p.id });
+      else if (e.plazo <= enTres) alertas.push({ tono: 'alerta', texto: '«' + e.titulo + '» (' + p.nombre + ') vence el ' + dm_(e.plazo) + '.', plataforma: p.id });
+    }));
+    const ayer = habilAnterior_(hoy), hace3 = sumarDias_(hoy, -3);
+    practicantes.forEach((t) => {
+      const atrasadas = tareas.filter((x) => x.usuario_email === t.usuario_email && x.atrasada).length;
+      if (atrasadas) alertas.push({ tono: 'alerta', texto: t.nombre + ' tiene ' + atrasadas + (atrasadas === 1 ? ' tarea atrasada.' : ' tareas atrasadas.'), vista: 'equipo' });
+      const enRuta = t.niveles.some((n) => n.total && n.hechos < n.total && n.nivel === 'FORMACION');
+      const ultimo = marcas.filter((m) => correo_(m.usuario_email) === t.usuario_email).map((m) => String(m.fecha || '').slice(0, 10)).sort().pop() || '';
+      if (enRuta && !ultimo) alertas.push({ tono: 'info', texto: t.nombre + ' todavía no empieza su ruta.', vista: 'equipo' });
+      else if (enRuta && ultimo < hace3) alertas.push({ tono: 'alerta', texto: t.nombre + ' lleva más de 3 días sin avanzar en su ruta.', vista: 'equipo' });
+      const suyas = bitacora.filter((b) => b.usuario_email === t.usuario_email);
+      if (t.rol === 'PRACTICANTE' && !suyas.length) alertas.push({ tono: 'info', texto: t.nombre + ' todavía no escribe en la bitácora.', vista: 'bitacora' });
+      else if (t.rol === 'PRACTICANTE' && !suyas.some((b) => (b.fecha || '') >= ayer)) alertas.push({ tono: 'info', texto: t.nombre + ' no escribe en la bitácora desde el ' + dm_(ayer) + '.', vista: 'bitacora' });
+    });
+  }
+  const plazos = [];
+  plats.forEach((p) => p.entregas.filter((e) => e.estado !== 'RECIBIDA' && e.plazo && (!a.jefatura_plat || p.soy_jefatura)).forEach((e) => plazos.push({ fecha: e.plazo, titulo: e.titulo, plataforma: p.id, plataforma_nombre: p.nombre, responsable: e.responsable || '', vencida: e.vencida })));
+  plazos.sort((x, y) => x.fecha.localeCompare(y.fecha));
+  const equipoHoy = practicantes.map((t) => {
+    // Las de hoy más las atrasadas que siguen abiertas.
+    const hoyT = tareas.filter((x) => x.usuario_email === t.usuario_email && (x.fecha === hoy || x.atrasada));
+    const ruta = t.niveles.filter((n) => n.total).map((n) => ({ plataforma: n.plataforma, hechos: n.hechos, total: n.total, nivel: n.nivel }));
+    return { usuario_email: t.usuario_email, nombre: t.nombre, tareas_hechas: hoyT.filter((x) => x.hecha).length, tareas_total: hoyT.length, ruta };
+  });
+  return { bandeja, alertas, plazos: plazos.slice(0, 6), plazos_total: plazos.length, equipo: equipoHoy };
 }
 
 function migracion_(db) {

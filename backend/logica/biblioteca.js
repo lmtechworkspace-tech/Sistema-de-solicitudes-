@@ -37,6 +37,7 @@ const EMPRESAS = ['GDE', 'RLD', 'HomePymes Digital', 'AyB', 'Vida de Contratista
 const TIPOS = {
   comercial: 'Comercial', capacitacion: 'Capacitación', soporte: 'Cápsula', redes: 'Redes sociales', curso: 'Curso web', interno: 'Interno'
 };
+const ORDEN_MARCA = ['gde', 'gi', 'hp', 'ayb', 'vdc'];
 const ESTADOS = ['VIGENTE', 'REVISAR', 'NO_ENCONTRADO', 'INTERNO', 'RETIRADO'];
 // Lo que se le pide ver a quien entra a la empresa, si nadie dijo otra cosa al importar.
 const OBLIGATORIOS_POR_DEFECTO = ['GDE-13', 'GDE-14', 'RLD-01', 'RLD-02', 'RLD-05', 'RLD-07', 'HP-02', 'HP-03', 'AYB-01'];
@@ -81,6 +82,13 @@ function acceso_(m) {
   const modo = m.acceso_modo === 'todos' || m.acceso_modo === 'restringido' ? m.acceso_modo : (m.empresa === 'Interno' ? 'restringido' : 'todos');
   return { modo, personas: listaJson_(m.acceso_personas).map(correo_).filter(Boolean), areas: listaJson_(m.acceso_areas).map(String), por_defecto: !m.acceso_modo };
 }
+// Lo que muestran las pantallas de permisos: un video de redes sin decisión guardada se ve
+// como «restringido a Marketing», que es lo que aplica puedeVer_ (fase 1, 20-12).
+function accesoVisto_(m) {
+  const a = acceso_(m);
+  if (a.por_defecto && require('./bibliotecaClasificacion').esRedes_(m)) return Object.assign({}, a, { modo: 'restringido', areas: ['MARKETING'] });
+  return a;
+}
 function areasDe_(db, correos, rol, miembros) {
   const set = new Set(correos);
   const areas = new Set((miembros || leerSeguro_(db, 'CI_MIEMBROS')).filter((m) => esVerdadero_(m.activa) && set.has(correo_(m.usuario_email))).map((m) => m.depto));
@@ -97,7 +105,12 @@ function perfil_(db, contexto, miembros) {
 function puedeVer_(m, perfil) {
   if (perfil.administra) return true;
   const a = acceso_(m);
-  if (a.modo === 'todos') return true;
+  // Fase 1 (20-12): dentro de SIGSO, los videos de redes sociales son de Marketing (siempre los
+  // ve) y de quien reciba acceso en «¿Quién ve qué?». Sin decisión guardada, nadie más. La API
+  // de videos para otros sistemas (bibliotecaApi.js) no cambia: son videos públicos.
+  const redes = require('./bibliotecaClasificacion').esRedes_(m);
+  if (redes && perfil.areas.has('MARKETING')) return true;
+  if (a.modo === 'todos') return !(redes && a.por_defecto);
   return a.personas.some((c) => perfil.correos.has(c)) || a.areas.some((x) => perfil.areas.has(x));
 }
 function noVisible_() { return { _forbidden: true, message: 'Este material no está disponible para tu cuenta.' }; }
@@ -231,7 +244,8 @@ function contador_(lista) {
 
 function publico_(m, vistos, administra, ahora, versiones) {
   const interno = m.empresa === 'Interno' || m.estado === 'INTERNO';
-  return {
+  // Fase 1 (20-12): marca, para qué sirve, para quién y rubro (bibliotecaClasificacion.js).
+  return Object.assign(require('./bibliotecaClasificacion').publico_(m), {
     miniatura: miniatura_(m.link), reciente: esReciente_(m, ahora || Date.now()),
     // Versión actual e historial (sin filas: una sola versión, la 1, con su fecha).
     version: versiones && versiones.length ? versiones[0].numero : 1,
@@ -262,7 +276,7 @@ function publico_(m, vistos, administra, ahora, versiones) {
     en_revision: enRevision_(m) ? m.revision : '',
     // Solo quien administra ve los retirados y los no encontrados (para ordenarlos).
     _oculto: !administra && (m.estado === 'RETIRADO' || m.estado === 'NO_ENCONTRADO')
-  };
+  });
 }
 
 function induccion_(lista) {
@@ -285,11 +299,11 @@ function getBiblioteca(db, data, contexto) {
   // Lo que la cuenta no puede ver no sale del servidor (ni el link).
   const lista = materialesTodos_(db).filter((m) => enRevision_(m) ? (administra || (rev && rev.veo.has(m.material_id))) : puedeVer_(m, yo)).map((m) => {
     const p = publico_(m, vistos, administra, Date.now(), vers.get(m.material_id));
-    if (administra) { const a = acceso_(m); p.acceso = { modo: a.modo, personas: a.personas.length, areas: a.areas.length }; }
+    if (administra) { const a = accesoVisto_(m); p.acceso = { modo: a.modo, personas: a.personas.length, areas: a.areas.length }; }
     if (rev && rev.version.has(m.material_id)) p.version_en_revision = rev.version.get(m.material_id);
     return p;
   }).filter((m) => !m._oculto)
-    .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+    .sort((a, b) => ORDEN_MARCA.indexOf(a.marca) - ORDEN_MARCA.indexOf(b.marca) || a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
   lista.forEach((m) => { delete m._oculto; });
   const envios = leerSeguro_(db, 'BIBLIOTECA_ENVIOS');
   const propios = envios.filter((e) => mios.has(correo_(e.usuario_email)));
@@ -301,7 +315,7 @@ function getBiblioteca(db, data, contexto) {
   lista.forEach((m) => { m.envios_equipo = usos[m.codigo] || 0; });
   // Evaluación y certificado de cada video que la tiene (bibliotecaEvaluaciones.js).
   try { require('./bibliotecaEvaluaciones').resumenPara(db, contexto, lista); } catch (err) { /* sin evaluaciones: la biblioteca sigue */ }
-  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, induccion: induccion_(lista), contador: contador_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
+  return { materiales: lista, empresas: EMPRESAS, tipos: TIPOS, clasificacion: require('./bibliotecaClasificacion').LISTAS, induccion: induccion_(lista), contador: contador_(lista), mis_envios: propios.length, destinatarios, puede_administrar: administra,
     // Claves de la API de videos para otros sistemas (bibliotecaApi.js): solo super admin o ADM.
     puede_api: contexto.super_admin === true || contexto.rol === 'ADM',
     // 17-12 (U2): el filtro de aprobación para esta persona (pestaña «Por revisar»).
@@ -780,7 +794,7 @@ function getPermisos(db, data, contexto) {
   }).filter((p) => p.email).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const materiales = materialesTodos_(db).filter((m) => m.estado !== 'RETIRADO')
     .sort((a, b) => EMPRESAS.indexOf(a.empresa) - EMPRESAS.indexOf(b.empresa) || (Number(a.orden) || 0) - (Number(b.orden) || 0))
-    .map((m) => Object.assign({ material_id: m.material_id, codigo: m.codigo, titulo: m.titulo, empresa: m.empresa, tipo: m.tipo }, acceso_(m)));
+    .map((m) => Object.assign({ material_id: m.material_id, codigo: m.codigo, titulo: m.titulo, empresa: m.empresa, tipo: m.tipo }, accesoVisto_(m)));
   return { materiales, personas, areas: AREAS.map(([clave, nombre]) => ({ clave, nombre })) };
 }
 
@@ -805,8 +819,9 @@ function guardarAcceso(db, data, contexto) {
       const a = acceso_(m);
       const lista = new Set(a.personas);
       if (dar) lista.add(quien); else lista.delete(quien);
-      // Dar acceso a alguien deja el material restringido (si era de todos, ya lo veía).
-      if (a.modo === 'todos' && dar) return;
+      // Dar acceso a alguien deja el material restringido (si era de todos, ya lo veía; los de
+      // redes sin decisión guardada no son de todos: fase 1, 20-12).
+      if (a.modo === 'todos' && dar && !(a.por_defecto && require('./bibliotecaClasificacion').esRedes_(m))) return;
       actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, Object.assign({
         acceso_modo: 'restringido', acceso_personas: JSON.stringify([...lista]), acceso_areas: JSON.stringify(a.areas)
       }, sello));

@@ -520,7 +520,10 @@ const COLUMNAS = {
     'parte_de',
     // 17-12 (U2): un video NUEVO que aún no se publica: 'EN_REVISION' u 'OBSERVADO' ('' = publicado).
     // Mientras tanto solo lo ven quien administra y sus revisores (logica/bibliotecaRevision.js).
-    'revision'
+    'revision',
+    // Las tres preguntas (fase 1, 20-12-2026, logica/bibliotecaClasificacion.js): marca, para qué
+    // sirve y para quién (listas cerradas), más el rubro como etiqueta. Vacío = se propone solo.
+    'marca', 'uso', 'para_quien', 'rubro', 'clasif_revisada'
   ],
   // 17-12 (U2, logica/bibliotecaRevision.js): cada video nuevo o versión nueva pasa por revisión
   // antes de quedar para todos. Una fila por revisión; «ronda» sube cada vez que se reenvía corregido.

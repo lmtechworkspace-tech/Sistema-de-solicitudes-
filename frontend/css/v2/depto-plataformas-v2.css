@@ -73,3 +73,35 @@
 .dp .dp-bit__com { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: .875rem; color: var(--sx-texto-2); }
 .dp-texto-largo { min-height: 180px; font-family: inherit; line-height: 1.5; }
 .dp .gde-migas .sx2-enlace { color: inherit; padding: 0; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Fase 1 (20-12-2026): «Hoy» con bandeja de decisiones, alertas, plazos y equipo; plataformas en tabla. */
+.dp .dp-lado { display: flex; flex-direction: column; gap: var(--sx-e-4); min-width: 0; }
+.dp .dp-hoys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dp .dp-hoy { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--sx-borde-suave); border-radius: var(--sx-radio); background: var(--sx-superficie); }
+.dp .dp-hoy__tipo { flex: none; min-width: 74px; text-align: center; padding: 4px 9px; border-radius: 999px; font: 700 .6875rem/1.2 var(--fuente); letter-spacing: .02em;
+  color: var(--sx-tono, var(--sx-primario)); background: color-mix(in srgb, var(--sx-tono, var(--sx-primario)) 12%, var(--sx-superficie)); }
+.dp .dp-hoy__txt { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: .875rem; }
+.dp .dp-hoy__txt .sx2-tenue { font-size: .8125rem; }
+.dp .dp-hoy__ver { font-size: .8125rem; }
+.dp .dp-alertas { padding: 16px 18px; border-color: color-mix(in srgb, var(--sx-alerta) 35%, var(--sx-borde-suave)); background: color-mix(in srgb, var(--sx-alerta) 6%, var(--sx-superficie)); }
+.dp .dp-alertas__t { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1rem; }
+.dp .dp-alertas__t svg { color: var(--sx-alerta); }
+.dp .dp-alertas ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dp .dp-alertas li { display: flex; gap: 10px; align-items: flex-start; font-size: .875rem; line-height: 1.45; }
+.dp .dp-alertas li[tabindex] { cursor: pointer; }
+.dp .dp-alertas li[tabindex]:hover span:last-child { text-decoration: underline; }
+.dp .dp-plazos, .dp .dp-eqhoy { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dp .dp-plazos li { display: flex; gap: 12px; align-items: flex-start; font-size: .875rem; cursor: pointer; }
+.dp .dp-plazos li > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dp .dp-plazos__f { flex: none; width: 52px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dp .dp-cerca { color: var(--sx-alerta); }
+.dp .dp-eqhoy li { display: flex; flex-direction: column; gap: 6px; font-size: .875rem; }
+.dp .dp-eqhoy li[tabindex] { cursor: pointer; }
+.dp .dp-eqhoy__n { display: flex; flex-direction: column; gap: 1px; }
+.dp .dp-eqhoy__barra { display: block; height: 6px; border-radius: 3px; background: var(--sx-borde-suave); overflow: hidden; }
+.dp .dp-eqhoy__barra span { display: block; height: 100%; border-radius: 3px; background: var(--sx-primario); }
+.dp .dp-fila { cursor: pointer; }
+.dp .dp-fila:hover td { background: var(--sx-superficie-hover); }
+.dp .dp-fila:focus-visible { outline: 3px solid var(--sx-primario-suave); outline-offset: -3px; }
+.dp .dp-fila .dp-pasos { min-width: 110px; max-width: 160px; }
+.dp .dp-ruta__t { margin: var(--sx-e-4) 0 calc(-1 * var(--sx-e-2)); font-size: 1.125rem; }

@@ -553,6 +553,9 @@ const ACCIONES = {
   reenviarRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').reenviar(db, data, contexto),
   sumarRevisorBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').sumarRevisor(db, data, contexto),
   descartarRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').descartar(db, data, contexto),
+  // Fase 1 (20-12): las tres preguntas de cada video (logica/bibliotecaClasificacion.js).
+  getClasificacionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaClasificacion').getClasificacion(db, data, contexto),
+  guardarClasificacionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaClasificacion').guardarClasificacion(db, data, contexto),
   getRevisoresBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').getRevisores(db, data, contexto),
   guardarRevisoresBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').guardarRevisores(db, data, contexto),
   // 17-12 (U1/U3): a qué módulo entra cada persona (logica/usoModulos.js).
