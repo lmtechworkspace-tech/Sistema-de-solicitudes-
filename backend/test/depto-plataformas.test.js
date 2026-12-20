@@ -35,50 +35,67 @@ test('las acciones están en el router', () => {
     .forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
 });
 
+// Roles (19-12): Constanza es la jefatura del departamento (código ENCARGADA); Hernán y Camila,
+// jefaturas de plataforma (código JEFATURA), solo en las plataformas donde figuran.
+function conDuenas_(db) {
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'GDE', jefaturas: CAM.email }, CONI).ok, true);
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'GI', jefaturas: HER.email }, CONI).ok, true);
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'NAV', jefaturas: HER.email }, CONI).ok, true);
+  return db;
+}
+
 test('acceso: solo el departamento y Dirección; el resto va a la Biblioteca', () => {
   const db = db_();
   assert.equal(D.getDepto(db, {}, OTRO)._forbidden, true);
   assert.equal(D.veDepto_(db, OTRO), false);
   assert.equal(D.getDepto(db, {}, GER).yo.rol, 'DIRECCION');
   assert.equal(D.getDepto(db, {}, GER).yo.puede.plataformas, false);
-  assert.equal(D.getDepto(db, {}, ADM).yo.rol, 'JEFATURA');
+  assert.equal(D.getDepto(db, {}, ADM).yo.rol, 'ADMIN');
+  assert.equal(D.getDepto(db, {}, ADM).yo.puede.acceso, true);
+  assert.equal(D.getDepto(db, {}, CONI).yo.rol, 'ENCARGADA');
+  assert.deepEqual(D.getDepto(db, {}, CONI).roles.map((r) => r.nombre), ['Jefatura del departamento', 'Jefatura de plataforma', 'Practicante', 'Apoyo']);
   const x = D.getDepto(db, {}, HER);
   assert.deepEqual(x.plataformas.map((p) => p.id), ['GDE', 'GI', 'NAV', 'CONV', 'EXT', 'OTRAS']);
   assert.equal(x.plataformas[0].entregas.length, 6);
   assert.equal(x.resumen.total_plataformas, 6);
 });
 
-test('la encargada da acceso a practicantes, pero no nombra jefaturas', () => {
+test('la jefatura del departamento da acceso con cualquier rol; nadie más da acceso', () => {
   const db = db_();
-  assert.equal(D.guardarMiembro(db, { usuario_email: CARO.email, rol: 'PRACTICANTE' }, CONI).ok, true);
-  assert.equal(D.guardarMiembro(db, { usuario_email: OTRO.email, rol: 'JEFATURA' }, CONI)._forbidden, true);
-  assert.equal(D.guardarMiembro(db, { usuario_email: HER.email, rol: 'JEFATURA', activo: false }, CONI)._forbidden, true);
+  assert.equal(D.guardarMiembro(db, { usuario_email: CARO.email, nombre: 'Carolina', rol: 'PRACTICANTE' }, CONI).ok, true);
+  assert.equal(D.guardarMiembro(db, { usuario_email: OTRO.email, rol: 'JEFATURA' }, CONI).ok, true);
   assert.equal(D.guardarMiembro(db, { usuario_email: OTRO.email, rol: 'PRACTICANTE' }, CATA)._forbidden, true);
-  assert.equal(D.guardarMiembro(db, { usuario_email: CONI.email, rol: 'ENCARGADA', activo: false }, CONI)._forbidden, true);
+  assert.equal(D.guardarMiembro(db, { usuario_email: OTRO.email, rol: 'PRACTICANTE' }, HER)._forbidden, true);
+  assert.equal(D.guardarMiembro(db, { usuario_email: CONI.email, rol: 'ENCARGADA', activo: false }, CONI)._validationError, true);
   assert.equal(D.getDepto(db, {}, CARO).yo.rol, 'PRACTICANTE');
 });
 
-test('plataformas: solo la jefatura crea; el paso lo confirma la jefatura de esa plataforma', () => {
+test('plataformas: la jefatura del departamento crea y asigna; el paso lo confirma ella o la jefatura de esa plataforma', () => {
   const db = db_();
-  D.getDepto(db, {}, HER);
-  assert.equal(D.guardarPlataforma(db, { nombre: 'Portal Asesor' }, CONI)._forbidden, true);
-  const r = D.guardarPlataforma(db, { nombre: 'Portal Asesor', turno: 'Turno 3' }, HER);
+  D.getDepto(db, {}, CONI);
+  assert.equal(D.guardarPlataforma(db, { nombre: 'Portal Asesor' }, HER)._forbidden, true);
+  const r = D.guardarPlataforma(db, { nombre: 'Portal Asesor', turno: 'Turno 3' }, CONI);
   assert.equal(r.plataforma_id, 'PORTALASESOR');
-  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'GDE', jefaturas: 'camila@gde.cl' }, HER).ok, true);
-  assert.equal(D.cambiarPaso(db, { plataforma_id: 'GDE', paso: 2 }, HER)._forbidden, true);
+  conDuenas_(db);
+  assert.equal(D.cambiarPaso(db, { plataforma_id: 'GDE', paso: 2 }, HER)._forbidden, true, 'Hernán no figura en GDE');
   assert.equal(D.cambiarPaso(db, { plataforma_id: 'GDE', paso: 2 }, CAM).paso, 2);
   assert.equal(D.cambiarPaso(db, { plataforma_id: 'GDE', paso: 9 }, CAM)._validationError, true);
+  assert.equal(D.cambiarPaso(db, { plataforma_id: 'CONV', paso: 1 }, CAM)._forbidden, true, 'sin jefatura asignada, solo el departamento');
+  assert.equal(D.cambiarPaso(db, { plataforma_id: 'CONV', paso: 1 }, CONI).paso, 1);
   assert.equal(D.getDepto(db, {}, CONI).plataformas.find((p) => p.id === 'GDE').paso, 2);
+  assert.equal(D.getDepto(db, {}, HER).plataformas.find((p) => p.id === 'GI').soy_jefatura, true);
+  assert.equal(D.getDepto(db, {}, HER).plataformas.find((p) => p.id === 'GDE').soy_jefatura, false);
 });
 
-test('entregas: la jefatura sube el link y la encargada la recibe', () => {
-  const db = db_();
+test('entregas: la jefatura de la plataforma sube el link y la del departamento la recibe', () => {
+  const db = conDuenas_(db_());
   const gde = D.getDepto(db, {}, CONI).plataformas.find((p) => p.id === 'GDE');
   const e = gde.entregas[0];
-  assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, enlace: 'https://drive/x' }, CONI)._forbidden, true);
+  assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, enlace: 'https://drive/x' }, HER)._forbidden, true);
   assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, enlace: 'ftp://x' }, CAM)._validationError, true);
   assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, enlace: 'https://drive/x' }, CAM).ok, true);
   assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, recibir: true }, CATA)._forbidden, true);
+  assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, recibir: true }, CAM)._forbidden, true);
   assert.equal(D.guardarEntrega(db, { entrega_id: e.entrega_id, recibir: true }, CONI).ok, true);
   const y = D.getDepto(db, {}, CONI);
   assert.equal(y.plataformas.find((p) => p.id === 'GDE').entregas[0].estado, 'RECIBIDA');
@@ -87,41 +104,43 @@ test('entregas: la jefatura sube el link y la encargada la recibe', () => {
 });
 
 test('ruta y habilitación: la jefatura arma, marca la sesión y habilita con la ruta completa', () => {
-  const db = db_();
-  D.getDepto(db, {}, HER);
+  const db = conDuenas_(db_());
   assert.equal(D.guardarModuloRuta(db, { plataforma_id: 'NAV', titulo: 'Video', codigos: 'NO-EXISTE' }, HER)._validationError, true);
-  assert.equal(D.guardarModuloRuta(db, { plataforma_id: 'NAV', titulo: 'Sesión' }, CONI)._forbidden, true);
+  assert.equal(D.guardarModuloRuta(db, { plataforma_id: 'NAV', titulo: 'Sesión' }, CAM)._forbidden, true);
+  assert.equal(D.guardarModuloRuta(db, { plataforma_id: 'NAV', titulo: 'Sesión' }, CATA)._forbidden, true);
   const m = D.guardarModuloRuta(db, { plataforma_id: 'NAV', titulo: 'Operación de una nave' }, HER);
   assert.equal(m.ok, true);
   assert.match(D.habilitar(db, { plataforma_id: 'NAV', usuario_email: CATA.email }, HER).message, /Le faltan 1 módulo/);
   assert.equal(D.marcarModulo(db, { plataforma_id: 'NAV', modulo_id: m.modulo_id, usuario_email: CATA.email, hecho: true }, CATA)._forbidden, true);
   assert.equal(D.marcarModulo(db, { plataforma_id: 'NAV', modulo_id: m.modulo_id, usuario_email: CATA.email, hecho: true }, CONI).ok, true);
-  assert.equal(D.habilitar(db, { plataforma_id: 'NAV', usuario_email: CATA.email }, CONI)._forbidden, true);
+  assert.equal(D.habilitar(db, { plataforma_id: 'NAV', usuario_email: CATA.email }, CAM)._forbidden, true);
   assert.equal(D.habilitar(db, { plataforma_id: 'NAV', usuario_email: CATA.email }, HER).nivel, 'HABILITADA');
   const cata = D.getDepto(db, {}, CATA);
   assert.equal(cata.equipo.length, 1, 'la practicante solo se ve a sí misma');
   assert.equal(cata.equipo[0].niveles.find((n) => n.plataforma === 'NAV').nivel, 'HABILITADA');
   assert.equal(D.marcarModulo(db, { plataforma_id: 'NAV', modulo_id: m.modulo_id, usuario_email: CATA.email, hecho: false }, CONI).ok, true);
   assert.equal(D.getDepto(db, {}, HER).plataformas.find((p) => p.id === 'NAV').ruta.personas.find((p) => p.usuario_email === CATA.email).hechos, 0);
+  assert.equal(D.guardarModuloRuta(db, { plataforma_id: 'CONV', titulo: 'Montaje de una convención' }, CONI).ok, true, 'la jefatura del departamento arma la ruta de cualquier plataforma');
 });
 
 test('procedimiento: la practicante propone, la jefatura aprueba; lo propuesto no lo ven las demás practicantes', () => {
-  const db = db_();
-  D.getDepto(db, {}, HER);
+  const db = conDuenas_(db_());
   D.guardarMiembro(db, { usuario_email: CARO.email, rol: 'PRACTICANTE' }, CONI);
   const r = D.guardarProcedimiento(db, { plataforma_id: 'GI', titulo: 'Cómo se abre una obra', contenido: '1) … 2) …' }, CATA);
   assert.equal(r.estado, 'PROPUESTO');
   assert.equal(D.getDepto(db, {}, CARO).plataformas.find((p) => p.id === 'GI').procedimientos.length, 0);
   assert.equal(D.getDepto(db, {}, CONI).resumen.procedimientos_por_aprobar, 1);
-  assert.equal(D.guardarProcedimiento(db, { proc_id: r.proc_id, aprobar: true }, CONI)._forbidden, true);
+  assert.equal(D.guardarProcedimiento(db, { proc_id: r.proc_id, aprobar: true }, CAM)._forbidden, true);
   assert.equal(D.guardarProcedimiento(db, { proc_id: r.proc_id, aprobar: true }, HER).ok, true);
   assert.equal(D.getDepto(db, {}, CARO).plataformas.find((p) => p.id === 'GI').procedimientos[0].estado, 'APROBADO');
   assert.equal(D.guardarProcedimiento(db, { proc_id: r.proc_id, titulo: 'X' }, CARO)._forbidden, true);
+  assert.equal(D.guardarProcedimiento(db, { plataforma_id: 'GDE', titulo: 'Alta de un cliente', contenido: '1) …' }, CONI).estado, 'APROBADO');
 });
 
-test('tareas y bitácora: la encargada asigna y revisa; cada practicante marca y escribe lo suyo', () => {
+test('tareas y bitácora: la jefatura del departamento asigna y revisa; cada practicante marca y escribe lo suyo', () => {
   const db = db_();
   assert.equal(D.guardarTarea(db, { usuario_email: CATA.email, titulo: 'Revisar 3 clientes' }, CATA)._forbidden, true);
+  assert.equal(D.guardarTarea(db, { usuario_email: CATA.email, titulo: 'Revisar 3 clientes' }, HER)._forbidden, true);
   const t = D.guardarTarea(db, { usuario_email: CATA.email, titulo: 'Revisar 3 clientes', plataforma_id: 'GDE' }, CONI);
   assert.equal(D.guardarTarea(db, { tarea_id: t.tarea_id, hecha: true }, CATA).ok, true);
   assert.equal(D.getDepto(db, {}, CATA).tareas[0].hecha, true);
