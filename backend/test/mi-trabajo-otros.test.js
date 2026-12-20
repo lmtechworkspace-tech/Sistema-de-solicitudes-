@@ -100,7 +100,7 @@ test('E2-02 · la tarea de minuta llevada a Cumplimiento se ve una sola vez', ()
 test('E2-03 · cerrar en Cumplimiento cierra la tarea de la minuta; objetar la reabre', () => {
   const db = crearDb();
   const { k1, k2 } = sembrarMinuta(db);
-  const ev = { tipo: 'comentario', contenido: 'Enviada por correo al cliente' };
+  const ev = { comentario: 'Enviada por correo al cliente', enlace: 'https://mail.google.com/x' };
   const r1 = C.cerrarCompromiso(db, { compromiso_id: k1.compromiso_id, evidencia: ev }, ctx(LIS));
   assert.equal(r1.estado, 'cumplido_a_tiempo', r1.message);
   assert.equal(actividad(db, 'ACT1').estado, 'TERMINADA');
@@ -121,7 +121,7 @@ test('E2-04 · el proceso diario pone al día los acuerdos traídos antes del en
   const db = crearDb();
   const { k1 } = sembrarMinuta(db);
   // Simula un cierre hecho antes de E2: el compromiso cerrado y la tarea de la minuta abierta.
-  C.cerrarCompromiso(db, { compromiso_id: k1.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Listo' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: k1.compromiso_id, evidencia: { comentario: 'Listo', enlace: 'https://drive.google.com/x' } }, ctx(LIS));
   require('../db/sqliteRepo').actualizarFilaPorId_(db, 'ACTIVIDADES', 'actividad_id', 'ACT1', { estado: 'EN_CURSO', fecha_terminada: '' });
   const p = C.procesoDiario(db, enChile('2026-12-15T08:00:00')());
   assert.equal(p.minutas_enlazadas, 1);

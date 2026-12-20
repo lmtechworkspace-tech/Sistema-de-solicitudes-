@@ -110,7 +110,11 @@ test('A03 · cerrar exige evidencia, la fecha la pone el servidor y el sistema d
   const db = crearDb();
   const c = C.crearCompromiso(db, { texto: 'Enviar matriz firmada', responsables: [ANA], fecha_limite: '2026-12-15' }, ctx(ADMIN));
   assert.ok(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id }, ctx(PEDRO))._forbidden, 'otro no lo cierra');
-  assert.match(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'comentario', contenido: '' } }, ctx(ANA)).message, /evidencia/);
+  assert.match(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'comentario', contenido: '' } }, ctx(ANA)).message, /qué hiciste/);
+  // 20-12: el texto solo no alcanza; hace falta un enlace, una foto o un archivo.
+  const soloTexto = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { comentario: 'La envié' } }, ctx(ANA));
+  assert.equal(soloTexto.codigo, 'FALTA_PRUEBA');
+  assert.match(soloTexto.message, /foto o un archivo/);
   relojEn('2026-12-16T09:30:00');
   const r = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'https://drive/matriz.pdf' }, fecha_cierre_real: '2026-12-14' }, ctx(ANA));
   assert.equal(r.estado, 'cumplido_con_atraso', 'la fecha mandada por el cliente se ignora');
@@ -122,7 +126,7 @@ test('A03 · cerrar exige evidencia, la fecha la pone el servidor y el sistema d
   assert.equal(o.estado, 'vencido');
 });
 
-test('A04 · reprogramación: la pide el responsable, la aprueba otro; lo de una jefatura o lo propio, el Director', () => {
+test('A04 · reprogramación: la pide el responsable, la aprueba la gestión; lo propio, el otro de la gestión', () => {
   const db = crearDb();
   const A = ctx(ADMIN);
   const c = C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-15' }, A);
@@ -136,11 +140,11 @@ test('A04 · reprogramación: la pide el responsable, la aprueba otro; lo de una
   assert.equal(ok.periodo, '2027-01', 'se reprogramó antes del cierre: cuenta en el mes nuevo');
   // Segunda reprogramación: se avisa que contará con atraso.
   assert.match(C.solicitarReprogramacion(db, { compromiso_id: c.compromiso_id, fecha_nueva: '2027-01-12', motivo: 'Cliente de vacaciones' }, ctx(ANA)).aviso, /con atraso/);
-  // Compromiso de una jefatura: el administrador no aprueba; el Director sí.
+  // Compromiso de una jefatura: desde el 20-12 el administrador también lo resuelve (controla como el Director).
   const j = C.crearCompromiso(db, { texto: 'Presentar plan de Plataformas', responsables: [LIS], fecha_limite: '2026-12-18' }, A);
   const sj = C.solicitarReprogramacion(db, { compromiso_id: j.compromiso_id, fecha_nueva: '2026-12-23', motivo: 'Espera reunión con Rogelio' }, ctx(LIS));
-  assert.match(C.resolverReprogramacion(db, { reprogramacion_id: sj.reprogramacion_id, aprobar: true }, A).message, /Director/);
-  assert.equal(C.resolverReprogramacion(db, { reprogramacion_id: sj.reprogramacion_id, aprobar: true }, ctx(DIRECTOR)).fecha_limite, '2026-12-23');
+  assert.ok(C.resolverReprogramacion(db, { reprogramacion_id: sj.reprogramacion_id, aprobar: true }, ctx(HER))._forbidden, 'otra jefatura no aprueba');
+  assert.equal(C.resolverReprogramacion(db, { reprogramacion_id: sj.reprogramacion_id, aprobar: true }, A).fecha_limite, '2026-12-23');
   // Compromiso del propio administrador: lo resuelve el Director.
   // (Luis deja de ser jefatura para que sea solo la regla «nadie se aprueba a sí mismo» la que frena.)
   C.guardarPersona(db, { persona_email: ADMIN, es_jefatura: false }, A);
@@ -179,7 +183,7 @@ test('A06 · proceso diario: vencidos con bitácora, idempotente; el día 1 cong
   assert.equal(C.procesoDiario(db, enChile('2026-12-16T09:05:00')()).cierre.periodo_id, '2026-11', 'congela el mes anterior al que corre');
   assert.equal(C.procesoDiario(db, enChile('2026-12-17T09:05:00')()).cierre, null);
   relojEn('2026-12-31T17:00:00');
-  C.cerrarCompromiso(db, { compromiso_id: c2.compromiso_id, evidencia: { tipo: 'archivo', contenido: 'credencial.pdf' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: c2.compromiso_id, evidencia: { comentario: 'credencial.pdf', enlace: 'https://drive.google.com/evidencia' } }, ctx(LIS));
   // 00:05 del 1: c1 vence; aún no se congela (antes de las 09:00).
   let r = C.procesoDiario(db, enChile('2027-01-01T00:05:00')());
   assert.equal(r.estados_actualizados, 1);
@@ -197,7 +201,7 @@ test('A06 · proceso diario: vencidos con bitácora, idempotente; el día 1 cong
   assert.equal(lis.pct_total, 50, '1 a tiempo (100) + 1 vencido (0)');
   assert.equal(lis.semaforo, 'rojo');
   // Lo congelado no se toca: cerrar ahora c1 no cambia diciembre y no se puede anular.
-  C.cerrarCompromiso(db, { compromiso_id: c1.compromiso_id, evidencia: { tipo: 'archivo', contenido: 'matriz.pdf' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: c1.compromiso_id, evidencia: { comentario: 'matriz.pdf', enlace: 'https://drive.google.com/evidencia' } }, ctx(LIS));
   assert.equal(C.tablero(db, { periodo_id: '2026-12' }, ctx(HER)).tarjetas.find((x) => x.persona_id === LIS).pct_total, 50);
   assert.equal(C.tablero(db, { periodo_id: '2026-12-Q2' }, ctx(HER)).periodo.id, '2026-12', 'un id viejo de quincena se lee como su mes');
   assert.match(C.anularCompromiso(db, { compromiso_id: c1.compromiso_id, motivo: 'Ya no aplica' }, ctx(DIRECTOR)).message, /cumplido/);
@@ -302,18 +306,22 @@ test('A10 · recordatorios de las 08:00: vence hoy, en 2 días y venció ayer; u
   }
 });
 
-test('A11 · la evidencia pide un enlace o un comentario (no hay subida de archivos)', () => {
+test('A11 · la evidencia pide qué se hizo y una prueba: enlace, foto o archivo (20-12)', () => {
   const db = crearDb();
   const c = C.crearCompromiso(db, { texto: 'Enviar matriz', responsables: [ANA], fecha_limite: '2026-12-18' }, ctx(ADMIN));
-  const r = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'enlace', contenido: '' } }, ctx(ANA));
-  assert.match(r.message, /enlace/);
-  assert.doesNotMatch(r.message, /un archivo,/);
+  const r = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { comentario: 'Enviada', enlace: 'drive carpeta' } }, ctx(ANA));
+  assert.match(r.message, /https/, 'un enlace sin dirección completa no vale');
+  assert.match(C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { comentario: 'Enviada', archivos: ['no-existe'] } }, ctx(ANA)).message, /vuelve a subirlo/);
+  const ok = C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { comentario: 'Enviada al Director', enlace: 'https://drive.google.com/x' } }, ctx(ANA));
+  assert.equal(ok.estado, 'cumplido_a_tiempo');
+  const ev = C.getCompromiso(db, { compromiso_id: c.compromiso_id }, ctx(ANA)).evidencias.map((e) => e.tipo);
+  assert.deepEqual(ev, ['comentario', 'enlace'], 'queda qué se hizo y la prueba, por separado');
 });
 
 test('A12 · el promedio trimestral trae el historial de meses congelados de la persona (sin las quincenas viejas)', () => {
   const db = crearDb();
   const c = C.crearCompromiso(db, { texto: 'Matriz', responsables: [LIS], fecha_limite: '2026-12-15' }, ctx(ADMIN));
-  C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Entregada en la reunión' } }, ctx(LIS));
+  C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { comentario: 'Entregada en la reunión', enlace: 'https://drive.google.com/evidencia' } }, ctx(LIS));
   agregarFila_(db, 'CMP_RESULTADOS', { resultado_id: 'VIEJO', periodo_id: '2026-11-Q2', persona_email: LIS, pct_total: 10, pct_total_mostrado: 10, semaforo: 'rojo' });
   C.procesoDiario(db, enChile('2027-01-01T09:30:00')());
   relojEn('2027-01-01T10:00:00');
@@ -379,7 +387,7 @@ test('A15 · conteos por persona y por reunión, y el detalle trae todas sus tar
   const b = C.crearCompromiso(db, { texto: 'Planificación 2027', responsables: [HER], fecha_limite: '2026-12-15', origen_ref: 'Reunión 14-12' }, A);
   C.crearCompromiso(db, { texto: 'Demos de Gestión Integral', responsables: [HER], fecha_limite: '2026-12-29', origen_ref: 'Reunión 14-12' }, A);
   C.crearCompromiso(db, { texto: 'Informe de herramientas', responsables: [HER], origen_ref: 'Reunión 11-12' }, A);
-  C.cerrarCompromiso(db, { compromiso_id: b.compromiso_id, evidencia: { tipo: 'comentario', contenido: 'Entregada al Director' } }, ctx(HER));
+  C.cerrarCompromiso(db, { compromiso_id: b.compromiso_id, evidencia: { comentario: 'Entregada al Director', enlace: 'https://drive.google.com/evidencia' } }, ctx(HER));
   C.procesoDiario(db, enChile('2026-12-15T00:10:00')());
   relojEn('2026-12-15T10:00:00');
   assert.ok(a);

@@ -45,7 +45,10 @@
   var vista_ = '';          // resumen | mias | reuniones | resolver | ajustes
   var periodo_ = '';        // mes del tablero ('AAAA-MM'; desde 2026-12-15 el % es por mes)
   var detalle_ = '';        // correo de la persona abierta en Detalle
-  var filtro_ = { estado: '', persona: '', texto: '' };
+  var filtro_ = { estado: '', persona: '', texto: '', tipo: '' };
+  var fichaActual_ = null;  // compromiso abierto en la ficha (para «Cambiar fecha» / «Reabrir»)
+  var fichasSgc_ = [];      // fichas de Calidad › Personas (para vincular descriptores)
+  var personasDesc_ = {};   // personas de la pestaña Descriptores, por correo
   var turno_ = 0;
   var soloMes_ = false;     // ficha: solo las tareas del mes elegido (P5)
   var plantillas_ = {};     // tareas fijas pintadas, por id (para editarlas)
@@ -116,6 +119,7 @@
     var v = [];
     if (verTablero()) v.push({ id: 'resumen', texto: 'Resumen para la reunión' });
     if (roles().persona) v.push({ id: 'mias', texto: 'Mis tareas' });
+    if (gestiona()) v.push({ id: 'todas', texto: 'Todas las tareas' });
     v.push({ id: 'reuniones', texto: 'Reuniones' });
     if (gestiona() || roles().jefatura) v.push({ id: 'descriptores', texto: 'Descriptores de cargo' });
     if (gestiona()) v.push({ id: 'resolver', texto: 'Por aprobar' });
@@ -150,6 +154,7 @@
     if (vista_ === 'resumen') return pintarResumen();
     if (vista_ === 'mias') return pintarPersona(roles().email, true);
     if (vista_ === 'resolver') return pintarResolver();
+    if (vista_ === 'todas') return pintarTodas();
     if (vista_ === 'descriptores') return pintarDescriptores();
     if (vista_ === 'ajustes') return pintarAjustes();
     return pintarReuniones();
@@ -219,7 +224,8 @@
   // Una tarea: casilla para marcarla cumplida, de qué reunión salió, con quién la comparte y qué se puede hacer.
   function tareaHtml(c, duenio) {
     var hecha = grupoDe(c) === 'hecha';
-    var puede = (esMia(c) || roles().admin) && abierta(c);
+    var puede = (esMia(c) || gestiona()) && abierta(c);
+    var porGestion = puede && !esMia(c);
     var otros = !duenio ? [] : c.responsables.filter(function (x) { return x.email !== duenio; }).map(function (x) { return x.nombre.split(' ')[0]; });
     var marcas = [];
     if (c.reprogramacion_pendiente) marcas.push('<span class="ct-chip ct-chip--ojo">Más plazo por aprobar</span>');
@@ -230,7 +236,7 @@
       '<button type="button" class="js-cj-avance" data-id="' + esc(c.compromiso_id) + '">Avance</button>' +
       (c.reprogramacion_pendiente ? '' : '<button type="button" class="js-cj-reprog" data-id="' + esc(c.compromiso_id) + '">Pedir más plazo</button>') +
       (c.estado !== 'vencido' ? '<button type="button" class="js-cj-derivar" data-id="' + esc(c.compromiso_id) + '">Derivar</button>' : '') + '</span>' : '';
-    var casilla = '<button type="button" class="ct-check' + (hecha ? ' is-hecha' : '') + (puede ? ' js-cj-cerrar' : '') + '" data-id="' + esc(c.compromiso_id) + '"' +
+    var casilla = '<button type="button" class="ct-check' + (hecha ? ' is-hecha' : '') + (puede ? ' js-cj-cerrar' : '') + '" data-id="' + esc(c.compromiso_id) + '"' + (porGestion ? ' data-gestion="1"' : '') +
       (puede ? ' aria-label="Marcar cumplida: ' + esc(c.texto) + '"' : ' disabled aria-label="' + (hecha ? 'Cumplida' : 'La marca su responsable') + '"') + '></button>';
     return '<li class="ct-tarea' + (hecha ? ' is-hecha' : '') + '">' + casilla +
       '<div class="ct-tarea__txt"><button type="button" class="ct-tarea__t js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + esc(c.texto) + '</button>' +
@@ -542,11 +548,11 @@
         return fila(c, esc(c.motivo_estado || 'Le falta la fecha.'), roles().admin ? U.boton({ texto: 'Ponerle fecha', icono: 'editar', variante: 'secundario', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }) : '');
       }).join('');
       var cuerpo = (reprogs.length + bloqueos.length + pfs.length === 0 ? '<div class="ct-card"><p class="ct-vacio">' + U.ico('check', 16) + ' Nada esperando aprobación.</p></div>' : '') +
-        (pfs.length ? hoja({ titulo: 'Actividades del cargo nuevas o cambiadas', n: pfs.length, sub: 'salen del descriptor de cargo; las aprueba el Director y desde ese momento SIGSO crea la tarea con su fecha', cuerpo: fijasHtml(pfs, false, true) }) : '') +
+        (pfs.length ? hoja({ titulo: 'Actividades del cargo nuevas o cambiadas', n: pfs.length, sub: 'salen del descriptor de cargo; al aprobarlas SIGSO crea la tarea con su fecha', cuerpo: fijasHtml(pfs, false, true) }) : '') +
         (reprogs.length ? hoja({ titulo: 'Pedidos de más plazo', n: reprogs.length, cuerpo: '<ul class="ct-lista">' + htmlR + '</ul>' }) : '') +
         (bloqueos.length ? hoja({ titulo: 'Bloqueos («depende de otra persona»)', n: bloqueos.length, cuerpo: '<ul class="ct-lista">' + htmlB + '</ul>' }) : '') +
         (borradores.length ? hoja({ titulo: 'Tareas sin fecha', n: borradores.length, sub: 'no cuentan en el % hasta tener fecha y responsable con cuenta', cuerpo: '<ul class="ct-lista">' + htmlS + '</ul>' }) : '');
-      marco('Por aprobar', 'Nadie aprueba lo propio: lo de una jefatura o del administrador lo resuelve el Director.', '', cuerpo);
+      marco('Por aprobar', 'Lo resuelve el Director o el administrador; nadie aprueba lo propio.', '', cuerpo);
     });
   }
 
@@ -824,7 +830,7 @@
       enviar: function (d) { if (!d.plantilla_id) delete d.plantilla_id; return api('cmpGuardarPlantillaFija', d); },
       aviso: function (r) {
         var v = r.data || {};
-        if (v.estado !== 'APROBADA') return 'Actividad del cargo guardada: espera la aprobación del Director.';
+        if (v.estado !== 'APROBADA') return 'Actividad del cargo guardada: es tuya, así que la aprueba el Director.';
         return 'Actividad del cargo aprobada' + (v.tareas_nuevas ? ': se ' + (v.tareas_nuevas === 1 ? 'creó 1 tarea' : 'crearon ' + v.tareas_nuevas + ' tareas') + ' con fecha' : '') + '.' +
           ((v.proximas || []).length ? ' Próxima: ' + fecha(v.proximas[0]) + '.' : '');
       },
@@ -851,6 +857,9 @@
       if (t !== turno_ || vista_ !== 'descriptores' || detalle_) return;
       if (!r || !r.ok) { marco('Descriptores de cargo', '', '', U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
       var d = r.data, z = d.resumen;
+      fichasSgc_ = d.fichas || [];
+      personasDesc_ = {};
+      d.personas.forEach(function (p) { personasDesc_[p.email] = p; });
       var kpis = '<div class="gk-fila">' +
         gk({ tono: z.sin_descriptor ? 'mal' : 'sin', icono: 'documento', etiqueta: 'Sin descriptor', valor: z.sin_descriptor, sub: z.sin_descriptor ? 'hay que cargarlo en Calidad › Personas' : 'todos tienen descriptor' }) +
         gk({ tono: z.sin_actividades ? 'ojo' : 'sin', icono: 'alerta', etiqueta: 'Con descriptor, sin actividades', valor: z.sin_actividades, sub: 'falta pasar sus funciones' }) +
@@ -858,14 +867,17 @@
         gk({ tono: 'ok', icono: 'check', etiqueta: 'Al día', valor: z.completo, unidad: 'de ' + z.total, sub: 'su % del cargo ya mide su descriptor' }) + '</div>';
       var filas = d.personas.map(function (p) {
         var e = ESTADO_DESC[p.estado] || ['—', 'gris', ''];
-        var desc = p.descriptor ? '<b>' + esc(p.descriptor.cargo || p.cargo || 'Descriptor') + '</b><span>' + esc([p.descriptor.version, p.descriptor.fecha ? fechaLarga(p.descriptor.fecha) : ''].filter(Boolean).join(' · ')) + '</span>' :
-          '<b class="ct-mal">Falta</b><span>' + esc(e[2]) + '</span>';
+        var desc = p.descriptor ? '<b>' + esc(p.descriptor.cargo || p.cargo || 'Descriptor') + '</b><span>' + esc([p.descriptor.version, p.descriptor.fecha ? fechaLarga(p.descriptor.fecha) : '', p.vinculo === 'manual' ? 'vinculada a mano' : ''].filter(Boolean).join(' · ')) + '</span>' :
+          '<b class="ct-mal">Falta</b><span>' + esc(p.ficha_sugerida ? 'Hay una ficha que calza: ' + p.ficha_sugerida.nombre + ' (' + (p.ficha_sugerida.cargo || 'sin cargo') + ')' : e[2]) + '</span>';
         var prog = p.funciones_programables || 0;
         var cub = Math.min(p.funciones_cubiertas || 0, prog);
         var barra = prog ? '<span class="ct-barra" aria-hidden="true"><i class="ct-barra__ok" style="width:' + (cub * 100 / prog) + '%"></i></span><span class="ct-leyenda">' + cub + ' de ' + plural(prog, 'función que se repite', 'funciones que se repiten') + (p.funciones_total > prog ? ' · ' + (p.funciones_total - prog) + ' eventuales' : '') + '</span>' : '<span class="ct-leyenda">—</span>';
         var act = p.actividades || {};
         var acts = act.total ? plural(act.aprobadas, 'activa', 'activas') + (act.diarias ? ' (' + act.diarias + ' diarias)' : '') + (act.por_aprobar ? ' · <span class="ct-chip ct-chip--ojo">' + act.por_aprobar + ' por aprobar</span>' : '') : '<span class="sx2-tenue">ninguna</span>';
-        var boton = gestiona() && p.descriptor ? U.boton({ texto: p.estado === 'completo' ? 'Revisar' : 'Pasar funciones', icono: 'documento', variante: p.estado === 'completo' ? 'secundario' : 'primario', sm: true, clase: 'js-cj-desc-abrir', datos: { email: p.email } }) : '';
+        var boton = !gestiona() ? '' : p.descriptor ?
+          U.boton({ texto: p.estado === 'completo' ? 'Revisar' : 'Pasar funciones', icono: 'documento', variante: p.estado === 'completo' ? 'secundario' : 'primario', sm: true, clase: 'js-cj-desc-abrir', datos: { email: p.email } }) +
+            U.boton({ soloIcono: true, icono: 'enlace', titulo: 'Cambiar la ficha de Calidad', variante: 'fantasma', sm: true, clase: 'js-cj-vincular', datos: { email: p.email } }) :
+          U.boton({ texto: p.ficha_sugerida ? 'Vincular ficha' : 'Buscar ficha', icono: 'enlace', variante: p.ficha_sugerida ? 'primario' : 'secundario', sm: true, clase: 'js-cj-vincular', datos: { email: p.email } });
         return '<div class="ct-desc"><span class="ct-ava">' + esc(iniciales(p.nombre)) + '</span>' +
           '<span class="ct-nom"><b>' + esc(p.nombre) + '</b><span>' + esc(p.cargo || '') + (p.es_jefatura ? ' · jefatura' : '') + '</span></span>' +
           '<span class="ct-desc__doc">' + desc + '</span>' +
@@ -879,6 +891,88 @@
         kpis + hoja({ titulo: 'Personas del módulo', n: d.personas.length, clase: 'ct-card--tabla', cuerpo: d.personas.length ?
           '<div class="ct-descs"><div class="ct-desc ct-desc--cab" aria-hidden="true"><span></span><span>Persona</span><span>Descriptor vigente</span><span>Funciones que ya se miden</span><span>Actividades del cargo</span><span>Estado</span><span></span></div>' + filas + '</div>' :
           '<p class="ct-vacio">No hay personas para mostrar.</p>' }) + intro);
+    });
+  }
+
+  // ---------------------------------------------------------------- Todas las tareas (gestión, 20-12-2026)
+  // Pedido de Luis: «observar, editar y controlar todo». Una tabla con las tareas de
+  // todas las personas y filtros; al abrir una, la ficha trae Cambiar fecha, Marcar
+  // cumplida (registro de la gestión), Reabrir y Anular.
+  function pintarTodas() {
+    cargando('Todas las tareas');
+    var t = turno_;
+    api('cmpListarCompromisos', { periodo_id: soloMes_ ? periodo_ : '', persona: filtro_.persona, estado: filtro_.estado, tipo: filtro_.tipo, texto: filtro_.texto }).then(function (r) {
+      if (t !== turno_ || vista_ !== 'todas' || detalle_) return;
+      if (!r || !r.ok) { marco('Todas las tareas', '', botonAgregar(), U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var xs = r.data.compromisos, cq = r.data.cuadratura || {}, cu = cq.por_estado || {};
+      var opt = function (v, txt, sel) { return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(txt) + '</option>'; };
+      var gente = personas().filter(function (p) { return p.email !== (ini_.director_email || ''); });
+      var filtros = '<div class="ct-filtros">' +
+        '<label class="ct-filtro"><span>Persona</span><select class="sx2-input js-cj-persona">' + opt('', 'Todas', filtro_.persona) + gente.map(function (p) { return opt(p.email, p.nombre, filtro_.persona); }).join('') + '</select></label>' +
+        '<label class="ct-filtro"><span>Estado</span><select class="sx2-input js-cj-t-estado">' + opt('', 'Todos', filtro_.estado) + ORDEN_ESTADOS.concat(['borrador']).map(function (e) { return opt(e, ESTADO[e][0], filtro_.estado); }).join('') + '</select></label>' +
+        '<label class="ct-filtro"><span>Tipo</span><select class="sx2-input js-cj-t-tipo">' + opt('', 'Del cargo y extra', filtro_.tipo) + opt('fija', 'Del cargo', filtro_.tipo) + opt('variable', 'Extra', filtro_.tipo) + '</select></label>' +
+        '<label class="ct-filtro ct-filtro--txt"><span>Buscar</span><input class="sx2-input js-cj-buscar" type="search" placeholder="Código o texto" value="' + esc(filtro_.texto) + '"></label>' +
+        '<span class="ct-filtro ct-filtro--mes">' + U.segmento([{ id: '0', texto: 'Todo' }, { id: '1', texto: nombreMes(periodo_) }], soloMes_ ? '1' : '0', 'js-cj-solomes-t') + '</span>' +
+        ((filtro_.persona || filtro_.estado || filtro_.tipo || filtro_.texto) ? U.boton({ texto: 'Limpiar', variante: 'fantasma', sm: true, clase: 'js-cj-t-limpiar' }) : '') + '</div>';
+      var tope = 300;
+      var filas = xs.slice(0, tope).map(function (c) {
+        var e = ESTADO[c.estado] || [c.estado, 'neutro'];
+        var resp = c.responsables.map(function (x) { return x.nombre; }).join(', ');
+        return '<tr><td class="ct-cod">' + esc(c.codigo) + '</td>' +
+          '<td><button type="button" class="ct-tarea__t js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + esc(c.texto) + '</button>' +
+            '<div class="ct-meta">' + (c.tipo === 'fija' ? '<span class="ct-chip ct-chip--fija">Del cargo</span>' : '<span class="ct-chip ct-chip--reu">Extra</span>') + (c.reprogramacion_pendiente ? '<span class="ct-chip ct-chip--ojo">Más plazo por aprobar</span>' : '') + '</div></td>' +
+          '<td>' + esc(resp) + '</td><td>' + fechaTarea(c) + '</td><td>' + U.badge(e[0], e[1]) + '</td>' +
+          '<td class="ct-td-acc">' + U.boton({ texto: 'Abrir', variante: 'fantasma', sm: true, clase: 'js-cj-ficha', datos: { id: c.compromiso_id } }) + '</td></tr>';
+      }).join('');
+      var tabla = xs.length ? '<div class="ct-tabla-scroll"><table class="sx2-tabla ct-todas"><thead><tr><th>Código</th><th>Tarea</th><th>Responsable</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+          (xs.length > tope ? '<p class="ct-vacio">Se muestran las primeras ' + tope + ' de ' + xs.length + ': usa los filtros para acotar.</p>' : '') :
+        '<p class="ct-vacio">Ninguna tarea con esos filtros.</p>';
+      var kpis = '<div class="gk-fila">' +
+        gk({ tono: 'sin', icono: 'tareas', etiqueta: 'Publicadas', valor: cq.total || 0, sub: 'con estos filtros, sin contar el de estado' }) +
+        gk({ tono: 'ok', icono: 'check', etiqueta: 'Cumplidas', valor: (cu.cumplido_a_tiempo || 0) + (cu.cumplido_con_atraso || 0), sub: (cu.cumplido_con_atraso || 0) + ' con atraso' }) +
+        gk({ tono: cu.vencido ? 'mal' : 'sin', icono: 'alerta', etiqueta: 'Vencidas', valor: cu.vencido || 0, sub: cu.vencido ? 'sin cumplir' : 'nada vencido' }) +
+        gk({ tono: 'ojo', icono: 'calendario', etiqueta: 'Abiertas', valor: (cu.pendiente || 0) + (cu.en_curso || 0), sub: (cq.borradores_fuera_del_total || 0) + ' borradores sin publicar' }) + '</div>';
+      marco('Todas las tareas', 'Las de todas las personas. Abre una para cambiar su fecha o su estado: todo queda en la bitácora con tu nombre y el motivo. Lo tuyo lo corrige el Director.', botonAgregar(),
+        kpis + hoja({ titulo: 'Tareas', n: xs.length, clase: 'ct-card--tabla', cuerpo: filtros + tabla }));
+    });
+  }
+
+  // ---------------------------------------------------------------- Vincular la ficha de Calidad (20-12-2026)
+  function panelVincular(email) {
+    var p = (personasDesc_[email] || {});
+    var fichas = fichasSgc_.slice();
+    var sug = p.ficha_sugerida ? p.ficha_sugerida.persona_id : '';
+    fichas.sort(function (a, b) { return (b.persona_id === sug) - (a.persona_id === sug) || (b.persona_id === p.sgc_persona_id) - (a.persona_id === p.sgc_persona_id); });
+    var html = fichas.map(function (f) {
+      var otra = (f.vinculada_a || []).filter(function (x) { return x !== email; });
+      return '<label class="ct-traer ct-ficha-op"><input type="radio" name="ficha" value="' + esc(f.persona_id) + '"' + (f.persona_id === (p.sgc_persona_id || sug) ? ' checked' : '') + '>' +
+        '<span><b>' + esc(f.nombre) + '</b>' + (f.persona_id === sug ? ' <span class="ct-chip ct-chip--ok">Calza con el nombre</span>' : '') + (f.persona_id === p.sgc_persona_id ? ' <span class="ct-chip ct-chip--fija">Vinculada ahora</span>' : '') +
+        '<small>' + esc(f.cargo || 'Sin cargo') + ' · ' + (f.descriptor ? 'descriptor ' + esc(f.descriptor.version || '') + (f.descriptor.fecha ? ' del ' + esc(fechaLarga(f.descriptor.fecha)) : '') : '<span class="ct-mal">sin descriptor</span>') +
+        (otra.length ? ' · <span class="ct-mal">ya es de ' + esc(otra.map(nombreDe).join(', ')) + '</span>' : '') + '</small></span></label>';
+    }).join('');
+    var d = U.drawer({
+      titulo: 'Ficha de Calidad de ' + (p.nombre || email),
+      cuerpo: '<div class="ct-agregar"><p class="ct-sub ct-sub--chica">El descriptor de cargo vive en Calidad › Personas. Elige la ficha de esta persona: desde ahí se leen sus funciones para pasarlas a actividades del cargo.' +
+        (p.vinculo === 'correo' ? ' Hoy se encontró sola porque el correo calza.' : '') + '</p>' +
+        (html ? '<div class="ct-fichas-op">' + html + '</div>' : '<p class="ct-vacio">No hay fichas activas en Calidad › Personas.</p>') + '<div class="js-cj-vf-error"></div></div>',
+      pie: (p.vinculo === 'manual' ? U.boton({ texto: 'Quitar vínculo', variante: 'fantasma', clase: 'js-cj-vf-quitar' }) : '') + '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + (html ? U.boton({ texto: 'Vincular', icono: 'enlace', variante: 'primario', clase: 'js-cj-vf-ok' }) : '')
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    function enviar(id, btn) {
+      btn.disabled = true;
+      api('cmpVincularFicha', { persona_email: email, sgc_persona_id: id }).then(function (r) {
+        btn.disabled = false;
+        if (!r || !r.ok) { errorEn(d.el.querySelector('.js-cj-vf-error'), (r && r.message) || 'No se pudo.'); return; }
+        var q = (r.data.personas || [])[0] || {};
+        aviso(id ? 'Ficha vinculada' + (q.descriptor ? ': ' + plural((q.funciones || []).length, 'función', 'funciones') + ' para pasar.' : ', pero esa ficha no tiene descriptor vigente.') : 'Vínculo quitado.');
+        d.cerrar(true); pintar();
+        if (id && q.descriptor && q.estado !== 'completo') setTimeout(function () { panelDescriptor(email); }, 350);
+      });
+    }
+    d.el.addEventListener('click', function (ev) {
+      var b;
+      if ((b = ev.target.closest('.js-cj-vf-ok'))) { var x = d.el.querySelector('input[name="ficha"]:checked'); if (!x) { errorEn(d.el.querySelector('.js-cj-vf-error'), 'Elige una ficha.'); return; } enviar(x.value, b); }
+      if ((b = ev.target.closest('.js-cj-vf-quitar'))) enviar('', b);
     });
   }
   // Panel: las funciones del descriptor de una persona, con su frecuencia sugerida, para pasarlas a actividades del cargo.
@@ -911,7 +1005,7 @@
       d.cuerpo('<div class="ct-agregar"><p class="ct-sub">' + esc([p.descriptor.cargo, p.descriptor.version, p.descriptor.fecha ? 'del ' + fechaLarga(p.descriptor.fecha) : ''].filter(Boolean).join(' · ')) + '</p>' +
         (p.descriptor.objetivo ? '<p class="ct-sub ct-sub--chica"><b>Objetivo del cargo:</b> ' + esc(p.descriptor.objetivo) + '</p>' : '') +
         '<p class="cj2-nota">' + U.ico('info', 14) + ' Marca las funciones que se repiten con fecha y ajusta cada cuánto. Vienen marcadas las que no son actividad todavía y no parecen eventuales. Puedes acortar el texto: queda como el nombre de la tarea. ' +
-        (roles().director ? 'Como Director, quedan aprobadas al guardarlas y SIGSO crea sus tareas desde hoy.' : 'Quedan esperando la aprobación del Director (pestaña «Por aprobar»).') + ' Las diarias se crean de a una semana.</p>' +
+        (p.email === roles().email ? 'Son tus actividades: quedan esperando la aprobación del Director.' : 'Quedan aprobadas al guardarlas y SIGSO crea sus tareas desde hoy.') + ' Las diarias se crean de a una semana.</p>' +
         (fs.length ? '<div class="ct-dscs">' + filas + '</div>' : '<p class="ct-vacio">El descriptor no tiene funciones escritas.</p>') + '<div class="js-cj-dsc-error"></div></div>');
       var pie = d.el.querySelector('.sx2-drawer__pie');
       if (!pie && fs.length) { pie = document.createElement('div'); pie.className = 'sx2-drawer__pie'; d.el.querySelector('.sx2-drawer__panel').appendChild(pie); }
@@ -941,7 +1035,7 @@
           b.disabled = false;
           if (!r2 || !r2.ok) { d.el.querySelector('.js-cj-dsc-error').innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r2 && r2.message) || 'No se pudo.') + '</div></div>'; return; }
           var x = r2.data;
-          aviso(plural(x.creadas.length, 'actividad del cargo', 'actividades del cargo') + (x.aprobadas ? ' aprobada' + (x.creadas.length === 1 ? '' : 's') + (x.tareas_nuevas ? ': se crearon ' + plural(x.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.') : ': esperan la aprobación del Director.'));
+          aviso(plural(x.creadas.length, 'actividad del cargo', 'actividades del cargo') + (x.aprobadas ? ' aprobada' + (x.creadas.length === 1 ? '' : 's') + (x.tareas_nuevas ? ': se crearon ' + plural(x.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.') : ': esperan la aprobación del Director (son tuyas).'));
           d.cerrar(true); recargarTodo();
         });
       });
@@ -962,31 +1056,23 @@
           '<span><b>' + esc(c.texto) + '</b><span class="ct-meta"><span class="ct-chip ' + (c.tipo === 'fija' ? 'ct-chip--fija">Del cargo' : 'ct-chip--gris">Extra') + '</span>' + fechaTarea(c) + '</span></span></label>';
       }).join('');
     }).join('');
+    // Paso 1: elegir cuáles. Paso 2: qué se hizo + la prueba (la misma para todas).
     var d = U.drawer({
       titulo: 'Marcar hechas',
-      cuerpo: '<div class="ct-agregar">' + (html ? '<p class="ct-sub ct-sub--chica">Marca lo que hiciste y cuenta en una línea qué fue (un enlace a Drive o «revisada la asistencia, sin novedades»). Queda como evidencia de cada una y la fecha la pone SIGSO: hoy.</p>' + html +
-        U.campo('¿Qué hiciste?', '<textarea class="sx2-input js-cj-mv-txt" rows="3" placeholder="https://drive… o «Revisado y subido a la carpeta de diciembre»"></textarea>') : '<p class="ct-vacio">No tienes tareas abiertas para esta semana.</p>') +
-        '<div class="js-cj-mv-error"></div></div>',
-      pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + (html ? U.boton({ texto: 'Marcar hechas', icono: 'check', variante: 'primario', clase: 'js-cj-mv-ok' }) : '')
+      cuerpo: '<div class="ct-agregar">' + (html ? '<p class="ct-sub ct-sub--chica">Marca lo que hiciste. En el paso siguiente cuentas qué fue y dejas la prueba (foto, archivo o enlace): vale para todas las que marques.</p>' + html : '<p class="ct-vacio">No tienes tareas abiertas para esta semana.</p>') + '</div>',
+      pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + (html ? U.boton({ texto: 'Siguiente', icono: 'derecha', variante: 'primario', clase: 'js-cj-mv-ok' }) : '')
     });
     d.el.classList.add('sx2-drawer--ancho');
-    function contar() { var b = d.el.querySelector('.js-cj-mv-ok'); if (!b) return; var n = d.el.querySelectorAll('.js-cj-mv:checked').length; b.disabled = !n; b.lastChild.textContent = n ? 'Marcar ' + plural(n, 'hecha', 'hechas') : 'Marca al menos una'; }
+    function contar() { var b = d.el.querySelector('.js-cj-mv-ok'); if (!b) return; var n = d.el.querySelectorAll('.js-cj-mv:checked').length; b.disabled = !n; b.lastChild.textContent = n ? 'Siguiente: la prueba de ' + plural(n, 'tarea', 'tareas') : 'Marca al menos una'; }
     contar();
     d.el.addEventListener('change', function (ev) { if (ev.target.closest('.js-cj-mv')) contar(); });
     d.el.addEventListener('click', function (ev) {
       var b = ev.target.closest('.js-cj-mv-ok'); if (!b) return;
-      var ids = Array.prototype.map.call(d.el.querySelectorAll('.js-cj-mv:checked'), function (x) { return x.value; });
-      var txt = d.el.querySelector('.js-cj-mv-txt').value.trim();
-      var err = d.el.querySelector('.js-cj-mv-error');
-      if (txt.length < 3) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>Cuenta en una línea qué hiciste.</div></div>'; return; }
-      b.disabled = true;
-      api('cmpCerrarVarios', { ids: ids, comentario: txt }).then(function (r) {
-        b.disabled = false;
-        if (!r || !r.ok) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r && r.message) || 'No se pudo.') + '</div></div>'; return; }
-        var x = r.data;
-        aviso(plural(x.hechas.length, 'tarea marcada', 'tareas marcadas') + ' (' + x.a_tiempo + ' a tiempo)' + (x.no_cerradas.length ? '. ' + x.no_cerradas.length + ' no se pudieron: ' + x.no_cerradas[0].motivo : '.'), x.no_cerradas.length ? 'error' : 'exito');
-        d.cerrar(true); recargarTodo();
-      });
+      var marcadas = Array.prototype.filter.call(d.el.querySelectorAll('.js-cj-mv:checked'), function () { return true; });
+      var ids = marcadas.map(function (x) { return x.value; });
+      var nombres = marcadas.map(function (x) { var t = x.closest('label').querySelector('b'); return t ? t.textContent : ''; });
+      formEvidencia({ ids: ids, titulo: 'Marcar ' + plural(ids.length, 'hecha', 'hechas'),
+        intro: '<ul class="ct-ev__tareas">' + nombres.slice(0, 6).map(function (t) { return '<li>' + U.ico('check', 12) + ' ' + esc(t) + '</li>'; }).join('') + (nombres.length > 6 ? '<li class="sx2-tenue">y ' + (nombres.length - 6) + ' más</li>' : '') + '</ul>' });
     });
   }
 
@@ -1101,13 +1187,16 @@
       var abierto = c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido';
       var cerrado = c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso';
       var acc = [];
-      if (abierto && p.cerrar) acc.push(U.boton({ texto: 'Marcar cumplida', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id } }));
+      fichaActual_ = c;
+      if (abierto && p.cerrar) acc.push(U.boton({ texto: 'Marcar cumplida', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id, gestion: p.corregir ? '1' : '' } }));
+      if (p.corregir && c.estado !== 'anulado') acc.push(U.boton({ texto: 'Cambiar fecha', icono: 'calendario', variante: 'secundario', sm: true, clase: 'js-cj-cfecha' }));
+      if (p.corregir && c.estado === 'anulado') acc.push(U.boton({ texto: 'Reabrir', icono: 'derivar', variante: 'secundario', sm: true, clase: 'js-cj-reabrir' }));
       if (abierto && p.avanzar) acc.push(U.boton({ texto: 'Registrar avance', variante: 'secundario', sm: true, clase: 'js-cj-avance', datos: { id: c.compromiso_id } }));
       if ((abierto || c.estado === 'borrador') && c.estado !== 'vencido' && p.cerrar) acc.push(U.boton({ texto: 'Derivar', variante: 'secundario', sm: true, clase: 'js-cj-derivar', datos: { id: c.compromiso_id } }));
       if (abierto && p.reprogramar && !c.reprogramacion_pendiente) acc.push(U.boton({ texto: 'Pedir más plazo', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } }));
       if (abierto && p.bloquear) acc.push(U.boton({ texto: 'Bloqueado por…', icono: 'candado', variante: 'secundario', sm: true, clase: 'js-cj-bloq', datos: { id: c.compromiso_id } }));
       if (p.editar && c.estado !== 'anulado') acc.push(U.boton({ texto: 'Editar', icono: 'editar', variante: 'fantasma', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }));
-      if (cerrado && p.aprobar) acc.push(U.boton({ texto: 'Objetar evidencia', variante: 'fantasma', sm: true, clase: 'js-cj-objetar', datos: { id: c.compromiso_id } }));
+      if (cerrado && p.aprobar) acc.push(U.boton({ texto: 'Reabrir (objetar la evidencia)', variante: 'fantasma', sm: true, clase: 'js-cj-objetar', datos: { id: c.compromiso_id } }));
       if (!cerrado && c.estado !== 'anulado' && (p.aprobar || (c.estado === 'borrador' && p.editar))) acc.push(U.boton({ texto: c.estado === 'borrador' ? 'Descartar borrador' : 'Anular', icono: 'basura', variante: 'fantasma', sm: true, clase: 'js-cj-anular', datos: { id: c.compromiso_id } }));
       var resp = c.responsables.map(function (x) { return esc(x.nombre) + (x.con_cuenta ? '' : ' <span class="sx2-tenue">(sin cuenta)</span>'); }).join(' y ');
       var hist = [];
@@ -1118,10 +1207,27 @@
       c.bloqueos.forEach(function (b) {
         hist.push('<li><b>Bloqueado por ' + esc(b.bloqueado_por) + '</b> ' + U.badge(b.estado === 'VALIDADO' ? 'Validado' : b.estado === 'PENDIENTE' ? 'Por validar' : 'Rechazado', b.estado === 'VALIDADO' ? 'info' : b.estado === 'PENDIENTE' ? 'alerta' : 'neutro') + '<br><span class="sx2-tenue">' + esc(b.motivo) + '</span></li>');
       });
+      // Evidencia: los registros del mismo momento (qué se hizo + enlace + archivos) van juntos.
+      var grupos = [];
       (c.evidencias || []).forEach(function (e) {
-        var cont = /^https?:\/\//i.test(e.contenido) ? '<a href="' + esc(e.contenido) + '" target="_blank" rel="noopener">' + esc(e.contenido) + '</a>' : esc(e.contenido);
-        hist.push('<li><b>' + (e.es_cierre ? 'Evidencia de cierre' : 'Avance') + '</b> <span class="sx2-tenue">' + esc(instante(e.subido_en)) + ' · ' + esc(nombreDe(e.subido_por)) + '</span><br>' + cont +
-          (e.objetada_en ? '<br>' + U.badge('Objetada: ' + e.objecion_motivo, 'critico') : '') + '</li>');
+        var g = grupos[grupos.length - 1];
+        if (!g || g.en !== e.subido_en || g.cierre !== e.es_cierre) { g = { en: e.subido_en, por: e.subido_por, cierre: e.es_cierre, items: [], objetada: e.objetada_en ? e.objecion_motivo : '' }; grupos.push(g); }
+        g.items.push(e);
+      });
+      grupos.forEach(function (g) {
+        var fotos = '', partes = [];
+        g.items.forEach(function (e) {
+          if (e.tipo === 'archivo' && e.archivo) {
+            if (e.archivo.es_imagen) fotos += '<a class="ct-ev__foto" href="' + esc(e.archivo.url) + '" target="_blank" rel="noopener" title="' + esc(e.archivo.nombre) + '"><img src="' + esc(e.archivo.url) + '" alt="' + esc(e.archivo.nombre) + '" loading="lazy"></a>';
+            else partes.push('<a class="ct-ev__doc" href="' + esc(e.archivo.url) + '" target="_blank" rel="noopener">' + U.ico('documento', 14) + ' ' + esc(e.archivo.nombre) + '</a>');
+          } else if (/^https?:\/\//i.test(e.contenido)) partes.push('<a class="ct-ev__doc" href="' + esc(e.contenido) + '" target="_blank" rel="noopener">' + U.ico('enlace', 14) + ' ' + esc(e.contenido) + '</a>');
+          else partes.unshift('<span>' + esc(e.contenido) + '</span>');
+        });
+        var sinPrueba = g.cierre && !g.items.some(function (e) { return e.tipo === 'archivo' || e.tipo === 'enlace' || /^https?:\/\//i.test(e.contenido); });
+        hist.push('<li class="ct-ev__item"><b>' + (g.cierre ? 'Evidencia de cierre' : 'Avance') + '</b> <span class="sx2-tenue">' + esc(instante(g.en)) + ' · ' + esc(nombreDe(g.por)) + '</span>' +
+          '<div class="ct-ev__partes">' + partes.join('') + '</div>' + (fotos ? '<div class="ct-ev__fotos">' + fotos + '</div>' : '') +
+          (sinPrueba ? '<span class="ct-chip ct-chip--gris">Solo texto (cierre anterior al 20-12)</span>' : '') +
+          (g.objetada ? '<br>' + U.badge('Objetada: ' + g.objetada, 'critico') : '') + '</li>');
       });
       var bit = (c.bitacora || []).length ? '<details class="cj2-bitacora"><summary>Bitácora (' + c.bitacora.length + ')</summary><ul>' + c.bitacora.map(function (b) {
         return '<li><span class="sx2-tenue">' + esc(instante(b.en)) + ' · ' + esc(b.por === 'sistema' ? 'SIGSO' : nombreDe(b.por)) + '</span> ' + esc(b.accion) + (b.antes || b.despues ? ': ' + esc(String(b.antes || '—')) + ' → ' + esc(String(b.despues || '—')) : '') + '</li>';
@@ -1206,7 +1312,7 @@
           U.campo('Segundo responsable', '<select class="sx2-input" name="r2">' + opcionesPersonas(c.responsables[1] && c.responsables[1].email, false, '— ninguno —') + '</select>') + '</div>' +
           U.campo('Motivo del cambio de responsable', '<input class="sx2-input" name="motivo" placeholder="Solo si cambias a quién le toca (es una delegación)">') +
           (sinFecha ? U.campo('Fecha límite', '<input class="sx2-input" type="date" name="fecha_limite" min="' + hoyIso() + '">', 'Al ponerle fecha se publica.') :
-            '<p class="cj2-nota">' + U.ico('info', 14) + ' La fecha de un compromiso publicado cambia solo con una reprogramación aprobada (regla 6).</p>'),
+            '<p class="cj2-nota">' + U.ico('info', 14) + ' La fecha se cambia con el botón «Cambiar fecha» de la ficha (corrección o más plazo, con motivo).</p>'),
         preparar: function (d) {
           var out = { compromiso_id: c.compromiso_id, texto: d.texto, detalle: d.detalle };
           var nuevos = [d.r1, d.r2].filter(Boolean);
@@ -1220,16 +1326,168 @@
       });
     });
   }
-  function formCerrar(id) {
-    formAccion('Marcar cumplida',
-      '<p class="cj2-nota">' + U.ico('info', 14) + ' Cuenta qué entregaste y dónde se puede ver (un enlace a Drive, un correo, a quién se lo entregaste). La fecha la pone SIGSO: hoy. Si no sirve, el administrador o el Director la objetan y la tarea se reabre.</p>' +
-      U.campo('¿Qué entregaste?', textarea('contenido', 'https://drive… o «Se la entregué al Director en la reunión del 18-12»', true)),
-      'cmpCerrarCompromiso', function (d) {
-        var txt = String(d.contenido || '').trim();
-        if (txt.length < 3) return 'Cuenta qué entregaste.';
-        return { compromiso_id: id, evidencia: { tipo: /^https?:\/\//i.test(txt) ? 'enlace' : 'comentario', contenido: txt } };
-      }, function (r) { var e = r.data && r.data.estado; return e === 'cumplido_a_tiempo' ? 'Cumplida a tiempo.' : 'Cumplida con atraso.'; }, 'Marcar cumplida');
+
+  // ---------------------------------------------------------------- evidencia (20-12-2026)
+  // Pedido de Luis: «que quede evidencia de que claramente se completó». Para
+  // marcar cumplida se pide qué se hizo y una prueba: una foto, un archivo o un
+  // enlace. Las fotos grandes se achican en el teléfono antes de subir (lado
+  // mayor 1920 px, JPEG): una foto de 4 MB queda en unos 400 KB.
+  var ACEPTA_ARCHIVO = 'image/jpeg,image/png,image/gif,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
+  function pesoTexto(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function leerBase64(file) {
+    return new Promise(function (ok, mal) {
+      var r = new FileReader();
+      r.onload = function () { ok(String(r.result).split(',')[1] || ''); };
+      r.onerror = function () { mal(new Error('No se pudo leer el archivo.')); };
+      r.readAsDataURL(file);
+    });
   }
+  function prepararArchivo(file) {
+    var tal = function () { return leerBase64(file).then(function (b) { return { b64: b, nombre: file.name, peso: file.size }; }); };
+    if (!/^image\/(jpeg|png)$/.test(file.type) || file.size < 1200000 || !window.createImageBitmap) return tal();
+    return createImageBitmap(file).then(function (img) {
+      var k = Math.min(1, 1920 / Math.max(img.width, img.height));
+      var cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      var b64 = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+      return { b64: b64, nombre: String(file.name || 'foto').replace(/\.(png|jpe?g)$/i, '') + '.jpg', peso: Math.round(b64.length * 0.75) };
+    }).catch(tal);
+  }
+  // Pinta el bloque «Prueba» dentro de `caja` y devuelve cómo leerlo.
+  function bloquePrueba(caja, compromisoId, opcional) {
+    var lista = [];
+    caja.innerHTML = '<fieldset class="ct-prueba"><legend>Prueba' + (opcional ? ' <span class="ct-prueba__nota">(opcional)</span>' : ' <span class="ct-prueba__nota ct-prueba__nota--req">obligatoria: al menos una</span>') + '</legend>' +
+      '<div class="ct-prueba__botones">' +
+        '<label class="sx2-boton sx2-boton--secundario ct-prueba__b">' + U.ico('camara', 16) + '<span>Tomar foto</span><input type="file" accept="image/*" capture="environment" class="js-cj-ev-file" hidden></label>' +
+        '<label class="sx2-boton sx2-boton--secundario ct-prueba__b">' + U.ico('adjunto', 16) + '<span>Subir archivo o foto</span><input type="file" accept="' + ACEPTA_ARCHIVO + '" multiple class="js-cj-ev-file" hidden></label>' +
+      '</div>' +
+      '<ul class="ct-prueba__lista js-cj-ev-lista"></ul>' +
+      '<label class="ct-prueba__enlace"><span>' + U.ico('enlace', 14) + ' O pega un enlace</span><input class="sx2-input js-cj-ev-enlace" type="url" inputmode="url" placeholder="https://drive.google.com/…  (Drive, correo, plataforma)"></label>' +
+      '<p class="ct-prueba__ayuda">Fotos JPG o PNG (las grandes se achican solas) · PDF, Word, Excel o PowerPoint hasta 10 MB · hasta 10 por tarea.</p></fieldset>';
+    var ul = caja.querySelector('.js-cj-ev-lista');
+    function pintarLista() {
+      ul.innerHTML = lista.map(function (a, i) {
+        var est = a.estado === 'subiendo' ? '<span class="ct-prueba__est">Subiendo…</span>' : a.estado === 'error' ? '<span class="ct-prueba__est ct-mal">' + esc(a.msg) + '</span>' : '<span class="ct-prueba__est ct-ok">' + U.ico('check', 12) + ' Lista</span>';
+        var mini = a.es_imagen && a.url ? '<img src="' + esc(a.url) + '" alt="" loading="lazy">' : U.ico(a.esFoto ? 'imagen' : 'documento', 18);
+        return '<li class="ct-prueba__a' + (a.estado === 'error' ? ' is-error' : '') + '"><span class="ct-prueba__mini">' + mini + '</span><span class="ct-prueba__nom"><b>' + esc(a.nombre) + '</b>' + (a.peso ? '<small>' + pesoTexto(a.peso) + '</small>' : '') + '</span>' + est +
+          '<button type="button" class="ct-prueba__x js-cj-ev-quitar" data-i="' + i + '" aria-label="Quitar ' + esc(a.nombre) + '">×</button></li>';
+      }).join('');
+      caja.dispatchEvent(new CustomEvent('cj-prueba', { bubbles: true }));
+    }
+    function subir(file) {
+      var a = { nombre: file.name || 'archivo', peso: file.size, estado: 'subiendo', esFoto: /^image\//.test(file.type) };
+      lista.push(a); pintarLista();
+      prepararArchivo(file).then(function (p) {
+        a.nombre = p.nombre; a.peso = p.peso;
+        var datos = { nombre_archivo: p.nombre, contenido_base64: p.b64 };
+        if (compromisoId) datos.compromiso_id = compromisoId;
+        return api('cmpSubirEvidencia', datos);
+      }).then(function (r) {
+        if (!r || !r.ok) { a.estado = 'error'; a.msg = (r && r.message) || 'No se pudo subir.'; }
+        else { a.estado = 'listo'; a.id = r.data.archivo_id; a.url = r.data.url; a.es_imagen = r.data.es_imagen; }
+        pintarLista();
+      }, function (e) { a.estado = 'error'; a.msg = (e && e.message) || 'No se pudo subir.'; pintarLista(); });
+    }
+    caja.addEventListener('change', function (ev) {
+      var inp = ev.target.closest('.js-cj-ev-file'); if (!inp) return;
+      Array.prototype.forEach.call(inp.files || [], function (fl) { if (lista.filter(function (x) { return x.estado !== 'error'; }).length < 10) subir(fl); });
+      inp.value = '';
+    });
+    caja.addEventListener('input', function (ev) { if (ev.target.closest('.js-cj-ev-enlace')) caja.dispatchEvent(new CustomEvent('cj-prueba', { bubbles: true })); });
+    caja.addEventListener('click', function (ev) {
+      var x = ev.target.closest('.js-cj-ev-quitar'); if (!x) return;
+      lista.splice(Number(x.getAttribute('data-i')), 1); pintarLista();
+    });
+    return {
+      enlace: function () { return caja.querySelector('.js-cj-ev-enlace').value.trim(); },
+      archivos: function () { return lista.filter(function (a) { return a.estado === 'listo'; }).map(function (a) { return a.id; }); },
+      subiendo: function () { return lista.some(function (a) { return a.estado === 'subiendo'; }); },
+      tienePrueba: function () { return !!this.enlace() || this.archivos().length > 0; }
+    };
+  }
+  function errorEn(caja, msg) { caja.innerHTML = msg ? '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc(msg) + '</div></div>' : ''; }
+
+  // Formulario de cierre. o = { id?, ids?, titulo, intro?, gestion?, listo? }
+  //  - responsable: qué hizo + prueba obligatoria → cmpCerrarCompromiso / cmpCerrarVarios;
+  //  - gestión (Director o administrador sobre lo ajeno): motivo + día en que se hizo + prueba opcional → cmpCambiarEstado.
+  function formEvidencia(o) {
+    var gestion = !!o.gestion;
+    var d = U.drawer({
+      titulo: o.titulo || 'Marcar cumplida',
+      cuerpo: '<div class="ct-agregar ct-ev">' + (o.intro || '') +
+        (gestion ? '<p class="cj2-nota">' + U.ico('info', 14) + ' La registras tú por la responsable: queda en la bitácora con tu nombre. Si ya la hizo antes, pon el día real (cuenta a tiempo o con atraso según ese día).</p>' +
+            U.campo('Día en que se hizo', '<input class="sx2-input js-cj-ev-dia" type="date" max="' + hoyIso() + '" value="' + hoyIso() + '">') +
+            U.campo('Motivo', '<textarea class="sx2-input js-cj-ev-txt" rows="2" placeholder="«La entregó por correo el 15; lo vi en la reunión»"></textarea>') :
+          '<p class="cj2-nota">' + U.ico('info', 14) + ' Cuenta qué hiciste y deja la prueba: una foto, el archivo o el enlace. La fecha la pone SIGSO: hoy. Si no sirve, la gestión la objeta y la tarea se reabre.</p>' +
+            U.campo('¿Qué hiciste?', '<textarea class="sx2-input js-cj-ev-txt" rows="3" placeholder="«Revisé la asistencia de las 3 obras: sin ausencias»"></textarea>')) +
+        '<div class="js-cj-ev-prueba"></div><div class="js-cj-ev-error"></div></div>',
+      pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Marcar cumplida', icono: 'check', variante: 'primario', clase: 'js-cj-ev-ok' })
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    var prueba = bloquePrueba(d.el.querySelector('.js-cj-ev-prueba'), o.id || '', gestion);
+    var btn = d.el.querySelector('.js-cj-ev-ok'), err = d.el.querySelector('.js-cj-ev-error');
+    var n = o.ids ? o.ids.length : 1;
+    function estado() {
+      var txt = d.el.querySelector('.js-cj-ev-txt').value.trim();
+      var falta = prueba.subiendo() ? 'Esperando que suba…' : txt.length < 3 ? (gestion ? 'Escribe el motivo' : 'Cuenta qué hiciste') : (!gestion && !prueba.tienePrueba()) ? 'Falta la prueba' : '';
+      btn.disabled = !!falta;
+      btn.lastChild.textContent = falta || (n > 1 ? 'Marcar ' + plural(n, 'cumplida', 'cumplidas') : 'Marcar cumplida');
+    }
+    estado();
+    d.el.addEventListener('input', estado);
+    d.el.addEventListener('cj-prueba', estado);
+    btn.addEventListener('click', function () {
+      var txt = d.el.querySelector('.js-cj-ev-txt').value.trim();
+      var enlace = prueba.enlace();
+      if (enlace && !/^https?:\/\/\S+$/i.test(enlace)) { errorEn(err, 'El enlace debe ser la dirección completa (https://…), sin espacios.'); return; }
+      var ev = { comentario: txt, enlace: enlace, archivos: prueba.archivos() };
+      var llamada = gestion
+        ? api('cmpCambiarEstado', { compromiso_id: o.id, estado: 'cumplida', motivo: txt, fecha_cierre: d.el.querySelector('.js-cj-ev-dia').value, enlace: enlace, archivos: ev.archivos })
+        : o.ids ? api('cmpCerrarVarios', { ids: o.ids, evidencia: ev }) : api('cmpCerrarCompromiso', { compromiso_id: o.id, evidencia: ev });
+      btn.disabled = true; errorEn(err, '');
+      llamada.then(function (r) {
+        if (!r || !r.ok) { errorEn(err, (r && r.message) || 'No se pudo.'); estado(); return; }
+        var x = r.data || {};
+        if (o.ids) aviso(plural(x.hechas.length, 'tarea marcada', 'tareas marcadas') + ' (' + x.a_tiempo + ' a tiempo)' + (x.no_cerradas.length ? '. ' + x.no_cerradas.length + ' no se pudieron: ' + x.no_cerradas[0].motivo : '.'), x.no_cerradas.length ? 'error' : 'exito');
+        else aviso(x.estado === 'cumplido_a_tiempo' ? 'Cumplida a tiempo.' : 'Cumplida con atraso.');
+        d.cerrar(true);
+        if (o.listo) o.listo(x); else recargarTodo();
+      });
+    });
+    return d;
+  }
+  function formCerrar(id, gestion) {
+    formEvidencia({ id: id, gestion: gestion, titulo: gestion ? 'Marcar cumplida (registro de la gestión)' : 'Marcar cumplida' });
+  }
+
+  // ---------------------------------------------------------------- control de la gestión (20-12-2026)
+  // El Director o el administrador corrigen lo ajeno: fecha y estado, con motivo (bitácora).
+  function formCambiarFecha(c) {
+    U.formulario({
+      titulo: 'Cambiar la fecha · ' + c.codigo, boton: 'Cambiar la fecha',
+      campos: '<p class="cj2-nota">' + U.ico('info', 14) + '<span>Hoy vence el <b>' + esc(c.fecha_limite ? fechaLarga(c.fecha_limite) : 'sin fecha') + '</b>. Queda en la bitácora con tu nombre y el motivo.</span></p>' +
+        U.campo('Fecha nueva', '<input class="sx2-input" type="date" name="fecha_limite" required value="' + esc(c.fecha_limite || '') + '">') +
+        '<fieldset class="ct-radios"><legend>¿Qué es este cambio?</legend>' +
+          '<label><input type="radio" name="como" value="correccion" checked> <span><b>Corrección</b><small>La fecha estaba mal cargada. No cuenta como reprogramación.</small></span></label>' +
+          (c.fecha_limite ? '<label><input type="radio" name="como" value="reprog"> <span><b>Más plazo</b><small>Queda como reprogramación aprobada: desde la segunda, al cerrarse cuenta «con atraso».</small></span></label>' : '') +
+        '</fieldset>' +
+        U.campo('Motivo', textarea('motivo', '«Se cargó mal: era el 22» · «Lo pidió el Director en la reunión»', true)),
+      preparar: function (d) {
+        if (!d.fecha_limite) return 'Elige la fecha nueva.';
+        if (String(d.motivo || '').trim().length < 5) return 'Escribe el motivo.';
+        return { compromiso_id: c.compromiso_id, fecha_limite: d.fecha_limite, motivo: d.motivo, como_reprogramacion: d.como === 'reprog' };
+      },
+      enviar: function (d) { return api('cmpCambiarFecha', d); },
+      aviso: function (r) { return 'Fecha cambiada: vence el ' + fecha((r.data || {}).fecha_limite) + '.'; },
+      listo: recargarTodo
+    });
+  }
+  function reabrir(c) {
+    formMotivo('Reabrir ' + c.codigo, c.estado === 'anulado' ? 'Vuelve a contar en el % de su responsable con su fecha (si ya venció, queda vencida).' : 'La evidencia queda marcada como no válida y la tarea vuelve a estar abierta (si ya venció, queda vencida).',
+      'cmpCambiarEstado', function (m) { return { compromiso_id: c.compromiso_id, estado: 'abierta', motivo: m }; }, 'Tarea reabierta.', 'Reabrir');
+  }
+
   function formAvance(id) {
     formAccion('Registrar avance', U.campo('¿Qué avanzaste?', textarea('comentario', 'Lo hecho hasta hoy', true)), 'cmpRegistrarAvance',
       function (d) { return { compromiso_id: id, comentario: d.comentario }; }, 'Avance registrado: queda «En curso».');
@@ -1375,7 +1633,11 @@
     if ((b = ev.target.closest('.js-cj-traer'))) { traerMinuta(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-minuta'))) { if (window.SigsoReuniones) SigsoReuniones.abrirMinuta(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-reu'))) { var g = reuniones_[Number(b.getAttribute('data-i'))]; if (g) abiertas_[g.nombre] = !abiertas_[g.nombre]; pintar(); return; }
-    if ((b = ev.target.closest('.js-cj-cerrar'))) { ev.stopPropagation(); formCerrar(b.getAttribute('data-id')); return; }
+    if ((b = ev.target.closest('.js-cj-cerrar'))) { ev.stopPropagation(); formCerrar(b.getAttribute('data-id'), b.getAttribute('data-gestion') === '1'); return; }
+    if (ev.target.closest('.js-cj-cfecha')) { if (fichaActual_) formCambiarFecha(fichaActual_); return; }
+    if (ev.target.closest('.js-cj-reabrir')) { if (fichaActual_) reabrir(fichaActual_); return; }
+    if ((b = ev.target.closest('.js-cj-vincular'))) { panelVincular(b.getAttribute('data-email')); return; }
+    if ((b = ev.target.closest('.js-cj-t-limpiar'))) { filtro_ = { estado: '', persona: '', texto: '', tipo: '' }; pintar(); return; }
     if ((b = ev.target.closest('.js-cj-avance'))) { formAvance(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-reprog'))) { formReprog(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-bloq'))) { formBloqueo(b.getAttribute('data-id')); return; }
@@ -1414,6 +1676,7 @@
       return;
     }
     if ((b = ev.target.closest('.js-cj-solomes'))) { soloMes_ = b.getAttribute('data-v') === '1'; pintar(); return; }
+    if ((b = ev.target.closest('.js-cj-solomes-t'))) { soloMes_ = b.getAttribute('data-id') === '1'; pintar(); return; }
     if (ev.target.closest('.js-cj-varias')) { panelMarcarVarias(); return; }
     if ((b = ev.target.closest('.js-cj-desc-abrir'))) { panelDescriptor(b.getAttribute('data-email')); return; }
     if ((b = ev.target.closest('.js-cj-pf-nueva'))) { formFija(null, b.getAttribute('data-email') || ''); return; }
@@ -1429,7 +1692,7 @@
     }
     if ((b = ev.target.closest('.js-cj-pf-no'))) {
       var idPn = b.getAttribute('data-id');
-      formMotivo('No aprobar la actividad del cargo', 'No crea tareas. El administrador la puede corregir y volver a proponer.', 'cmpResolverPlantillaFija', function (m) { return { plantilla_id: idPn, aprobar: false, motivo: m }; }, 'Actividad del cargo no aprobada.', 'No aprobar');
+      formMotivo('No aprobar la actividad del cargo', 'No crea tareas. Se puede corregir y volver a proponer.', 'cmpResolverPlantillaFija', function (m) { return { plantilla_id: idPn, aprobar: false, motivo: m }; }, 'Actividad del cargo no aprobada.', 'No aprobar');
       return;
     }
     if ((b = ev.target.closest('.js-cj-pf-baja'))) {
@@ -1453,7 +1716,9 @@
   });
   document.addEventListener('change', function (ev) {
     if (ev.target.closest('#cj2 .js-cj-mes')) { periodo_ = ev.target.value || mesHoy(); pintar(); return; }
-    if (ev.target.closest('#cj2 .js-cj-persona')) { filtro_.persona = ev.target.value; pintar(); }
+    if (ev.target.closest('#cj2 .js-cj-persona')) { filtro_.persona = ev.target.value; pintar(); return; }
+    if (ev.target.closest('#cj2 .js-cj-t-estado')) { filtro_.estado = ev.target.value; pintar(); return; }
+    if (ev.target.closest('#cj2 .js-cj-t-tipo')) { filtro_.tipo = ev.target.value; pintar(); return; }
   });
   var tBuscar = null;
   document.addEventListener('input', function (ev) {
@@ -1469,6 +1734,8 @@
   window.SigsoCumplimientoJefaturas = {
     cargar: function () { detalle_ = ''; return cargar(false); },
     refrescar: function () { if (!document.querySelector('.sx2-drawer') && !detalle_) cargar(true); },
+    // 20-12: Mi trabajo cierra con el mismo formulario (qué se hizo + foto, archivo o enlace).
+    cerrarConEvidencia: function (id, listo) { return formEvidencia({ id: id, listo: listo }); },
     // Para las pruebas del navegador y para enlazar desde otros módulos.
     _estado: function () { return { vista: vista_, periodo: periodo_, detalle: detalle_, ini: ini_ }; }
   };

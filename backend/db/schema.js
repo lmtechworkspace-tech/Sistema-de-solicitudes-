@@ -1288,7 +1288,9 @@ const COLUMNAS = {
   // aquí: sale del organigrama de SIGSO (JEFATURAS + áreas), una sola fuente.
   CMP_PERSONAS: [
     'persona_email', 'nombre', 'cargo', 'area', 'empresa', 'es_jefatura', 'orden', 'nota', 'activo',
-    'actualizado_por', 'actualizado_en'
+    'actualizado_por', 'actualizado_en',
+    // 2026-12-20: ficha de Calidad › Personas (SGC_PERSONAS.persona_id) de donde sale su descriptor de cargo.
+    'sgc_persona_id'
   ],
   // Un compromiso existe UNA vez (regla 8). `responsables` = [correo] (1 o 2
   // principales), `apoyos` = [correo|nombre]. `estado` es un caché que
