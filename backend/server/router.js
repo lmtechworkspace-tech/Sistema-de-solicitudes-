@@ -626,6 +626,8 @@ const ACCIONES = {
   guardarTareaDepto: (db, data, contexto) => require('../logica/deptoPlataformas').guardarTarea(db, data, contexto),
   guardarBitacoraDepto: (db, data, contexto) => require('../logica/deptoPlataformas').guardarBitacora(db, data, contexto),
   guardarNotaDepto: (db, data, contexto) => require('../logica/deptoPlataformas').guardarNota(db, data, contexto),
+  guardarObservacionDepto: (db, data, contexto) => require('../logica/deptoPlataformas').guardarObservacion(db, data, contexto),
+  getMiRutaDepto: (db, data, contexto) => require('../logica/deptoPlataformas').getMiRuta(db, data, contexto),
   guardarMiembroDepto: (db, data, contexto) => require('../logica/deptoPlataformas').guardarMiembro(db, data, contexto),
   guardarMigracionDepto: (db, data, contexto) => require('../logica/deptoPlataformas').guardarMigracion(db, data, contexto),
   // Plataformas 2.0 · formación y habilitación por plataforma (2026-12-09, logica/plataformasCursos.js).

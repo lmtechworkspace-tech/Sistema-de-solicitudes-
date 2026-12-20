@@ -25,7 +25,14 @@
   'use strict';
 
   var U = UIv2;
+  // Fase 2 (20-12-2026): el menú baja de 13 entradas a 5 (Inicio, Mi formación, Mis envíos, Por
+  // revisar, Configuración). Inicio junta lo que eran «Para clientes», «Material interno» y el
+  // acceso a «¿Qué envío?»; cada video tiene su página (#/biblioteca/video:GDE-14) y Mi formación
+  // reúne la inducción, los certificados y, para el Departamento de Plataformas, su ruta.
   var VISTAS = {
+    inicio: { titulo: 'Biblioteca', sub: 'Todo el material del grupo: búscalo, míralo y envíalo.' },
+    video: { titulo: 'Video', sub: '' },
+    formacion: { titulo: 'Mi formación', sub: 'Lo obligatorio, tus capacitaciones con certificado y, si estás en el Departamento de Plataformas, tu ruta.' },
     clientes: { titulo: 'Biblioteca de videos', sub: 'Todo el material del grupo, separado en lo que se envía a clientes y lo que es solo del equipo.' },
     interno: { titulo: 'Biblioteca de videos', sub: 'Todo el material del grupo, separado en lo que se envía a clientes y lo que es solo del equipo.' },
     induccion: { titulo: 'Mi inducción', sub: 'Por plataforma: lo que toda persona del equipo debe ver para conocer lo que vende cada empresa.' },
@@ -106,7 +113,11 @@
     ['alerta', 'Lo Interno no se envía a clientes. Lo exclusivo (PRECON) solo a ese cliente.']
   ];
 
-  var vista_ = 'clientes', datos_ = null, avance_ = null, misEnvios_ = null, turno_ = 0;
+  var vista_ = 'inicio', datos_ = null, avance_ = null, misEnvios_ = null, turno_ = 0;
+  // Fase 2: el video abierto (su código), a quién se le iba a enviar, de qué pantalla se vino, la
+  // pestaña de su página y el reloj que suma el tiempo a la vista.
+  var video_ = '', destinoInicial_ = '', volver_ = 'inicio', tabVideo_ = '', tiempo_ = null;
+  var corto_ = false, verTodo_ = '', form3_ = null;   // «Menos de 2 min», «Ver los N» de un estante, la ruta del departamento
   // Fase 1 (20-12): se filtra por las tres preguntas (backend/logica/bibliotecaClasificacion.js).
   var filtroMarca_ = '', filtroUso_ = '', filtroQuien_ = '', busca_ = '', buscaEnvios_ = '';
   var sel_ = [];          // material_id seleccionados para enviar juntos
@@ -159,13 +170,20 @@
   // (Mi formación) y la administración (Configuración) quedan fuera de las pestañas.
   // 19-12-2026: la Biblioteca vuelve a ser solo la Biblioteca (videos para todo el grupo). Lo del
   // departamento se fue a su módulo (depto-plataformas-v2.js); pedidos, capacitaciones a clientes y
-  // soporte se registran en el Intranet RLD. «Por plataforma» queda aquí: es donde el equipo rinde
-  // las pruebas de su ruta.
+  // soporte se registran en el Intranet RLD. Desde la fase 2 la ruta del equipo se rinde dentro de
+  // ese módulo (Mi ruta); «Por plataforma» queda fuera del menú para los cursos que no son de él.
+  // Fase 2 (20-12): cinco entradas. Las cuatro primeras son una sola pantalla cada una.
   var AREAS = [
-    { id: 'material', nombre: 'Material', icono: 'libro', descripcion: 'Qué le envío a este cliente', vistas: [['clientes', 'Para clientes'], ['interno', 'Material interno'], ['queenvio', '¿Qué envío?'], ['envios', 'Mis envíos'], ['porrevisar', 'Por revisar']] },
-    { id: 'miformacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción y tus certificados', propia: true, vistas: [['induccion', 'Mi inducción'], ['formplat', 'Por plataforma'], ['certificados', 'Mis capacitaciones']] },
+    { id: 'inicio', nombre: 'Inicio', icono: 'inicio', descripcion: 'Busca, mira y envía material', vistas: [['inicio', 'Inicio']] },
+    { id: 'formacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción, tus certificados y tu ruta', propia: true, vistas: [['formacion', 'Mi formación']] },
+    { id: 'envios', nombre: 'Mis envíos', icono: 'derivar', descripcion: 'Lo que compartiste y a quién', vistas: [['envios', 'Mis envíos']] },
+    { id: 'porrevisar', nombre: 'Por revisar', icono: 'escudo', descripcion: 'Videos que esperan revisión', vistas: [['porrevisar', 'Por revisar']] },
     { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['catalogo', 'Catálogo'], ['clasificacion', 'Clasificación'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
   ];
+  // Pantallas que no están en el menú: se abren desde otra y el menú marca a la que pertenecen.
+  var FUERA_MENU = { video: 'inicio', queenvio: 'inicio', formplat: 'formacion' };
+  // Los links de antes de la fase 2 abren la pantalla nueva que los reemplaza.
+  var ANTES = { clientes: 'inicio', interno: 'inicio', explorar: 'inicio', induccion: 'formacion', certificados: 'formacion' };
   // Las pantallas que eran del departamento: quien entra por un link viejo va al módulo nuevo.
   var AL_DEPTO = { hoyplat: 'inicio', reporteplat: 'inicio', midia: 'equipo', bandejaped: 'inicio', nuevopedido: 'inicio', mispedidos: 'inicio', tipospedido: 'ajustes',
     plataformas: 'migracion', checklist: 'migracion', cruce: 'migracion', capacitaciones: 'inicio', soporte: 'inicio',
@@ -175,7 +193,11 @@
   function pendRevision() { var r = datos_ && datos_.revision; return r ? (r.pendientes || 0) + (r.observadas || 0) : 0; }
   function vistaVisible(llave) { if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
   function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
-  function areaDe(v) { for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i]; return AREAS.filter(function (a) { return a.id === 'material'; })[0]; }
+  function areaDe(v) {
+    if (FUERA_MENU[v]) v = FUERA_MENU[v];
+    for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i];
+    return AREAS[0];
+  }
   // La última vista abierta de cada área: volver a una pestaña deja la vista como estaba.
   var ultimaDe_ = {};
 
@@ -214,15 +236,21 @@
     // la página solo dice dónde estás: «Plataformas · Clientes» y el nombre de la pantalla.
     var modulo = 'Biblioteca';
     var vs = vistasDe(area);
-    var nombre = vs.length > 1 ? (vs.filter(function (x) { return x[0] === vista_; })[0] || [0, v.titulo])[1] : area.nombre;
+    var nombre = FUERA_MENU[vista_] ? v.titulo : vs.length > 1 ? (vs.filter(function (x) { return x[0] === vista_; })[0] || [0, v.titulo])[1] : area.nombre;
     var migas = modulo + (vs.length > 1 && area.nombre !== modulo ? ' · ' + area.nombre : '');
+    // Fase 2: la página de un video lleva solo la ruta (el título va bajo el video) y el Inicio, en
+    // vez de un subtítulo fijo, dice cuánto llevas.
+    if (vista_ === 'video') return cabeceraVideo(acciones);
+    if (vista_ === 'inicio') return '<header class="sx2-cabecera bb2-cab sx2-entra"><div class="sx2-cabecera__txt"><h1>Biblioteca</h1>' + (datos_ ? resumenInicio() : '') + '</div>' +
+      '<div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
+    if (FUERA_MENU[vista_]) migas = '<button type="button" class="js-bb-ir" data-vista="' + FUERA_MENU[vista_] + '">' + modulo + ' · ' + U.esc(areaDe(vista_).nombre) + '</button>';
+    else migas = U.esc(migas);
     // Plantilla 3.0 (2026-12-09): una pantalla puede dar su propia frase de cabecera (Hoy: «Hoy: 4
     // pedidos atrasados…»); entonces la cabecera va en franja petróleo.
     var propia = esPlat(vista_) && modPlat(vista_) && modPlat(vista_).titulo ? modPlat(vista_).titulo(vista_, datPlat(vista_)) : null;
-    if (!propia && (vista_ === 'clientes' || vista_ === 'interno') && datos_ && activos().length) { propia = tituloMaterial(); acciones = cambioMaterial() + acciones; }
-    if (propia) return '<header class="sx2-cabecera p4-heroe sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas + ' · ' + nombre) + '</span><h1>' + U.esc(propia.titulo) + '</h1>' +
+    if (propia) return '<header class="sx2-cabecera p4-heroe sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + migas + ' · ' + U.esc(nombre) + '</span><h1>' + U.esc(propia.titulo) + '</h1>' +
       '<span class="bb3-sub">' + U.esc(propia.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
-    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + U.esc(migas) + '</span><h1>' + U.esc(nombre) + '</h1>' +
+    return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + migas + '</span><h1>' + U.esc(nombre) + '</h1>' +
       '<span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
   }
   // Rapidez (2026-12-02): el servidor está lejos (~0,3 s por viaje). Cambiar de vista ya
@@ -230,7 +258,7 @@
   // servidor lo que falta o lo que tiene más de un rato. «Actualizar» y cualquier
   // cambio (guardar, importar, permisos) sí traen todo de nuevo (cargar).
   var datosEn_ = 0, extraEn_ = {};
-  var EXTRA = { clasificacion: ['getClasificacionBiblioteca', {}], porrevisar: ['getRevisionesBiblioteca', {}], revisores: ['getRevisoresBiblioteca', {}], avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
+  var EXTRA = { formacion: ['getMiRutaDepto', {}], clasificacion: ['getClasificacionBiblioteca', {}], porrevisar: ['getRevisionesBiblioteca', {}], revisores: ['getRevisoresBiblioteca', {}], avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
     certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}],
     plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}],
     capacitaciones: ['getCapacitacionesPlataformas', {}], soporte: ['getSoportePlataformas', {}],
@@ -240,7 +268,8 @@
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
-    if (v === 'clasificacion') { clas_ = d; clasEdit_ = {}; }
+    if (v === 'formacion') form3_ = d;
+    else if (v === 'clasificacion') { clas_ = d; clasEdit_ = {}; }
     else if (v === 'porrevisar') rev_ = d; else if (v === 'revisores') { revisores_ = d; revEdit_ = null; }
     else if (v === 'avance') avance_ = d; else if (v === 'envios') misEnvios_ = d; else if (v === 'permisos') permisos_ = d;
     else if (v === 'certificados') misCerts_ = d; else if (v === 'evaluaciones') resultados_ = d;
@@ -261,14 +290,14 @@
     PEDIDOS.forEach(function (v) { extraEn_[v] = Date.now(); });
     if (window.SigsoPlatPedidos && JSON.stringify(SigsoPlatPedidos.pendientes(ped_)) !== antes) registrarArbol();
   }
-  function tieneExtra(v) { return esPlat(v) ? !!datPlat(v) : v === 'clasificacion' ? !!clas_ : v === 'porrevisar' ? !!rev_ : v === 'revisores' ? !!revisores_ : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
+  function tieneExtra(v) { return esPlat(v) ? !!datPlat(v) : v === 'formacion' ? !!form3_ : v === 'clasificacion' ? !!clas_ : v === 'porrevisar' ? !!rev_ : v === 'revisores' ? !!revisores_ : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
   function mostrarVista() {
     if (!datos_ || !document.getElementById('biblioteca-v2')) { cargar(false); return; }
     pintar(true);
     window.scrollTo(0, 0);
     var v = vista_, t = turno_;
     var viejo = Date.now() - datosEn_ > 120000;
-    var faltaExtra = EXTRA[v] && (!tieneExtra(v) || Date.now() - (extraEn_[v] || 0) > 60000);
+    var faltaExtra = EXTRA[v] && !(v === 'formacion' && !vePlat()) && (!tieneExtra(v) || Date.now() - (extraEn_[v] || 0) > 60000);
     if (!viejo && !faltaExtra) return;
     var pedidos = [viejo ? api('getBiblioteca', {}) : null, faltaExtra ? api(EXTRA[v][0], EXTRA[v][1]) : null];
     Promise.all(pedidos).then(function (r) {
@@ -292,6 +321,7 @@
     if (vista_ === 'certificados') pedidos.push(api('getMisCertificadosBiblioteca', {}));
     if (vista_ === 'evaluaciones') pedidos.push(api('getResultadosEvaluacionesBiblioteca', {}));
     if (vista_ === 'clasificacion') pedidos.push(api('getClasificacionBiblioteca', {}));
+    if (vista_ === 'formacion' && (!datos_ || vePlat())) pedidos.push(api('getMiRutaDepto', {}));
     if (esPlat(vista_)) pedidos.push(api(EXTRA[vista_][0], {}));
     Promise.all(pedidos).then(function (r) {
       if (t !== turno_) return;
@@ -304,10 +334,10 @@
       datos_ = r[0].data;
       datosEn_ = Date.now();
       if (antes !== admin() + '|' + vePlat() + '|' + veRevision() + '|' + pendRevision()) registrarArbol();
-      if (SOLO_ADMIN.indexOf(vista_) !== -1 && !admin()) vista_ = 'clientes';
-      if (vista_ === 'porrevisar' && !veRevision()) vista_ = 'clientes';
-      if (soloEquipo(vista_) && !vePlat()) { vista_ = 'clientes'; r.length = 1; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_); }
-      // 19-12-2026: todos parten en «Para clientes»; el día del departamento está en su módulo.
+      if (SOLO_ADMIN.indexOf(vista_) !== -1 && !admin()) vista_ = 'inicio';
+      if (vista_ === 'porrevisar' && !veRevision()) vista_ = 'inicio';
+      if (soloEquipo(vista_) && !vePlat()) { vista_ = 'inicio'; r.length = 1; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_); }
+      // Fase 2: todos parten en el Inicio; el día del departamento está en su módulo.
       porDefecto_ = false;
       if (r[1]) guardarExtra(vista_, r[1]);
       pintar(!!silencioso);
@@ -317,25 +347,27 @@
     var c = contenedor();
     if (!c || !datos_) return;
     var y = window.scrollY;
-    var cuerpo = esPlat(vista_) ? (modPlat(vista_) ? modPlat(vista_).html(vista_, datPlat(vista_)) : '') : vista_ === 'certificados' ? vistaCertificados() : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
-      vista_ === 'induccion' ? vistaInduccion() : vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'clasificacion' ? vistaClasificacion() : vista_ === 'avance' ? vistaAvance() : vista_ === 'porrevisar' ? vistaPorRevisar() : vista_ === 'revisores' ? vistaRevisores() : (ambito_ = vista_ === 'interno' ? 'interno' : 'clientes', vistaExplorar());
-    c.innerHTML = '<div class="sx2-pagina bb">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
+    // El mismo video ya en pantalla: se repinta lo de alrededor sin tocar el reproductor (que
+    // volvería a partir) ni lo que la persona escribió en «Enviar al cliente».
+    if (vista_ === 'video' && repintarVideo()) return;
+    var cuerpo = esPlat(vista_) ? (modPlat(vista_) ? modPlat(vista_).html(vista_, datPlat(vista_)) : '') : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
+      vista_ === 'video' ? vistaVideo() : vista_ === 'formacion' ? vistaFormacion() :
+      vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'clasificacion' ? vistaClasificacion() : vista_ === 'avance' ? vistaAvance() : vista_ === 'porrevisar' ? vistaPorRevisar() : vista_ === 'revisores' ? vistaRevisores() : vistaInicio();
+    c.innerHTML = '<div class="sx2-pagina bb' + (vista_ === 'video' ? ' bb-vp-pagina' : '') + '">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
     if (silencioso) { c.querySelectorAll('.sx2-entra').forEach(function (el) { el.style.animation = 'none'; }); window.scrollTo(0, y); }
     U.animar(c);
+    if (vista_ === 'video') empezarVideo();
     if (pendiente_ && (!esPlat(vista_) || datPlat(vista_))) revisarPendiente();
   }
 
   // --- Piezas ---------------------------------------------------------------------------
-  // Orden (2026-12-08): el material se separa en dos lugares que no se mezclan:
-  //   clientes  lo que se puede enviar (comerciales, tutoriales, preguntas frecuentes, cursos);
-  //   interno   lo que es solo para el equipo (procesos internos y reels de redes, que publica Marketing).
-  // Dentro de cada uno: por plataforma (empresa) y, en cada plataforma, por grupo.
+  // Fase 2 (20-12): todo el material está en el Inicio, en estantes: uno por marca con lo que se
+  // envía a clientes, uno de procesos internos y uno de redes sociales (ver estantes()).
   var NOMBRE_EMPRESA = { 'GDE': 'GDE', 'RLD': 'RLD · Gestión Integral', 'HomePymes Digital': 'HomePymes Digital', 'AyB': 'AyB Servicios Agrícolas', 'Vida de Contratistas': 'Vida de Contratistas', 'Interno': 'Procesos internos' };
   var GRUPO_POR_TIPO = { comercial: 'Videos comerciales', capacitacion: 'Tutoriales y capacitación', soporte: 'Cápsulas (videos cortos)', curso: 'Cursos web', redes: 'Reels para redes sociales', interno: 'Procesos internos' };
   // Orden de los grupos dentro de una plataforma: lo que más se usa primero.
   var ORDEN_TIPO = ['comercial', 'capacitacion', 'soporte', 'curso', 'interno', 'redes'];
   var ICO_PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.52.85l10.4-6.5a1 1 0 0 0 0-1.7L9.52 4.65A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>';
-  var ambito_ = 'clientes', filtroInd_ = '';
   // Color de cada marca (las clases de color ya existentes).
   var CLASE_MARCA = { gde: 'gde', gi: 'rld', hp: 'hp', ayb: 'ayb', vdc: 'com' };
   function claseM(m) { return CLASE_MARCA[m && m.marca] || 'int'; }
@@ -367,7 +399,6 @@
   }
 
   function esInterno(m) { return m.empresa === 'Interno' || m.estado === 'INTERNO' || m.tipo === 'interno' || m.tipo === 'redes'; }
-  function deAmbito(a) { return activos().filter(function (m) { return a === 'interno' ? esInterno(m) : !esInterno(m); }); }
   // Grupo del material: el de la planilla, salvo los que solo repiten la empresa; si no hay, el de su tipo.
   function grupoDe(m) {
     var g = String(m.grupo || '').trim();
@@ -380,260 +411,441 @@
     if (m && m.marca && CLASE_MARCA[m.marca]) return '<span class="bb-marca bb-marca--' + CLASE_MARCA[m.marca] + '">' + U.esc(m.marca_nombre || m.marca) + '</span>';
     return '<span class="bb-marca bb-marca--' + (COLOR_EMPRESA[m.empresa] || 'int') + '">' + U.esc(m.empresa) + '</span>';
   }
-  function tarjeta(m, i) {
-    var est = ESTADO[m.estado] || ESTADO.VIGENTE;
-    var sinLink = !m.link;
-    var elegido = sel_.indexOf(m.material_id) !== -1;
-    var exclusivo = /exclusivo/i.test(m.grupo || '');
-    return '<article class="bb-tarjeta bb-c--' + claseM(m) + (m.visto ? ' bb-tarjeta--vista' : '') + (elegido ? ' bb-tarjeta--elegida' : '') + '" style="--i:' + Math.min((i || 0) + 2, 8) + '" data-bb="' + U.esc(m.material_id) + '">' +
-      '<button type="button" class="bb-tarjeta__portada js-bb-ver" title="Ver ' + U.esc(m.titulo) + '"' + (sinLink ? ' disabled' : '') + '>' +
-        portada(m) +
-        (m.link_whatsapp ? '<span class="bb-tarjeta__wsp" title="Tiene versión liviana para WhatsApp">' + U.ico('comentario', 12) + ' WhatsApp</span>' : '') +
-        '<span class="bb-tarjeta__play">' + (sinLink ? U.ico('candado', 22) : ICO_PLAY) + '</span>' +
-        (m.duracion ? '<span class="bb-tarjeta__dur">' + U.esc(m.duracion) + '</span>' : '') +
-        (m.visto && !m.version_nueva ? '<span class="bb-tarjeta__visto">' + U.ico('check', 12) + ' Visto</span>'
-          : m.version_nueva ? '<span class="bb-tarjeta__visto bb-tarjeta__visto--falta">' + U.ico('destello', 12) + ' Versión nueva</span>'
-          : m.nivel === 'VISTO' ? '<span class="bb-tarjeta__visto bb-tarjeta__visto--falta">Falta confirmar</span>' : '') +
-      '</button>' +
-      '<div class="bb-tarjeta__cuerpo">' +
-        '<div class="bb-tarjeta__chips">' +
-          (m.parte_de ? '<span class="bb-chip bb-chip--cap" title="Video corto cortado de ' + U.esc(m.parte_de) + '">' + U.ico('rayo', 11) + ' Cápsula · de ' + U.esc(m.parte_de) + '</span>'
-            : (m.uso_nombre ? '<span class="bb-chip">' + U.esc(m.uso_nombre) + '</span>' : '') +
-              (capsulasDe(m).length ? '<span class="bb-chip bb-chip--fam">+' + capsulasDe(m).length + ' cápsulas</span>' : '')) +
-          (m.rubro_nombre ? '<span class="bb-chip">' + U.esc(m.rubro_nombre) + '</span>' : '') +
-          (m.version > 1 ? '<span class="bb-chip bb-chip--ver" title="Tiene ' + m.version + ' versiones; esta es la más actualizada">v' + m.version + '</span>' : '') +
-          (exclusivo ? '<span class="bb-chip bb-chip--excl">' + U.esc(m.grupo) + '</span>' : '') +
-          (m.en_revision ? U.badge(m.en_revision === 'OBSERVADO' ? 'Observado' : 'En revisión', m.en_revision === 'OBSERVADO' ? 'critico' : 'alerta') : '') +
-          (m.version_en_revision ? U.badge('Versión ' + m.version_en_revision.numero + ' en revisión', 'alerta') : '') +
-          (m.estado !== 'VIGENTE' && m.estado !== 'INTERNO' ? U.badge(est[0], est[1]) : '') + (m.reciente && !m.en_revision ? U.badge('Nuevo', 'alerta') : '') +
-          (m.obligatorio ? U.badge('Inducción', 'info') : '') +
-          (m.evaluacion ? (m.evaluacion.aprobada ? U.badge('Certificado', 'ok') : U.badge('Con evaluación', 'info')) : '') + '</div>' +
-        '<h3 class="bb-tarjeta__titulo">' + U.esc(m.titulo) + '</h3>' +
-        (m.para_quien_nombre || m.publico ? '<p class="bb-tarjeta__para">Para ' + U.esc(m.para_quien_nombre ? m.para_quien_nombre.charAt(0).toLowerCase() + m.para_quien_nombre.slice(1) : m.publico) + '</p>' : '') +
-        (m.resumen ? '<p class="bb-tarjeta__resumen">' + U.esc(m.resumen) + '</p>' : '') +
-        (m.envios_equipo >= 3 ? '<span class="bb-popular" title="Envíos del equipo en los últimos 90 días">' + U.ico('tendencia', 12) + ' ' + m.envios_equipo + ' envíos del equipo</span>' : '') +
-      '</div>' +
-      '<div class="bb-tarjeta__pie">' +
-        '<button type="button" class="bb-tarjeta__vervideo js-bb-ver"' + (sinLink ? ' disabled' : '') + '>' + ICO_PLAY + ' Ver video</button>' +
-        (m.se_comparte
-          ? U.boton({ soloIcono: true, icono: 'comentario', titulo: 'Enviar por WhatsApp', clase: 'js-bb-wsp' }) +
-            U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar link', variante: 'fantasma', clase: 'js-bb-copiar' }) +
-            '<label class="bb-tarjeta__sel" title="Seleccionar para enviar junto con otros"><input type="checkbox" class="js-bb-sel"' + (elegido ? ' checked' : '') + ' aria-label="Seleccionar ' + U.esc(m.titulo) + '" /></label>'
-          : '<span class="bb-tarjeta__nota" title="' + U.esc(sinLink ? 'Todavía sin link: pídelo a Marketing.' : 'Uso interno: no se envía a clientes.') + '">' + U.ico('candado', 13) + (sinLink ? ' Sin link' : ' Solo interno') + '</span>') +
-      '</div></article>';
+  // --- Inicio (fase 2, 20-12) ------------------------------------------------------------------
+  // Una sola entrada para todo el material: arriba el buscador y los tres filtros en una fila;
+  // abajo estantes que se recorren de lado (lo que dejaste a medias, tu inducción, lo nuevo, lo más
+  // enviado, una marca por estante, lo interno y lo de redes). Al buscar, filtrar o abrir «Ver los
+  // N», los estantes dan paso a una grilla con todo lo que calza.
+  function minus(s) { s = String(s || ''); return s.charAt(0).toLowerCase() + s.slice(1); }
+  function unico(lista) { return lista.filter(function (x, i) { return x && lista.indexOf(x) === i; }); }
+  // Duración en segundos («2:42», «1:02:03», «45 s», «3 min»), para «Menos de 2 min».
+  function segDe(m) {
+    var s = String((m && m.duracion) || '').trim().toLowerCase(), r;
+    if ((r = /^(\d+):(\d{1,2}):(\d{2})$/.exec(s))) return +r[1] * 3600 + +r[2] * 60 + +r[3];
+    if ((r = /^(\d+):(\d{2})$/.exec(s))) return +r[1] * 60 + +r[2];
+    var min = /(\d+)\s*min/.exec(s), seg = /(\d+)\s*s(?:eg)?\b/.exec(s);
+    return (min ? +min[1] * 60 : 0) + (seg ? +seg[1] : 0);
   }
-  function filtrados(a) {
-    var q = busca_.trim().toLowerCase();
-    return deAmbito(a || ambito_).filter(function (m) {
+  function esCorto(m) { var s = segDe(m); return s > 0 && s < 120; }
+  // Orden de todo el material: marca (la lista cerrada), tipo (lo comercial primero) y código.
+  function ordenMaterial(a, b) {
+    var mk = listaClasif('marcas').map(function (x) { return x[0]; });
+    var ma = mk.indexOf(a.marca), mb = mk.indexOf(b.marca);
+    if (ma !== mb) return (ma === -1 ? 99 : ma) - (mb === -1 ? 99 : mb);
+    var ta = ORDEN_TIPO.indexOf(a.tipo), tb = ORDEN_TIPO.indexOf(b.tipo);
+    if (ta !== tb) return (ta === -1 ? 99 : ta) - (tb === -1 ? 99 : tb);
+    return numCodigo(a, b);
+  }
+  function esRedes(m) { return m.uso === 'redes' || m.tipo === 'redes'; }
+  function esDeCliente(m) { return !esRedes(m) && m.uso !== 'interno' && !esInterno(m); }
+  // Los estantes del Inicio, en orden. Un estante vacío no se muestra.
+  function estantes() {
+    var todos = activos().slice().sort(ordenMaterial), e = [];
+    var siguiendo = todos.filter(function (m) { return m.link && cuentaEnContador(m) && m.nivel !== 'CONFIRMADO' && (m.nivel === 'VISTO' || (m.segundos || 0) > 0); })
+      .sort(function (a, b) { return (b.nivel === 'VISTO') - (a.nivel === 'VISTO') || (b.segundos || 0) - (a.segundos || 0); });
+    if (siguiendo.length) e.push({ id: 'seguir', titulo: 'Sigue viendo', sub: 'Los empezaste y falta que confirmes que los viste', lista: siguiendo });
+    var ind = todos.filter(function (m) { return m.obligatorio && !m.visto; });
+    if (ind.length) e.push({ id: 'induccion', titulo: 'Tu inducción', sub: 'Obligatorio para todo el equipo', lista: ind, ir: 'formacion' });
+    var nuevos = todos.filter(function (m) { return m.reciente || m.version_nueva; });
+    if (nuevos.length) e.push({ id: 'nuevos', titulo: 'Nuevos para ti', sub: 'Recién agregados o con versión nueva', lista: nuevos });
+    var enviados = todos.filter(function (m) { return m.se_comparte && m.envios_equipo > 0; }).sort(function (a, b) { return b.envios_equipo - a.envios_equipo; });
+    if (enviados.length >= 3) e.push({ id: 'enviados', titulo: 'Lo más enviado', sub: 'Lo que más comparte el equipo (90 días)', lista: enviados.slice(0, 12) });
+    var conocidas = listaClasif('marcas').map(function (x) { return x[0]; });
+    listaClasif('marcas').forEach(function (mk) {
+      var l = todos.filter(function (m) { return m.marca === mk[0] && esDeCliente(m); });
+      if (l.length) e.push({ id: 'marca:' + mk[0], titulo: mk[1], lista: l, clase: CLASE_MARCA[mk[0]] });
+    });
+    var otros = todos.filter(function (m) { return esDeCliente(m) && conocidas.indexOf(m.marca) === -1; });
+    if (otros.length) e.push({ id: 'otros', titulo: 'Otros', lista: otros });
+    var internos = todos.filter(function (m) { return !esDeCliente(m) && !esRedes(m); });
+    if (internos.length) e.push({ id: 'interno', titulo: 'Procesos internos', sub: 'Solo para el equipo: no se envían a clientes', lista: internos });
+    var redes = todos.filter(esRedes);
+    if (redes.length) e.push({ id: 'redes', titulo: 'Redes sociales', sub: 'Los publica Marketing', lista: redes });
+    return e;
+  }
+  // Sobre la portada van solo dos marcas: la de la empresa (en la portada) y un estado.
+  function estadoTarjeta(m) {
+    if (m.en_revision) return [m.en_revision === 'OBSERVADO' ? 'Observado' : 'En revisión', 'alerta'];
+    if (m.version_nueva) return ['Versión nueva', 'nuevo'];
+    if (m.obligatorio && !m.visto) return ['Obligatorio', 'info'];
+    if (m.reciente) return ['Nuevo', 'nuevo'];
+    if (m.version > 1) return ['v' + m.version, 'neutro'];
+    return null;
+  }
+  // Cuánto viste (la barra fina bajo la portada): 100 cuando quedó la constancia.
+  function avanceDe(m) {
+    if (m.nivel === 'CONFIRMADO' && !m.version_nueva) return 100;
+    return Math.min(99, Math.round(100 * (m.segundos || 0) / (m.umbral || 60)));
+  }
+  function paraQuien(m) { var p = m.para_quien_nombre || m.publico || ''; return p ? 'Para ' + minus(p) : (m.uso_nombre || ''); }
+  function linkVideo(m) { return '#/biblioteca/' + encodeURIComponent('video:' + m.codigo); }
+  // La tarjeta: toda ella abre el video. Enviar, copiar y elegir aparecen al pasar el mouse.
+  function tarjeta2(m) {
+    var est = estadoTarjeta(m), av = avanceDe(m), elegido = sel_.indexOf(m.material_id) !== -1;
+    return '<article class="bb2-card bb-c--' + claseM(m) + (elegido ? ' es-elegida' : '') + (m.se_comparte ? '' : ' es-interna') + '" role="listitem" data-bb="' + U.esc(m.material_id) + '">' +
+      '<a class="bb2-card__abrir js-bb-ver" href="' + linkVideo(m) + '">' +
+        '<span class="bb2-card__portada">' + portada(m) +
+          (est ? '<span class="bb2-card__estado bb2-card__estado--' + est[1] + '">' + U.esc(est[0]) + '</span>' : '') +
+          (m.duracion ? '<span class="bb2-card__dur">' + U.esc(m.duracion) + '</span>' : '') +
+          (av ? '<span class="bb2-card__avance' + (av === 100 ? ' es-visto' : '') + '" aria-hidden="true"><i style="width:' + av + '%"></i></span>' : '') +
+        '</span>' +
+        '<span class="bb2-card__titulo">' + U.esc(m.titulo) + '</span>' +
+        '<span class="bb2-card__para">' + (av === 100 ? '<span class="bb2-card__visto">' + U.ico('check', 12) + ' Visto</span>' : '') + U.esc(paraQuien(m)) + '</span>' +
+      '</a>' +
+      (m.se_comparte ? '<div class="bb2-card__acc">' +
+        U.boton({ soloIcono: true, icono: 'comentario', titulo: 'Enviar por WhatsApp', sm: true, clase: 'js-bb-wsp' }) +
+        U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar link', sm: true, clase: 'js-bb-copiar' }) +
+        '<label class="bb2-card__sel" title="Elegir para enviar junto con otros"><input type="checkbox" class="js-bb-sel"' + (elegido ? ' checked' : '') + ' aria-label="' + U.esc('Elegir ' + m.titulo) + '" /></label></div>' : '') +
+      '</article>';
+  }
+  function estanteHtml(e, i) {
+    var n = e.lista.length;
+    var mas = e.ir ? '<button type="button" class="sx2-enlace js-bb-ir" data-vista="' + e.ir + '">Ver en Mi formación' + U.ico('derecha', 14) + '</button>'
+      : n > 4 ? '<button type="button" class="sx2-enlace js-bb-estante" data-id="' + U.esc(e.id) + '">Ver los ' + n + U.ico('derecha', 14) + '</button>' : '';
+    var flechas = n > 4 ? '<span class="bb2-flechas">' + U.boton({ soloIcono: true, icono: 'izquierda', titulo: 'Anteriores', sm: true, variante: 'fantasma', clase: 'js-bb-desliza', datos: { dir: -1 } }) +
+      U.boton({ soloIcono: true, icono: 'derecha', titulo: 'Siguientes', sm: true, variante: 'fantasma', clase: 'js-bb-desliza', datos: { dir: 1 } }) + '</span>' : '';
+    return '<section class="bb2-estante sx2-entra' + (e.clase ? ' bb-c--' + e.clase + ' bb2-estante--marca' : '') + '" style="--i:' + Math.min(i + 2, 9) + '" aria-label="' + U.esc(e.titulo) + '">' +
+      '<header class="bb2-estante__cab"><div class="bb2-estante__tit"><h2>' + U.esc(e.titulo) + '<span class="bb2-n">' + n + '</span></h2>' +
+        (e.sub ? '<span class="bb2-estante__sub">' + U.esc(e.sub) + '</span>' : '') + '</div>' +
+        '<div class="bb2-estante__acc">' + mas + flechas + '</div></header>' +
+      '<div class="bb2-estante__fila" role="list">' + e.lista.slice(0, 16).map(tarjeta2).join('') + '</div></section>';
+  }
+  function hayFiltros2() { return !!(filtroMarca_ || filtroUso_ || filtroQuien_ || corto_ || busca_.trim()); }
+  function enGrilla() { return hayFiltros2() || !!verTodo_; }
+  function estanteAbierto() { return verTodo_ ? estantes().filter(function (e) { return e.id === verTodo_; })[0] || null : null; }
+  // Lo que calza con la búsqueda y los filtros (dentro del estante abierto, si hay uno).
+  function filtrados2() {
+    var q = normal(busca_.trim()), e = estanteAbierto();
+    return (e ? e.lista : activos().slice().sort(ordenMaterial)).filter(function (m) {
       if (filtroMarca_ && m.marca !== filtroMarca_) return false;
       if (filtroUso_ && m.uso !== filtroUso_) return false;
       if (filtroQuien_ && m.para_quien !== filtroQuien_) return false;
+      if (corto_ && !esCorto(m)) return false;
       if (!q) return true;
-      return (m.codigo + ' ' + m.titulo + ' ' + m.publico + ' ' + m.cuando + ' ' + (m.marca_nombre || m.empresa) + ' ' + (m.uso_nombre || '') + ' ' + (m.para_quien_nombre || '') + ' ' + (m.rubro_nombre || '') + ' ' + (m.grupo || '') + ' ' + (m.enviar_a || '') + ' ' + (m.resumen || '')).toLowerCase().indexOf(q) !== -1;
+      return normal([m.codigo, m.titulo, m.publico, m.cuando, m.marca_nombre || m.empresa, m.uso_nombre, m.para_quien_nombre, m.rubro_nombre, m.grupo,
+        m.enviar_a, m.resumen, (m.claves || []).join(' ')].join(' ')).indexOf(q) !== -1;
     });
   }
-  function unico(lista) { return lista.filter(function (x, i) { return x && lista.indexOf(x) === i; }); }
-
-  // --- Vistas ---------------------------------------------------------------------------
-  // Resultados: por plataforma y, dentro, por grupo. Se repinta sola al buscar (sin perder el foco).
-  // Una cápsula en la lista de su familia: miniatura, pregunta, duración y envío rápido.
-  function filaCapsula(c) {
-    var elegido = sel_.indexOf(c.material_id) !== -1;
-    return '<li class="bb-capsula' + (c.visto ? ' bb-capsula--vista' : '') + (elegido ? ' bb-capsula--elegida' : '') + '" data-bb="' + U.esc(c.material_id) + '">' +
-      '<button type="button" class="bb-capsula__mini js-bb-ver" title="Ver ' + U.esc(c.titulo) + '"' + (c.link ? '' : ' disabled') + '>' +
-        '<span class="bb-capsula__fondo" aria-hidden="true">' + U.esc(tituloCorto(c.titulo)) + '</span>' +
-        '<span class="bb-capsula__play">' + ICO_PLAY + '</span>' + (c.duracion ? '<span class="bb-capsula__dur">' + U.esc(c.duracion) + '</span>' : '') + '</button>' +
-      '<button type="button" class="bb-capsula__txt js-bb-ver"><span class="bb-capsula__cod">' + U.esc(c.codigo) + (c.visto ? ' · ' + U.ico('check', 11) + ' visto' : '') + '</span>' +
-        '<strong>' + U.esc(c.titulo) + '</strong></button>' +
-      (c.se_comparte ? '<span class="bb-capsula__acc">' +
-        U.boton({ soloIcono: true, icono: 'comentario', titulo: 'Enviar esta cápsula por WhatsApp', sm: true, clase: 'js-bb-wsp' }) +
-        U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar link de esta cápsula', sm: true, variante: 'fantasma', clase: 'js-bb-copiar' }) +
-        '<label class="bb-capsula__sel" title="Seleccionar para enviar junto con otras"><input type="checkbox" class="js-bb-sel"' + (elegido ? ' checked' : '') + ' aria-label="Seleccionar ' + U.esc(c.titulo) + '" /></label></span>' : '') +
-      '</li>';
-  }
-  // Familia: el video completo (si pasa los filtros) y debajo sus cápsulas visibles.
-  function familia(p, visibles) {
-    var caps = capsulasDe(p).filter(function (c) { return visibles.indexOf(c) !== -1; });
-    var total = capsulasDe(p).length;
-    var conCompleto = visibles.indexOf(p) !== -1;
-    return '<article class="bb-familia bb-c--' + claseM(p) + (conCompleto ? '' : ' bb-familia--solo') + '">' +
-      (conCompleto ? '<div class="bb-familia__completo"><span class="bb-familia__etq">' + U.ico('libro', 13) + ' Video completo</span>' + tarjeta(p, 0) + '</div>' : '') +
-      '<div class="bb-familia__caps">' +
-        '<div class="bb-familia__cab"><span class="bb-familia__etq">' + U.ico('rayo', 13) + ' Cápsulas de este video</span>' +
-          '<span class="bb-familia__n">' + (caps.length === total ? total : caps.length + ' de ' + total) + '</span></div>' +
-        (conCompleto ? '' : '<button type="button" class="bb-familia__origen js-bb-vercod" data-codigo="' + U.esc(p.codigo) + '">' + U.ico('libro', 14) + '<span>Del video completo <b>' + U.esc(p.codigo) + '</b> · ' + U.esc(p.titulo) + '</span>' + U.ico('derecha', 14) + '</button>') +
-        (caps.length ? '<ol class="bb-capsulas">' + caps.map(filaCapsula).join('') + '</ol>'
-          : '<p class="sx2-tenue" style="margin:0">Ninguna cápsula de este video coincide con la búsqueda.</p>') +
-      '</div></article>';
-  }
-  function resultadosHtml() {
-    var lista = filtrados();
-    if (!lista.length) return U.card({ cuerpo: U.vacio({ icono: 'lupa', titulo: 'Nada coincide', texto: 'Prueba con otra palabra o limpia los filtros.',
-      accion: U.boton({ texto: 'Limpiar filtros', icono: 'equis', clase: 'js-bb-limpiar' }) }) });
-    // Fase 1 (20-12): una sección por marca, en el orden de la lista cerrada.
-    var marcas = listaClasif('marcas').filter(function (mk) { return lista.some(function (m) { return m.marca === mk[0]; }); });
-    return marcas.map(function (mk) {
-      var e = mk[0];
-      var todosEsta = lista.filter(function (m) { return m.marca === e; });
-      // Familias: el video completo con sus cápsulas. Lo que entra en una familia no se repite abajo.
-      var padres = unico(todosEsta.map(function (m) {
-        if (m.parte_de && porCodigo(m.parte_de) && activos().indexOf(porCodigo(m.parte_de)) !== -1) return m.parte_de;
-        return capsulasDe(m).length ? m.codigo : '';
-      })).map(porCodigo).sort(numCodigo);
-      var enFamilia = function (m) { return padres.some(function (p) { return p.codigo === m.codigo || p.codigo === m.parte_de; }); };
-      var deEsta = todosEsta.filter(function (m) { return !enFamilia(m); });
-      var grupos = unico(ORDEN_TIPO.reduce(function (acc, t) {
-        return acc.concat(deEsta.filter(function (m) { return m.tipo === t; }).map(grupoDe));
-      }, []).concat(deEsta.map(grupoDe)));
-      return '<section class="bb-plataforma bb-c--' + (CLASE_MARCA[e] || 'int') + '">' +
-        '<header class="bb-plataforma__cab"><span class="bb-plataforma__barra"></span><h2>' + U.esc(mk[1]) + '</h2>' +
-          '<span class="bb-plataforma__n">' + todosEsta.length + (todosEsta.length === 1 ? ' video' : ' videos') + '</span></header>' +
-        (padres.length ? '<div class="bb-seccion"><h3 class="bb-seccion__titulo">Videos completos y sus cápsulas<span>' + padres.length + '</span></h3>' +
-          '<p class="bb-seccion__ayuda">' + U.ico('rayo', 14) + ' El video completo sirve para capacitar. Si el cliente pregunta algo puntual, envíale solo la <strong>cápsula</strong> de esa pregunta.</p>' +
-          padres.map(function (p) { return familia(p, todosEsta); }).join('') + '</div>' : '') +
-        grupos.map(function (g) {
-          var deGrupo = deEsta.filter(function (m) { return grupoDe(m) === g; });
-          return '<div class="bb-seccion"><h3 class="bb-seccion__titulo">' + U.esc(g) + '<span>' + deGrupo.length + '</span></h3>' +
-            '<div class="bb-rejilla">' + deGrupo.map(tarjeta).join('') + '</div></div>';
-        }).join('') + '</section>';
-    }).join('');
-  }
-  function contadorTexto() { var n = filtrados().length; return n + (n === 1 ? ' video' : ' videos'); }
-  function hayFiltros() { return !!(filtroMarca_ || filtroUso_ || filtroQuien_ || busca_.trim()); }
-  function repintarResultados() {
-    var r = document.getElementById('bb-resultados');
-    if (!r) { pintar(true); return; }
-    r.innerHTML = resultadosHtml();
-    var n = document.getElementById('bb-contador'); if (n) n.textContent = contadorTexto();
-    var x = document.querySelector('#biblioteca-v2 .js-bb-limpiar.bb-filtros__x'); if (x) x.hidden = !hayFiltros();
-  }
-  function selector(clase, etiqueta, todos, opciones, valor) {
-    return '<label class="bb-sel"><span class="sx2-oculto-visual">' + U.esc(etiqueta) + '</span><select class="' + clase + '" aria-label="' + U.esc(etiqueta) + '">' +
-      '<option value="">' + U.esc(todos) + '</option>' +
-      opciones.map(function (o) { return '<option value="' + U.esc(o[0]) + '"' + (o[0] === valor ? ' selected' : '') + '>' + U.esc(o[1]) + '</option>'; }).join('') + '</select></label>';
-  }
-  // --- Plantilla 3.0 (2026-12-09): Material ---------------------------------------------------
-  // La cabecera dice cuánto hay; debajo, tres tarjetas cuyas partes suman su total: qué hay
-  // (completos + cápsulas), por plataforma (cada barra filtra) y la inducción de quien mira.
-  function plural3(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
-  function tituloMaterial() {
-    var n = deAmbito(vista_).length;
-    return vista_ === 'interno'
-      ? { titulo: plural3(n, 'video solo para el equipo', 'videos solo para el equipo'), sub: 'Cómo trabajamos por dentro (y, para Marketing, los reels de redes). Nada de esto se envía a clientes.' }
-      : { titulo: plural3(n, 'video para enviar a clientes', 'videos para enviar a clientes'), sub: 'Ordenados por marca. Envía siempre el link de aquí: así el cliente ve la última versión.' };
-  }
-  function cambioMaterial() {
-    var b = function (v, ico, txt) {
-      return '<button type="button" role="tab" class="p4-cambio__op js-bb-ir' + (vista_ === v ? ' es-activo' : '') + '" aria-selected="' + (vista_ === v) + '" data-vista="' + v + '">' + U.ico(ico, 15) +
-        '<span>' + txt + '</span><b>' + deAmbito(v).length + '</b></button>';
-    };
-    return '<div class="p4-cambio" role="tablist" aria-label="Qué material ver">' + b('clientes', 'megafono', 'Para clientes') + b('interno', 'candado', 'Material interno') + '</div>';
-  }
-  // Una fila de chips por pregunta: solo las opciones que existen aquí, con su número.
-  function grupoChips(campo, etiqueta, todos, opciones, base, valor) {
-    var ops = opciones.map(function (o) { return { v: o[0], t: o[1], n: base.filter(function (m) { return m[campo] === o[0]; }).length }; }).filter(function (o) { return o.n; });
+  // Un filtro como una píldora con su lista: solo las opciones que existen, en una sola fila.
+  function pildora(campo, etiqueta, opciones, valor) {
+    var base = activos();
+    var ops = opciones.filter(function (o) { return base.some(function (m) { return m[campo] === o[0]; }); });
     if (ops.length < 2) return '';
-    var chip = function (v, t, n) {
-      var activo = valor === v;
-      return '<button type="button" class="bb-chipf js-bb-fc' + (activo ? ' es-activo' : '') + '" data-f="' + campo + '" data-v="' + U.esc(v) + '" aria-pressed="' + activo + '">' +
-        U.esc(t) + (n !== null ? ' <b>' + n + '</b>' : '') + '</button>';
-    };
-    return '<div class="bb-chips" role="group" aria-label="' + U.esc(etiqueta) + '"><span class="bb-chips__etq">' + U.esc(etiqueta) + '</span>' +
-      chip('', todos, null) + ops.map(function (o) { return chip(o.v, o.t, o.n); }).join('') + '</div>';
+    return '<label class="bb2-pill' + (valor ? ' es-activo' : '') + '"><span class="sx2-oculto-visual">' + U.esc(etiqueta) + '</span>' +
+      '<select class="js-bb-pill" data-f="' + campo + '"><option value="">' + U.esc(etiqueta) + '</option>' +
+      ops.map(function (o) { return '<option value="' + U.esc(o[0]) + '"' + (o[0] === valor ? ' selected' : '') + '>' + U.esc(o[1]) + '</option>'; }).join('') +
+      '</select>' + U.ico('abajo', 14) + '</label>';
   }
-  // Una línea en vez de cuatro tarjetas de números: cuántos hay, tu inducción y tus vistos.
-  function resumenCorto(a, base, ind) {
-    var cont = datos_.contador || {}, partes = [];
-    if (a === 'clientes' && ind.total) {
-      var faltan = ind.total - (ind.vistos || 0);
-      partes.push('<span>Inducción <b>' + (ind.vistos || 0) + ' de ' + ind.total + '</b>' + (faltan ? ' · <button type="button" class="sx2-enlace js-bb-ir" data-vista="induccion">seguir</button>' : ' · completa') + '</span>');
-    }
-    if (a === 'clientes' && cont.total) partes.push('<span>Videos vistos <b>' + cont.confirmados + ' de ' + cont.total + '</b>' + (cont.nuevos ? ' · ' + cont.nuevos + (cont.nuevos === 1 ? ' nuevo' : ' nuevos') + ' para ti' : '') + '</span>');
-    var wsp = base.filter(function (m) { return !!m.link_whatsapp; }).length;
-    if (a === 'clientes' && wsp) partes.push('<span>' + U.ico('comentario', 13) + ' ' + wsp + ' con versión para WhatsApp</span>');
-    if (a === 'interno') partes.push('<span>Nada de esto se envía a clientes.</span>');
-    return partes.length ? '<p class="bb-resumen sx2-entra">' + partes.join('<i aria-hidden="true">·</i>') + '</p>' : '';
+  function barraInicio() {
+    return '<div class="bb2-barra sx2-entra" style="--i:1">' +
+      '<label class="bb-buscar bb2-buscar">' + U.ico('lupa', 16) + '<span class="sx2-oculto-visual">Buscar</span>' +
+        '<input type="search" id="bb-busca" class="js-bb-busca" placeholder="Busca un tema, una pregunta del cliente o un código" value="' + U.esc(busca_) + '" autocomplete="off" /></label>' +
+      '<div class="bb2-barra__filtros" role="group" aria-label="Filtros">' +
+        pildora('marca', 'Marca', listaClasif('marcas'), filtroMarca_) +
+        pildora('uso', 'Para qué sirve', listaClasif('usos'), filtroUso_) +
+        pildora('para_quien', 'Para quién', listaClasif('para_quien'), filtroQuien_) +
+        '<button type="button" class="bb2-pill bb2-pill--sw js-bb-corto' + (corto_ ? ' es-activo' : '') + '" aria-pressed="' + corto_ + '">' + U.ico('reloj', 14) + 'Menos de 2 min</button>' +
+        '<button type="button" class="sx2-enlace bb2-limpiar js-bb-limpiar"' + (hayFiltros2() ? '' : ' hidden') + '>Limpiar</button>' +
+        '<button type="button" class="bb2-asistente js-bb-ir" data-vista="queenvio">' + U.ico('bombilla', 15) + '<span>¿Qué le envío?</span></button>' +
+      '</div></div>';
   }
-  function vistaExplorar() {
-    var a = ambito_;
+  // La línea bajo «Biblioteca»: cuánto llevas, lo nuevo y la inducción si falta.
+  function resumenInicio() {
+    var cont = datos_.contador || {}, ind = datos_.induccion || {}, partes = [];
+    if (cont.total) partes.push('<span>Llevas <b>' + cont.confirmados + ' de ' + cont.total + '</b> videos' +
+      (cont.nuevos ? ' · <b>' + cont.nuevos + '</b> ' + (cont.nuevos === 1 ? 'nuevo' : 'nuevos') + ' para ti' : '') + '</span>');
+    if (ind.total && !ind.completa) partes.push('<button type="button" class="sx2-enlace js-bb-ir" data-vista="formacion">Inducción ' + (ind.vistos || 0) + ' de ' + ind.total + U.ico('derecha', 13) + '</button>');
+    return '<p class="bb2-cab__sub">' + (partes.length ? partes.join('<i aria-hidden="true">·</i>') : U.esc(VISTAS.inicio.sub)) + '</p>';
+  }
+  function cuerpoInicio() {
+    if (enGrilla()) return grillaInicio();
+    return estantes().map(estanteHtml).join('') +
+      '<p class="bb2-pie">' + U.ico('check', 13) + ' Envía siempre el link de aquí: así el cliente ve la última versión. Por WhatsApp va la versión liviana cuando existe.</p>';
+  }
+  function grillaInicio() {
+    var lista = filtrados2(), e = estanteAbierto(), q = busca_.trim();
+    var cab = '<div class="bb2-res__cab"><button type="button" class="sx2-enlace js-bb-inicio">' + U.ico('izquierda', 14) + 'Volver al inicio</button>' +
+      '<h2>' + U.esc(e ? e.titulo : q ? 'Resultados de «' + q + '»' : 'Resultados') + '<span class="bb2-n" id="bb-contador" aria-live="polite">' + lista.length + '</span></h2></div>';
+    if (!lista.length) return cab + U.card({ cuerpo: U.vacio({ icono: 'lupa', titulo: 'Nada coincide', texto: 'Prueba con otra palabra o quita un filtro.',
+      accion: U.boton({ texto: 'Limpiar filtros', icono: 'equis', clase: 'js-bb-limpiar' }) }) });
+    return cab + '<div class="bb2-grilla" role="list">' + lista.map(tarjeta2).join('') + '</div>';
+  }
+  function vistaInicio() {
     var todos = activos();
     if (!todos.length) {
       return U.card({ i: 1, cuerpo: U.vacio({ icono: 'libro', titulo: 'La biblioteca está vacía',
         texto: admin() ? 'Importa la planilla «Catalogo de videos oficiales.xlsx» para cargar todo el material de una vez.' : 'Marketing está cargando el material. Vuelve pronto.',
         accion: admin() ? U.boton({ texto: 'Ir al catálogo', icono: 'ajustes', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'catalogo' } }) : '' }) });
     }
-    var ind = datos_.induccion || {};
-    var base = deAmbito(a);
-    // Los filtros solo ofrecen lo que existe en este lugar, con cuántos hay de cada uno.
-    if (filtroMarca_ && !base.some(function (m) { return m.marca === filtroMarca_; })) filtroMarca_ = '';
-    if (filtroUso_ && !base.some(function (m) { return m.uso === filtroUso_; })) filtroUso_ = '';
-    if (filtroQuien_ && !base.some(function (m) { return m.para_quien === filtroQuien_; })) filtroQuien_ = '';
-    return resumenCorto(a, base, ind) +
-      '<div class="bb-filtros bb-filtros--3 sx2-entra">' +
-        '<div class="bb-filtros__fila">' +
-          '<label class="bb-buscar">' + U.ico('lupa', 16) + '<input type="search" id="bb-busca" class="js-bb-busca" placeholder="Busca un tema, un cliente o un código" value="' + U.esc(busca_) + '" /></label>' +
-          '<span class="bb-filtros__n" id="bb-contador" aria-live="polite">' + contadorTexto() + '</span>' +
-          '<button type="button" class="bb-filtros__x js-bb-limpiar" title="Limpiar filtros"' + (hayFiltros() ? '' : ' hidden') + '>' + U.ico('equis', 16) + '</button>' +
-        '</div>' +
-        grupoChips('marca', 'Marca', 'Todas', listaClasif('marcas'), base, filtroMarca_) +
-        grupoChips('uso', 'Para qué sirve', 'Todo', listaClasif('usos'), base, filtroUso_) +
-        grupoChips('para_quien', 'Para quién', 'Todos', listaClasif('para_quien'), base, filtroQuien_) +
-      '</div>' +
-      '<div id="bb-resultados" class="bb-resultados">' + resultadosHtml() + '</div>';
+    // Un filtro que ya no tiene videos (cambió el catálogo o el acceso) se suelta solo.
+    if (filtroMarca_ && !todos.some(function (m) { return m.marca === filtroMarca_; })) filtroMarca_ = '';
+    if (filtroUso_ && !todos.some(function (m) { return m.uso === filtroUso_; })) filtroUso_ = '';
+    if (filtroQuien_ && !todos.some(function (m) { return m.para_quien === filtroQuien_; })) filtroQuien_ = '';
+    if (verTodo_ && !estanteAbierto()) verTodo_ = '';
+    return barraInicio() + '<div id="bb-resultados" class="bb2-resultados">' + cuerpoInicio() + '</div>';
+  }
+  // Al escribir solo cambian los resultados: el buscador no pierde el foco ni lo escrito.
+  function repintarResultados() {
+    var r = document.getElementById('bb-resultados');
+    if (!r || vista_ !== 'inicio') { pintar(true); return; }
+    r.innerHTML = cuerpoInicio();
+    var x = document.querySelector('#biblioteca-v2 .bb2-limpiar'); if (x) x.hidden = !hayFiltros2();
   }
 
-  // Mi inducción por plataforma (2026-12-08): cada plataforma con su avance, lo obligatorio
-  // primero y, debajo, las capacitaciones de esa plataforma que dan certificado.
-  // U3 (17-12): el contador de videos también en Mi formación (todos los videos, no solo la inducción).
-  function contadorInduccion() {
-    var cont = datos_.contador || {};
-    if (!cont.total) return '';
-    return '<span class="bb-contind"><b>Tus videos:</b> ' + cont.confirmados + ' de ' + cont.total + ' confirmados · ' + (cont.pct || 0) + ' %' +
-      (cont.nuevos ? ' · ' + cont.nuevos + (cont.nuevos === 1 ? ' nuevo' : ' nuevos') : '') +
-      (cont.vistos_sin_confirmar ? ' · ' + cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') +
-      ' <button type="button" class="bb-enlace js-bb-ir" data-vista="clientes">ver Material</button></span>';
+  // --- La página de cada video (fase 2) ----------------------------------------------------------
+  // El video a dos tercios del ancho (los verticales, en un marco de teléfono); al lado, «Enviar al
+  // cliente» y para quién es; debajo, cuánto llevas visto y las pestañas De qué trata, Qué decir si
+  // preguntan, Versiones y Evaluación. Tiene su propio link: #/biblioteca/video:GDE-14.
+  function nombreDeVista(v) { return FUERA_MENU[v] && VISTAS[v] ? VISTAS[v].titulo : areaDe(v).nombre; }
+  function cabeceraVideo(acciones) {
+    var m = porCodigo(video_);
+    var atras = volver_ && volver_ !== 'video' && volver_ !== 'inicio' ? volver_ : '';
+    return '<header class="sx2-cabecera bb-vp-cab sx2-entra"><nav class="sx2-cabecera__migas bb-vp-migas" aria-label="Ruta">' +
+      '<button type="button" class="js-bb-ir" data-vista="inicio">Biblioteca</button>' +
+      (m && m.marca_nombre ? U.ico('derecha', 12) + '<button type="button" class="js-bb-marca" data-v="' + U.esc(m.marca) + '">' + U.esc(m.marca_nombre) + '</button>' : '') +
+      (m ? U.ico('derecha', 12) + '<span aria-current="page">' + U.esc(tituloCorto(m.titulo)) + '</span>' : '') + '</nav>' +
+      '<div class="sx2-cabecera__acciones">' + (atras ? U.boton({ texto: 'Volver a ' + nombreDeVista(atras), icono: 'izquierda', variante: 'fantasma', sm: true, clase: 'js-bb-ir', datos: { vista: atras } }) : '') +
+      acciones + '</div></header>';
   }
-  function vistaInduccion() {
-    var ind = datos_.induccion || {};
-    var todos = activos();
+  function videoAbierto() {
+    var m = porCodigo(video_);
+    if (!m || ((m.estado === 'RETIRADO' || m.estado === 'NO_ENCONTRADO') && !admin())) return null;
+    return m;
+  }
+  function vistaVideo() {
+    var m = videoAbierto();
+    if (!m) return U.card({ i: 1, cuerpo: U.vacio({ icono: 'libro', titulo: 'Ese video no está disponible',
+      texto: 'Puede que lo hayan retirado, que su código haya cambiado o que no esté abierto para tu cuenta.',
+      accion: U.boton({ texto: 'Ir a la Biblioteca', icono: 'inicio', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'inicio' } }) }) });
+    return '<div class="bb-vp bb-c--' + claseM(m) + '" data-bb="' + U.esc(m.material_id) + '">' +
+      '<div class="bb-vp__main">' + reproductor(m) + '<div id="bb-vp-info" class="bb-vp__info">' + infoVideo(m) + '</div></div>' +
+      '<aside class="bb-vp__lado" aria-label="Enviar y para quién">' + enviarVideo(m) + '<div id="bb-vp-quien">' + quienVideo(m) + '</div></aside></div>';
+  }
+  function reproductor(m) {
+    if (!m.vista_previa) return '<div class="bb-vp__player bb-vp__player--sin"><div class="bb-vp__marco">' + portada(m) + '</div>' +
+      (m.link ? '<a class="sx2-boton sx2-boton--primario bb-vp__abrir" href="' + U.esc(m.link) + '" target="_blank" rel="noopener">' + U.ico('enlace', 16) + 'Abrir el video</a>'
+        : '<p class="bb-vp__sinlink">' + U.ico('candado', 16) + ' Todavía sin link: pídelo a Marketing.</p>') + '</div>';
+    return '<div id="bb-player" class="bb-vp__player' + (m.vertical ? ' bb-vp__player--vertical' : '') + '" data-cod="' + U.esc(m.codigo) + '"><div class="bb-vp__marco">' +
+      '<iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div></div>';
+  }
+  function tabsVideo(m) {
+    var t = [];
+    if (m.resumen || (m.claves || []).length || bloqueFamilia(m) || m.formato || m.nota) t.push(['trata', 'De qué trata']);
+    if (m.respaldo) t.push(['decir', 'Qué decir si preguntan']);
+    if ((m.versiones || []).length > 1) t.push(['versiones', 'Versiones (' + m.versiones.length + ')']);
+    if (m.evaluacion) t.push(['eval', 'Evaluación']);
+    return t;
+  }
+  function contenidoTab(m, tab) {
+    if (tab === 'decir') return '<p class="bb-vp__texto">' + U.esc(m.respaldo) + '</p>';
+    if (tab === 'versiones') return (m.versiones[0] && m.versiones[0].cambios ? '<section class="bb-bloque bb-bloque--nuevo"><h3>' + U.ico('destello', 14) + ' Lo nuevo en la versión ' + m.version + '</h3><p>' + U.esc(m.versiones[0].cambios) + '</p></section>' : '') + historial(m);
+    if (tab === 'eval') return bloqueEvaluacion(m);
+    return (m.resumen ? '<p class="bb-vp__texto">' + U.esc(m.resumen) + '</p>' : '') +
+      ((m.claves || []).length ? '<h3 class="bb-vp__h3">Lo que dice</h3><ul class="bb-claves">' + m.claves.map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul>' : '') +
+      bloqueFamilia(m) +
+      (m.formato || m.creado_en || m.nota ? '<dl class="bb-ficha">' + (m.formato ? '<dt>Formato</dt><dd>' + U.esc(m.formato) + '</dd>' : '') +
+        (m.creado_en ? '<dt>En la biblioteca desde</dt><dd>' + U.esc(fechaCorta(m.creado_en)) + '</dd>' : '') + (m.nota ? '<dt>Nota</dt><dd>' + U.esc(m.nota) + '</dd>' : '') + '</dl>' : '');
+  }
+  function infoVideo(m) {
+    var tabs = tabsVideo(m), v0 = m.versiones && m.versiones[0];
+    if (!tabs.some(function (t) { return t[0] === tabVideo_; })) tabVideo_ = tabs.length ? tabs[0][0] : '';
+    var est = ESTADO[m.estado];
+    return '<div class="bb-vp__cabeza"><h1 class="bb-vp__h1">' + U.esc(m.titulo) + '</h1>' +
+        '<p class="bb-vp__meta">' + chipEmpresa(m) + '<span class="bb-mono">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span>' + U.esc(m.duracion) + '</span>' : '') +
+          '<span>Versión ' + (m.version || 1) + (v0 && v0.fecha ? ' · ' + U.esc(v0.fecha) : m.version_fecha ? ' · ' + U.esc(m.version_fecha) : '') + '</span>' +
+          (m.uso_nombre ? '<span>' + U.esc(m.uso_nombre) + '</span>' : '') +
+          (m.en_revision ? U.badge(m.en_revision === 'OBSERVADO' ? 'Observado' : 'En revisión', m.en_revision === 'OBSERVADO' ? 'critico' : 'alerta') : '') +
+          (est && m.estado !== 'VIGENTE' && m.estado !== 'INTERNO' ? U.badge(est[0], est[1]) : '') + '</p></div>' +
+      (m.link && cuentaEnContador(m) ? '<section class="bb-vp__constancia" id="bb-constancia" aria-live="polite">' + constancia2(m) + '</section>' : '') +
+      (tabs.length ? '<div class="sx2-tabs bb-vp__tabs" role="tablist" aria-label="Sobre este video">' + tabs.map(function (t) {
+        return '<button type="button" role="tab" class="sx2-tabs__op js-bb-tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === tabVideo_) + '">' + U.esc(t[1]) + '</button>';
+      }).join('') + '</div><div class="bb-vp__tab" role="tabpanel">' + contenidoTab(m, tabVideo_) + '</div>' : '') +
+      siguienteHtml(m) +
+      (admin() ? '<div class="bb-vp__admin">' + U.boton({ texto: 'Editar la ficha', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-bb-editar' }) +
+        U.boton({ texto: 'Registrar nueva versión', icono: 'mas', sm: true, variante: 'fantasma', clase: 'js-bb-d-version' }) +
+        '<span class="sx2-tenue">Sube la versión nueva en Drive con «Administrar versiones» (el link no cambia) y anota aquí qué cambió.</span></div>' : '');
+  }
+  // La constancia en una línea: cuánto llevas y, al 70 %, el botón «Lo vi completo».
+  function constancia2(m) {
+    if (m.nivel === 'CONFIRMADO' && !m.version_nueva) {
+      var f = m.confirmado_en ? new Date(m.confirmado_en) : null;
+      return '<span class="bb-vp__ok" aria-hidden="true">' + U.ico('check', 16) + '</span><p class="bb-vp__cons-txt"><b>Lo viste completo.</b> ' +
+        (f && !isNaN(f) ? 'Lo confirmaste el ' + U.esc(f.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })) + ' a las ' + U.esc(f.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })) + '. Queda como constancia.'
+          : 'Aprobaste su evaluación: cuenta como visto.') + '</p>';
+    }
+    var pct = Math.min(100, Math.round(100 * (m.segundos || 0) / (m.umbral || 60))), listo = pct >= 100;
+    var txt = listo ? 'Ya lo tuviste abierto lo suficiente. Confirma que lo viste: queda la constancia con tu nombre, la fecha y la hora.'
+      : m.duracion ? 'Llevas <b>' + mmss(m.segundos) + '</b> de ' + U.esc(m.duracion) + '. Al 70 % (' + mmss(m.umbral) + ') se activa «Lo vi completo».'
+      : 'Llevas <b>' + mmss(m.segundos) + '</b>. Al minuto con esta página a la vista se activa «Lo vi completo».';
+    return '<div class="bb-vp__cons-txt"><p>' + (m.version_nueva ? '<b>' + U.ico('destello', 14) + ' Hay una versión nueva: mírala de nuevo.</b> ' : '') + txt + '</p>' +
+        '<span class="bb-vp__cons-barra">' + U.barra(pct, listo ? 'ok' : 'primario') + '</span></div>' +
+      U.boton({ texto: 'Lo vi completo', icono: 'check', variante: listo ? 'primario' : 'fantasma', sm: true, clase: 'js-bb-confirmar', deshabilitado: !listo });
+  }
+  // Lo que sigue: lo que la ficha recomienda enviar después o, si no dice, más de la misma serie.
+  function siguienteHtml(m) {
+    var titulo = '', lista = [];
+    var rel = (m.relacionados || []).map(porCodigo).filter(function (x) { return x && x !== m && activos().indexOf(x) !== -1; });
+    if (rel.length) { titulo = 'Después puedes enviar'; lista = rel; }
+    else if (m.parte_de && porCodigo(m.parte_de)) {
+      var padre = porCodigo(m.parte_de);
+      titulo = 'Del mismo video'; lista = [padre].concat(capsulasDe(padre)).filter(function (x) { return x !== m && activos().indexOf(x) !== -1; });
+    } else {
+      var serie = activos().filter(function (x) { return x.marca === m.marca && grupoDe(x) === grupoDe(m) && !x.parte_de; }).sort(numCodigo);
+      var i = serie.indexOf(m);
+      if (i >= 0) { titulo = 'Más de «' + grupoDe(m) + '»'; lista = serie.slice(i + 1).concat(serie.slice(0, i)); }
+    }
+    if (!lista.length) return '';
+    return '<section class="bb-vp__sig"><h2 class="bb-vp__h2">' + U.esc(titulo) + '</h2><div class="bb2-fila-mini" role="list">' + lista.slice(0, 4).map(tarjeta2).join('') + '</div></section>';
+  }
+  function enviarVideo(m) {
+    if (!m.se_comparte) return '<section class="bb-vp__card bb-vp__interno">' + U.ico('candado', 18) + '<p>' +
+      (m.link ? '<b>Uso interno.</b> Este video es solo para el equipo: no se envía a clientes.' : '<b>Todavía sin link.</b> Pídelo a Marketing.') + '</p></section>';
+    var clientes = !!(datos_ && (datos_.clientes_plataformas || []).length);
+    return '<section class="bb-vp__card bb-vp__enviar"><h2 class="bb-vp__h2">Enviar al cliente</h2>' +
+      '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-destino">A quién</label>' +
+        '<input id="bb-destino" class="sx2-input" maxlength="160" list="bb-destinos" placeholder="Cliente o persona" value="' + U.esc(destinoInicial_) + '" />' +
+        '<datalist id="bb-destinos">' + destinosSugeridos().map(function (x) { return '<option value="' + U.esc(x) + '"></option>'; }).join('') + '</datalist>' +
+        '<span class="bb-vp__ayuda">Queda en Mis envíos' + (clientes ? ' y, si es un cliente de Plataformas, en su ficha' : '') + '.</span></div>' +
+      U.boton({ texto: m.link_whatsapp ? 'Enviar por WhatsApp (versión liviana)' : 'Enviar por WhatsApp', icono: 'comentario', variante: 'primario', clase: 'js-bb-d-wsp bb-vp__wsp' }) +
+      '<div class="bb-vp__fila">' + U.boton({ texto: 'Correo', icono: 'correo', clase: 'js-bb-d-correo' }) + U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bb-d-copiar' }) + '</div>' +
+      '<details class="bb-vp__msg"><summary>Ver o cambiar el mensaje</summary>' +
+        '<textarea id="bb-texto" class="sx2-input" rows="4" maxlength="600" aria-label="Mensaje">' + U.esc(textoMensaje(m)) + '</textarea>' +
+        '<span class="bb-vp__ayuda">El link se agrega solo.</span></details></section>';
+  }
+  function quienVideo(m) {
+    var si = m.enviar_a || m.publico, no = m.no_enviar;
+    return (si || no || m.cuando ? '<section class="bb-vp__card bb-vp__quien"><h2 class="bb-vp__h2">Para quién</h2>' +
+        (si || m.cuando ? '<div class="bb-vp__si">' + (no ? '<b>' + U.ico('check', 14) + ' Enviar a</b>' : '') + '<p>' + U.esc(si || '—') + '</p>' + (m.cuando ? '<p class="bb-vp__ayuda">Cuándo: ' + U.esc(m.cuando) + '</p>' : '') + '</div>' : '') +
+        (no ? '<div class="bb-vp__no"><b>' + U.ico('equis', 14) + ' No enviar a</b><p>' + U.esc(no) + '</p></div>' : '') + '</section>' : '') +
+      (m.link ? '<a class="sx2-enlace bb-vp__drive" href="' + U.esc(m.link) + '" target="_blank" rel="noopener">' + U.ico('enlace', 14) + ' Abrir en Drive</a>' : '');
+  }
+  // Repintar el mismo video: solo lo de alrededor. Devuelve false si hay que pintar la página entera.
+  function repintarVideo() {
+    var raiz = document.querySelector('#biblioteca-v2 .bb-vp'), m = videoAbierto();
+    if (!raiz || !m || raiz.getAttribute('data-bb') !== m.material_id) return false;
+    var info = document.getElementById('bb-vp-info'), quien = document.getElementById('bb-vp-quien');
+    if (info) info.innerHTML = infoVideo(m);
+    if (quien) quien.innerHTML = quienVideo(m);
+    return true;
+  }
+  // El reloj del video: cada 15 s con la página a la vista suma tiempo (Drive no avisa si se
+  // reprodujo). Se detiene al salir de la página, al cambiar de video o con la constancia lista.
+  function detenerVideo() { if (tiempo_) { clearInterval(tiempo_.tic); tiempo_ = null; } }
+  function empezarVideo() {
+    var m = videoAbierto();
+    if (!m) { detenerVideo(); return; }
+    if (tiempo_ && tiempo_.cod === m.codigo) return;
+    detenerVideo();
+    marcarVisto(m);
+    if (!m.link || !cuentaEnContador(m)) return;
+    var cod = m.codigo;
+    tiempo_ = { cod: cod, tic: setInterval(function () {
+      var x = porCodigo(cod), s = seccion();
+      if (vista_ !== 'video' || video_ !== cod || !x || !document.getElementById('biblioteca-v2')) { detenerVideo(); return; }
+      if (document.visibilityState !== 'visible' || !s || s.offsetParent === null) return; // otra pestaña u otro módulo de SIGSO
+      if (x.nivel === 'CONFIRMADO' && !x.version_nueva) { detenerVideo(); return; }
+      if ((x.segundos || 0) >= (x.umbral || 60)) return;
+      api('progresoVideoBiblioteca', { material_id: x.material_id, segundos: 15 }).then(function (r) {
+        if (!r || !r.ok) return;
+        x.segundos = r.data.segundos; x.umbral = r.data.umbral;
+        if (r.data.nivel === 'VISTO' && x.nivel !== 'CONFIRMADO') {
+          if (x.nivel !== 'VISTO' && datos_.contador && cuentaEnContador(x)) datos_.contador.vistos_sin_confirmar = (datos_.contador.vistos_sin_confirmar || 0) + 1;
+          x.nivel = 'VISTO';
+        }
+        pintarConstancia(x);
+      });
+    }, 15000) };
+  }
+  function clicVideo(ev) {
+    var m = videoAbierto(), b;
+    if (!m) return false;
+    if ((b = ev.target.closest('.js-bb-tab'))) { tabVideo_ = b.getAttribute('data-tab'); repintarVideo(); return true; }
+    if (ev.target.closest('.js-bb-confirmar')) { confirmar(m); return true; }
+    var destino = function () { var i = document.getElementById('bb-destino'); return i ? i.value.trim() : ''; };
+    var texto = function () { var i = document.getElementById('bb-texto'); return i ? i.value.trim() : ''; };
+    if (ev.target.closest('.js-bb-d-wsp')) { enviarWsp(m, destino(), texto()); return true; }
+    if (ev.target.closest('.js-bb-d-copiar')) { copiarLink(m, destino()); return true; }
+    if (ev.target.closest('.js-bb-d-correo')) { abrirCorreo(m.titulo, (texto() || textoMensaje(m)) + '\n\n' + linkPara(m, 'link')); registrar(m, 'correo', destino()); return true; }
+    if (ev.target.closest('.js-bb-d-version')) { nuevaVersion(m); return true; }
+    if (ev.target.closest('.js-bb-d-eval')) { rendir(m); return true; }
+    if ((b = ev.target.closest('.js-bb-d-cert'))) { if (m.evaluacion && m.evaluacion.certificado) bajarCertificado(m.evaluacion.certificado.certificado_id, b); return true; }
+    if ((b = ev.target.closest('.js-bb-rel'))) { var otro = porCodigo(b.getAttribute('data-codigo')); if (otro) ver(otro); return true; }
+    return false;
+  }
+
+  // --- Mi formación (fase 2) ---------------------------------------------------------------------
+  // Una pantalla, tres bloques: lo obligatorio, las capacitaciones con certificado y, para quien
+  // está en el Departamento de Plataformas, su ruta (que se rinde en ese módulo). Cada bloque dice
+  // cuánto falta y tiene un botón para seguir.
+  function estadoFila(m) {
+    if (m.nivel === 'VISTO') return '<span class="bb2-ff__est sx2-tono-alerta">Falta confirmar</span>';
+    if ((m.segundos || 0) > 0) return '<span class="bb2-ff__est">Empezado</span>';
+    return '<span class="bb2-ff__est">Por ver</span>';
+  }
+  function filaFormacion(m, extra) {
+    return '<li class="bb2-ff bb-c--' + claseM(m) + '" data-codigo="' + U.esc(m.codigo) + '">' +
+      '<a class="bb2-ff__abrir js-bb-vercod" href="' + linkVideo(m) + '"><span class="bb2-ff__mini" aria-hidden="true">' + U.esc(m.codigo) + '</span>' +
+        '<span class="bb2-ff__txt"><b>' + U.esc(m.titulo) + '</b><span>' + U.esc([m.marca_nombre || m.empresa, m.duracion].filter(Boolean).join(' · ')) + '</span></span></a>' +
+      (extra || '') + '</li>';
+  }
+  function bloqueForm(o) {
+    var pct = o.total ? Math.round(100 * o.hecho / o.total) : 0, listo = o.total > 0 && o.hecho >= o.total;
+    return '<section class="sx2-card bb2-fb sx2-entra" style="--i:' + o.i + '" aria-labelledby="bb2-fb-' + o.i + '">' +
+      '<header class="bb2-fb__cab"><span class="bb2-fb__n' + (listo ? ' es-listo' : '') + '" aria-hidden="true">' + (listo ? U.ico('check', 16) : o.i) + '</span>' +
+        '<div class="bb2-fb__tit"><h2 id="bb2-fb-' + o.i + '">' + U.esc(o.titulo) + '</h2><span>' + o.sub + '</span></div>' +
+        (o.total ? '<span class="bb2-fb__cifra"><b>' + o.hecho + '</b> de ' + o.total + '</span>' : '') + '</header>' +
+      (o.total ? '<div class="bb2-fb__barra">' + U.barra(pct, listo ? 'ok' : 'primario') + '</div>' : '') +
+      (o.cuerpo || '') + (o.boton ? '<div class="bb2-fb__pie">' + o.boton + '</div>' : '') + '</section>';
+  }
+  // La sigla de una plataforma en su cuadro: su código si es corto (GDE, GI), si no las iniciales.
+  function siglaPlat(p) {
+    var id = String(p.plataforma_id || '');
+    if (id && id.length <= 4) return id.toUpperCase();
+    return String(p.nombre || id).split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).join('').slice(0, 3).toUpperCase();
+  }
+  function vistaFormacion() {
+    var todos = activos().slice().sort(ordenMaterial), bloques = [];
     var obl = todos.filter(function (m) { return m.obligatorio; });
-    var conEval = todos.filter(function (m) { return m.evaluacion && !m.obligatorio; });
-    if (!obl.length && !conEval.length) return U.card({ i: 1, cuerpo: U.vacio({ icono: 'medalla', titulo: 'Todavía no hay material obligatorio', texto: 'Cuando Marketing marque los videos de inducción, aparecerán aquí.' }) });
-    var plataformas = (datos_.empresas || []).filter(function (e) { return obl.concat(conEval).some(function (m) { return m.empresa === e; }); });
-    if (filtroInd_ && plataformas.indexOf(filtroInd_) === -1) filtroInd_ = '';
-    var avanceDe = function (e) {
-      var o = obl.filter(function (m) { return m.empresa === e; }), v = o.filter(function (m) { return m.visto; }).length;
-      var ev = conEval.filter(function (m) { return m.empresa === e; }), ap = ev.filter(function (m) { return m.evaluacion.aprobada; }).length;
-      return { o: o, v: v, ev: ev, ap: ap, pct: o.length ? Math.round(v * 100 / o.length) : (ev.length ? Math.round(ap * 100 / ev.length) : 0) };
-    };
-    var tiles = plataformas.map(function (e) {
-      var a = avanceDe(e), listo = a.o.length ? a.v === a.o.length : a.ap === a.ev.length;
-      return '<button type="button" class="bb-ptile bb-c--' + (COLOR_EMPRESA[e] || 'int') + (filtroInd_ === e ? ' activo' : '') + ' js-bb-ind" data-v="' + U.esc(e) + '" aria-pressed="' + (filtroInd_ === e) + '">' +
-        '<span class="bb-ptile__nom">' + U.esc(NOMBRE_EMPRESA[e] || e) + '</span>' +
-        '<span class="bb-ptile__num">' + (a.o.length ? a.v + '/' + a.o.length + ' vistos' : a.ap + '/' + a.ev.length + ' certificados') + (listo ? ' ' + U.ico('check', 14) : '') + '</span>' +
-        '<span class="bb-ptile__barra"><i style="width:' + a.pct + '%"></i></span></button>';
-    }).join('');
-    var secciones = plataformas.filter(function (e) { return !filtroInd_ || e === filtroInd_; }).map(function (e) {
-      var a = avanceDe(e);
-      var orden = a.o.filter(function (m) { return !m.visto; }).concat(a.o.filter(function (m) { return m.visto; }));
-      return '<section class="bb-plataforma bb-c--' + (COLOR_EMPRESA[e] || 'int') + ' sx2-entra">' +
-        '<header class="bb-plataforma__cab"><span class="bb-plataforma__barra"></span><h2>' + U.esc(NOMBRE_EMPRESA[e] || e) + '</h2>' +
-          '<span class="bb-plataforma__n">' + (a.o.length ? a.v + ' de ' + a.o.length + ' vistos' : '') + (a.ev.length ? (a.o.length ? ' · ' : '') + a.ap + ' de ' + a.ev.length + ' certificados' : '') + '</span>' +
-          '<span class="bb-plataforma__prog">' + U.barra(a.pct, a.pct === 100 ? 'ok' : 'primario', true) + '</span></header>' +
-        (orden.length ? '<div class="bb-seccion"><h3 class="bb-seccion__titulo">Inducción obligatoria<span>' + orden.length + '</span></h3><div class="bb-rejilla">' + orden.map(tarjeta).join('') + '</div></div>' : '') +
-        (a.ev.length ? '<div class="bb-seccion"><h3 class="bb-seccion__titulo">Capacitaciones con certificado<span>' + a.ev.length + '</span></h3><div class="bb-rejilla">' + a.ev.map(tarjeta).join('') + '</div></div>' : '') +
-        '</section>';
-    }).join('');
-    return '<section class="sx2-card bb-progreso sx2-entra" style="--i:1">' + U.anillo(ind.pct || 0, { tono: ind.completa ? 'ok' : 'primario' }) +
-        '<div class="sx2-apilado" style="gap:6px"><h2 class="sx2-card__titulo" style="margin:0">' + (ind.completa ? '¡Completaste tu inducción!' : 'Llevas ' + (ind.vistos || 0) + ' de ' + (ind.total || 0) + ' videos obligatorios') + '</h2>' +
-        '<span class="sx2-tenue">' + (ind.completa ? 'Tu jefatura ya recibió el aviso. Puedes volver a ver cualquier video cuando quieras.' :
-          'Va por plataforma: elige una abajo y míralos en orden. Cuando lo hayas tenido abierto el 70 % de lo que dura, aprieta «Lo vi completo»: queda como constancia. Al terminar, se le avisa a tu jefatura.') + '</span>' +
-        (conEval.length || obl.some(function (m) { return m.evaluacion; }) ? '<span class="sx2-tenue">Los que tienen evaluación te dan un certificado: ' +
-          '<button type="button" class="bb-enlace js-bb-ir" data-vista="certificados">ver Mis capacitaciones</button>.</span>' : '') + contadorInduccion() + '</div></section>' +
-      '<div class="bb-ptiles sx2-entra"><button type="button" class="bb-ptile bb-ptile--todas' + (!filtroInd_ ? ' activo' : '') + ' js-bb-ind" data-v="" aria-pressed="' + !filtroInd_ + '">' +
-        '<span class="bb-ptile__nom">Todas las plataformas</span><span class="bb-ptile__num">' + (ind.vistos || 0) + '/' + (ind.total || 0) + ' vistos</span>' +
-        '<span class="bb-ptile__barra"><i style="width:' + (ind.pct || 0) + '%"></i></span></button>' + tiles + '</div>' +
-      secciones;
+    var pend = obl.filter(function (m) { return !m.visto; });
+    if (obl.length) bloques.push(bloqueForm({ i: bloques.length + 1, titulo: 'Inducción obligatoria', hecho: obl.length - pend.length, total: obl.length,
+      sub: pend.length ? 'Te ' + (pend.length === 1 ? 'falta 1 video' : 'faltan ' + pend.length + ' videos') + '. Míralos con la página abierta y confirma con «Lo vi completo».'
+        : 'Completa. Puedes volver a ver cualquier video cuando quieras.',
+      cuerpo: pend.length ? '<ul class="bb2-ffs">' + pend.slice(0, 6).map(function (m) { return filaFormacion(m, estadoFila(m)); }).join('') + '</ul>' +
+        (pend.length > 6 ? '<p class="bb2-fb__mas">Y ' + (pend.length - 6) + ' más.</p>' : '') : '',
+      boton: pend.length ? U.boton({ texto: 'Seguir con el siguiente', icono: 'derecha', variante: 'primario', sm: true, clase: 'js-bb-vercod', datos: { codigo: pend[0].codigo } }) : '' }));
+    var ev = todos.filter(function (m) { return m.evaluacion; });
+    var aprob = ev.filter(function (m) { return m.evaluacion.aprobada; });
+    if (ev.length) bloques.push(bloqueForm({ i: bloques.length + 1, titulo: 'Capacitaciones con certificado', hecho: aprob.length, total: ev.length,
+      sub: aprob.length === ev.length ? 'Tienes todos tus certificados: descárgalos cuando quieras.' : 'Mira el video, rinde su evaluación y descarga tu certificado.',
+      cuerpo: '<ul class="bb2-ffs">' + ev.filter(function (m) { return !m.evaluacion.aprobada; }).concat(aprob).map(function (m) {
+        var e = m.evaluacion, acc;
+        if (e.aprobada && e.certificado) acc = '<span class="bb2-ff__est sx2-tono-ok">' + U.ico('medalla', 12) + ' ' + e.certificado.pct + ' %</span>' +
+          U.boton({ texto: 'Certificado', icono: 'descargar', sm: true, variante: 'fantasma', clase: 'js-bb-cert', datos: { id: e.certificado.certificado_id } });
+        else if (m.nivel) acc = (e.intentos ? '<span class="bb2-ff__est">Tu mejor intento: ' + e.mejor_pct + ' %</span>' : '') + U.boton({ texto: 'Rendir', icono: 'check', sm: true, variante: 'primario', clase: 'js-bb-rendir' });
+        else acc = '<span class="bb2-ff__est">Primero el video</span>' + U.boton({ texto: 'Ver', icono: 'ojo', sm: true, clase: 'js-bb-vercod' });
+        return filaFormacion(m, '<span class="bb2-ff__acc">' + acc + '</span>');
+      }).join('') + '</ul>' }));
+    // La ruta del Departamento de Plataformas: el avance aquí; se rinde en su módulo (Mi ruta).
+    var f = form3_;
+    if (vePlat() && !f) bloques.push('<section class="sx2-card bb2-fb sx2-entra" style="--i:' + (bloques.length + 1) + '">' + U.esqueleto('tabla', 3) + '</section>');
+    else if (f && !f.error && f.en_ruta && (f.plataformas || []).length) {
+      var hechos = f.plataformas.reduce(function (s, p) { return s + p.hechos; }, 0), total = f.plataformas.reduce(function (s, p) { return s + p.total; }, 0);
+      bloques.push(bloqueForm({ i: bloques.length + 1, titulo: 'Tu ruta en el Departamento de Plataformas', hecho: hechos, total: total,
+        sub: 'Los módulos de cada plataforma. Los videos y las pruebas se hacen en el módulo del departamento, en «Mi ruta».',
+        cuerpo: '<ul class="bb2-ffs">' + f.plataformas.map(function (p) {
+          var niv = p.nivel === 'HABILITADA' ? ['Habilitada', 'ok'] : p.nivel === 'FORMADORA' ? ['Formadora', 'primario'] : p.completa ? ['Lista para habilitar', 'ok'] : ['En formación', 'alerta'];
+          return '<li class="bb2-ff bb2-ff--ruta"><span class="bb2-ff__abrir"><span class="bb2-ff__mini bb2-ff__mini--plat" aria-hidden="true">' + U.esc(siglaPlat(p)) + '</span>' +
+            '<span class="bb2-ff__txt"><b>' + U.esc(p.nombre) + '</b><span>' + p.hechos + ' de ' + p.total + ' módulos</span></span></span>' +
+            '<span class="bb2-ff__acc">' + U.badge(niv[0], niv[1]) + '</span></li>';
+        }).join('') + '</ul>',
+        boton: U.boton({ texto: 'Seguir en Mi ruta', icono: 'derecha', variante: 'primario', sm: true, clase: 'js-bb-mi-ruta' }) +
+          '<button type="button" class="sx2-enlace js-bb-ir" data-vista="formplat">Cursos de otras plataformas</button>' }));
+    }
+    var cont = datos_.contador || {};
+    var cab = cont.total ? '<p class="bb2-fb__resumen">' + U.ico('libro', 14) + ' Tus videos: <b>' + cont.confirmados + ' de ' + cont.total + '</b> confirmados' +
+      (cont.vistos_sin_confirmar ? ' · ' + cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') + '</p>' : '';
+    if (!bloques.length) return cab + U.card({ i: 1, cuerpo: U.vacio({ icono: 'medalla', titulo: 'Nada pendiente', texto: 'Cuando Marketing marque videos obligatorios o con evaluación, aparecerán aquí.' }) });
+    return cab + '<div class="bb2-fbs">' + bloques.join('') + '</div>';
   }
 
   function vistaQueEnvio() {
@@ -1417,32 +1629,10 @@
               '<p class="sx2-tenue">Revisa en el video lo de ' + (malas.length === 1 ? 'la pregunta ' : 'las preguntas ') + malas.join(', ') + ' y vuelve a intentarlo en 2 minutos.</p>' +
               U.boton({ texto: 'Volver a ver el video', icono: 'ojo', variante: 'primario', clase: 'js-bb-eval-ver' }) + '</div>');
           }
-          if (vista_ === 'certificados' || vista_ === 'clientes' || vista_ === 'interno') cargar(true);
+          if (vista_ === 'formacion' || vista_ === 'video' || vista_ === 'inicio') cargar(true);
         });
       });
     });
-  }
-  function vistaCertificados() {
-    if (!misCerts_) return U.esqueleto('tabla', 4);
-    if (misCerts_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: misCerts_.error }) });
-    var c = misCerts_.certificados || [], p = misCerts_.pendientes || [];
-    var fecha = function (iso) { return iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; };
-    return '<div class="sx2-fila-kpis">' +
-        U.kpi({ i: 0, icono: 'medalla', tono: 'ok', etiqueta: 'Certificados', valor: c.length, unidad: 'de ' + (misCerts_.total_evaluaciones || 0) + ' capacitaciones' }) +
-        U.kpi({ i: 1, icono: 'reloj', tono: p.length ? 'alerta' : 'ok', etiqueta: 'Por rendir', valor: p.length, unidad: p.length === 1 ? 'evaluación' : 'evaluaciones' }) +
-      '</div>' +
-      (p.length ? '<section class="sx2-card sx2-entra" style="--i:2"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Por rendir</h2></div><ul class="bb-certs">' + p.map(function (x) {
-        return '<li class="bb-cert" data-codigo="' + U.esc(x.codigo) + '"><span class="bb-cert__ico bb-cert__ico--pend">' + U.ico('escudo', 18) + '</span>' +
-          '<div class="bb-cert__txt"><strong>' + U.esc(x.titulo) + '</strong><span class="sx2-tenue">' + U.esc(x.codigo) + (x.visto ? ' · video visto' : ' · primero mira el video') + '</span></div>' +
-          (x.visto ? U.boton({ texto: 'Rendir evaluación', icono: 'check', variante: 'primario', sm: true, clase: 'js-bb-rendir' })
-            : U.boton({ texto: 'Ver el video', icono: 'ojo', sm: true, clase: 'js-bb-vercod' })) + '</li>';
-      }).join('') + '</ul></section>' : '') +
-      '<section class="sx2-card sx2-entra" style="--i:3"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Mis certificados</h2></div>' +
-      (c.length ? '<ul class="bb-certs">' + c.map(function (x) {
-        return '<li class="bb-cert"><span class="bb-cert__ico">' + U.ico('medalla', 18) + '</span>' +
-          '<div class="bb-cert__txt"><strong>' + U.esc(x.titulo) + '</strong><span class="sx2-tenue">Folio ' + U.esc(x.folio) + ' · ' + x.pct + ' % · ' + fecha(x.fecha) + ' · código ' + U.esc(x.codigo_verificacion) + '</span></div>' +
-          U.boton({ texto: 'Descargar', icono: 'descargar', sm: true, clase: 'js-bb-cert', datos: { id: x.certificado_id } }) + '</li>';
-      }).join('') + '</ul>' : '<p class="sx2-tenue" style="margin:0">Todavía no tienes certificados: rinde la evaluación de un video para obtener el primero.</p>') + '</section>';
   }
   function vistaEvaluaciones() {
     if (!resultados_) return U.esqueleto('tabla', 5);
@@ -1515,37 +1705,11 @@
   }
   function mmss(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   function cuentaEnContador(m) { return m.tipo !== 'redes' && m.tipo !== 'curso'; }
-  function constanciaHtml(m) {
-    if (m.nivel === 'CONFIRMADO' && !m.version_nueva) {
-      return '<h3>' + U.ico('check', 14) + ' Lo viste completo</h3><p class="sx2-tenue">' + (m.confirmado_en ? 'Lo confirmaste el ' + U.esc(new Date(m.confirmado_en).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })) + ' a las ' + U.esc(new Date(m.confirmado_en).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })) + '. Queda como constancia.' : 'Aprobaste su evaluación: cuenta como visto.') + '</p>';
-    }
-    var pct = Math.min(100, Math.round(100 * (m.segundos || 0) / (m.umbral || 60))), listo = pct >= 100;
-    return '<h3>' + (m.version_nueva ? U.ico('destello', 14) + ' Hay una versión nueva: mírala de nuevo' : '¿Lo viste completo?') + '</h3>' +
-      '<p class="sx2-tenue">' + (listo ? 'Ya lo tuviste abierto lo suficiente. Confírmalo: queda como constancia con tu nombre, la fecha y la hora.'
-        : 'Mira el video con esta ventana abierta. «Lo vi completo» se habilita al llegar al 70 % de lo que dura (' + mmss(m.umbral) + '). Llevas ' + mmss(m.segundos) + '.') + '</p>' +
-      '<div class="bb-constancia__fila"><span class="bb-constancia__barra">' + U.barra(pct, listo ? 'ok' : 'primario', true) + '</span>' +
-      U.boton({ texto: 'Lo vi completo', icono: 'check', variante: listo ? 'primario' : 'fantasma', sm: true, clase: 'js-bb-confirmar', deshabilitado: !listo }) + '</div>';
+  function pintarConstancia(m) {
+    var c = document.querySelector('#biblioteca-v2 #bb-constancia');
+    if (c && vista_ === 'video' && video_ === m.codigo) c.innerHTML = constancia2(m);
   }
-  function pintarConstancia(d, m) { var c = d.el.querySelector('#bb-constancia'); if (c) c.innerHTML = constanciaHtml(m); }
-  // Cada 15 s con la ficha abierta y la pantalla a la vista, suma tiempo (Drive no avisa si se reprodujo).
-  function seguirTiempo(d, m) {
-    var tic = setInterval(function () {
-      if (!d.el.isConnected) { clearInterval(tic); return; }
-      if (document.visibilityState !== 'visible') return;
-      if (m.nivel === 'CONFIRMADO' && !m.version_nueva) { clearInterval(tic); return; }
-      if ((m.segundos || 0) >= (m.umbral || 60)) return;
-      api('progresoVideoBiblioteca', { material_id: m.material_id, segundos: 15 }).then(function (r) {
-        if (!r || !r.ok) return;
-        m.segundos = r.data.segundos; m.umbral = r.data.umbral;
-        if (r.data.nivel === 'VISTO' && m.nivel !== 'CONFIRMADO') {
-          if (m.nivel !== 'VISTO' && datos_.contador && cuentaEnContador(m)) datos_.contador.vistos_sin_confirmar = (datos_.contador.vistos_sin_confirmar || 0) + 1;
-          m.nivel = 'VISTO';
-        }
-        pintarConstancia(d, m);
-      });
-    }, 15000);
-  }
-  function confirmar(d, m) {
+  function confirmar(m) {
     api('confirmarVistoBiblioteca', { material_id: m.material_id }).then(function (r) {
       if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo confirmar.', 'error'); return; }
       var antes = m.nivel === 'CONFIRMADO';
@@ -1557,70 +1721,16 @@
       }
       m.nivel = 'CONFIRMADO'; m.visto = true; m.version_nueva = false; m.confirmado_en = r.data.confirmado_en;
       if (r.data.induccion) datos_.induccion = r.data.induccion;
-      pintarConstancia(d, m);
-      pintar(true); // el contador y la tarjeta de detrás se ponen al día (el panel queda abierto)
+      pintar(true); // en la página del video solo cambia lo de alrededor: el video sigue donde iba
       aviso(r.data.aviso_jefatura ? '¡Completaste tu inducción! Se le avisó a tu jefatura.' : 'Listo: quedó la constancia de que lo viste.');
     });
   }
-
-  function ver(m, destinoInicial) {
-    var d = U.drawer({
-      titulo: m.titulo,
-      subtitulo: '<span class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</span>',
-      cuerpo: (m.vista_previa ? '<div class="bb-video"><iframe src="' + U.esc(m.vista_previa) + '" title="' + U.esc(m.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>' : '') +
-        (m.empresa === 'Interno' ? '<p class="bb-nota">' + U.ico('candado', 14) + ' Material interno: solo para el equipo, no se envía a clientes.</p>' : '') +
-        (m.link && cuentaEnContador(m) ? '<section class="bb-bloque bb-constancia" id="bb-constancia" aria-live="polite">' + constanciaHtml(m) + '</section>' : '') +
-        bloqueEvaluacion(m) +
-        bloqueFamilia(m) +
-        lineaVersion(m) +
-        (m.version > 1 && m.versiones[0].cambios ? '<section class="bb-bloque bb-bloque--nuevo"><h3>' + U.ico('destello', 14) + ' Lo nuevo en la versión ' + m.version + '</h3><p>' + U.esc(m.versiones[0].cambios) + '</p></section>' : '') +
-        (m.resumen ? '<section class="bb-bloque"><h3>De qué trata</h3><p>' + U.esc(m.resumen) + '</p></section>' : '') +
-        ((m.claves || []).length ? '<section class="bb-bloque"><h3>Lo que dice</h3><ul class="bb-claves">' + m.claves.map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul></section>' : '') +
-        ((m.enviar_a || m.publico || m.no_enviar) ? '<div class="bb-quien">' +
-          '<section class="bb-quien__si"><h3>' + U.ico('check', 14) + ' Envíalo a</h3><p>' + U.esc(m.enviar_a || m.publico || '—') + '</p>' +
-            (m.cuando ? '<p class="bb-quien__cuando"><strong>Cuándo:</strong> ' + U.esc(m.cuando) + '</p>' : '') + '</section>' +
-          (m.no_enviar ? '<section class="bb-quien__no"><h3>' + U.ico('equis', 14) + ' No lo envíes a</h3><p>' + U.esc(m.no_enviar) + '</p></section>' : '') +
-        '</div>' : '') +
-        (m.respaldo ? '<section class="bb-bloque bb-bloque--respaldo"><h3>' + U.ico('escudo', 14) + ' Respaldo: qué decir si preguntan</h3><p>' + U.esc(m.respaldo) + '</p></section>' : '') +
-        relacionados(m) +
-        historial(m) +
-        '<dl class="bb-ficha">' +
-          (m.formato ? '<dt>Formato</dt><dd>' + U.esc(m.formato) + '</dd>' : '') +
-          (m.creado_en ? '<dt>En la biblioteca desde</dt><dd>' + U.esc(fechaCorta(m.creado_en)) + '</dd>' : '') +
-          (m.nota ? '<dt>Nota</dt><dd>' + U.esc(m.nota) + '</dd>' : '') +
-        '</dl>' +
-        (admin() ? '<div class="bb-admin-version">' + U.boton({ texto: 'Registrar nueva versión', icono: 'mas', sm: true, variante: 'fantasma', clase: 'js-bb-d-version' }) +
-          '<span class="sx2-tenue">Súbela en Drive con «Administrar versiones» (el link no cambia) y anota aquí qué cambió.</span></div>' : '') +
-        (m.se_comparte ? '<section class="bb-bloque bb-enviar"><h3>Enviar al cliente</h3>' +
-          '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-texto">Mensaje <span class="sx2-tenue">(puedes cambiarlo; el link se agrega solo)</span></label>' +
-          '<textarea id="bb-texto" class="sx2-input" rows="4" maxlength="600">' + U.esc(textoMensaje(m)) + '</textarea></div>' +
-          '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-destino">¿A quién se lo envías? <span class="sx2-tenue">(opcional, queda en el registro)</span></label>' +
-          '<input id="bb-destino" class="sx2-input" maxlength="160" list="bb-destinos" placeholder="Ej.: Constructora del Sur, Juan Pérez" value="' + U.esc(destinoInicial || '') + '" />' +
-          '<datalist id="bb-destinos">' + destinosSugeridos().map(function (x) { return '<option value="' + U.esc(x) + '"></option>'; }).join('') + '</datalist>' +
-          (datos_ && (datos_.clientes_plataformas || []).length ? '<span class="sx2-tenue bb-ayuda-cli">Si escribes el nombre de un cliente de Plataformas, el envío queda en su ficha.</span>' : '') + '</div></section>' : ''),
-      pie: '<a class="sx2-boton sx2-boton--fantasma" href="' + U.esc(m.link) + '" target="_blank" rel="noopener">' + U.ico('enlace', 16) + '<span>Abrir en Drive</span></a><span style="flex:1"></span>' +
-        (m.se_comparte ? U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bb-d-copiar' }) + U.boton({ texto: 'Correo', icono: 'correo', clase: 'js-bb-d-correo' }) + U.boton({ texto: 'Enviar por WhatsApp', icono: 'comentario', variante: 'primario', clase: 'js-bb-d-wsp' }) : '')
-    });
-    d.el.classList.add('sx2-drawer--ancho');
-    marcarVisto(m);
-    if (m.link && cuentaEnContador(m)) seguirTiempo(d, m);
-    var destino = function () { var i = d.el.querySelector('#bb-destino'); return i ? i.value.trim() : ''; };
-    var texto = function () { var i = d.el.querySelector('#bb-texto'); return i ? i.value.trim() : ''; };
-    d.el.addEventListener('click', function (ev) {
-      if (ev.target.closest('.js-bb-confirmar')) confirmar(d, m);
-      if (ev.target.closest('.js-bb-d-wsp')) enviarWsp(m, destino(), texto());
-      if (ev.target.closest('.js-bb-d-copiar')) copiarLink(m, destino());
-      if (ev.target.closest('.js-bb-d-correo')) {
-        abrirCorreo(m.titulo, (texto() || textoMensaje(m)) + '\n\n' + linkPara(m, 'link'));
-        registrar(m, 'correo', destino());
-      }
-      var rel = ev.target.closest('.js-bb-rel');
-      if (rel) { var otro = porCodigo(rel.getAttribute('data-codigo')); if (otro) { d.cerrar(true); ver(otro); } }
-      if (ev.target.closest('.js-bb-d-version')) { d.cerrar(true); nuevaVersion(m); }
-      if (ev.target.closest('.js-bb-d-eval')) { d.cerrar(true); rendir(m); }
-      var bc = ev.target.closest('.js-bb-d-cert');
-      if (bc && m.evaluacion && m.evaluacion.certificado) bajarCertificado(m.evaluacion.certificado.certificado_id, bc);
-    });
+  // Abrir un video es ir a su página (fase 2). «destino» llena «A quién» (p. ej. al reenviar).
+  function ver(m, destino) {
+    if (!m) return;
+    destinoInicial_ = destino || '';
+    if (vista_ !== 'video') volver_ = vista_;
+    irA('video:' + m.codigo);
   }
 
   // --- Versiones ---------------------------------------------------------------------------
@@ -1755,6 +1865,22 @@
     var raiz = ev.target.closest('#biblioteca-v2');
     if (!raiz) return;
     if (ev.target.closest('.js-bb-recargar')) { cargar(true); return; }
+    // Un link a un video (tarjeta o fila): se abre su página; con Ctrl o la rueda, en otra pestaña.
+    var conTecla = ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1;
+    if (vista_ === 'video' && clicVideo(ev)) return;
+    var es = ev.target.closest('.js-bb-estante');
+    if (es) { verTodo_ = es.getAttribute('data-id'); busca_ = ''; filtroMarca_ = filtroUso_ = filtroQuien_ = ''; corto_ = false; pintar(true); window.scrollTo(0, 0); return; }
+    if (ev.target.closest('.js-bb-inicio')) { verTodo_ = ''; busca_ = ''; filtroMarca_ = filtroUso_ = filtroQuien_ = ''; corto_ = false; pintar(true); return; }
+    if (ev.target.closest('.js-bb-corto')) { corto_ = !corto_; pintar(true); return; }
+    var dz = ev.target.closest('.js-bb-desliza');
+    if (dz) {
+      var fila = dz.closest('.bb2-estante').querySelector('.bb2-estante__fila');
+      if (fila) fila.scrollBy({ left: Number(dz.getAttribute('data-dir')) * Math.max(240, fila.clientWidth - 80), behavior: U.reducirMovimiento && U.reducirMovimiento() ? 'auto' : 'smooth' });
+      return;
+    }
+    var mk = ev.target.closest('.js-bb-marca');
+    if (mk) { filtroMarca_ = mk.getAttribute('data-v') || ''; filtroUso_ = filtroQuien_ = busca_ = ''; corto_ = false; verTodo_ = ''; irA('inicio'); return; }
+    if (ev.target.closest('.js-bb-mi-ruta')) { if (window.SigsoShell && SigsoShell.irAItem) SigsoShell.irAItem('depto_plataformas', 'ruta'); return; }
     // Desde la ficha del cliente: capacitación o consulta nueva con ese cliente ya elegido.
     var pr = ev.target.closest('.js-bb-prog');
     if (pr && window.SigsoPlatTrabajo && SigsoPlatTrabajo.nueva) {
@@ -1771,7 +1897,7 @@
     if (esPlat(vista_) && modPlat(vista_) && modPlat(vista_).click(ev)) return;
     var ir = ev.target.closest('.js-bb-ir');
     if (ir) { irA(ir.getAttribute('data-vista')); return; }
-    if (ev.target.closest('.js-bb-limpiar')) { filtroMarca_ = filtroUso_ = filtroQuien_ = busca_ = ''; pintar(true); return; }
+    if (ev.target.closest('.js-bb-limpiar')) { filtroMarca_ = filtroUso_ = filtroQuien_ = busca_ = ''; corto_ = false; pintar(true); return; }
     var cf = ev.target.closest('.js-bb-clasf');
     if (cf) { clasFiltro_ = cf.getAttribute('data-v') || 'todas'; pintar(true); return; }
     if (ev.target.closest('.js-bb-clas-guardar')) { guardarClas(cambiosClas().map(itemClas), function (n) { return n + (n === 1 ? ' video guardado.' : ' videos guardados.'); }); return; }
@@ -1788,8 +1914,6 @@
       else filtroQuien_ = filtroQuien_ === fv ? '' : fv;
       pintar(true); return;
     }
-    var pi = ev.target.closest('.js-bb-ind');
-    if (pi) { filtroInd_ = pi.getAttribute('data-v') || ''; pintar(true); return; }
     var rv = ev.target.closest('[data-rev]');
     if (rv && clicRevision(ev, rv.getAttribute('data-rev'))) return;
     if (clicRevisores(ev)) return;
@@ -1830,7 +1954,9 @@
     var bcert = ev.target.closest('.js-bb-cert');
     if (bcert) { bajarCertificado(bcert.getAttribute('data-id'), bcert); return; }
     var bev = ev.target.closest('.js-bb-rendir, .js-bb-vercod');
+    if (bev && bev.tagName === 'A' && conTecla) return;
     if (bev) {
+      ev.preventDefault();
       var mc = porCodigo((bev.closest('[data-codigo]') || bev).getAttribute('data-codigo'));
       if (mc) { if (bev.classList.contains('js-bb-rendir')) rendir(mc); else ver(mc); }
       return;
@@ -1838,9 +1964,9 @@
     var fila = ev.target.closest('[data-bb]');
     var m = fila && porId(fila.getAttribute('data-bb'));
     if (!m) return;
-    if (ev.target.closest('.bb-tarjeta__sel')) return; // lo maneja «change» (el clic en la etiqueta llega dos veces)
+    if (ev.target.closest('.bb-tarjeta__sel, .bb2-card__sel')) return; // lo maneja «change» (el clic en la etiqueta llega dos veces)
     if (ev.target.closest('.js-bb-reenviar')) { ver(m, fila.getAttribute('data-destino') || ''); return; }
-    if (ev.target.closest('.js-bb-ver')) ver(m);
+    if (ev.target.closest('.js-bb-ver')) { if (conTecla && ev.target.closest('a.js-bb-ver')) return; ev.preventDefault(); ver(m); }
     else if (ev.target.closest('.js-bb-wsp')) enviarWsp(m, '');
     else if (ev.target.closest('.js-bb-copiar')) copiarLink(m, '');
     else if (ev.target.closest('.js-bb-editar')) editar(m);
@@ -1877,6 +2003,13 @@
     var t = ev.target;
     if (!t.matches || !t.closest('#biblioteca-v2')) return;
     if (esPlat(vista_) && modPlat(vista_) && modPlat(vista_).cambio(ev)) return;
+    if (t.matches('.js-bb-pill')) {
+      var f = t.getAttribute('data-f');
+      if (f === 'marca') filtroMarca_ = t.value; else if (f === 'uso') filtroUso_ = t.value; else filtroQuien_ = t.value;
+      pintar(true);
+      var igual = document.querySelector('#biblioteca-v2 .js-bb-pill[data-f="' + f + '"]'); if (igual) igual.focus();
+      return;
+    }
     if (t.matches('.js-bb-clas')) {
       var id = t.getAttribute('data-id'), k = t.getAttribute('data-k');
       clasEdit_[id] = clasEdit_[id] || {}; clasEdit_[id][k] = t.value;
@@ -1916,16 +2049,19 @@
   });
 
   function irA(v) {
-    if (v === 'explorar') v = 'clientes'; // la ruta antigua
-    if (AL_DEPTO[v]) { if (window.SigsoShell && SigsoShell.irAItem) { SigsoShell.irAItem('depto_plataformas', AL_DEPTO[v]); return; } v = 'clientes'; }
+    v = String(v || '');
+    if (v.indexOf('video:') === 0) { var cod = v.slice(6); if (cod !== video_) tabVideo_ = ''; video_ = cod; v = 'video'; }
+    if (ANTES[v]) v = ANTES[v]; // los links de antes de la fase 2
+    if (AL_DEPTO[v]) { if (window.SigsoShell && SigsoShell.irAItem) { SigsoShell.irAItem('depto_plataformas', AL_DEPTO[v]); return; } v = 'inicio'; }
     if (pendiente_ && pendiente_.vista !== v) pendiente_ = null; // se fue a otra parte: la acción pendiente ya no corresponde
-    vista_ = VISTAS[v] ? v : 'clientes';
-    if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'clientes';
-    if (vista_ === 'porrevisar' && datos_ && !veRevision()) vista_ = 'clientes';
-    if (soloEquipo(vista_) && datos_ && !vePlat()) vista_ = 'clientes';
-    if (vista_ === 'clientes' || vista_ === 'interno') { if (ambito_ !== vista_) { filtroMarca_ = filtroUso_ = filtroQuien_ = busca_ = ''; } ambito_ = vista_; }
+    vista_ = VISTAS[v] ? v : 'inicio';
+    if (vista_ === 'video' && !video_) vista_ = 'inicio';
+    if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'inicio';
+    if (vista_ === 'porrevisar' && datos_ && !veRevision()) vista_ = 'inicio';
+    if (soloEquipo(vista_) && datos_ && !vePlat()) vista_ = 'inicio';
+    if (vista_ !== 'video') { detenerVideo(); destinoInicial_ = ''; } else if (tiempo_ && tiempo_.cod !== video_) detenerVideo();
     ultimaDe_[areaDe(vista_).id] = vista_;
-    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_);
+    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'video' ? 'video:' + video_ : vista_, FUERA_MENU[vista_] || '');
     turno_++;
     mostrarVista();
   }
@@ -1978,7 +2114,7 @@
     if (mats.length) {
       grupos.push({ grupo: 'Material', items: mats.map(function (m) {
         return { titulo: m.titulo, detalle: m.codigo + ' · Plataformas › Material', icono: 'libro',
-          ejecutar: function () { irA(esInterno(m) ? 'interno' : 'clientes'); setTimeout(function () { ver(m); }, 0); } };
+          ejecutar: function () { ver(m); } };
       }) });
     }
     return grupos;
@@ -2029,6 +2165,6 @@
     refrescar: function () { cargar(true); },
     activo: function () { return true; }, usarVersion: function () {}, desmontar: desmontar,
     // Para pruebas y para otros módulos (p. ej. abrir un video por código).
-    abrirCodigo: function (cod) { var m = porCodigo(cod); if (m) ver(m); }
+    abrirCodigo: function (cod) { if (cod) irA('video:' + cod); }
   };
 })();

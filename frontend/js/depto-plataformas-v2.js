@@ -3,8 +3,9 @@
  *
  * Solo lo que el Intranet RLD no cubre: capacitaciones a clientes, soporte, tickets, mejoras y
  * empresas se registran allá. Aquí, el control del departamento:
- *   Inicio · Plataformas (ficha: Traspaso, Ruta y habilitación, Procedimiento) · Equipo ·
- *   Bitácora · Migración GDE · Ajustes (acceso y plataformas).
+ *   Hoy · Personas (ficha de cada persona) · Plataformas (ficha: Traspaso, Ruta y habilitación,
+ *   Procedimiento) · Bitácora · Migración GDE · Ajustes. Las practicantes, además, «Mi ruta»:
+ *   sus videos y pruebas de cada plataforma, dentro del módulo (fase 2, 20-12).
  * Lo ven el equipo, las jefaturas que le entregan plataformas y la Dirección. Los videos para
  * todo el grupo siguen en la Biblioteca. Backend: backend/logica/deptoPlataformas.js.
  */
@@ -15,9 +16,9 @@
   var MOD = 'depto_plataformas';
   var VISTAS = [
     { id: 'inicio', nombre: 'Hoy', icono: 'inicio', descripcion: 'Lo que espera tu decisión' },
-    { id: 'ruta', nombre: 'Mi ruta', icono: 'libro', descripcion: 'Lo que te falta en cada plataforma' },
+    { id: 'ruta', nombre: 'Mi ruta', icono: 'libro', descripcion: 'Tus videos y pruebas de cada plataforma' },
+    { id: 'equipo', nombre: 'Personas', icono: 'equipo', descripcion: 'La ficha de cada persona: ruta, semana, nota y observaciones' },
     { id: 'plataformas', nombre: 'Plataformas', icono: 'capas', descripcion: 'Traspaso, ruta y procedimiento' },
-    { id: 'equipo', nombre: 'Equipo', icono: 'equipo', descripcion: 'Tareas de hoy, nivel y nota' },
     { id: 'bitacora', nombre: 'Bitácora', icono: 'documento', descripcion: 'Lo aprendido, paso a paso' },
     { id: 'migracion', nombre: 'Migración GDE', icono: 'empresa', descripcion: 'Los clientes al GDE nuevo' },
     { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes', descripcion: 'Acceso y plataformas' }
@@ -29,6 +30,7 @@
   var PROC = { BORRADOR: ['Borrador', 'neutro'], PROPUESTO: ['Por aprobar', 'alerta'], APROBADO: ['Aprobado', 'ok'] };
 
   var vista_ = 'inicio', plat_ = '', tab_ = 'traspaso', datos_ = null, turno_ = 0, filtroMig_ = '', buscaMig_ = '';
+  var persona_ = '', rutaPlat_ = '', video_ = null, tic_ = null; // fase 2: la ficha abierta, la plataforma de «Mi ruta» y el video que se mira
 
   function api(accion, d) {
     return llamarApi(window.SIGSO_CONFIG.BACKOFFICE_URL, accion, d || {}).catch(function (e) { return { ok: false, message: (e && e.message) || 'No se pudo conectar.' }; });
@@ -69,10 +71,10 @@
   // --- Árbol del sidebar -----------------------------------------------------------------
   // Fase 1 (20-12): cada rol ve su propio menú. La jefatura dirige y la practicante trabaja.
   var MENU = {
-    depto: [['inicio', 'Hoy'], ['plataformas', 'Plataformas'], ['equipo', 'Equipo'], ['bitacora', 'Bitácora'], ['migracion', 'Migración GDE'], ['ajustes', 'Ajustes']],
-    plat: [['inicio', 'Hoy'], ['plataformas', 'Mis plataformas']],
+    depto: [['inicio', 'Hoy'], ['equipo', 'Personas'], ['plataformas', 'Plataformas'], ['bitacora', 'Bitácora'], ['migracion', 'Migración GDE'], ['ajustes', 'Ajustes']],
+    plat: [['inicio', 'Hoy'], ['plataformas', 'Mis plataformas'], ['equipo', 'Personas']],
     prac: [['inicio', 'Hoy'], ['ruta', 'Mi ruta'], ['bitacora', 'Mi bitácora'], ['migracion', 'Migración GDE'], ['plataformas', 'Plataformas']],
-    dir: [['inicio', 'Resumen'], ['plataformas', 'Plataformas'], ['equipo', 'Equipo'], ['migracion', 'Migración GDE']]
+    dir: [['inicio', 'Resumen'], ['plataformas', 'Plataformas'], ['equipo', 'Personas'], ['migracion', 'Migración GDE']]
   };
   function menu() {
     if (!datos_) return MENU.depto;
@@ -101,9 +103,10 @@
 
   // --- Carga -------------------------------------------------------------------------------
   function cabecera(titulo, sub, acciones) {
-    return '<header class="sx2-cabecera gde-banda sx2-entra"><div class="sx2-cabecera__txt"><nav class="gde-migas" aria-label="Ruta"><span>Gestión</span>' + U.ico('derecha', 12) +
-      '<span>Dpto. de Plataformas</span>' + (vista_ === 'plataforma' ? U.ico('derecha', 12) + '<button type="button" class="sx2-enlace js-dp-ir" data-v="plataformas">Plataformas</button>' : '') + '</nav>' +
-      '<h1>' + U.esc(titulo) + '</h1>' + (sub ? '<span class="sx2-tenue dp-sub">' + U.esc(sub) + '</span>' : '') + '</div>' +
+    var miga = vista_ === 'plataforma' ? ['plataformas', nombreVista('plataformas') || 'Plataformas'] : vista_ === 'persona' ? ['equipo', nombreVista('equipo') || 'Personas'] : null;
+    return '<header class="sx2-cabecera dp-cab sx2-entra"><div class="sx2-cabecera__txt"><nav class="dp-migas" aria-label="Ruta"><span>Dpto. de Plataformas</span>' +
+      (miga ? U.ico('derecha', 12) + '<button type="button" class="js-dp-ir" data-v="' + miga[0] + '">' + U.esc(miga[1]) + '</button>' : '') + '</nav>' +
+      '<h1>' + U.esc(titulo) + '</h1>' + (sub ? '<span class="dp-sub">' + U.esc(sub) + '</span>' : '') + '</div>' +
       '<div class="sx2-cabecera__acciones">' + (acciones || '') + U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-dp-recargar' }) + '</div></header>';
   }
   function cargar(silencioso) {
@@ -122,15 +125,19 @@
       }
       datos_ = r.data;
       registrarArbol();
-      if (vista_ !== 'plataforma' && !visible(vista_)) vista_ = 'inicio';
+      if (vista_ !== 'plataforma' && vista_ !== 'persona' && !visible(vista_)) vista_ = 'inicio';
+      if (vista_ === 'persona' && !visible('equipo')) vista_ = 'inicio';
       pintar();
     });
   }
   function irA(v, extra) {
     if (v === 'plataforma' && extra) { plat_ = extra; tab_ = 'traspaso'; }
-    vista_ = v === 'plataforma' || VISTAS.some(function (x) { return x.id === v; }) ? v : 'inicio';
-    if (datos_ && vista_ !== 'plataforma' && !visible(vista_)) vista_ = 'inicio';
-    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'plataforma' ? 'plataformas' : vista_);
+    if (v === 'persona' && extra) persona_ = extra;
+    var ficha = v === 'plataforma' || v === 'persona';
+    vista_ = ficha || VISTAS.some(function (x) { return x.id === v; }) ? v : 'inicio';
+    if (datos_ && !ficha && !visible(vista_)) vista_ = 'inicio';
+    if (datos_ && vista_ === 'persona' && !visible('equipo')) vista_ = 'inicio';
+    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'plataforma' ? 'plataformas' : vista_ === 'persona' ? 'equipo' : vista_);
     window.scrollTo(0, 0);
     if (datos_) pintar(); else cargar();
   }
@@ -141,6 +148,7 @@
     if (vista_ === 'plataformas') html = vPlataformas();
     else if (vista_ === 'plataforma') html = vFicha();
     else if (vista_ === 'equipo') html = vEquipo();
+    else if (vista_ === 'persona') html = vPersona();
     else if (vista_ === 'ruta') html = vRuta();
     else if (vista_ === 'bitacora') html = vBitacora();
     else if (vista_ === 'migracion') html = vMigracion();
@@ -192,7 +200,9 @@
         : '<p class="sx2-tenue dp-nada">Nada espera tu decisión. ' + (puede('tareas') ? 'Puedes asignar las tareas de mañana desde Equipo.' : '') + '</p>' });
     var alertas = h.alertas.length ? '<section class="sx2-card sx2-entra dp-alertas" style="--i:2"><h2 class="dp-alertas__t">' + U.ico('alerta', 16) + ' Alertas</h2><ul>' +
       h.alertas.slice(0, 6).map(function (a) {
-        var dest = a.plataforma ? ' class="js-dp-plat" data-id="' + U.esc(a.plataforma) + '" tabindex="0"' : a.vista ? ' class="js-dp-ir" data-v="' + U.esc(a.vista) + '" tabindex="0"' : '';
+        var dest = a.plataforma ? ' class="js-dp-plat" data-id="' + U.esc(a.plataforma) + '" tabindex="0"'
+          : a.persona && visible('equipo') ? ' class="js-dp-persona" data-email="' + U.esc(a.persona) + '" tabindex="0"'
+          : a.vista ? ' class="js-dp-ir" data-v="' + U.esc(a.vista) + '" tabindex="0"' : '';
         return '<li' + dest + '><span class="dp-punto sx2-tono-' + (a.tono === 'critico' ? 'critico' : a.tono === 'info' ? 'info' : 'alerta') + '"></span><span>' + U.esc(a.texto) + '</span></li>';
       }).join('') + '</ul>' + (h.alertas.length > 6 ? '<p class="sx2-tenue dp-pie">Y ' + (h.alertas.length - 6) + ' más.</p>' : '') + '</section>' : '';
     var plazos = U.card({ titulo: 'Próximos plazos', icono: 'calendario', i: 3,
@@ -206,7 +216,7 @@
       cuerpo: '<ul class="dp-eqhoy">' + h.equipo.map(function (e) {
         var ruta = e.ruta.map(function (r) { return nombrePlat(r.plataforma) + ' ' + Math.round(100 * r.hechos / r.total) + ' %'; }).join(' · ');
         var pct = e.tareas_total ? Math.round(100 * e.tareas_hechas / e.tareas_total) : 0;
-        return '<li><span class="dp-eqhoy__n"><b>' + U.esc(e.nombre) + '</b><span class="sx2-tenue">' + (e.tareas_total ? e.tareas_hechas + ' de ' + e.tareas_total + ' tareas' : 'Sin tareas hoy') + (ruta ? ' · ' + U.esc(ruta) : '') + '</span></span>' +
+        return '<li class="js-dp-persona" data-email="' + U.esc(e.usuario_email) + '" tabindex="0"><span class="dp-eqhoy__n"><b>' + U.esc(e.nombre) + '</b><span class="sx2-tenue">' + (e.tareas_total ? e.tareas_hechas + ' de ' + e.tareas_total + ' tareas' : 'Sin tareas hoy') + (ruta ? ' · ' + U.esc(ruta) : '') + '</span></span>' +
           '<span class="dp-eqhoy__barra" aria-hidden="true"><span style="width:' + pct + '%"></span></span></li>';
       }).join('') + '</ul>' + (puede('tareas') ? '<div class="dp-acciones">' + U.boton({ texto: 'Asignar tareas', icono: 'mas', sm: true, variante: 'fantasma', clase: 'js-dp-tarea-nueva' }) + '</div>' : '') }) : '';
     var lado = alertas + plazos + equipo;
@@ -226,7 +236,7 @@
     var cRuta = U.card({ titulo: 'Mi ruta', icono: 'libro', i: 2, accion: { texto: 'Ver todo', clase: 'js-dp-ir', datos: { v: 'ruta' } },
       cuerpo: rutas.length ? '<ul class="dp-eqhoy">' + rutas.map(function (n) {
         var niv = NIVEL[n.nivel] || NIVEL.FORMACION;
-        return '<li class="js-dp-ruta" data-id="' + U.esc(n.plataforma) + '" tabindex="0"><span class="dp-eqhoy__n"><b>' + U.esc(nombrePlat(n.plataforma)) + '</b><span class="sx2-tenue">' + n.hechos + ' de ' + n.total + ' módulos · ' + niv[0] + '</span></span>' +
+        return '<li class="js-dp-miruta" data-id="' + U.esc(n.plataforma) + '" tabindex="0"><span class="dp-eqhoy__n"><b>' + U.esc(nombrePlat(n.plataforma)) + '</b><span class="sx2-tenue">' + n.hechos + ' de ' + n.total + ' módulos · ' + niv[0] + '</span></span>' +
           '<span class="dp-eqhoy__barra" aria-hidden="true"><span style="width:' + Math.round(100 * n.hechos / n.total) + '%"></span></span></li>';
       }).join('') + '</ul>' : '<p class="sx2-tenue dp-nada">Todavía no tienes una ruta asignada.</p>' });
     var hoyBit = datos_.bitacora.some(function (b) { return b.usuario_email === yo.email && b.fecha === hoy(); });
@@ -236,14 +246,132 @@
     return cabecera('Buen día, ' + String(yo.nombre || '').split(' ')[0], 'Tus tareas, tu ruta y tu bitácora. Lo de clientes (capacitaciones, soporte, tickets) se registra en el Intranet RLD.') +
       '<div class="dp-dos">' + cTareas + '<div class="dp-lado">' + cRuta + cBit + '</div></div>';
   }
-  // Mi ruta (practicante): cada plataforma con su ruta, sin pasar por la ficha.
+  // --- Mi ruta (fase 2, 20-12) ------------------------------------------------------------------
+  // La practicante hace su ruta aquí: mira cada video (queda la misma constancia de la Biblioteca)
+  // y rinde la prueba del módulo (80 %). Con la ruta completa, la jefatura confirma la habilitación.
+  var EST_MOD = { APROBADO: ['Aprobado', 'ok'], VISTO: ['Visto', 'ok'], HECHO: ['Hecho', 'ok'], REPROBADO: ['Por repetir', 'critico'], PENDIENTE: ['Pendiente', 'neutro'], PREPARACION: ['Opcional', 'neutro'] };
   function vRuta() {
-    var plats = datos_.plataformas.filter(function (p) { return p.ruta.modulos.length; });
-    var cuerpo = plats.length ? plats.map(function (p) {
-      return '<h2 class="dp-ruta__t">' + U.esc(p.nombre) + '</h2>' + tRuta(p);
-    }).join('') : U.card({ cuerpo: U.vacio({ icono: 'libro', titulo: 'Todavía sin ruta', texto: 'La jefatura arma la ruta de cada plataforma; aparecerá aquí.' }) });
-    return cabecera('Mi ruta', 'Lo que te falta para habilitarte en cada plataforma. Las pruebas se rinden en Biblioteca › Mi formación.') + cuerpo;
+    var rs = datos_.mi_ruta || [];
+    if (!rs.length) return cabecera('Mi ruta', 'Tus videos y pruebas de cada plataforma.') +
+      U.card({ cuerpo: U.vacio({ icono: 'libro', titulo: 'Todavía sin ruta', texto: 'La jefatura arma la ruta de cada plataforma; aparecerá aquí.' }) });
+    if (!rs.some(function (x) { return x.plataforma_id === rutaPlat_; })) rutaPlat_ = (rs.filter(function (x) { return !x.completa; })[0] || rs[0]).plataforma_id;
+    var p = rs.filter(function (x) { return x.plataforma_id === rutaPlat_; })[0];
+    var tabs = rs.length > 1 ? '<div class="sx2-tabs dp-tabs" role="tablist" aria-label="Plataformas">' + rs.map(function (x) {
+      return '<button type="button" role="tab" class="sx2-tabs__op js-dp-rplat" data-id="' + U.esc(x.plataforma_id) + '" aria-selected="' + (x === p) + '">' + U.esc(x.nombre) +
+        ' <span class="dp-tabs__n">' + x.hechos + '/' + x.total + '</span></button>';
+    }).join('') + '</div>' : '';
+    var niv = NIVEL[p.nivel] || NIVEL.FORMACION;
+    var txt = p.completa ? (p.nivel === 'FORMACION' ? 'Completaste la ruta: la jefatura confirmará tu habilitación.' : 'Ruta completa.')
+      : p.hechos + ' de ' + p.total + ' módulos listos. En cada módulo, abre sus videos y después rinde la prueba (se aprueba con 80 %).';
+    var res = '<section class="sx2-card sx2-entra dp-rres" style="--i:1"><div class="dp-rres__txt"><h2>' + U.esc(p.nombre) + ' ' + U.badge(niv[0], niv[1]) + '</h2>' +
+      '<span class="sx2-tenue">' + U.esc(txt) + '</span></div><div class="dp-rres__barra">' + U.barra(p.total ? p.hechos * 100 / p.total : 0, p.completa ? 'ok' : 'primario', true) + '</div></section>';
+    return cabecera('Mi ruta', 'Tus videos y pruebas de cada plataforma, aquí mismo.') + tabs + res +
+      '<ol class="dp-mods">' + p.modulos.map(function (m, i) { return filaModulo(m, i); }).join('') + '</ol>';
   }
+  function filaModulo(m, i) {
+    var est = EST_MOD[m.estado] || EST_MOD.PENDIENTE;
+    var videos = m.videos || [];
+    var pct = m.mejor_pct !== null && m.mejor_pct !== undefined ? ' · ' + (m.estado === 'APROBADO' ? '' : 'mejor ') + m.mejor_pct + ' %' : '';
+    var acc = '';
+    if (m.evaluable && !m.listo) {
+      var falta = videos.filter(function (v) { return !v.falta && !v.nivel; }).length;
+      acc = U.boton({ texto: m.intentos ? 'Volver a rendir' : 'Rendir la prueba', icono: 'check', sm: true, variante: falta ? 'fantasma' : 'primario', clase: 'js-dp-rendir', datos: { id: m.modulo_id }, deshabilitado: !!falta }) +
+        (falta ? '<span class="sx2-tenue dp-mod__ayuda">Primero abre ' + (falta === 1 ? 'el video' : 'los ' + falta + ' videos') + ' de este módulo.</span>' : '<span class="sx2-tenue dp-mod__ayuda">' + m.preguntas + ' preguntas · se aprueba con 80 %</span>');
+    } else if (!videos.length && !m.evaluable && !m.listo) acc = '<span class="sx2-tenue dp-mod__ayuda">' + U.ico('persona', 14) + ' Sesión con la jefatura: la marca ella cuando la hagan.</span>';
+    return '<li class="sx2-card sx2-entra dp-mod' + (m.listo ? ' es-listo' : '') + '" style="--i:' + Math.min(i + 2, 9) + '">' +
+      '<span class="dp-mod__n" aria-hidden="true">' + (m.listo ? U.ico('check', 16) : i + 1) + '</span>' +
+      '<div class="dp-mod__cuerpo"><div class="dp-mod__cab"><b>' + U.esc(m.titulo) + '</b>' + U.badge(est[0] + pct, est[1]) + '</div>' +
+        (m.descripcion ? '<p class="dp-mod__desc">' + U.esc(m.descripcion) + '</p>' : '') +
+        (videos.length ? '<div class="dp-vids">' + videos.map(function (v) {
+          if (v.falta) return '<span class="dp-vid dp-vid--falta">' + U.ico('alerta', 14) + U.esc(v.codigo) + ' · ya no está en la Biblioteca</span>';
+          var ok = v.nivel === 'CONFIRMADO';
+          return '<button type="button" class="dp-vid js-dp-video' + (ok ? ' es-visto' : v.nivel ? ' es-abierto' : '') + '" data-mod="' + U.esc(m.modulo_id) + '" data-cod="' + U.esc(v.codigo) + '">' +
+            '<span class="dp-vid__ico" aria-hidden="true">' + U.ico(ok ? 'check' : 'ojo', 14) + '</span><span class="dp-vid__t">' + U.esc(v.titulo) + '</span>' +
+            '<span class="dp-vid__d">' + (ok ? 'Visto' : v.nivel === 'VISTO' ? 'Falta confirmar' : v.nivel ? 'Empezado' : U.esc(v.duracion || 'Ver')) + '</span></button>';
+        }).join('') + '</div>' : '') +
+        (acc ? '<div class="dp-mod__acc">' + acc + '</div>' : '') + '</div></li>';
+  }
+  // El video en un panel: la vista previa de Drive y debajo la constancia (al 70 % de lo que dura se
+  // activa «Lo vi completo»). El tiempo cuenta con el panel abierto y la pantalla a la vista.
+  function videoDe(modId, cod) {
+    var v = null;
+    (datos_.mi_ruta || []).forEach(function (p) { p.modulos.forEach(function (m) { if (m.modulo_id === modId) (m.videos || []).forEach(function (x) { if (x.codigo === cod) v = x; }); }); });
+    return v;
+  }
+  function mmss(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  function constancia(v) {
+    if (v.nivel === 'CONFIRMADO') return '<span class="dp-cons__ok" aria-hidden="true">' + U.ico('check', 16) + '</span><p class="dp-cons__txt"><b>Lo viste completo.</b> Quedó la constancia con tu nombre, la fecha y la hora.</p>';
+    var pct = Math.min(100, Math.round(100 * (v.segundos || 0) / (v.umbral || 60))), listo = pct >= 100;
+    return '<div class="dp-cons__txt"><p>' + (listo ? 'Ya lo tuviste abierto lo suficiente. Confirma que lo viste.'
+        : 'Llevas <b>' + mmss(v.segundos) + '</b>' + (v.duracion ? ' de ' + U.esc(v.duracion) : '') + '. Al 70 % (' + mmss(v.umbral) + ') se activa «Lo vi completo».') + '</p>' +
+      U.barra(pct, listo ? 'ok' : 'primario') + '</div>' +
+      U.boton({ texto: 'Lo vi completo', icono: 'check', sm: true, variante: listo ? 'primario' : 'fantasma', clase: 'js-dp-confirmar', deshabilitado: !listo });
+  }
+  function pintarCons() { var c = document.getElementById('dp-cons'); if (c && video_) c.innerHTML = constancia(video_.v); }
+  function detenerVideo() { if (tic_) { clearInterval(tic_); tic_ = null; } }
+  function verVideo(modId, cod) {
+    var v = videoDe(modId, cod);
+    if (!v) return;
+    detenerVideo();
+    var d = U.drawer({
+      titulo: v.titulo, subtitulo: '<span class="sx2-tenue">' + U.esc(v.codigo + (v.duracion ? ' · ' + v.duracion : '')) + '</span>',
+      cuerpo: '<div class="dp-player' + (v.vertical ? ' dp-player--vertical' : '') + '">' + (v.vista_previa
+          ? '<div class="dp-player__marco"><iframe src="' + U.esc(v.vista_previa) + '" title="' + U.esc(v.titulo) + '" allow="autoplay; fullscreen" allowfullscreen></iframe></div>'
+          : '<p class="sx2-tenue">Este video no tiene vista previa.' + (v.link ? ' <a href="' + U.esc(v.link) + '" target="_blank" rel="noopener">Ábrelo en Drive</a>.' : '') + '</p>') + '</div>' +
+        '<div class="dp-cons" id="dp-cons" aria-live="polite">' + constancia(v) + '</div>' +
+        '<p class="sx2-tenue dp-cons__ayuda">Es la misma constancia de la Biblioteca: cuenta para tu inducción y para esta ruta.</p>',
+      alCerrar: function () { detenerVideo(); video_ = null; cargar(true); }
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    video_ = { v: v, d: d };
+    api('marcarVistoBiblioteca', { material_id: v.material_id }).then(function (r) { if (r && r.ok && !v.nivel) v.nivel = 'ABIERTO'; });
+    if (v.nivel === 'CONFIRMADO') return;
+    tic_ = setInterval(function () {
+      if (!video_ || video_.v !== v || !document.body.contains(d.el)) { detenerVideo(); return; }
+      if (document.visibilityState !== 'visible' || (v.segundos || 0) >= (v.umbral || 60)) return;
+      api('progresoVideoBiblioteca', { material_id: v.material_id, segundos: 15 }).then(function (r) {
+        if (!r || !r.ok) return;
+        v.segundos = r.data.segundos; v.umbral = r.data.umbral; if (r.data.nivel) v.nivel = r.data.nivel;
+        pintarCons();
+      });
+    }, 15000);
+  }
+  function confirmarVideo() {
+    if (!video_) return;
+    var v = video_.v;
+    api('confirmarVistoBiblioteca', { material_id: v.material_id }).then(function (r) {
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo confirmar.', 'error'); return; }
+      v.nivel = 'CONFIRMADO'; detenerVideo(); pintarCons();
+      aviso('Listo: quedó la constancia de que lo viste.');
+    });
+  }
+  // La prueba del módulo: preguntas al azar del banco (plataformasCursos.js), 80 % para aprobar.
+  function rendir(modId) {
+    api('empezarModuloPlat', { modulo_id: modId }).then(function (r) {
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo empezar.', 'error'); return; }
+      var e = r.data;
+      var campos = '<p class="sx2-tenue dp-form__ayuda">' + e.preguntas.length + ' preguntas del banco del módulo. Se aprueba con ' + e.nota_minima + ' %. Cada intento trae otras preguntas.</p>' +
+        e.preguntas.map(function (q, i) {
+          return '<fieldset class="cu-preg"><legend><span>' + (i + 1) + '.</span> ' + U.esc(q.texto) + '</legend>' + q.opciones.map(function (o, j) {
+            return '<label class="cu-op"><input type="radio" name="' + U.esc(q.id) + '" value="' + j + '"><span>' + U.esc(o) + '</span></label>';
+          }).join('') + '</fieldset>';
+        }).join('');
+      U.formulario({
+        titulo: e.titulo, subtitulo: '<span class="sx2-tenue">Prueba del módulo</span>', campos: campos, boton: 'Entregar', ocupado: 'Corrigiendo…', ancho: true,
+        preparar: function (d) {
+          var falta = e.preguntas.filter(function (q) { return d[q.id] === undefined; }).length;
+          return falta ? 'Responde todas las preguntas (faltan ' + falta + ').' : d;
+        },
+        enviar: function (d) { return api('responderModuloPlat', { intento_id: e.intento_id, respuestas: d }); },
+        listo: function (res) {
+          var o = res.data || {};
+          aviso(o.aprobado ? '¡Aprobado con ' + o.pct + ' %!' : 'Obtuviste ' + o.pct + ' %. Repasa los videos y vuelve a intentarlo en 2 minutos.', o.aprobado ? 'exito' : 'alerta');
+          cargar(true);
+        }
+      });
+    });
+  }
+
   // Tabla de plataformas: todas a la vista, con su paso, quién entrega y el próximo plazo.
   function tablaPlataformas(lista, i) {
     var filas = lista.map(function (p) {
@@ -276,7 +404,31 @@
       return '<button type="button" role="tab" class="sx2-tabs__op js-dp-tab" data-tab="' + t[0] + '" aria-selected="' + (tab_ === t[0]) + '">' + t[1] + '</button>';
     }).join('') + '</div>';
     var cuerpo = tab_ === 'ruta' ? tRuta(p) : tab_ === 'procedimiento' ? tProcedimiento(p) : tTraspaso(p);
-    return cabecera(p.nombre, p.descripcion + (p.responsable ? ' · La entrega: ' + p.responsable : ''), acc) + tabs + cuerpo;
+    return cabecera(p.nombre, p.descripcion, acc) + estadoFicha(p) + tabs + cuerpo;
+  }
+  // Fase 2 (20-12): la ficha dice arriba cómo va la plataforma: su estado, el paso, el próximo plazo,
+  // quién la entrega (las jefaturas se cambian aquí) y cuántas personas están habilitadas.
+  function estadoPlat(p) {
+    if (p.paso >= 5) return ['Listo', 'ok'];
+    if (p.entregas.some(function (e) { return e.vencida; })) return ['Vencido', 'critico'];
+    if (((datos_.hoy && datos_.hoy.bandeja) || []).some(function (x) { return x.plataforma === p.id; })) return ['Espera una decisión', 'alerta'];
+    return p.paso ? ['En curso', 'info'] : ['No empieza', 'neutro'];
+  }
+  function estadoFicha(p) {
+    var prox = p.entregas.filter(function (e) { return e.estado !== 'RECIBIDA' && e.plazo; }).sort(function (x, y) { return x.plazo.localeCompare(y.plazo); })[0];
+    var per = p.ruta.personas || [];
+    var hab = per.filter(function (x) { return x.nivel === 'HABILITADA' || x.nivel === 'FORMADORA'; }).length;
+    var est = estadoPlat(p);
+    var jefs = p.jefaturas.length ? p.jefaturas.map(function (j) { return U.esc(nombre(j)); }).join(', ') : 'Sin jefatura de plataforma';
+    return '<section class="sx2-card sx2-entra dp-est" style="--i:1" aria-label="Cómo va ' + U.esc(p.nombre) + '">' +
+      '<div class="dp-est__c"><span class="dp-est__t">Estado</span>' + U.badge(est[0], est[1]) + '</div>' +
+      '<div class="dp-est__c dp-est__c--paso"><span class="dp-est__t">Paso</span>' + pasos(p.paso) + '<span class="dp-est__s">' + U.esc(pasoTxt(p.paso)) + '</span></div>' +
+      '<div class="dp-est__c"><span class="dp-est__t">Próximo plazo</span>' + (prox ? '<b class="' + (prox.vencida ? 'dp-vencida' : '') + '">' + fecha(prox.plazo) + '</b><span class="dp-est__s">' + U.esc(prox.titulo) + '</span>'
+        : '<b>—</b><span class="dp-est__s">Sin plazos pendientes</span>') + '</div>' +
+      '<div class="dp-est__c"><span class="dp-est__t">La entrega</span><b>' + U.esc(p.responsable || '—') + '</b><span class="dp-est__s">' + jefs +
+        (puede('plataformas') ? ' · <button type="button" class="sx2-enlace js-dp-jefaturas" data-id="' + U.esc(p.id) + '">Cambiar</button>' : '') + '</span></div>' +
+      (practicante() ? '' : '<div class="dp-est__c"><span class="dp-est__t">Habilitadas</span><b>' + hab + ' de ' + per.length + '</b><span class="dp-est__s">' + (per.length ? 'del equipo' : 'Sin equipo en la ruta') + '</span></div>') +
+      '</section>';
   }
   function tTraspaso(p) {
     var pasosHtml = '<div class="dp-pasos-grandes">' + datos_.pasos.map(function (s) {
@@ -304,7 +456,7 @@
   }
   function tRuta(p) {
     var r = p.ruta;
-    var aviso_ = '<div class="dp-aviso">' + U.ico('info', 16) + '<span>Videos de la Biblioteca y sesiones técnicas de la jefatura. Un módulo con prueba se aprueba con 80 % (se rinde en Biblioteca › Mi formación); una sesión la marca la jefatura del departamento o la de la plataforma, que también confirma la habilitación cuando la ruta está completa.</span></div>';
+    var aviso_ = '<div class="dp-aviso">' + U.ico('info', 16) + '<span>Videos de la Biblioteca y sesiones técnicas de la jefatura. Un módulo con prueba se aprueba con 80 % (cada practicante la rinde en «Mi ruta»); una sesión la marca la jefatura del departamento o la de la plataforma, que también confirma la habilitación cuando la ruta está completa.</span></div>';
     var mods = r.modulos.map(function (m, i) {
       return '<tr><td class="bb-mono">' + (i + 1) + '</td><td><b>' + U.esc(m.titulo) + '</b>' + (m.tipo === 'PREPARACION' ? ' ' + U.badge('Opcional', 'neutro') : '') + '</td><td>' + U.esc(m.fuente) + '</td><td>' + U.esc(m.prueba) + '</td>' +
         '<td>' + (practicante() ? '' : m.listos + ' de ' + r.personas.length) + '</td><td class="dp-acc">' + (p.soy_jefatura ? U.boton({ texto: 'Editar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-dp-modulo', datos: { id: m.modulo_id } }) : '') + '</td></tr>';
@@ -328,7 +480,7 @@
     }).join('');
     var tablaPer = U.card({ titulo: practicante() ? 'Mi avance' : 'Habilitación del equipo', icono: 'medalla', sinRelleno: true, i: 3,
       cuerpo: tabla(['Persona', 'Avance', 'Pruebas', 'Nivel', ''], personas, 'Todavía no hay equipo.') +
-        (practicante() ? '<p class="dp-pie dp-pie--relleno"><button type="button" class="sx2-enlace js-dp-biblioteca">Rendir las pruebas en Biblioteca › Mi formación' + U.ico('derecha', 14) + '</button></p>' : '') });
+        (practicante() ? '<p class="dp-pie dp-pie--relleno"><button type="button" class="sx2-enlace js-dp-miruta" data-id="' + U.esc(p.id) + '">Ver los videos y rendir las pruebas en Mi ruta' + U.ico('derecha', 14) + '</button></p>' : '') });
     return aviso_ + tablaMods + tablaPer;
   }
   function tProcedimiento(p) {
@@ -344,28 +496,100 @@
       : U.card({ cuerpo: U.vacio({ icono: 'documento', titulo: 'Todavía sin procedimiento', texto: 'Se escribe a partir de las entregas de la jefatura y de lo que el equipo anota en la bitácora.' }) }));
   }
 
-  // --- Equipo ----------------------------------------------------------------------------------
+  // --- Personas (fase 2, 20-12) --------------------------------------------------------------------
+  // Una fila por persona y, al abrirla, su ficha: la nota 70/30, su ruta en cada plataforma, su
+  // semana, sus tareas, su bitácora y las observaciones de las jefaturas.
+  function personaDe(email) { return (datos_.equipo || []).filter(function (e) { return e.usuario_email === email; })[0] || null; }
+  function rutaCorta(e) {
+    var r = (e.niveles || []).filter(function (n) { return n.total; });
+    if (!r.length) return '<span class="sx2-tenue">Sin ruta asignada</span>';
+    return '<span class="dp-chips">' + r.map(function (n) {
+      var niv = NIVEL[n.nivel] || NIVEL.FORMACION;
+      return '<span class="dp-chip sx2-tono-' + niv[1] + '" title="' + U.esc(nombrePlat(n.plataforma) + ': ' + niv[0]) + '">' + U.esc(nombrePlat(n.plataforma)) + ' <b>' + n.hechos + '/' + n.total + '</b></span>';
+    }).join('') + '</span>';
+  }
+  function semanaTxt(s) {
+    if (!s) return '—';
+    return (s.tareas_total ? s.tareas_hechas + ' de ' + s.tareas_total + ' tareas' : 'Sin tareas') + ' · ' + (s.bitacora === 1 ? '1 entrada' : s.bitacora + ' entradas') + ' de bitácora';
+  }
+  function filaTarea(t, sinNombre) {
+    return '<li class="dp-tarea' + (t.hecha ? ' dp-tarea--hecha' : '') + '"><label><input type="checkbox" class="js-dp-tarea" data-id="' + U.esc(t.tarea_id) + '"' + (t.hecha ? ' checked' : '') + ' /> <span>' + U.esc(t.titulo) + '</span></label>' +
+      '<span class="sx2-tenue">' + (sinNombre === true ? '' : U.esc(nombre(t.usuario_email)) + ' · ') + (t.plataforma_id ? U.esc(nombrePlat(t.plataforma_id)) + ' · ' : '') +
+      '<span class="' + (t.atrasada ? 'dp-vencida' : '') + '">' + fecha(t.fecha) + '</span></span>' +
+      (puede('tareas') ? U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar', sm: true, variante: 'fantasma', clase: 'js-dp-tarea-borrar', datos: { id: t.tarea_id } }) : '') + '</li>';
+  }
   function vEquipo() {
     var acc = puede('tareas') ? U.boton({ texto: 'Nueva tarea', icono: 'mas', variante: 'primario', clase: 'js-dp-tarea-nueva' }) : '';
     if (puede('acceso')) acc += U.boton({ texto: 'Dar acceso', icono: 'persona', variante: 'fantasma', clase: 'js-dp-miembro-nuevo' });
-    var tareas = datos_.tareas.map(function (t) {
-      return '<li class="dp-tarea' + (t.hecha ? ' dp-tarea--hecha' : '') + '"><label><input type="checkbox" class="js-dp-tarea" data-id="' + U.esc(t.tarea_id) + '"' + (t.hecha ? ' checked' : '') + ' /> <span>' + U.esc(t.titulo) + '</span></label>' +
-        '<span class="sx2-tenue">' + U.esc(nombre(t.usuario_email)) + (t.plataforma_id ? ' · ' + U.esc(nombrePlat(t.plataforma_id)) : '') + ' · <span class="' + (t.atrasada ? 'dp-vencida' : '') + '">' + fecha(t.fecha) + '</span></span>' +
-        (puede('tareas') ? U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar', sm: true, variante: 'fantasma', clase: 'js-dp-tarea-borrar', datos: { id: t.tarea_id } }) : '') + '</li>';
+    // Las jefaturas (la del departamento y las de plataforma) no hacen la ruta: la lista es del equipo que se forma y opera.
+    var gente = (datos_.equipo || []).filter(function (e) { return e.rol !== 'JEFATURA' && e.rol !== 'ENCARGADA'; });
+    var filas = gente.map(function (e) {
+      return '<tr class="dp-fila js-dp-persona" data-email="' + U.esc(e.usuario_email) + '" tabindex="0"><td><b>' + U.esc(e.nombre) + '</b>' + (e.yo ? ' <span class="sx2-tenue">(tú)</span>' : '') +
+        '<span class="sx2-tenue dp-nota">' + U.esc(ROL[e.rol] || e.rol) + '</span></td><td>' + rutaCorta(e) + '</td><td>' + U.esc(semanaTxt(e.semana)) + '</td>' +
+        '<td>' + (e.practica ? '<b class="dp-notafinal">' + nota(e.nota_final) + '</b><span class="sx2-tenue dp-nota">Pruebas ' + nota(e.nota_eval) + ' · Jefatura ' + nota(e.nota_jefatura) + '</span>' : '<span class="sx2-tenue">—</span>') + '</td>' +
+        '<td class="dp-acc dp-flecha">' + U.ico('derecha', 16) + '</td></tr>';
     }).join('');
-    var cTareas = U.card({ titulo: 'Tareas de hoy', icono: 'tareas', i: 1, cuerpo: tareas ? '<ul class="dp-tareas">' + tareas + '</ul>' : '<p class="sx2-tenue dp-nada">' + (puede('tareas') ? 'Sin tareas. Asigna la primera con «Nueva tarea».' : 'Sin tareas para hoy.') + '</p>' });
-    var plats = datos_.plataformas.filter(function (p) { return p.paso > 0 || p.ruta.modulos.length; });
-    var filas = datos_.equipo.filter(function (e) { return e.rol !== 'JEFATURA'; }).map(function (e) {
-      return '<tr><td><b>' + U.esc(e.nombre) + '</b>' + (e.yo ? ' <span class="sx2-tenue">(tú)</span>' : '') + '<span class="sx2-tenue dp-nota">' + U.esc(ROL[e.rol] || e.rol) + '</span></td>' +
-        plats.map(function (p) { var n = e.niveles.filter(function (x) { return x.plataforma === p.id; })[0] || {}; var niv = NIVEL[n.nivel] || NIVEL.FORMACION;
-          return '<td>' + U.badge(niv[0], niv[1]) + (n.total ? '<span class="sx2-tenue dp-nota">' + n.hechos + ' de ' + n.total + '</span>' : '') + '</td>'; }).join('') +
-        '<td>' + (e.practica ? '<b>' + nota(e.nota_final) + '</b><span class="sx2-tenue dp-nota">Pruebas ' + nota(e.nota_eval) + ' · Jefatura ' + nota(e.nota_jefatura) + '</span>' : '<span class="sx2-tenue">—</span>') + '</td>' +
-        '<td class="dp-acc">' + (puede('nota') && e.practica && !e.yo ? U.boton({ texto: 'Nota', sm: true, variante: 'fantasma', clase: 'js-dp-nota', datos: { email: e.usuario_email } }) : '') + '</td></tr>';
+    var cGente = U.card({ titulo: 'Equipo', icono: 'equipo', sinRelleno: true, i: 1, sub: gente.length ? String(gente.length) : '',
+      cuerpo: tabla(['Persona', 'Ruta por plataforma', 'Esta semana', 'Nota interna', ''], filas, puede('acceso') ? 'Todavía no hay equipo. Da acceso con «Dar acceso».' : 'Todavía no hay equipo.') +
+        '<p class="sx2-tenue dp-pie dp-pie--relleno">Abre a una persona para ver su ficha. Nota interna de práctica: 70 % pruebas de las rutas + 30 % jefatura (19-12); no reemplaza la pauta del instituto.</p>' });
+    var tareas = datos_.tareas.map(filaTarea).join('');
+    var cTareas = U.card({ titulo: 'Tareas de hoy', icono: 'tareas', i: 2,
+      cuerpo: tareas ? '<ul class="dp-tareas">' + tareas + '</ul>' : '<p class="sx2-tenue dp-nada">' + (puede('tareas') ? 'Sin tareas. Asigna la primera con «Nueva tarea».' : 'Sin tareas para hoy.') + '</p>' });
+    return cabecera(nombreVista('equipo') || 'Personas', 'Cada persona del departamento: su ruta, su semana y su nota interna.', acc) + cGente + cTareas;
+  }
+  function indicador(i, titulo, valor, sub) {
+    return '<section class="sx2-card sx2-entra dp-ind__c" style="--i:' + i + '"><span class="dp-ind__t">' + U.esc(titulo) + '</span><b class="dp-ind__v">' + valor + '</b><span class="dp-ind__s">' + sub + '</span></section>';
+  }
+  function vPersona() {
+    var e = personaDe(persona_);
+    if (!e) { vista_ = 'equipo'; return vEquipo(); }
+    var escribe = (jefaDepto() || rol() === 'JEFATURA') && !e.yo && e.rol !== 'JEFATURA';
+    var acc = '';
+    if (puede('tareas') && e.rol !== 'JEFATURA') acc += U.boton({ texto: 'Asignar tarea', icono: 'mas', variante: 'fantasma', clase: 'js-dp-tarea-nueva', datos: { email: e.usuario_email } });
+    if (puede('nota') && e.practica && !e.yo) acc += U.boton({ texto: e.nota_jefatura === null ? 'Poner nota de jefatura' : 'Cambiar nota', icono: 'medalla', variante: 'primario', clase: 'js-dp-nota', datos: { email: e.usuario_email } });
+    // Tres indicadores: nota, ruta y semana.
+    var rutas = (e.niveles || []).filter(function (n) { return n.total; });
+    var hechos = rutas.reduce(function (s, n) { return s + n.hechos; }, 0), total = rutas.reduce(function (s, n) { return s + n.total; }, 0);
+    var habil = rutas.filter(function (n) { return n.nivel === 'HABILITADA' || n.nivel === 'FORMADORA'; }).length;
+    var s = e.semana || {};
+    var ind = '<div class="dp-ind">' +
+      indicador(1, 'Nota interna', e.practica ? nota(e.nota_final) : '—', e.practica ? 'Pruebas ' + nota(e.nota_eval) + ' (70 %) · Jefatura ' + nota(e.nota_jefatura) + ' (30 %)' : 'Solo para practicantes') +
+      indicador(2, 'Ruta', total ? Math.round(100 * hechos / total) + ' %' : '—', total ? hechos + ' de ' + total + ' módulos · habilitada en ' + habil + ' de ' + rutas.length : 'Sin ruta asignada') +
+      indicador(3, 'Esta semana', s.tareas_total ? s.tareas_hechas + ' de ' + s.tareas_total : '—', (s.tareas_total ? 'tareas hechas' : 'Sin tareas') + ' · ' + (s.bitacora === 1 ? '1 entrada' : (s.bitacora || 0) + ' entradas') + ' de bitácora') + '</div>';
+    var filasRuta = rutas.map(function (n) {
+      var p = platDe(n.plataforma);
+      var x = p ? (p.ruta.personas || []).filter(function (y) { return y.usuario_email === e.usuario_email; })[0] || {} : {};
+      var niv = NIVEL[n.nivel] || NIVEL.FORMACION;
+      return '<tr class="dp-fila js-dp-ruta" data-id="' + U.esc(n.plataforma) + '" tabindex="0"><td><b>' + U.esc(nombrePlat(n.plataforma)) + '</b></td>' +
+        '<td>' + n.hechos + ' de ' + n.total + ' ' + U.barra(n.hechos * 100 / n.total, n.hechos === n.total ? 'ok' : 'primario') + '</td>' +
+        '<td>' + (x.eval_pct === null || x.eval_pct === undefined ? '—' : x.eval_pct + ' %') + '</td><td>' + U.badge(niv[0], niv[1]) + '</td></tr>';
     }).join('');
-    var cEquipo = U.card({ titulo: 'Nivel por plataforma y nota interna', icono: 'medalla', sinRelleno: true, i: 2,
-      cuerpo: tabla(['Persona'].concat(plats.map(function (p) { return p.nombre; })).concat(['Nota interna', '']), filas, 'Todavía no hay equipo.') +
-        '<p class="sx2-tenue dp-pie dp-pie--relleno">Nota interna de práctica: 70 % pruebas de las rutas + 30 % jefatura (acordado el 19-12). Es la única fórmula y no reemplaza la pauta del instituto.</p>' });
-    return cabecera('Equipo', 'Tareas de hoy, el nivel de cada persona en cada plataforma y su nota interna. Lo que se responde a un cliente va por el Intranet RLD.', acc) + cTareas + cEquipo;
+    var cRuta = U.card({ titulo: 'Ruta por plataforma', icono: 'libro', sinRelleno: true, i: 4, cuerpo: tabla(['Plataforma', 'Avance', 'Pruebas', 'Nivel'], filasRuta, 'Sin ruta asignada todavía.') });
+    var obs = e.observaciones;
+    var cObs = obs === null || obs === undefined ? '' : U.card({ titulo: 'Observaciones de práctica', icono: 'comentario', i: 5, sub: obs.length ? String(obs.length) : '',
+      cuerpo: (escribe ? '<div class="dp-obs-nueva js-dp-obs-form" data-email="' + U.esc(e.usuario_email) + '">' +
+          '<textarea class="sx2-input" rows="3" maxlength="1000" placeholder="Qué hace bien, qué le falta, cómo trabaja con el equipo…" aria-label="Nueva observación"></textarea>' +
+          '<div class="dp-obs-nueva__pie"><span class="sx2-tenue">La leen las jefaturas y la Dirección; ' + U.esc(String(e.nombre || '').split(' ')[0]) + ' no la ve.</span>' +
+          U.boton({ texto: 'Guardar', icono: 'check', sm: true, variante: 'primario', clase: 'js-dp-obs-guardar' }) + '</div></div>' : '') +
+        (obs.length ? '<ul class="dp-obs">' + obs.map(function (o) {
+          return '<li><div class="dp-obs__cab"><b>' + U.esc(o.por_nombre) + '</b><span class="sx2-tenue">' + fecha(o.fecha) + '</span>' +
+            (o.mia ? U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar', sm: true, variante: 'fantasma', clase: 'js-dp-obs-borrar', datos: { id: o.obs_id } }) : '') + '</div>' +
+            '<p class="dp-obs__txt">' + U.esc(o.texto) + '</p></li>';
+        }).join('') + '</ul>' : '<p class="sx2-tenue dp-nada">Sin observaciones todavía.</p>') });
+    var tareas = datos_.tareas.filter(function (t) { return t.usuario_email === e.usuario_email; });
+    var cTareas = U.card({ titulo: 'Tareas', icono: 'tareas', i: 6,
+      cuerpo: tareas.length ? '<ul class="dp-tareas">' + tareas.map(function (t) { return filaTarea(t, true); }).join('') + '</ul>' : '<p class="sx2-tenue dp-nada">Sin tareas pendientes.</p>' });
+    var bits = datos_.bitacora.filter(function (b) { return b.usuario_email === e.usuario_email; }).slice(0, 4);
+    var cBit = U.card({ titulo: 'Bitácora', icono: 'documento', i: 7, accion: visible('bitacora') ? { texto: 'Ver toda', clase: 'js-dp-ir', datos: { v: 'bitacora' } } : null,
+      cuerpo: bits.length ? '<ul class="dp-bits">' + bits.map(function (b) {
+        var txt = String(b.texto || '');
+        return '<li><div class="dp-bits__cab"><span class="sx2-tenue">' + fecha(b.fecha) + (b.plataforma_id ? ' · ' + U.esc(nombrePlat(b.plataforma_id)) : '') + '</span>' +
+          U.badge(b.estado === 'REVISADA' ? 'Revisada' : 'Por revisar', b.estado === 'REVISADA' ? 'ok' : 'alerta') + '</div>' +
+          '<p class="dp-bits__txt">' + U.esc(txt.length > 240 ? txt.slice(0, 238) + '…' : txt) + '</p>' +
+          (puede('revisar') && b.estado !== 'REVISADA' ? U.boton({ texto: 'Revisar', sm: true, clase: 'js-dp-bit-revisar', datos: { id: b.bit_id } }) : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="sx2-tenue dp-nada">Todavía no escribe en la bitácora.</p>' });
+    return cabecera(e.nombre, (ROL[e.rol] || e.rol) + ' · ' + e.usuario_email, acc) + ind +
+      '<div class="dp-dos"><div class="dp-lado">' + cRuta + cObs + '</div><div class="dp-lado">' + cTareas + cBit + '</div></div>';
   }
 
   // --- Bitácora --------------------------------------------------------------------------------
@@ -418,16 +642,18 @@
         '<td class="dp-acc">' + (e.yo ? '' : U.boton({ texto: 'Cambiar', sm: true, variante: 'fantasma', clase: 'js-dp-miembro', datos: { email: e.usuario_email } })) + '</td></tr>';
     }).join('');
     var personas = U.card({ titulo: 'Personas con acceso', icono: 'equipo', sinRelleno: true, i: 1, cuerpo: tabla(['Persona', 'Rol', ''], filas) +
-      '<p class="sx2-tenue dp-pie dp-pie--relleno">Usa el correo de su cuenta de SIGSO. El acceso lo da la jefatura del departamento. La jefatura de plataforma solo edita las plataformas donde figura (en «Plataformas»). La Dirección ve el módulo sin estar en la lista.</p>' });
+      '<p class="sx2-tenue dp-pie dp-pie--relleno">Usa el correo de su cuenta de SIGSO. El acceso lo da la jefatura del departamento. A una jefatura de plataforma se la asigna en la plataforma («Cambiar», junto a «La entrega») y entra sola al módulo; solo ve y edita las plataformas donde figura. La Dirección ve el módulo sin estar en la lista.</p>' });
     var plats = puede('plataformas') ? U.card({ titulo: 'Plataformas', icono: 'capas', sinRelleno: true, i: 2, accion: { texto: 'Nueva plataforma', clase: 'js-dp-plat-nueva' },
       cuerpo: tabla(['Plataforma', 'Turno', 'La entrega', 'Jefatura de plataforma', ''], datos_.plataformas.map(function (p) {
-        return '<tr><td><b>' + U.esc(p.nombre) + '</b></td><td>' + U.esc(p.turno) + '</td><td>' + U.esc(p.responsable || '—') + '</td><td>' + (p.jefaturas.length ? p.jefaturas.map(function (j) { return U.esc(nombre(j)); }).join(', ') : '<span class="sx2-tenue">Solo la jefatura del departamento</span>') + '</td>' +
+        return '<tr><td><b>' + U.esc(p.nombre) + '</b></td><td>' + U.esc(p.turno) + '</td><td>' + U.esc(p.responsable || '—') + '</td><td>' + (p.jefaturas.length ? p.jefaturas.map(function (j) { return U.esc(nombre(j)); }).join(', ') : '<span class="sx2-tenue">Solo la jefatura del departamento</span>') +
+          ' <button type="button" class="sx2-enlace js-dp-jefaturas" data-id="' + U.esc(p.id) + '">Cambiar</button></td>' +
           '<td class="dp-acc">' + U.boton({ texto: 'Editar', icono: 'editar', sm: true, variante: 'fantasma', clase: 'js-dp-plat-editar', datos: { id: p.id } }) + '</td></tr>';
       }).join('')) }) : '';
     var permisos = [['Ver el módulo', 'Sí', 'Sí', 'Lo suyo', 'Sí'], ['Dar o quitar acceso', 'Sí', '—', '—', '—'], ['Crear plataformas y ordenar el turno', 'Sí', '—', '—', '—'],
       ['Subir entregas y confirmar pasos', 'Todas', 'La suya', '—', '—'], ['Marcar entregas recibidas', 'Sí', '—', '—', '—'], ['Armar la ruta y habilitar', 'Todas', 'La suya', '—', '—'],
       ['Procedimiento', 'Escribe y aprueba', 'Aprueba la suya', 'Propone', '—'], ['Tareas del día', 'Asigna', '—', 'Marca las suyas', '—'], ['Bitácora', 'Escribe y revisa', '—', 'Escribe', '—'],
-      ['Nota de jefatura (30 %)', 'Sí', '—', '—', '—'], ['Migración GDE', 'Sí', 'Ve', 'Sí', 'Ve']];
+      ['Nota de jefatura (30 %)', 'Sí', '—', '—', '—'], ['Observaciones de práctica', 'Escribe', 'Escribe', '—', 'Lee'],
+      ['Mi ruta (videos y pruebas)', '—', '—', 'Sí', '—'], ['Migración GDE', 'Sí', 'Ve', 'Sí', 'Ve']];
     var tPerm = U.card({ titulo: 'Quién puede hacer qué', icono: 'candado', sinRelleno: true, i: 3, cuerpo: tabla(['Acción', 'Jefatura del departamento', 'Jefatura de plataforma', 'Practicante', 'Dirección'],
       permisos.map(function (r) { return '<tr><td><b>' + U.esc(r[0]) + '</b></td><td>' + r.slice(1).map(U.esc).join('</td><td>') + '</td></tr>'; }).join('')) });
     return cabecera('Ajustes', 'Quién entra al módulo y con qué rol, y las plataformas del departamento.', acc) + personas + plats + tPerm;
@@ -447,11 +673,38 @@
         '<div class="pf-dos">' + U.campo('Turno', '<input class="sx2-input" name="turno" maxlength="40" list="dp-turnos" value="' + U.esc(p.turno) + '" /><datalist id="dp-turnos"><option value="Turno 1"></option><option value="Turno 2"></option><option value="Turno 3"></option><option value="Por fijar"></option><option value="Más adelante"></option></datalist>') +
         U.campo('Orden', '<input class="sx2-input" name="orden" inputmode="numeric" maxlength="2" value="' + U.esc(p.orden || '') + '" />') + '</div>' +
         U.campo('La entrega', '<input class="sx2-input" name="responsable" maxlength="120" placeholder="Ej.: Camila y Lisseth" value="' + U.esc(p.responsable) + '" />', 'El nombre que se muestra.') +
-        U.campo('Jefaturas de plataforma', '<input class="sx2-input" name="jefaturas" placeholder="correo@rld.cl, otro@gde.cl" value="' + U.esc((p.jefaturas || []).join(', ')) + '" />', 'Correos de quienes entregan esta plataforma (con rol «Jefatura de plataforma» en Ajustes). La jefatura del departamento edita todas.') +
         (nueva ? '' : '<p><button type="button" class="pf-eliminar js-dp-plat-borrar" data-id="' + U.esc(p.id) + '">Quitar esta plataforma</button></p>'),
       boton: 'Guardar', aviso: 'Plataforma guardada.',
       enviar: function (d) { if (!nueva) d.plataforma_id = p.id; return api('guardarPlataformaDepto', d); },
       listo: function (r) { if (nueva && r.data && r.data.plataforma_id) { plat_ = r.data.plataforma_id; vista_ = 'plataforma'; } cargar(true); }
+    });
+  }
+  function fJefaturas(p) {
+    var lista = (datos_.equipo || []).filter(function (e) { return e.rol === 'JEFATURA'; }).map(function (e) { return e.usuario_email; });
+    p.jefaturas.forEach(function (j) { if (lista.indexOf(j) === -1) lista.push(j); });
+    var marcas = lista.map(function (em) {
+      return '<label class="dp-jef"><input type="checkbox" class="js-dp-jef" value="' + U.esc(em) + '"' + (p.jefaturas.indexOf(em) !== -1 ? ' checked' : '') + ' />' +
+        '<span><b>' + U.esc(nombre(em)) + '</b><span class="sx2-tenue">' + U.esc(em) + '</span></span></label>';
+    }).join('');
+    U.formulario({
+      titulo: 'Jefaturas de ' + p.nombre,
+      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Quienes entregan esta plataforma. Ven y editan solo las plataformas donde figuran.</span>',
+      campos: (marcas ? '<div class="dp-jefs">' + marcas + '</div>' : '<p class="sx2-tenue">Todavía no hay jefaturas de plataforma en el módulo. Agrega la primera aquí abajo.</p>') +
+        '<h3 class="dp-form__h">Agregar a otra persona</h3>' +
+        '<div class="pf-dos">' + U.campo('Correo de su cuenta de SIGSO', '<input class="sx2-input" type="email" name="nuevo_email" placeholder="nombre@rld.cl" />') +
+        U.campo('Nombre', '<input class="sx2-input" name="nuevo_nombre" maxlength="120" />') + '</div>' +
+        '<p class="sx2-tenue dp-form__ayuda">Entra sola al módulo como jefatura de plataforma. A quien ya está en el módulo no se le cambia el rol.</p>',
+      boton: 'Guardar', aviso: 'Jefaturas guardadas.',
+      preparar: function (d, form) {
+        var sel = [].slice.call(form.querySelectorAll('.js-dp-jef:checked')).map(function (x) { return x.value; });
+        var nuevo = String(d.nuevo_email || '').trim().toLowerCase();
+        if (nuevo && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nuevo)) return 'Revisa el correo de la persona nueva.';
+        if (nuevo && sel.indexOf(nuevo) === -1) sel.push(nuevo);
+        var nombres = {}; if (nuevo) nombres[nuevo] = d.nuevo_nombre || '';
+        return { plataforma_id: p.id, jefaturas: sel, nombres: nombres };
+      },
+      enviar: function (d) { return api('guardarPlataformaDepto', d); },
+      listo: function () { cargar(true); }
     });
   }
   function fEntrega(p, e) {
@@ -505,11 +758,12 @@
       listo: function () { cargar(true); }
     });
   }
-  function fTarea() {
+  function fTarea(email) {
+    var e = email ? personaDe(email) : null;
     U.formulario({
-      titulo: 'Nueva tarea',
+      titulo: e ? 'Nueva tarea · ' + e.nombre : 'Nueva tarea',
       campos: U.campo('Tarea', '<input class="sx2-input" name="titulo" maxlength="200" required placeholder="Ej.: Revisar documentos migrados de 3 clientes" />') +
-        '<div class="pf-dos">' + U.campo('Para', '<select class="sx2-input" name="usuario_email">' + personaOpciones('', true) + '</select>') +
+        '<div class="pf-dos">' + U.campo('Para', '<select class="sx2-input" name="usuario_email">' + personaOpciones(email || '', true) + '</select>') +
         U.campo('Día', '<input class="sx2-input" type="date" name="fecha" value="' + hoy() + '" />') + '</div>' +
         U.campo('Plataforma', '<select class="sx2-input" name="plataforma_id">' + platOpciones('', 'General') + '</select>'),
       boton: 'Asignar', aviso: 'Tarea asignada.',
@@ -597,7 +851,25 @@
     if ((b = t.closest('.js-dp-recargar'))) return cargar(true);
     if ((b = t.closest('.js-dp-ir'))) return irA(b.getAttribute('data-v'));
     if ((b = t.closest('.js-dp-hoy'))) return accionHoy(b);
-    if ((b = t.closest('.js-dp-ruta'))) { tab_ = 'ruta'; plat_ = b.getAttribute('data-id'); vista_ = 'plataforma'; window.scrollTo(0, 0); return pintar(); }
+    if ((b = t.closest('.js-dp-ruta'))) { tab_ = 'ruta'; plat_ = b.getAttribute('data-id'); vista_ = 'plataforma'; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem('plataformas'); window.scrollTo(0, 0); return pintar(); }
+    if ((b = t.closest('.js-dp-persona'))) return irA('persona', b.getAttribute('data-email'));
+    if ((b = t.closest('.js-dp-miruta'))) { rutaPlat_ = b.getAttribute('data-id') || rutaPlat_; return irA('ruta'); }
+    if ((b = t.closest('.js-dp-rplat'))) { rutaPlat_ = b.getAttribute('data-id'); return pintar(); }
+    if ((b = t.closest('.js-dp-video'))) return verVideo(b.getAttribute('data-mod'), b.getAttribute('data-cod'));
+    if ((b = t.closest('.js-dp-confirmar'))) return confirmarVideo();
+    if ((b = t.closest('.js-dp-rendir'))) return rendir(b.getAttribute('data-id'));
+    if ((b = t.closest('.js-dp-jefaturas'))) return fJefaturas(platDe(b.getAttribute('data-id')));
+    if ((b = t.closest('.js-dp-obs-guardar'))) {
+      var caja = b.closest('.js-dp-obs-form'), txt = caja.querySelector('textarea');
+      if (!txt.value.trim()) { txt.focus(); return; }
+      b.disabled = true;
+      return api('guardarObservacionDepto', { usuario_email: caja.getAttribute('data-email'), texto: txt.value }).then(function (r) {
+        b.disabled = false;
+        if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return; }
+        aviso('Observación guardada.'); cargar(true);
+      });
+    }
+    if ((b = t.closest('.js-dp-obs-borrar'))) return borrar('¿Quitar esta observación?', 'guardarObservacionDepto', { obs_id: b.getAttribute('data-id') }, 'Observación quitada.');
     if ((b = t.closest('.js-dp-plat'))) return irA('plataforma', b.getAttribute('data-id'));
     if ((b = t.closest('.sx2-kpi--clic'))) {
       var f = b.getAttribute('data-filtro') || '';
@@ -606,7 +878,6 @@
       return irA(f);
     }
     if ((b = t.closest('.js-dp-tab'))) { tab_ = b.getAttribute('data-tab'); return pintar(); }
-    if ((b = t.closest('.js-dp-biblioteca'))) { if (window.SigsoShell) SigsoShell.irAItem('biblioteca', 'formplat'); return; }
     if ((b = t.closest('.js-dp-plat-nueva'))) return fPlataforma(null);
     if ((b = t.closest('.js-dp-plat-editar'))) return fPlataforma(platDe(b.getAttribute('data-id') || plat_));
     if ((b = t.closest('.js-dp-plat-borrar'))) return borrar('¿Quitar esta plataforma del departamento?', 'guardarPlataformaDepto', { plataforma_id: b.getAttribute('data-id'), borrar: true }, 'Plataforma quitada.');
@@ -631,7 +902,7 @@
     if ((b = t.closest('.js-dp-proc'))) return fProcedimiento(p, p.procedimientos.filter(function (q) { return q.proc_id === b.getAttribute('data-id'); })[0]);
     if ((b = t.closest('.js-dp-proc-aprobar'))) { cerrarDrawer(); return guardar('guardarProcedimientoDepto', { proc_id: b.getAttribute('data-id'), aprobar: true }, 'Procedimiento aprobado.'); }
     if ((b = t.closest('.js-dp-proc-borrar'))) return borrar('¿Quitar este procedimiento?', 'guardarProcedimientoDepto', { proc_id: b.getAttribute('data-id'), borrar: true }, 'Procedimiento quitado.');
-    if ((b = t.closest('.js-dp-tarea-nueva'))) return fTarea();
+    if ((b = t.closest('.js-dp-tarea-nueva'))) return fTarea(b.getAttribute('data-email') || '');
     if ((b = t.closest('.js-dp-tarea-borrar'))) return borrar('¿Quitar esta tarea?', 'guardarTareaDepto', { tarea_id: b.getAttribute('data-id'), borrar: true }, 'Tarea quitada.');
     if ((b = t.closest('.js-dp-nota'))) return fNota(datos_.equipo.filter(function (e) { return e.usuario_email === b.getAttribute('data-email'); })[0]);
     if ((b = t.closest('.js-dp-bit-nueva'))) return fBitacora(null);
@@ -664,7 +935,7 @@
     tq_ = setTimeout(function () { var pos = ev.target.selectionStart; pintar(); var i = document.querySelector('.js-dp-buscar-mig'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 200);
   });
   document.addEventListener('keydown', function (ev) {
-    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#depto-v2 li.js-dp-plat, #depto-v2 tr.js-dp-plat, #depto-v2 li.js-dp-ir, #depto-v2 li.js-dp-ruta')) { ev.preventDefault(); ev.target.click(); }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('#depto-v2 li.js-dp-plat, #depto-v2 tr.js-dp-plat, #depto-v2 li.js-dp-ir, #depto-v2 li.js-dp-ruta, #depto-v2 tr.js-dp-ruta, #depto-v2 .js-dp-persona, #depto-v2 li.js-dp-miruta')) { ev.preventDefault(); ev.target.click(); }
   });
 
   window.SigsoDeptoPlataformas = {

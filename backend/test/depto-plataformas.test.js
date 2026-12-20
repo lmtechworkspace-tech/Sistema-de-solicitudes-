@@ -224,3 +224,90 @@ test('las entregas sembradas antes del cambio de roles dejan de decir «encargad
   assert.ok(titulos.includes('Lista de funciones del departamento en GDE'));
   assert.equal(titulos.some((t) => /encargada/i.test(t)), false);
 });
+
+// --- Fase 2 (20-12): ficha de persona, Mi ruta y jefaturas desde la ficha de la plataforma -------
+test('fase 2: las acciones nuevas están en el router', () => {
+  ['guardarObservacionDepto', 'getMiRutaDepto'].forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
+});
+
+test('fase 2: observaciones de práctica — las escriben las jefaturas; Dirección las lee; la practicante no', () => {
+  const db = conDuenas_(db_());
+  assert.equal(D.guardarObservacion(db, { usuario_email: CATA.email, texto: 'Buena disposición con los clientes.' }, CONI).ok, true);
+  assert.equal(D.guardarObservacion(db, { usuario_email: CATA.email, texto: 'Ordena bien los documentos.' }, CAM).ok, true);
+  assert.equal(D.guardarObservacion(db, { usuario_email: CATA.email, texto: 'Algo' }, CATA)._forbidden, true);
+  assert.equal(D.guardarObservacion(db, { usuario_email: CATA.email, texto: 'Algo' }, GER)._forbidden, true);
+  assert.equal(D.guardarObservacion(db, { usuario_email: CATA.email, texto: '  ' }, CONI)._validationError, true);
+  assert.equal(D.guardarObservacion(db, { usuario_email: CONI.email, texto: 'Algo' }, CONI)._validationError, true);
+  assert.equal(D.guardarObservacion(db, { usuario_email: HER.email, texto: 'Algo' }, CONI)._validationError, true, 'a las jefaturas no se las observa');
+  const ficha = D.getDepto(db, {}, CONI).equipo.find((e) => e.usuario_email === CATA.email);
+  assert.equal(ficha.observaciones.length, 2);
+  assert.equal(D.getDepto(db, {}, GER).equipo.find((e) => e.usuario_email === CATA.email).observaciones.length, 2);
+  assert.equal(D.getDepto(db, {}, CATA).equipo.find((e) => e.usuario_email === CATA.email).observaciones, null);
+  const deConi = ficha.observaciones.find((o) => o.por_email === CONI.email);
+  assert.equal(deConi.por_nombre, 'Constanza');
+  assert.equal(D.guardarObservacion(db, { obs_id: deConi.obs_id }, CAM)._forbidden, true, 'Camila no borra lo que escribió Constanza');
+  assert.equal(D.guardarObservacion(db, { obs_id: deConi.obs_id }, CONI).ok, true);
+  assert.equal(D.getDepto(db, {}, CONI).equipo.find((e) => e.usuario_email === CATA.email).observaciones.length, 1);
+});
+
+test('fase 2: la semana de cada persona cuenta sus tareas y su bitácora', () => {
+  const db = db_();
+  const t = D.guardarTarea(db, { usuario_email: CATA.email, titulo: 'Revisar 3 clientes' }, CONI);
+  D.guardarTarea(db, { usuario_email: CATA.email, titulo: 'Más adelante', fecha: '2099-01-05' }, CONI);
+  D.guardarTarea(db, { tarea_id: t.tarea_id, hecha: true }, CATA);
+  D.guardarBitacora(db, { texto: 'Registré una charla AST: tablet, obra, asistentes y firma.', plataforma_id: 'GI' }, CATA);
+  const s = D.getDepto(db, {}, CONI).equipo.find((e) => e.usuario_email === CATA.email).semana;
+  assert.equal(s.tareas_total, 1, 'la tarea de 2099 no es de esta semana');
+  assert.equal(s.tareas_hechas, 1);
+  assert.equal(s.bitacora, 1);
+  assert.ok(s.desde <= s.hasta);
+});
+
+test('fase 2: quien queda como jefatura de una plataforma entra solo al módulo; a quien ya está no se le cambia el rol', () => {
+  const db = db_();
+  D.getDepto(db, {}, CONI);
+  assert.equal(D.getDepto(db, {}, OTRO)._forbidden, true);
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'CONV', jefaturas: [OTRO.email], nombres: { [OTRO.email]: 'Lisseth' } }, CONI).ok, true);
+  const x = D.getDepto(db, {}, OTRO);
+  assert.equal(x.yo.rol, 'JEFATURA');
+  assert.equal(x.yo.nombre, 'Lisseth');
+  assert.equal(x.plataformas.find((p) => p.id === 'CONV').soy_jefatura, true);
+  assert.equal(x.plataformas.find((p) => p.id === 'GDE').soy_jefatura, false);
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'CONV', jefaturas: [OTRO.email, CATA.email] }, CONI).ok, true);
+  assert.equal(D.getDepto(db, {}, CATA).yo.rol, 'PRACTICANTE');
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'CONV', jefaturas: [CARO.email] }, HER)._forbidden, true, 'solo la jefatura del departamento asigna');
+});
+
+test('fase 2: Mi ruta — la practicante tiene su ruta en el módulo; Mi formación muestra la misma cuenta', () => {
+  const db = db_();
+  const x = D.getDepto(db, {}, CATA);
+  assert.ok(Array.isArray(x.mi_ruta) && x.mi_ruta.length > 0);
+  const gde = x.mi_ruta.find((p) => p.plataforma_id === 'GDE');
+  assert.ok(gde.total > 0 && gde.modulos.length > 0);
+  assert.equal(gde.nivel, 'FORMACION');
+  assert.equal(D.getDepto(db, {}, CONI).mi_ruta, null, 'la jefatura del departamento no hace la ruta');
+  const r = D.getMiRuta(db, {}, CATA);
+  assert.equal(r.en_ruta, true);
+  assert.equal(r.plataformas.find((p) => p.plataforma_id === 'GDE').total, gde.total);
+  assert.equal(r.plataformas[0].modulos, undefined, 'para la Biblioteca basta el avance');
+  assert.equal(D.getMiRuta(db, {}, OTRO).en_ruta, false);
+  assert.equal(D.getMiRuta(db, {}, CONI).en_ruta, false);
+});
+
+test('fase 2: los videos de la ruta se pueden mirar aunque la Biblioteca no los muestre', () => {
+  const db = db_();
+  const B = require('../logica/biblioteca');
+  agregarFila_(db, 'BIBLIOTECA_MATERIAL', { material_id: 'm2', codigo: 'INT-09', titulo: 'Proceso interno', empresa: 'Interno', estado: 'INTERNO', activa: true,
+    link: 'https://drive.google.com/file/d/abcdefghijklmnop/view', duracion: '1:00' });
+  assert.equal(B.marcarVisto(db, { material_id: 'm2' }, CATA)._forbidden, true, 'lo interno es restringido');
+  D.getDepto(db, {}, CONI);
+  assert.equal(D.guardarModuloRuta(db, { plataforma_id: 'GDE', titulo: 'Proceso interno', codigos: 'INT-09' }, CONI).ok, true);
+  assert.notEqual(B.marcarVisto(db, { material_id: 'm2' }, CATA)._forbidden, true);
+  assert.notEqual(B.progresoVideo(db, { material_id: 'm2', segundos: 15 }, CATA)._forbidden, true);
+  assert.equal(B.marcarVisto(db, { material_id: 'm2' }, OTRO)._forbidden, true, 'quien no está en el departamento sigue sin verlo');
+  const mod = D.getDepto(db, {}, CATA).mi_ruta.find((p) => p.plataforma_id === 'GDE').modulos.find((m) => m.titulo === 'Proceso interno');
+  assert.equal(mod.videos[0].codigo, 'INT-09');
+  assert.equal(mod.videos[0].nivel, 'ABIERTO');
+  assert.equal(mod.videos[0].segundos, 15);
+  assert.match(mod.videos[0].vista_previa, /\/preview$/);
+});

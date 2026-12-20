@@ -113,6 +113,17 @@ function puedeVer_(m, perfil) {
   if (a.modo === 'todos') return !(redes && a.por_defecto);
   return a.personas.some((c) => perfil.correos.has(c)) || a.areas.some((x) => perfil.areas.has(x));
 }
+// Fase 2 (20-12): un video de la ruta del Departamento de Plataformas se puede mirar (y deja su
+// constancia) aunque la Biblioteca no se lo muestre a esa persona: su ruta lo exige.
+function rutaPermite_(db, m, contexto) {
+  const mios = new Set(misCorreos_(contexto));
+  if (!leerSeguro_(db, 'PLAT_EQUIPO').some((e) => esVerdadero_(e.activo) && mios.has(correo_(e.usuario_email)))) return false;
+  return leerSeguro_(db, 'PLAT_CURSO_MODULOS').some((x) => {
+    if (x.activo !== undefined && x.activo !== '' && !esVerdadero_(x.activo)) return false;
+    let c = []; try { c = JSON.parse(x.codigos || '[]'); } catch (err) { c = []; }
+    return Array.isArray(c) && c.indexOf(m.codigo) !== -1;
+  });
+}
 function noVisible_() { return { _forbidden: true, message: 'Este material no está disponible para tu cuenta.' }; }
 
 // Lo que se deduce del código cuando la planilla no lo dice.
@@ -376,7 +387,7 @@ function marcarVisto(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const m = buscarMaterial_(db, data && data.material_id);
   if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
-  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
+  if (!puedeVer_(m, perfil_(db, contexto)) && !rutaPermite_(db, m, contexto)) return noVisible_();
   filaVista_(db, contexto, m);
   return { visto: false, abierto: true, induccion: getBiblioteca(db, {}, contexto).induccion };
 }
@@ -401,7 +412,7 @@ function progresoVideo(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const m = buscarMaterial_(db, data && data.material_id);
   if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
-  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
+  if (!puedeVer_(m, perfil_(db, contexto)) && !rutaPermite_(db, m, contexto)) return noVisible_();
   const suma = Math.max(0, Math.min(MAX_SEG_POR_AVISO, Math.round(Number(data && data.segundos) || 0)));
   const fila = filaVista_(db, contexto, m);
   const umbral = umbralDe_(m);
@@ -423,7 +434,7 @@ function confirmarVisto(db, data, contexto) {
   if (!contexto || !contexto.email) return sinSesion_();
   const m = buscarMaterial_(db, data && data.material_id);
   if (!m) return { _validationError: true, message: 'Ese material ya no está en la biblioteca.' };
-  if (!puedeVer_(m, perfil_(db, contexto))) return noVisible_();
+  if (!puedeVer_(m, perfil_(db, contexto)) && !rutaPermite_(db, m, contexto)) return noVisible_();
   const mios = new Set(misCorreos_(contexto));
   const fila = filaVista_(db, contexto, m);
   const nivel = nivelDe_(fila);
