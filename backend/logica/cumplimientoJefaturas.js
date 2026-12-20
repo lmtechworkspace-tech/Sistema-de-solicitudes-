@@ -1817,17 +1817,24 @@ function reglaSugerida_(texto) {
   if (/\b(mensual\w*|cada mes|todos los meses|del mes|liquidacion\w*|imposicion\w*|f30|iva|planilla\w*)\b/.test(s)) return { regla: 'dia_habil', dia: 5 };
   return { regla: 'dia_habil', dia: 5 };
 }
+// 20-12-2026: cada función del descriptor tiene una clave estable (su texto
+// normalizado, sin numeración ni punto final). Con ella una actividad del cargo
+// recuerda de qué funciones sale aunque se haya reescrito, y las funciones
+// repetidas («1) Derivar…» y «Derivar…») son una sola.
+function normalFuncion_(t) { return sinTildes_(String(t || '').replace(/^[\s\-*·–\d.)]+/, '')).replace(/[ .]+$/, ''); }
+function claveFuncion_(t) { return crypto.createHash('sha1').update(normalFuncion_(t)).digest('hex').slice(0, 12); }
 function lineasDescriptor_(desc) {
   const deTexto = (v) => String(v || '').split(/\r?\n|;|•/).map((l) => l.replace(/^[\s\-*·–\d.)]+/, '').trim());
   let items = desc.items_responsabilidades;
   if (typeof items === 'string') { try { items = JSON.parse(items); } catch (e) { items = items.split('\n'); } }
-  const deItems = (Array.isArray(items) ? items : []).map((x) => (x && typeof x === 'object' ? (x.texto || x.descripcion || x.nombre || '') : x)).map((x) => String(x || '').trim());
+  const deItems = (Array.isArray(items) ? items : []).map((x) => (x && typeof x === 'object' ? (x.texto || x.descripcion || x.nombre || '') : x)).map((x) => String(x || '').replace(/^[\s\-*·–\d.)]+/, '').trim());
   const todas = deTexto(desc.funciones).map((t) => ({ texto: t, origen: 'funciones' }))
     .concat(deItems.map((t) => ({ texto: t, origen: 'responsabilidades' })))
     .concat(deTexto(desc.responsabilidades).map((t) => ({ texto: t, origen: 'responsabilidades' })))
     .filter((x) => x.texto.length >= 5);
   const vistos = new Set();
-  return todas.filter((x) => { const k = sinTildes_(x.texto); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, 80);
+  return todas.map((x) => Object.assign(x, { clave: claveFuncion_(x.texto) }))
+    .filter((x) => { if (vistos.has(x.clave)) return false; vistos.add(x.clave); return true; }).slice(0, 80);
 }
 /** El descriptor vigente de una persona (por su correo) y su ficha de Calidad. */
 // 20-12-2026: la ficha de Calidad se toma del vínculo hecho en el módulo
@@ -1888,23 +1895,77 @@ function vincularFicha(db, data, ctx) {
   return descriptores(db, { persona_email: email }, ctx);
 }
 /** Funciones del descriptor de cargo vigente (Calidad › Personas), con su regla sugerida y si ya son actividad. */
+function noProgramadas_(db, email) {
+  const p = personasModulo_(db).find((x) => norm_(x.persona_email) === email);
+  return p ? arreglo_(p.funciones_no_programadas).map(String) : [];
+}
 function sugerenciasDescriptor_(db, email, existentes) {
   const x = descriptorDe_(db, email);
+  const fuera = noProgramadas_(db, email);
   const vinc = { vinculo: x.vinculo || '', sgc_persona_id: (x.persona && x.persona.persona_id) || '' };
   if (!x.descriptor) return Object.assign({ descriptor: null, ficha: x.ficha, funciones: [] }, vinc);
   return Object.assign(vinc, {
     ficha: true,
     descriptor: { descriptor_id: x.descriptor.descriptor_id || '', cargo: (x.persona && x.persona.cargo) || '', version: x.descriptor.version || '', fecha: fecha_(x.descriptor.fecha), objetivo: texto_(x.descriptor.objetivo, 600) },
     funciones: lineasDescriptor_(x.descriptor).map((l) => {
-      const igual = existentes.find((p) => parecido_(p.texto, l.texto) >= 0.5) || null;
+      // Cubierta: una actividad la nombra como origen; si la actividad no dice de dónde sale (las de antes), por texto parecido.
+      const cubren = existentes.filter((p) => arreglo_(p.funciones_origen).length ? arreglo_(p.funciones_origen).indexOf(l.clave) !== -1 : parecido_(p.texto, l.texto) >= 0.5);
+      const igual = cubren[0] || null;
       const sug = reglaSugerida_(l.texto);
       return {
-        texto: l.texto.slice(0, 400), origen: l.origen, ya_es_fija: !!igual, plantilla_id: igual ? igual.plantilla_id : '',
+        texto: l.texto.slice(0, 400), origen: l.origen, clave: l.clave, ya_es_fija: !!igual, plantilla_id: igual ? igual.plantilla_id : '',
+        cubierta_por: cubren.map((p) => ({ plantilla_id: p.plantilla_id, texto: p.texto, estado: p.estado, por_origen: arreglo_(p.funciones_origen).indexOf(l.clave) !== -1 })),
+        no_se_programa: !igual && fuera.indexOf(l.clave) !== -1,
         regla_sugerida: sug ? sug.regla : '', dia_sugerido: sug ? sug.dia : '', eventual: !sug,
         regla_texto: sug ? M.describirRegla(sug) : 'Eventual: se hace cuando aparece (no se programa)'
       };
     })
   });
+}
+
+function clavesValidas_(v) { return Array.from(new Set(arreglo_(v).map(String).filter((k) => /^[0-9a-f]{12}$/.test(k)))).slice(0, 40); }
+/**
+ * Una función del descriptor «no se programa» (un deber general o algo que
+ * pasa cuando corresponde): sale del cálculo de funciones por cubrir.
+ * data = { persona_email, clave, no_se_programa: true|false }.
+ */
+function marcarFuncion(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.gestiona) return errorForbidden('Lo decide el Director o el administrador del módulo.');
+  const email = norm_(data.persona_email);
+  const fila = personasModulo_(db).find((x) => norm_(x.persona_email) === email);
+  if (!fila) return errorValidacion('persona_email', 'No es una persona del módulo.');
+  const x = descriptorDe_(db, email);
+  const f = x.descriptor ? lineasDescriptor_(x.descriptor).find((l) => l.clave === String(data.clave || '')) : null;
+  if (!f) return errorValidacion('clave', 'Esa función no está en su descriptor vigente.');
+  const fuera = arreglo_(fila.funciones_no_programadas).map(String).filter((k) => k !== f.clave);
+  if (data.no_se_programa) fuera.push(f.clave);
+  actualizarFilaPorId_(db, 'CMP_PERSONAS', 'persona_email', fila.persona_email, { funciones_no_programadas: fuera, actualizado_por: r.email, actualizado_en: ahora_() });
+  bitacora_(db, 'persona', email, data.no_se_programa ? 'funcion_no_programar' : 'funcion_programar', '', f.texto.slice(0, 200), r.email);
+  return descriptores(db, { persona_email: email }, ctx);
+}
+/**
+ * De qué funciones del descriptor sale una actividad del cargo. Es un dato de
+ * referencia: no cambia la regla ni la aprobación. data = { plantilla_id, funciones: [clave] }.
+ */
+function origenActividad(db, data, ctx) {
+  const r = roles_(db, ctx);
+  if (!r.gestiona) return errorForbidden('Lo decide el Director o el administrador del módulo.');
+  const p = plantillasVivas_(db).find((x) => x.plantilla_id === data.plantilla_id);
+  if (!p) return errorValidacion('plantilla_id', 'No existe esa actividad del cargo.');
+  const email = norm_(p.persona_email);
+  const x = descriptorDe_(db, email);
+  const validas = new Set(x.descriptor ? lineasDescriptor_(x.descriptor).map((l) => l.clave) : []);
+  const claves = clavesValidas_(data.funciones).filter((k) => validas.has(k));
+  actualizarFilaPorId_(db, 'CMP_PLANTILLAS_FIJAS', 'plantilla_id', p.plantilla_id, { funciones_origen: claves, actualizado_por: r.email, actualizado_en: ahora_() });
+  bitacora_(db, 'plantilla', p.plantilla_id, 'origen_funciones', JSON.stringify(arreglo_(p.funciones_origen)), JSON.stringify(claves), r.email);
+  // Una función que ya cubre una actividad deja de estar «no se programa».
+  const fila = personasModulo_(db).find((y) => norm_(y.persona_email) === email);
+  if (fila && claves.length) {
+    const fuera = arreglo_(fila.funciones_no_programadas).map(String);
+    if (fuera.some((k) => claves.indexOf(k) !== -1)) actualizarFilaPorId_(db, 'CMP_PERSONAS', 'persona_email', fila.persona_email, { funciones_no_programadas: fuera.filter((k) => claves.indexOf(k) === -1) });
+  }
+  return descriptores(db, { persona_email: email }, ctx);
 }
 
 /**
@@ -1926,17 +1987,23 @@ function descriptores(db, data, ctx) {
     const suyas = vivas.filter((x) => norm_(x.persona_email) === p.id);
     const s = sugerenciasDescriptor_(db, p.id, suyas);
     const total = s.funciones.length;
+    // Fuera del cálculo: las marcadas «no se programa» y las que parecen eventuales (si nadie las cubre).
+    const fueraF = s.funciones.filter((f) => !f.ya_es_fija && (f.no_se_programa || f.eventual));
     const cubiertas = s.funciones.filter((f) => f.ya_es_fija).length;
-    const programables = s.funciones.filter((f) => !f.eventual).length;
+    const programables = total - fueraF.length;
     const estado = !s.ficha ? 'sin_ficha' : !s.descriptor ? 'sin_descriptor' : !total ? 'sin_funciones' : !suyas.length ? 'sin_actividades' : cubiertas >= programables ? 'completo' : 'parcial';
     const out = {
       email: p.id, nombre: p.nombre, cargo: p.cargo || (s.descriptor && s.descriptor.cargo) || '', es_jefatura: p.es_jefatura, jefatura_email: p.jefatura_id || '',
       estado, descriptor: s.descriptor, vinculo: s.vinculo || '', sgc_persona_id: s.sgc_persona_id || '',
       funciones_total: total, funciones_programables: programables, funciones_cubiertas: cubiertas,
+      funciones_no_programadas: s.funciones.filter((f) => f.no_se_programa).length, funciones_eventuales: fueraF.filter((f) => !f.no_se_programa).length,
       actividades: { aprobadas: suyas.filter((x) => x.estado === 'APROBADA').length, por_aprobar: suyas.filter((x) => x.estado === 'PENDIENTE').length, total: suyas.length,
         diarias: suyas.filter((x) => x.regla === 'diaria' && x.estado === 'APROBADA').length }
     };
-    if (pedida) out.funciones = s.funciones;
+    if (pedida) {
+      out.funciones = s.funciones;
+      out.actividades_lista = suyas.map((x) => ({ plantilla_id: x.plantilla_id, texto: x.texto, estado: x.estado, regla_texto: M.describirRegla(x), funciones_origen: arreglo_(x.funciones_origen) }));
+    }
     return out;
   });
   // Primero lo que se puede hacer ya (pasar funciones), después lo que espera un descriptor, al final lo que está al día.
@@ -1990,7 +2057,7 @@ function crearDesdeDescriptor(db, data, ctx) {
   const creadas = [];
   let tareas = 0;
   items.forEach((it) => {
-    const v = guardarPlantillaFija(db, { persona_email: persona, texto: it.texto, regla: it.regla, dia: it.dia, ajuste: it.ajuste || '', fuente, detalle: texto_(it.detalle, 1500) }, ctx);
+    const v = guardarPlantillaFija(db, { persona_email: persona, texto: it.texto, regla: it.regla, dia: it.dia, ajuste: it.ajuste || '', fuente, detalle: texto_(it.detalle, 1500), funciones_origen: clavesValidas_(it.funciones) }, ctx);
     if (v && v.plantilla_id) { creadas.push({ plantilla_id: v.plantilla_id, texto: v.texto, estado: v.estado, regla_texto: v.regla_texto }); tareas += v.tareas_nuevas || 0; }
   });
   return { persona_email: persona, creadas, tareas_nuevas: tareas, aprobadas: creadas.length > 0 && creadas.every((x) => x.estado === 'APROBADA') };
@@ -2066,6 +2133,7 @@ function guardarPlantillaFija(db, data, ctx) {
     persona_email: persona, texto, detalle: texto_(val('detalle'), 1500), regla: regla.regla, dia: regla.dia, ajuste: regla.ajuste,
     vigente_desde: desde, fuente: texto_(val('fuente'), 200), actualizado_por: r.email, actualizado_en: ahora_()
   };
+  if (data.funciones_origen !== undefined || !previa) fila.funciones_origen = clavesValidas_(val('funciones_origen'));
   const cambiaLoMedido = !previa || ['persona_email', 'texto', 'regla', 'dia', 'ajuste', 'vigente_desde'].some((k) => String(fila[k]) !== String(k === 'persona_email' ? norm_(previa[k]) : previa[k] || ''));
   const apruebaYa = (r.director || r.admin) && !esMio_(r, persona);
   if (cambiaLoMedido || previa.estado === 'RECHAZADA') {
@@ -2259,7 +2327,7 @@ module.exports = {
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
   tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
   plantillasFijas, guardarPlantillaFija, resolverPlantillaFija, bajaPlantillaFija, generarFijas_,
-  descriptores, crearDesdeDescriptor, cerrarVarios, reglaSugerida_,
+  descriptores, crearDesdeDescriptor, cerrarVarios, reglaSugerida_, marcarFuncion, origenActividad, claveFuncion_,
   subirEvidencia, cambiarFecha, cambiarEstado, vincularFicha,
   accesoMenu_, roles_, _fijarReloj, seguirEnMinuta_, CARPETA_EVIDENCIA
 };

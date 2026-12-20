@@ -871,7 +871,7 @@
           '<b class="ct-mal">Falta</b><span>' + esc(p.ficha_sugerida ? 'Hay una ficha que calza: ' + p.ficha_sugerida.nombre + ' (' + (p.ficha_sugerida.cargo || 'sin cargo') + ')' : e[2]) + '</span>';
         var prog = p.funciones_programables || 0;
         var cub = Math.min(p.funciones_cubiertas || 0, prog);
-        var barra = prog ? '<span class="ct-barra" aria-hidden="true"><i class="ct-barra__ok" style="width:' + (cub * 100 / prog) + '%"></i></span><span class="ct-leyenda">' + cub + ' de ' + plural(prog, 'función que se repite', 'funciones que se repiten') + (p.funciones_total > prog ? ' · ' + (p.funciones_total - prog) + ' eventuales' : '') + '</span>' : '<span class="ct-leyenda">—</span>';
+        var barra = prog ? '<span class="ct-barra" aria-hidden="true"><i class="ct-barra__ok" style="width:' + (cub * 100 / prog) + '%"></i></span><span class="ct-leyenda">' + cub + ' de ' + plural(prog, 'función que se repite', 'funciones que se repiten') + (p.funciones_total > prog ? ' · ' + (p.funciones_total - prog) + ' no se programan' : '') + '</span>' : '<span class="ct-leyenda">—</span>';
         var act = p.actividades || {};
         var acts = act.total ? plural(act.aprobadas, 'activa', 'activas') + (act.diarias ? ' (' + act.diarias + ' diarias)' : '') + (act.por_aprobar ? ' · <span class="ct-chip ct-chip--ojo">' + act.por_aprobar + ' por aprobar</span>' : '') : '<span class="sx2-tenue">ninguna</span>';
         var boton = !gestiona() ? '' : p.descriptor ?
@@ -980,65 +980,119 @@
   function panelDescriptor(email) {
     var d = U.drawer({ titulo: 'Descriptor de cargo', cuerpo: U.esqueleto('tabla', 6) });
     d.el.classList.add('sx2-drawer--ancho');
-    api('cmpDescriptores', { persona_email: email }).then(function (r) {
-      if (!r || !r.ok || !r.data.personas.length) { d.cuerpo(U.vacio({ icono: 'alerta', titulo: 'No se pudo abrir', texto: (r && r.message) || '' })); return; }
-      var p = r.data.personas[0], fs = p.funciones || [];
+    var p = null;
+    var opc = function (sel) { return REGLAS_CORTAS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sel ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
+    var diaSel = function (regla, dia) {
+      if (regla === 'semanal') return '<select class="sx2-input js-cj-dsc-dia" aria-label="Día de la semana">' + DIAS_SEM.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(dia || 1) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+      if (regla === 'dia_mes' || regla === 'dia_habil') return '<input class="sx2-input js-cj-dsc-dia" type="number" min="1" max="' + (regla === 'dia_mes' ? 31 : 23) + '" value="' + esc(dia || (regla === 'dia_mes' ? 30 : 5)) + '" aria-label="Día">';
+      return '<span class="ct-fijas__nada">—</span>';
+    };
+    function error(msg) { errorEn(d.el.querySelector('.js-cj-dsc-error'), msg); }
+    // 20-12-2026: cada función queda en uno de tres grupos — por decidir, cubierta por
+    // una actividad (que recuerda de qué funciones sale) o «no se programa».
+    function pintarPanel() {
+      var fs = p.funciones || [], acts = p.actividades_lista || [];
       d.el.querySelector('.sx2-drawer__titulo').textContent = 'Descriptor de ' + p.nombre;
       if (!p.descriptor) { d.cuerpo('<p class="cj2-nota">' + U.ico('info', 14) + ' ' + esc((ESTADO_DESC[p.estado] || [])[2] || 'Sin descriptor vigente.') + '</p>'); return; }
-      var opc = function (sel) { return REGLAS_CORTAS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sel ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
-      var diaSel = function (regla, dia) {
-        if (regla === 'semanal') return '<select class="sx2-input js-cj-dsc-dia" aria-label="Día de la semana">' + DIAS_SEM.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(dia || 1) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
-        if (regla === 'dia_mes' || regla === 'dia_habil') return '<input class="sx2-input js-cj-dsc-dia" type="number" min="1" max="' + (regla === 'dia_mes' ? 31 : 23) + '" value="' + esc(dia || (regla === 'dia_mes' ? 30 : 5)) + '" aria-label="Día">';
-        return '<span class="ct-fijas__nada">—</span>';
-      };
-      var filas = fs.map(function (f, i) {
-        var marcado = !f.ya_es_fija && !f.eventual;
+      var porDecidir = [], cubiertas = [], fuera = [];
+      fs.forEach(function (f, i) { f._i = i; (f.ya_es_fija ? cubiertas : f.no_se_programa ? fuera : porDecidir).push(f); });
+      var cubreSel = acts.length ? '<select class="sx2-input js-cj-dsc-cubre" aria-label="Ya la cubre una actividad"><option value="">Ya la cubre…</option>' + acts.map(function (a) { return '<option value="' + esc(a.plantilla_id) + '">' + esc(a.texto) + '</option>'; }).join('') + '</select>' : '';
+      var filaDecidir = function (f) {
         var regla = f.regla_sugerida || 'dia_habil';
-        return '<div class="ct-dsc' + (f.ya_es_fija ? ' is-ya' : '') + '" data-i="' + i + '">' +
-          '<input type="checkbox" class="js-cj-dsc-sel" aria-label="Pasar esta función"' + (marcado ? ' checked' : '') + (f.ya_es_fija ? ' disabled' : '') + '>' +
-          '<div class="ct-dsc__t"><input class="sx2-input js-cj-dsc-txt" maxlength="300" value="' + esc(f.texto) + '"' + (f.ya_es_fija ? ' disabled' : '') + '>' +
-          '<span class="ct-meta">' + (f.ya_es_fija ? '<span class="ct-chip ct-chip--ok">Ya es actividad del cargo</span>' : f.eventual ? '<span class="ct-chip ct-chip--gris" title="Se hace cuando aparece: no se programa">Parece eventual</span>' : '<span class="ct-chip ct-chip--gris">Sugerido: ' + esc(f.regla_texto) + '</span>') +
-          '<span class="ct-cod">' + (f.origen === 'funciones' ? 'Funciones' : 'Responsabilidades') + '</span></span></div>' +
-          '<select class="sx2-input js-cj-dsc-regla" aria-label="Cada cuánto"' + (f.ya_es_fija ? ' disabled' : '') + '>' + opc(regla) + '</select>' +
-          '<span class="js-cj-dsc-diac">' + (f.ya_es_fija ? '' : diaSel(regla, f.dia_sugerido)) + '</span></div>';
-      }).join('');
+        return '<div class="ct-dsc" data-i="' + f._i + '">' +
+          '<input type="checkbox" class="js-cj-dsc-sel" aria-label="Crear una actividad con esta función"' + (!f.eventual ? ' checked' : '') + '>' +
+          '<div class="ct-dsc__t"><input class="sx2-input js-cj-dsc-txt" maxlength="300" value="' + esc(f.texto) + '">' +
+          '<span class="ct-meta">' + (f.eventual ? '<span class="ct-chip ct-chip--gris" title="Se hace cuando aparece">Parece eventual</span>' : '<span class="ct-chip ct-chip--gris">Sugerido: ' + esc(f.regla_texto) + '</span>') +
+            '<span class="ct-dsc__otras">' + cubreSel + '<button type="button" class="ct-link js-cj-dsc-fuera">No se programa</button></span></span></div>' +
+          '<select class="sx2-input js-cj-dsc-regla" aria-label="Cada cuánto">' + opc(regla) + '</select>' +
+          '<span class="js-cj-dsc-diac">' + diaSel(regla, f.dia_sugerido) + '</span></div>';
+      };
+      var filaCubierta = function (f) {
+        return '<li class="ct-dsc-ok" data-i="' + f._i + '"><span class="ct-dsc-ok__f">' + esc(f.texto) + '</span><span class="ct-dsc-ok__a">' + U.ico('derecha', 12) + ' ' +
+          f.cubierta_por.map(function (c) {
+            return '<span class="ct-chip ct-chip--ok">' + esc(c.texto) + (c.estado === 'PENDIENTE' ? ' · por aprobar' : '') + '</span>' +
+              (c.por_origen ? '<button type="button" class="ct-link js-cj-dsc-quitar" data-id="' + esc(c.plantilla_id) + '" aria-label="Quitar esta función de ' + esc(c.texto) + '">Quitar</button>' : '<span class="ct-cod" title="Se reconoció por el texto parecido">por texto</span>');
+          }).join(' ') + '</span></li>';
+      };
+      var filaFuera = function (f) {
+        return '<li class="ct-dsc-ok is-fuera" data-i="' + f._i + '"><span class="ct-dsc-ok__f">' + esc(f.texto) + '</span><button type="button" class="ct-link js-cj-dsc-volver">Programar</button></li>';
+      };
+      var resumen = '<p class="ct-dsc-resumen"><b>' + p.funciones_cubiertas + ' de ' + p.funciones_programables + '</b> funciones que se repiten ya son actividad' +
+        (p.funciones_no_programadas ? ' · ' + plural(p.funciones_no_programadas, 'no se programa', 'no se programan') : '') +
+        (p.funciones_eventuales ? ' · ' + plural(p.funciones_eventuales, 'parece eventual', 'parecen eventuales') : '') + '</p>';
       d.cuerpo('<div class="ct-agregar"><p class="ct-sub">' + esc([p.descriptor.cargo, p.descriptor.version, p.descriptor.fecha ? 'del ' + fechaLarga(p.descriptor.fecha) : ''].filter(Boolean).join(' · ')) + '</p>' +
-        (p.descriptor.objetivo ? '<p class="ct-sub ct-sub--chica"><b>Objetivo del cargo:</b> ' + esc(p.descriptor.objetivo) + '</p>' : '') +
-        '<p class="cj2-nota">' + U.ico('info', 14) + ' Marca las funciones que se repiten con fecha y ajusta cada cuánto. Vienen marcadas las que no son actividad todavía y no parecen eventuales. Puedes acortar el texto: queda como el nombre de la tarea. ' +
-        (p.email === roles().email ? 'Son tus actividades: quedan esperando la aprobación del Director.' : 'Quedan aprobadas al guardarlas y SIGSO crea sus tareas desde hoy.') + ' Las diarias se crean de a una semana.</p>' +
-        (fs.length ? '<div class="ct-dscs">' + filas + '</div>' : '<p class="ct-vacio">El descriptor no tiene funciones escritas.</p>') + '<div class="js-cj-dsc-error"></div></div>');
+        (p.descriptor.objetivo ? '<p class="ct-sub ct-sub--chica"><b>Objetivo del cargo:</b> ' + esc(p.descriptor.objetivo) + '</p>' : '') + resumen +
+        (porDecidir.length ? '<h3 class="ct-grupo">Por decidir · ' + porDecidir.length + '</h3>' +
+          '<p class="cj2-nota">' + U.ico('info', 14) + '<span>Para cada función: márcala para crear una actividad nueva (puedes acortar el texto y elegir cada cuánto), dile qué actividad <b>ya la cubre</b> o márcala <b>«No se programa»</b> si es un deber general o pasa cuando corresponde. ' +
+          (p.email === roles().email ? 'Son tus actividades: las nuevas esperan la aprobación del Director.' : 'Las nuevas quedan aprobadas y SIGSO crea sus tareas desde hoy.') + '</span></p>' +
+          '<div class="ct-dscs">' + porDecidir.map(filaDecidir).join('') + '</div>' : '') +
+        (cubiertas.length ? '<h3 class="ct-grupo">Ya son actividad · ' + cubiertas.length + '</h3><ul class="ct-dsc-oks">' + cubiertas.map(filaCubierta).join('') + '</ul>' : '') +
+        (fuera.length ? '<h3 class="ct-grupo">No se programan · ' + fuera.length + '</h3><ul class="ct-dsc-oks">' + fuera.map(filaFuera).join('') + '</ul>' : '') +
+        (!fs.length ? '<p class="ct-vacio">El descriptor no tiene funciones escritas.</p>' : '') + '<div class="js-cj-dsc-error"></div></div>');
       var pie = d.el.querySelector('.sx2-drawer__pie');
-      if (!pie && fs.length) { pie = document.createElement('div'); pie.className = 'sx2-drawer__pie'; d.el.querySelector('.sx2-drawer__panel').appendChild(pie); }
-      if (pie && fs.length) pie.innerHTML = '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Pasar a actividades', icono: 'check', variante: 'primario', clase: 'js-cj-dsc-ok' });
-      function contar() {
-        var b = d.el.querySelector('.js-cj-dsc-ok'); if (!b) return;
-        var n = d.el.querySelectorAll('.js-cj-dsc-sel:checked').length;
-        b.disabled = !n; b.lastChild.textContent = n ? 'Pasar ' + plural(n, 'función', 'funciones') + ' a actividades' : 'Marca al menos una';
-      }
+      if (!pie) { pie = document.createElement('div'); pie.className = 'sx2-drawer__pie'; d.el.querySelector('.sx2-drawer__panel').appendChild(pie); }
+      pie.innerHTML = '<span style="flex:1"></span>' + U.boton({ texto: porDecidir.length ? 'Cancelar' : 'Cerrar', clase: 'js-sx2-drawer-cerrar' }) + (porDecidir.length ? U.boton({ texto: 'Crear actividades', icono: 'check', variante: 'primario', clase: 'js-cj-dsc-ok' }) : '');
       contar();
-      d.el.addEventListener('change', function (ev) {
-        if (ev.target.closest('.js-cj-dsc-sel')) return contar();
-        var sel = ev.target.closest('.js-cj-dsc-regla');
-        if (sel) { var fila = sel.closest('.ct-dsc'); fila.querySelector('.js-cj-dsc-diac').innerHTML = diaSel(sel.value, ''); fila.querySelector('.js-cj-dsc-sel').checked = true; contar(); }
+    }
+    function contar() {
+      var b = d.el.querySelector('.js-cj-dsc-ok'); if (!b) return;
+      var n = d.el.querySelectorAll('.js-cj-dsc-sel:checked').length;
+      b.disabled = !n; b.lastChild.textContent = n ? 'Crear ' + plural(n, 'actividad', 'actividades') : 'Marca al menos una';
+    }
+    function funcionDe(el) { return p.funciones[Number(el.closest('[data-i]').getAttribute('data-i'))]; }
+    // De qué funciones sale hoy una actividad: las guardadas o, en las de antes, las que se le reconocen por texto.
+    function origenActual(act) {
+      if ((act.funciones_origen || []).length) return act.funciones_origen.slice();
+      return p.funciones.filter(function (f) { return (f.cubierta_por || []).some(function (c) { return c.plantilla_id === act.plantilla_id; }); }).map(function (f) { return f.clave; });
+    }
+    // Las acciones devuelven el descriptor de la persona actualizado: se repinta el panel.
+    function ajustar(accion, datos) {
+      error('');
+      return api(accion, datos).then(function (r) {
+        if (!r || !r.ok) { error((r && r.message) || 'No se pudo.'); return; }
+        p = r.data.personas[0]; pintarPanel(); recargarTodo();
       });
-      d.el.addEventListener('click', function (ev) {
-        var b = ev.target.closest('.js-cj-dsc-ok'); if (!b) return;
-        var items = [];
-        d.el.querySelectorAll('.ct-dsc').forEach(function (f) {
-          if (!f.querySelector('.js-cj-dsc-sel').checked) return;
-          var regla = f.querySelector('.js-cj-dsc-regla').value, dia = f.querySelector('.js-cj-dsc-dia');
-          items.push({ texto: f.querySelector('.js-cj-dsc-txt').value.trim(), regla: regla, dia: dia ? Number(dia.value) || '' : '' });
-        });
-        if (!items.length) return;
-        b.disabled = true;
-        api('cmpCrearDesdeDescriptor', { persona_email: email, items: items }).then(function (r2) {
-          b.disabled = false;
-          if (!r2 || !r2.ok) { d.el.querySelector('.js-cj-dsc-error').innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r2 && r2.message) || 'No se pudo.') + '</div></div>'; return; }
-          var x = r2.data;
-          aviso(plural(x.creadas.length, 'actividad del cargo', 'actividades del cargo') + (x.aprobadas ? ' aprobada' + (x.creadas.length === 1 ? '' : 's') + (x.tareas_nuevas ? ': se crearon ' + plural(x.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.') : ': esperan la aprobación del Director (son tuyas).'));
-          d.cerrar(true); recargarTodo();
-        });
+    }
+    d.el.addEventListener('change', function (ev) {
+      if (ev.target.closest('.js-cj-dsc-sel')) return contar();
+      var sel = ev.target.closest('.js-cj-dsc-regla');
+      if (sel) { var fila = sel.closest('.ct-dsc'); fila.querySelector('.js-cj-dsc-diac').innerHTML = diaSel(sel.value, ''); fila.querySelector('.js-cj-dsc-sel').checked = true; contar(); return; }
+      var cubre = ev.target.closest('.js-cj-dsc-cubre');
+      if (cubre && cubre.value) {
+        var act = (p.actividades_lista || []).filter(function (a) { return a.plantilla_id === cubre.value; })[0];
+        ajustar('cmpOrigenActividad', { plantilla_id: act.plantilla_id, funciones: origenActual(act).concat([funcionDe(cubre).clave]) });
+      }
+    });
+    d.el.addEventListener('click', function (ev) {
+      var b;
+      if ((b = ev.target.closest('.js-cj-dsc-fuera'))) { ajustar('cmpMarcarFuncion', { persona_email: email, clave: funcionDe(b).clave, no_se_programa: true }); return; }
+      if ((b = ev.target.closest('.js-cj-dsc-volver'))) { ajustar('cmpMarcarFuncion', { persona_email: email, clave: funcionDe(b).clave, no_se_programa: false }); return; }
+      if ((b = ev.target.closest('.js-cj-dsc-quitar'))) {
+        var act = (p.actividades_lista || []).filter(function (a) { return a.plantilla_id === b.getAttribute('data-id'); })[0];
+        var clave = funcionDe(b).clave;
+        ajustar('cmpOrigenActividad', { plantilla_id: act.plantilla_id, funciones: origenActual(act).filter(function (k) { return k !== clave; }) });
+        return;
+      }
+      if (!(b = ev.target.closest('.js-cj-dsc-ok'))) return;
+      var items = [];
+      d.el.querySelectorAll('.ct-dsc').forEach(function (f) {
+        if (!f.querySelector('.js-cj-dsc-sel').checked) return;
+        var regla = f.querySelector('.js-cj-dsc-regla').value, dia = f.querySelector('.js-cj-dsc-dia');
+        items.push({ texto: f.querySelector('.js-cj-dsc-txt').value.trim(), regla: regla, dia: dia ? Number(dia.value) || '' : '', funciones: [funcionDe(f).clave] });
       });
+      if (!items.length) return;
+      b.disabled = true;
+      api('cmpCrearDesdeDescriptor', { persona_email: email, items: items }).then(function (r2) {
+        b.disabled = false;
+        if (!r2 || !r2.ok) { error((r2 && r2.message) || 'No se pudo.'); return; }
+        var x = r2.data;
+        aviso(plural(x.creadas.length, 'actividad del cargo', 'actividades del cargo') + (x.aprobadas ? ' aprobada' + (x.creadas.length === 1 ? '' : 's') + (x.tareas_nuevas ? ': se crearon ' + plural(x.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.') : ': esperan la aprobación del Director (son tuyas).'));
+        d.cerrar(true); recargarTodo();
+      });
+    });
+    api('cmpDescriptores', { persona_email: email }).then(function (r) {
+      if (!r || !r.ok || !r.data.personas.length) { d.cuerpo(U.vacio({ icono: 'alerta', titulo: 'No se pudo abrir', texto: (r && r.message) || '' })); return; }
+      p = r.data.personas[0]; pintarPanel();
     });
   }
 

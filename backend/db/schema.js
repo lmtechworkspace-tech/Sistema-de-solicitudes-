@@ -1290,7 +1290,9 @@ const COLUMNAS = {
     'persona_email', 'nombre', 'cargo', 'area', 'empresa', 'es_jefatura', 'orden', 'nota', 'activo',
     'actualizado_por', 'actualizado_en',
     // 2026-12-20: ficha de Calidad › Personas (SGC_PERSONAS.persona_id) de donde sale su descriptor de cargo.
-    'sgc_persona_id'
+    'sgc_persona_id',
+    // 2026-12-20: funciones del descriptor que se decidió no programar (deberes generales, eventuales): [clave].
+    'funciones_no_programadas'
   ],
   // Un compromiso existe UNA vez (regla 8). `responsables` = [correo] (1 o 2
   // principales), `apoyos` = [correo|nombre]. `estado` es un caché que
@@ -1336,7 +1338,9 @@ const COLUMNAS = {
   CMP_PLANTILLAS_FIJAS: [
     'plantilla_id', 'persona_email', 'texto', 'detalle', 'regla', 'dia', 'ajuste', 'vigente_desde', 'vigente_hasta',
     'fuente', 'estado', 'aprobada_por', 'aprobada_en', 'motivo_rechazo', 'baja_motivo',
-    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa',
+    // 2026-12-20: funciones del descriptor que cubre esta actividad: [clave] (ver claveFuncion_).
+    'funciones_origen'
   ],
   // Quincenas cerradas (congeladas) y sus resultados reproducibles (detalle_json).
   CMP_PERIODOS: ['periodo_id', 'inicio', 'fin', 'estado', 'config_id', 'cuadratura', 'cerrado_por', 'cerrado_en'],
