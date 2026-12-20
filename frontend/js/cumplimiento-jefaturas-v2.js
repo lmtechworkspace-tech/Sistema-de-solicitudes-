@@ -12,8 +12,13 @@
  *   Mis tareas               la misma ficha, de uno mismo.
  *   Reuniones                cada reunión con sus tareas y su %; traer los
  *                            acuerdos de una minuta de SIGSO.
+ *   Descriptores de cargo    quién tiene descriptor y qué funciones ya son
+ *                            actividades del cargo (reunión 18-12).
  *   Por aprobar              más plazo, bloqueos y tareas sin fecha.
  *   Ajustes                  Director, administradores, personas, parámetros.
+ * 2026-12-20: entre jefaturas se comparte solo el %; las tareas las ven la
+ * persona, su jefatura directa, el administrador y el Director (lo decide el
+ * servidor: las tarjetas ajenas llegan con `privada: true` y sin conteos).
  * «Agregar tareas de una reunión» crea varias a la vez (cmpCrearVarios).
  * Los permisos los decide el servidor en cada acción.
  */
@@ -104,11 +109,15 @@
 
   // ---------------------------------------------------------------- marco (dirección «Tareas», 15-12)
   var PALABRA = { verde: 'En regla', amarillo: 'Atención', rojo: 'En riesgo', sin_medicion: 'Sin medición' };
+  // Reunión 18-12: «dos partes del %: actividades diarias según el descriptor de cargo y tareas extra que asigna el Director».
+  var PARTE = { fija: 'Del cargo', variable: 'Extra' };
+  var FRECUENCIA = { diaria: 'Diaria', semanal: 'Semanal', mensual: 'Mensual' };
   function vistas() {
     var v = [];
     if (verTablero()) v.push({ id: 'resumen', texto: 'Resumen para la reunión' });
     if (roles().persona) v.push({ id: 'mias', texto: 'Mis tareas' });
     v.push({ id: 'reuniones', texto: 'Reuniones' });
+    if (gestiona() || roles().jefatura) v.push({ id: 'descriptores', texto: 'Descriptores de cargo' });
     if (gestiona()) v.push({ id: 'resolver', texto: 'Por aprobar' });
     if (gestiona()) v.push({ id: 'ajustes', texto: 'Ajustes' });
     return v;
@@ -141,6 +150,7 @@
     if (vista_ === 'resumen') return pintarResumen();
     if (vista_ === 'mias') return pintarPersona(roles().email, true);
     if (vista_ === 'resolver') return pintarResolver();
+    if (vista_ === 'descriptores') return pintarDescriptores();
     if (vista_ === 'ajustes') return pintarAjustes();
     return pintarReuniones();
   }
@@ -224,7 +234,7 @@
       (puede ? ' aria-label="Marcar cumplida: ' + esc(c.texto) + '"' : ' disabled aria-label="' + (hecha ? 'Cumplida' : 'La marca su responsable') + '"') + '></button>';
     return '<li class="ct-tarea' + (hecha ? ' is-hecha' : '') + '">' + casilla +
       '<div class="ct-tarea__txt"><button type="button" class="ct-tarea__t js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + esc(c.texto) + '</button>' +
-      '<div class="ct-meta">' + (c.tipo === 'fija' ? '<span class="ct-chip ct-chip--fija" title="Tarea fija del cargo: se crea sola cada mes">Fija</span>' : c.origen_ref ? '<span class="ct-chip ct-chip--reu" title="' + esc(c.origen_ref) + '">' + esc(c.origen_ref) + '</span>' : '') + (otros.length ? '<span class="ct-chip ct-chip--gris">con ' + esc(otros.join(' y ')) + '</span>' : '') +
+      '<div class="ct-meta">' + (c.tipo === 'fija' ? '<span class="ct-chip ct-chip--fija" title="Actividad del cargo (descriptor): SIGSO la crea sola con su fecha">Del cargo' + (c.frecuencia ? ' · ' + esc((FRECUENCIA[c.frecuencia] || '').toLowerCase()) : '') + '</span>' : c.origen_ref ? '<span class="ct-chip ct-chip--reu" title="' + esc(c.origen_ref) + '">' + esc(c.origen_ref) + '</span>' : '') + (otros.length ? '<span class="ct-chip ct-chip--gris">con ' + esc(otros.join(' y ')) + '</span>' : '') +
       marcas.join('') + '<span class="ct-cod">' + esc(c.codigo) + '</span></div>' + acc + '</div>' +
       '<div class="ct-tarea__lado">' + fechaTarea(c) + '</div></li>';
   }
@@ -235,7 +245,11 @@
       var xs = lista.filter(function (c) { return grupoDe(c) === g[0]; });
       if (g[0] === 'hecha') xs.sort(function (a, b) { return (a.fecha_cierre_real || '') < (b.fecha_cierre_real || '') ? 1 : -1; });
       if (!xs.length) return '';
-      return '<h3 class="ct-grupo' + (g[2] ? ' ct-grupo--' + g[2] : '') + '">' + esc(g[1]) + ' · ' + xs.length + '</h3><ul class="ct-tareas">' + xs.map(function (c) { return tareaHtml(c, duenio); }).join('') + '</ul>';
+      // Las cumplidas (sobre todo las diarias) se juntan rápido: se ven las últimas 6 y el resto plegado.
+      var tope = g[0] === 'hecha' ? 6 : xs.length;
+      var resto = xs.slice(tope);
+      return '<h3 class="ct-grupo' + (g[2] ? ' ct-grupo--' + g[2] : '') + '">' + esc(g[1]) + ' · ' + xs.length + '</h3><ul class="ct-tareas">' + xs.slice(0, tope).map(function (c) { return tareaHtml(c, duenio); }).join('') + '</ul>' +
+        (resto.length ? '<details class="ct-mas"><summary>Ver ' + plural(resto.length, 'cumplida más', 'cumplidas más') + '</summary><ul class="ct-tareas">' + resto.map(function (c) { return tareaHtml(c, duenio); }).join('') + '</ul></details>' : '');
     }).join('');
   }
   function barra(n) {
@@ -265,33 +279,36 @@
       var prom = medidas.length ? medidas.reduce(function (a, x) { return a + Number(x.pct_total_mostrado); }, 0) / medidas.length : null;
       var u = umbrales();
       var semProm = prom === null ? 'sin_medicion' : prom >= u.verde ? 'verde' : prom >= u.amarillo ? 'amarillo' : 'rojo';
+      // Una jefatura (no el Director ni el administrador) ve arriba sus números y los de su gente.
+      var propio = d.alcance === 'propio';
       var kpis = '<div class="gk-fila">' +
         gk({ tono: tonoGk(semProm), icono: 'diana', etiqueta: 'Cumplimiento promedio', valor: prom === null ? '—' : Math.round(prom), unidad: prom === null ? '' : '%',
           sub: medidas.length ? 'de ' + plural(medidas.length, 'jefatura medida', 'jefaturas medidas') + ' · ' + PALABRA[semProm] : 'aún no vence nada este mes', barra: prom }) +
-        gk({ tono: 'ok', icono: 'check', etiqueta: 'Cumplidas del mes', valor: n.q_cumplidas || 0, unidad: 'de ' + (n.q_total || 0), sub: (n.q_fijas || 0) + ' fijas y ' + (n.q_variables || 0) + ' variables en ' + nombreMes(d.periodo) }) +
-        gk({ tono: (n.q_atrasadas ? 'mal' : 'sin'), icono: 'alerta', etiqueta: 'Vencidas sin cumplir', valor: n.q_atrasadas || 0, sub: n.q_atrasadas ? 'hay que revisarlas en la reunión' : 'nada vencido' }) +
-        gk({ tono: 'ojo', icono: 'calendario', etiqueta: 'Vencen en 7 días', valor: n.vencen_semana || 0, sub: (n.sin_fecha || 0) + ' sin fecha: hay que ponérsela' }) +
+        gk({ tono: 'ok', icono: 'check', etiqueta: propio ? 'Cumplidas (tú y tu gente)' : 'Cumplidas del mes', valor: n.q_cumplidas || 0, unidad: 'de ' + (n.q_total || 0), sub: (n.q_fijas || 0) + ' del cargo y ' + (n.q_variables || 0) + ' extra en ' + nombreMes(d.periodo) }) +
+        gk({ tono: (n.q_atrasadas ? 'mal' : 'sin'), icono: 'alerta', etiqueta: propio ? 'Tus vencidas sin cumplir' : 'Vencidas sin cumplir', valor: n.q_atrasadas || 0, sub: n.q_atrasadas ? (propio ? 'ciérralas o pide más plazo' : 'hay que revisarlas en la reunión') : 'nada vencido' }) +
+        gk({ tono: 'ojo', icono: 'calendario', etiqueta: propio ? 'Te vencen en 7 días' : 'Vencen en 7 días', valor: n.vencen_semana || 0, sub: (n.sin_fecha || 0) + ' sin fecha: no cuentan hasta tenerla' }) +
       '</div>';
-      var grafico = medidas.length || filas.length ? hoja({ titulo: 'Cumplimiento por jefatura', sub: nombreMes(d.periodo) + '. Haz clic en una barra para ver sus tareas.',
+      var grafico = medidas.length || filas.length ? hoja({ titulo: 'Cumplimiento por jefatura', sub: nombreMes(d.periodo) + (propio ? '. Ves el % de todas; las tareas, solo las tuyas y las de tu gente.' : '. Haz clic en una barra para ver sus tareas.'),
         accion: '<span class="gde-chip gde-chip--ok">Meta ≥ ' + u.verde + ' %</span><span class="gde-chip gde-chip--ojo">Mínimo ' + u.amarillo + ' %</span>',
         cuerpo: graficoJefaturas(filas, u) }) : '';
       // P3 (reunión 15-12): la carga del mes; «sobre el promedio» si tiene la mitad más que el resto (y al menos 3 más).
-      var cargas = filas.map(function (x) { return (x.tareas || {}).q_total || 0; });
+      var cargas = filas.filter(function (x) { return !x.privada; }).map(function (x) { return (x.tareas || {}).q_total || 0; });
       var promCarga = cargas.length ? cargas.reduce(function (a, b) { return a + b; }, 0) / cargas.length : 0;
       var lista = filas.length ? filas.map(function (x) {
+        if (x.privada) return filaPrivada(x);
         var c = x.tareas || { total: 0, cumplidas: 0, atrasadas: 0, por_venir: 0, sin_fecha: 0 };
         var sobre = promCarga > 0 && (c.q_total || 0) >= promCarga * 1.5 && (c.q_total || 0) - promCarga >= 3;
         var carga = '<span class="ct-carga"><span class="ct-carga__n"><b>' + (c.q_total || 0) + '</b> ' + ((c.q_total || 0) === 1 ? 'tarea' : 'tareas') + '</span>' +
-          '<small>' + (c.q_fijas || 0) + ' fijas · ' + (c.q_vencen_semana || 0) + ' vencen en 7 días</small>' +
+          '<small>' + (c.q_fijas || 0) + ' del cargo · ' + (c.q_vencen_semana || 0) + ' vencen en 7 días</small>' +
           (sobre ? '<span class="ct-chip ct-chip--ojo" title="El promedio del equipo es ' + Math.round(promCarga) + ' tareas en el mes">Sobre el promedio</span>' : '') + '</span>';
         var estado = c.atrasadas ? '<span class="ct-estado ct-estado--mal">' + plural(c.atrasadas, 'atrasada', 'atrasadas') + '</span>' :
           x.sin_medicion ? '<span class="ct-estado">' + (c.total ? 'Aún no le vence nada' : '—') + '</span>' : '<span class="ct-estado ct-estado--ok">Al día</span>';
         var dif = x.diferencia === null || x.diferencia === undefined ? '' : '<span class="ct-dif">' + (x.diferencia > 0 ? '▲ +' : x.diferencia < 0 ? '▼ ' : '= ') + Math.round(x.diferencia) + ' vs. anterior</span>';
-        return '<button type="button" class="ct-fila ct-fila--fv js-cj-detalle" data-email="' + esc(x.persona_id) + '">' +
+        return '<button type="button" class="ct-fila ct-fila--fv js-cj-detalle' + (x.propia ? ' is-propia' : '') + '" data-email="' + esc(x.persona_id) + '">' +
           '<span class="ct-ava">' + esc(iniciales(x.nombre)) + '</span>' +
-          '<span class="ct-nom"><b>' + esc(x.nombre) + '</b><span>' + esc(x.area || cargoDe(x.persona_id)) + '</span></span>' +
-          '<span class="ct-fila__parte" data-et="Fijas">' + pctParte(x.pct_fijas) + '</span>' +
-          '<span class="ct-fila__parte" data-et="Variables">' + pctParte(x.pct_variables) + '</span>' +
+          '<span class="ct-nom"><b>' + esc(x.nombre) + '</b><span>' + (x.propia ? '<em class="ct-tu">Tú</em> ' : '') + esc(x.area || cargoDe(x.persona_id)) + '</span></span>' +
+          '<span class="ct-fila__parte" data-et="Del cargo">' + pctParte(x.pct_fijas) + '</span>' +
+          '<span class="ct-fila__parte" data-et="Extra">' + pctParte(x.pct_variables) + '</span>' +
           '<span class="ct-fila__pct">' + cifra(x.sin_medicion ? null : x.pct_total_mostrado, x.sin_medicion ? 'sin_medicion' : x.semaforo) + dif + '</span>' +
           '<span class="ct-fila__barra">' + barraMes(c) + '<span class="ct-leyenda">' + esc(leyendaMes(c)) + '</span></span>' +
           carga + estado + '<span class="ct-flecha" aria-hidden="true">' + U.ico('derecha', 18) + '</span></button>';
@@ -299,9 +316,9 @@
       var aviso = d.publicable === false ? '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div><b>No cuadra:</b> ' + esc((d.errores || []).join(' · ')) + '. Las jefaturas no lo ven hasta corregirlo.</div></div>' : '';
       marco('Resumen para la reunión', (d.provisional ? 'Mes en curso: el % sube a medida que se cumplen las tareas del mes.' : 'Mes cerrado: los resultados quedaron congelados.') + ' Arriba, lo que hay que revisar.',
         navegadorMes() + botonAgregar(),
-        aviso + kpis + grafico + hoja({ titulo: 'Detalle por jefatura', sub: 'de menor a mayor %. Haz clic en una persona para ver sus tareas.', clase: 'ct-card--tabla',
+        aviso + kpis + grafico + hoja({ titulo: 'Detalle por jefatura', sub: propio ? 'de menor a mayor %. De las otras jefaturas ves solo el %.' : 'de menor a mayor %. Haz clic en una persona para ver sus tareas.', clase: 'ct-card--tabla',
           accion: U.boton({ texto: 'Imprimir', icono: 'imprimir', variante: 'secundario', sm: true, clase: 'js-cj-imprimir' }),
-          cuerpo: '<div class="ct-filas ct-filas--tabla"><div class="ct-tabla-cab ct-tabla-cab--fv" aria-hidden="true"><span>Jefatura</span><span>Fijas</span><span>Variables</span><span>% del mes</span><span>Tareas del mes</span><span>Carga</span><span>Estado</span><span></span></div>' + lista + '</div>' }) +
+          cuerpo: '<div class="ct-filas ct-filas--tabla"><div class="ct-tabla-cab ct-tabla-cab--fv" aria-hidden="true"><span>Jefatura</span><span>Del cargo</span><span>Extra</span><span>% del mes</span><span>Tareas del mes</span><span>Carga</span><span>Estado</span><span></span></div>' + lista + '</div>' }) +
         '<p class="ct-regla">' + U.ico('info', 14) + ' ' + REGLA_MES + ' El de su gente se ve en su ficha, pero no suma.</p>');
     });
   }
@@ -323,7 +340,7 @@
       var p = x.sin_medicion ? null : x.pct_total_mostrado;
       var sem = p === null || p === undefined ? 'sin' : p >= u.verde ? 'ok' : p >= u.amarillo ? 'ojo' : 'mal';
       var nombre = String(x.nombre || '').split(' ');
-      return '<button type="button" class="gg-col js-cj-detalle" data-email="' + esc(x.persona_id) + '" title="' + esc(x.nombre + ': ' + (p === null || p === undefined ? 'sin medición' : Math.round(p) + ' %')) + '">' +
+      return '<button type="button" class="gg-col' + (x.privada ? ' is-privada' : ' js-cj-detalle') + (x.propia ? ' is-propia' : '') + '" data-email="' + esc(x.persona_id) + '"' + (x.privada ? ' aria-disabled="true"' : '') + ' title="' + esc(x.nombre + ': ' + (p === null || p === undefined ? 'sin medición' : Math.round(p) + ' %')) + '">' +
         '<span class="gg-col__area"><span class="gg-col__v">' + (p === null || p === undefined ? '—' : Math.round(p) + '%') + '</span>' +
         '<i class="gg-col__b gg-col__b--' + sem + '" style="height:' + (p === null || p === undefined ? 0 : Math.max(1.5, Math.min(100, p))) + '%"></i></span>' +
         '<span class="gg-col__n">' + esc(nombre[0]) + (nombre[1] ? ' ' + esc(nombre[1].charAt(0)) + '.' : '') + '</span></button>';
@@ -334,7 +351,18 @@
       '<div class="gg-plano">' + linea(u.verde, 'meta', 'Meta') + linea(u.amarillo, 'min', 'Mínimo') +
         '<div class="gg-cols" style="--n:' + Math.max(filas.length, 1) + '">' + cols + '</div></div></div>';
   }
-  var REGLA_MES = 'Cómo se calcula el %: entra todo lo que vence en el mes, en dos partes: las tareas fijas del cargo (SIGSO las crea cada mes con su fecha) y las variables (las que salen de las reuniones). En cada parte, cumplida a tiempo vale 100, con atraso 50 y lo que sigue sin cumplirse 0. El % del mes es el promedio de las dos; quien no tiene fijas, queda con el de variables.';
+  var REGLA_MES = 'Cómo se calcula el %: entra todo lo que vence en el mes, en dos partes: las actividades del cargo (salen del descriptor de cargo; SIGSO las crea solas con su fecha: diarias, semanales o mensuales) y las tareas extra (las que asigna el Director o salen de las reuniones). En cada parte, cumplida a tiempo vale 100, con atraso 50 y lo que sigue sin cumplirse 0. El % del mes es el promedio de las dos; quien aún no tiene actividades del cargo, queda con el de las extra. Las tareas sin fecha no cuentan hasta tenerla.';
+  // Fila de otra jefatura: solo su % (la competencia sana); sus tareas no se comparten.
+  function filaPrivada(x) {
+    var dif = x.diferencia === null || x.diferencia === undefined ? '' : '<span class="ct-dif">' + (x.diferencia > 0 ? '▲ +' : x.diferencia < 0 ? '▼ ' : '= ') + Math.round(x.diferencia) + ' vs. anterior</span>';
+    return '<div class="ct-fila ct-fila--fv is-privada"><span class="ct-ava">' + esc(iniciales(x.nombre)) + '</span>' +
+      '<span class="ct-nom"><b>' + esc(x.nombre) + '</b><span>' + esc(x.area || cargoDe(x.persona_id)) + '</span></span>' +
+      '<span class="ct-fila__parte" data-et="Del cargo">' + pctParte(x.pct_fijas) + '</span>' +
+      '<span class="ct-fila__parte" data-et="Extra">' + pctParte(x.pct_variables) + '</span>' +
+      '<span class="ct-fila__pct">' + cifra(x.sin_medicion ? null : x.pct_total_mostrado, x.sin_medicion ? 'sin_medicion' : x.semaforo) + dif + '</span>' +
+      '<span class="ct-privado">' + U.ico('candado', 14) + ' Sus tareas no se comparten: solo su %</span>' +
+      '<span class="ct-flecha" aria-hidden="true"></span></div>';
+  }
   // Barra y leyenda de lo del MES (lo mismo que mide el %).
   function barraMes(n) {
     var tot = n.q_total || 1;
@@ -378,7 +406,7 @@
         return '<div class="ct-fv__p"><span>' + etq + '</span>' + pctParte(x.pct) + '<small>' + (x.n ? plural(x.n, 'tarea', 'tareas') : 'nada este mes') + '</small></div>';
       };
       var gentePct = compDe('equipo').pct;
-      var partes = fv ? '<div class="ct-fv">' + parteFv('fijas', 'Fijas') + parteFv('variables', 'Variables') + '</div>' +
+      var partes = fv ? '<div class="ct-fv">' + parteFv('fijas', 'Del cargo') + parteFv('variables', 'Extra') + '</div>' +
           (p.es_jefatura && gentePct !== null && gentePct !== undefined ? '<p class="ct-partes">Su gente: ' + Math.round(gentePct) + ' % (se muestra, no suma)</p>' : '') :
         comps.length > 1 ? '<p class="ct-partes">' + comps.map(function (x) { return (x.clave === 'compromisos' ? 'Tareas' : x.clave === 'funciones' ? 'Funciones' : 'Su gente') + ' ' + Math.round(x.pct) + ' %'; }).join(' · ') + '</p>' : '';
       var lado = '<aside class="ct-card ct-lado">' +
@@ -387,13 +415,23 @@
         '<p class="ct-sub">' + esc(PALABRA[sem]) + ' · ' + esc(nombreMes(d.periodo)) + (d.provisional ? ' (en curso)' : ' (cerrado)') + '</p>' + partes +
         '<dl class="ct-dl"><dt>Cumplidas</dt><dd>' + (n.cumplidas || 0) + '</dd><dt>Atrasadas</dt><dd class="ct-mal">' + (n.atrasadas || 0) + '</dd><dt>Por venir</dt><dd>' + (n.por_venir || 0) + '</dd>' +
         '<dt>Sin fecha</dt><dd>' + (n.sin_fecha || 0) + '</dd><dt>Total asignadas</dt><dd>' + (n.total || 0) + '</dd></dl>' +
-        '<p class="ct-regla">' + (fv ? 'El % del mes es el promedio de las fijas y las variables. En cada parte, a tiempo vale 100, con atraso 50 y lo que sigue sin cumplirse 0.' : 'Entra todo lo que vence en el mes: a tiempo vale 100, con atraso 50 y lo que sigue sin cumplirse 0.') + '</p>' +
+        '<p class="ct-regla">' + (fv ? 'El % del mes es el promedio de las actividades del cargo y las tareas extra. En cada parte, a tiempo vale 100, con atraso 50 y lo que sigue sin cumplirse 0.' : 'Entra todo lo que vence en el mes: a tiempo vale 100, con atraso 50 y lo que sigue sin cumplirse 0.') + '</p>' +
         '<div class="js-cj-trimestre"></div></aside>';
       var funciones = fijasHtml(d.plantillas || [], true) + ((d.funciones || []).length ? '<ul class="ct-funcs">' + d.funciones.map(function (f) {
         return '<li><b>' + esc(f.nombre || f.funcion || '') + '</b><span>' + (f.evalua ? Math.round(f.logro) + ' % de la meta' : esc(f.motivo || 'por definir')) + '</span></li>';
       }).join('') + '</ul>' : '');
       var delMes = (d.tareas || []).filter(function (c) { return c.periodo === d.periodo.id; });
       var visibles = soloMes_ ? delMes : (d.tareas || []);
+      // Reunión 18-12: dos partes. Las actividades del cargo (descriptor) y las tareas extra.
+      var delCargo = visibles.filter(function (c) { return c.tipo === 'fija'; });
+      var extra = visibles.filter(function (c) { return c.tipo !== 'fija'; });
+      var puedeMarcar = propia || roles().admin;
+      var paraHoy = (d.tareas || []).filter(function (c) { return abierta(c) && (c.estado === 'vencido' || c.fecha_limite === ini_.hoy); });
+      var hoyCargo = paraHoy.filter(function (c) { return c.tipo === 'fija'; }).length;
+      var franjaHoy = puedeMarcar && propia ? '<div class="ct-hoy' + (paraHoy.length ? '' : ' is-libre') + '"><div class="ct-hoy__txt"><b>' + (paraHoy.length ? 'Para hoy: ' + plural(paraHoy.length, 'tarea', 'tareas') : 'Nada pendiente para hoy') + '</b>' +
+          '<span>' + (paraHoy.length ? hoyCargo + ' del cargo · ' + (paraHoy.length - hoyCargo) + ' extra' + (paraHoy.some(function (c) { return c.estado === 'vencido'; }) ? ' · incluye atrasadas' : '') : 'Revisa lo que vence esta semana más abajo.') + '</span></div>' +
+          (paraHoy.length ? U.boton({ texto: 'Marcar hechas', icono: 'check', variante: 'primario', clase: 'js-cj-varias', datos: { email: p.email } }) : '') + '</div>' : '';
+      tareasFicha_ = d.tareas || [];
       var filtroMes = '<span class="ct-seg" role="group" aria-label="Qué tareas mostrar">' +
         '<button type="button" class="js-cj-solomes' + (soloMes_ ? '' : ' is-activa') + '" data-v="0" aria-pressed="' + !soloMes_ + '">Todas</button>' +
         '<button type="button" class="js-cj-solomes' + (soloMes_ ? ' is-activa' : '') + '" data-v="1" aria-pressed="' + soloMes_ + '">Las de ' + esc(nombreMes(d.periodo).replace(/ \d{4}$/, '')) + ' (' + delMes.length + ')</button></span>';
@@ -408,12 +446,15 @@
       }).join('') + '</ul>' }) : '';
       ultimaLista_ = visibles;
       var acciones = volver + navegadorMes() + ((d.tareas || []).length ? U.boton({ texto: 'Exportar planilla', icono: 'descargar', variante: 'secundario', clase: 'js-cj-exportar' }) : '') + (propia ? botonAgregar() : '');
-      marco(titulo, propia ? 'Lo que tienes asignado, de qué reunión salió y para cuándo. Marca la casilla cuando lo entregues.' : esc([p.cargo, p.area].filter(Boolean).join(' · ')), acciones,
+      marco(titulo, propia ? 'Tus actividades del cargo y tus tareas extra. Marca la casilla cuando lo hagas y cuenta en una línea qué hiciste.' : esc([p.cargo, p.area].filter(Boolean).join(' · ')), acciones,
         '<div class="ct-ficha">' + lado + '<div class="ct-ficha__col">' +
+        franjaHoy +
+        hoja({ titulo: 'Actividades del cargo', n: delCargo.length, clase: 'ct-card--cargo', sub: 'las del día a día según el descriptor de cargo; SIGSO las crea solas con su fecha', accion: filtroMes,
+          cuerpo: delCargo.length ? listaTareas(delCargo, p.email) : '<p class="ct-vacio">' + ((d.plantillas || []).length ? 'Nada pendiente por ahora.' : 'Todavía no tiene actividades del cargo: salen de su descriptor de cargo (pestaña «Descriptores de cargo»).') + '</p>' }) +
+        hoja({ titulo: 'Tareas extra', n: extra.length, clase: 'ct-card--extra', sub: 'las que asigna el Director o salen de las reuniones', cuerpo: listaTareas(extra, p.email) }) +
         hoja({ titulo: 'Cumplimiento de ' + nombreMes(d.periodo), sub: 'las tareas que vencen en el mes, por estado', cuerpo: detalleMes(n, d.periodo) }) +
-        hoja({ titulo: 'Tareas asignadas', n: visibles.length, accion: filtroMes, cuerpo: listaTareas(visibles, p.email) }) +
-        hoja({ titulo: 'Tareas fijas del cargo', sub: 'salen del descriptor de cargo; SIGSO crea cada mes la tarea con su fecha', cuerpo: funciones,
-          accion: gestiona() ? U.boton({ texto: 'Agregar tarea fija', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-pf-nueva', datos: { email: p.email } }) : '' }) +
+        hoja({ titulo: 'Qué actividades del cargo tiene', sub: 'cada una dice cada cuánto se repite; la carga el administrador desde el descriptor y la aprueba el Director', cuerpo: funciones,
+          accion: gestiona() ? U.boton({ texto: 'Desde el descriptor', icono: 'documento', variante: 'secundario', sm: true, clase: 'js-cj-desc-abrir', datos: { email: p.email } }) + U.boton({ texto: 'Agregar a mano', icono: 'nueva', variante: 'fantasma', sm: true, clase: 'js-cj-pf-nueva', datos: { email: p.email } }) : '' }) +
         (p.es_jefatura ? hoja({ titulo: 'Su gente', sub: fv ? 'se muestra para seguirla; no suma al % de ' + esc(p.nombre.split(' ')[0]) : 'su cumplimiento también suma al de ' + esc(p.nombre.split(' ')[0]), cuerpo: gente }) : '') +
         bloqueos + '</div></div>');
       api('cmpPromedioTrimestral', { persona_email: p.email }).then(function (rt) {
@@ -466,6 +507,7 @@
     });
   }
   var reuniones_ = [];
+  var tareasFicha_ = [];
 
   // ---------------------------------------------------------------- Por aprobar
   function pintarResolver() {
@@ -500,7 +542,7 @@
         return fila(c, esc(c.motivo_estado || 'Le falta la fecha.'), roles().admin ? U.boton({ texto: 'Ponerle fecha', icono: 'editar', variante: 'secundario', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }) : '');
       }).join('');
       var cuerpo = (reprogs.length + bloqueos.length + pfs.length === 0 ? '<div class="ct-card"><p class="ct-vacio">' + U.ico('check', 16) + ' Nada esperando aprobación.</p></div>' : '') +
-        (pfs.length ? hoja({ titulo: 'Tareas fijas nuevas o cambiadas', n: pfs.length, sub: 'las aprueba el Director; desde ese momento SIGSO crea cada mes la tarea con su fecha', cuerpo: fijasHtml(pfs, false, true) }) : '') +
+        (pfs.length ? hoja({ titulo: 'Actividades del cargo nuevas o cambiadas', n: pfs.length, sub: 'salen del descriptor de cargo; las aprueba el Director y desde ese momento SIGSO crea la tarea con su fecha', cuerpo: fijasHtml(pfs, false, true) }) : '') +
         (reprogs.length ? hoja({ titulo: 'Pedidos de más plazo', n: reprogs.length, cuerpo: '<ul class="ct-lista">' + htmlR + '</ul>' }) : '') +
         (bloqueos.length ? hoja({ titulo: 'Bloqueos («depende de otra persona»)', n: bloqueos.length, cuerpo: '<ul class="ct-lista">' + htmlB + '</ul>' }) : '') +
         (borradores.length ? hoja({ titulo: 'Tareas sin fecha', n: borradores.length, sub: 'no cuentan en el % hasta tener fecha y responsable con cuenta', cuerpo: '<ul class="ct-lista">' + htmlS + '</ul>' }) : '');
@@ -511,10 +553,10 @@
   // ---------------------------------------------------------------- Exportar planilla (lo que se está viendo)
   var ultimaLista_ = [];
   function exportarPlanilla() {
-    var col = ['Código', 'Tarea', 'Responsables', 'Reunión', 'Fecha límite', 'Fecha original', 'Estado', 'Mes en que cuenta', 'Cumplida el', 'Más plazo aprobado'];
+    var col = ['Código', 'Tipo', 'Tarea', 'Responsables', 'Reunión', 'Fecha límite', 'Fecha original', 'Estado', 'Mes en que cuenta', 'Cumplida el', 'Más plazo aprobado'];
     function celda(v) { v = String(v == null ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     var filas = ultimaLista_.map(function (c) {
-      return [c.codigo, c.texto, c.responsables.map(function (x) { return x.nombre; }).join(' y '), c.origen_ref || '', c.fecha_limite || '', c.fecha_limite_original || '',
+      return [c.codigo, c.tipo === 'fija' ? 'Del cargo' + (c.frecuencia ? ' (' + c.frecuencia + ')' : '') : 'Extra', c.texto, c.responsables.map(function (x) { return x.nombre; }).join(' y '), c.origen_ref || '', c.fecha_limite || '', c.fecha_limite_original || '',
         (ESTADO[c.estado] || [c.estado])[0], c.periodo || '', c.fecha_cierre_real ? String(c.fecha_cierre_real).slice(0, 10) : '', (c.reprogramaciones || []).filter(function (x) { return x.estado === 'APROBADA'; }).length].map(celda).join(';');
     });
     var blob = new Blob(['﻿' + [col.join(';')].concat(filas).join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -680,13 +722,13 @@
   // Reunión de jefaturas 15-12: las fijas salen del descriptor de cargo, las
   // carga el administrador, las aprueba el Director y SIGSO crea cada mes la
   // tarea con su fecha. Se miden aparte de las variables (dos %).
-  var REGLAS = [['dia_mes', 'Un día fijo del mes'], ['ultimo_habil', 'El último día hábil del mes'], ['dia_habil', 'Un día hábil del mes (1.º, 2.º, …)'], ['semanal', 'Cada semana']];
+  var REGLAS = [['diaria', 'Cada día hábil'], ['dia_mes', 'Un día fijo del mes'], ['ultimo_habil', 'El último día hábil del mes'], ['dia_habil', 'Un día hábil del mes (1.º, 2.º, …)'], ['semanal', 'Cada semana']];
   var DIAS_SEM = [['1', 'Lunes'], ['2', 'Martes'], ['3', 'Miércoles'], ['4', 'Jueves'], ['5', 'Viernes']];
   function tonoTareaFija(e) { return e === 'cumplido_a_tiempo' ? 'ok' : e === 'cumplido_con_atraso' ? 'ojo' : e === 'vencido' ? 'mal' : 'gris'; }
   // conMes: lo que le tocó en el mes (ficha); conPersona: agrupada por persona (Ajustes y Por aprobar).
   function fijasHtml(lista, conMes, conPersona) {
-    if (!lista.length) return '<p class="ct-vacio">' + (conPersona ? 'Todavía no hay tareas fijas.' : 'Todavía no tiene tareas fijas.') +
-      ' Salen del descriptor de cargo (Calidad › Personas): las carga el administrador y las aprueba el Director. Desde ese momento SIGSO crea cada mes la tarea con su fecha y cuenta en el % de «Fijas».</p>';
+    if (!lista.length) return '<p class="ct-vacio">' + (conPersona ? 'Todavía no hay actividades del cargo.' : 'Todavía no tiene actividades del cargo.') +
+      ' Salen del descriptor de cargo (Calidad › Personas): las pasa el administrador desde la pestaña «Descriptores de cargo» y las aprueba el Director. Desde ese momento SIGSO crea la tarea con su fecha (diaria, semanal o mensual) y cuenta en el % «Del cargo».</p>';
     var ultima = null;
     return '<ul class="ct-fijas">' + lista.map(function (x) {
       plantillas_[x.plantilla_id] = x;
@@ -719,7 +761,7 @@
     var regla = x.regla || 'dia_mes';
     var opc = function (lista, sel) { return lista.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(sel) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
     U.formulario({
-      titulo: previa ? 'Editar tarea fija' : 'Nueva tarea fija', ancho: true,
+      titulo: previa ? 'Editar actividad del cargo' : 'Nueva actividad del cargo', ancho: true,
       boton: previa ? 'Guardar' : roles().director ? 'Guardar y aprobar' : 'Proponer al Director',
       campos: '<p class="cj2-nota">' + U.ico('info', 14) + ' ' + (roles().director ? 'Como Director, queda aprobada al guardarla.' : 'Queda esperando la aprobación del Director (si cambias la tarea, la persona o la fecha de una aprobada, vuelve a esperarla).') +
           ' Desde que se aprueba, SIGSO crea cada mes la tarea con su fecha; una fecha que ya pasó no se crea.</p>' +
@@ -774,19 +816,177 @@
       },
       preparar: function (d) {
         if (!d.persona_email) return 'Elige a la persona.';
-        var dia = d.regla === 'semanal' ? d.dia_sem : d.regla === 'ultimo_habil' ? '' : d.dia;
+        var dia = d.regla === 'semanal' ? d.dia_sem : d.regla === 'ultimo_habil' || d.regla === 'diaria' ? '' : d.dia;
         if ((d.regla === 'dia_mes' || d.regla === 'dia_habil') && !(Number(dia) >= 1)) return 'Indica el día.';
         return { plantilla_id: x.plantilla_id || '', persona_email: d.persona_email, texto: d.texto, detalle: d.detalle, regla: d.regla, dia: Number(dia) || '',
-          ajuste: d.regla === 'ultimo_habil' || d.regla === 'dia_habil' ? '' : d.ajuste, vigente_desde: d.desde, fuente: d.fuente };
+          ajuste: d.regla === 'ultimo_habil' || d.regla === 'dia_habil' || d.regla === 'diaria' ? '' : d.ajuste, vigente_desde: d.desde, fuente: d.fuente };
       },
       enviar: function (d) { if (!d.plantilla_id) delete d.plantilla_id; return api('cmpGuardarPlantillaFija', d); },
       aviso: function (r) {
         var v = r.data || {};
-        if (v.estado !== 'APROBADA') return 'Tarea fija guardada: espera la aprobación del Director.';
-        return 'Tarea fija aprobada' + (v.tareas_nuevas ? ': se ' + (v.tareas_nuevas === 1 ? 'creó 1 tarea' : 'crearon ' + v.tareas_nuevas + ' tareas') + ' con fecha' : '') + '.' +
+        if (v.estado !== 'APROBADA') return 'Actividad del cargo guardada: espera la aprobación del Director.';
+        return 'Actividad del cargo aprobada' + (v.tareas_nuevas ? ': se ' + (v.tareas_nuevas === 1 ? 'creó 1 tarea' : 'crearon ' + v.tareas_nuevas + ' tareas') + ' con fecha' : '') + '.' +
           ((v.proximas || []).length ? ' Próxima: ' + fecha(v.proximas[0]) + '.' : '');
       },
       listo: recargarTodo
+    });
+  }
+
+  // ---------------------------------------------------------------- Descriptores de cargo (2026-12-20, reunión 18-12)
+  // «Dos partes del %: actividades diarias según el descriptor de cargo y
+  // tareas extra». Aquí se ve quién tiene descriptor (Calidad › Personas) y
+  // qué funciones ya son actividades del cargo; la gestión las convierte.
+  var ESTADO_DESC = {
+    sin_ficha: ['Sin ficha en Calidad', 'mal', 'Crear su ficha en Calidad › Personas y cargar su descriptor.'],
+    sin_descriptor: ['Falta el descriptor', 'mal', 'Cargar su descriptor de cargo en Calidad › Personas.'],
+    sin_funciones: ['Descriptor sin funciones', 'ojo', 'Su descriptor no tiene funciones escritas: completarlo.'],
+    sin_actividades: ['Sin actividades', 'ojo', 'Tiene descriptor: falta pasar sus funciones a actividades del cargo.'],
+    parcial: ['En parte', 'ojo', 'Quedan funciones del descriptor sin pasar a actividades.'],
+    completo: ['Al día', 'ok', 'Todas sus funciones que se repiten ya son actividades del cargo.']
+  };
+  function pintarDescriptores() {
+    cargando('Descriptores de cargo');
+    var t = turno_;
+    api('cmpDescriptores', {}).then(function (r) {
+      if (t !== turno_ || vista_ !== 'descriptores' || detalle_) return;
+      if (!r || !r.ok) { marco('Descriptores de cargo', '', '', U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var d = r.data, z = d.resumen;
+      var kpis = '<div class="gk-fila">' +
+        gk({ tono: z.sin_descriptor ? 'mal' : 'sin', icono: 'documento', etiqueta: 'Sin descriptor', valor: z.sin_descriptor, sub: z.sin_descriptor ? 'hay que cargarlo en Calidad › Personas' : 'todos tienen descriptor' }) +
+        gk({ tono: z.sin_actividades ? 'ojo' : 'sin', icono: 'alerta', etiqueta: 'Con descriptor, sin actividades', valor: z.sin_actividades, sub: 'falta pasar sus funciones' }) +
+        gk({ tono: 'ojo', icono: 'calendario', etiqueta: 'En parte', valor: z.parcial, sub: 'quedan funciones por pasar' }) +
+        gk({ tono: 'ok', icono: 'check', etiqueta: 'Al día', valor: z.completo, unidad: 'de ' + z.total, sub: 'su % del cargo ya mide su descriptor' }) + '</div>';
+      var filas = d.personas.map(function (p) {
+        var e = ESTADO_DESC[p.estado] || ['—', 'gris', ''];
+        var desc = p.descriptor ? '<b>' + esc(p.descriptor.cargo || p.cargo || 'Descriptor') + '</b><span>' + esc([p.descriptor.version, p.descriptor.fecha ? fechaLarga(p.descriptor.fecha) : ''].filter(Boolean).join(' · ')) + '</span>' :
+          '<b class="ct-mal">Falta</b><span>' + esc(e[2]) + '</span>';
+        var prog = p.funciones_programables || 0;
+        var cub = Math.min(p.funciones_cubiertas || 0, prog);
+        var barra = prog ? '<span class="ct-barra" aria-hidden="true"><i class="ct-barra__ok" style="width:' + (cub * 100 / prog) + '%"></i></span><span class="ct-leyenda">' + cub + ' de ' + plural(prog, 'función que se repite', 'funciones que se repiten') + (p.funciones_total > prog ? ' · ' + (p.funciones_total - prog) + ' eventuales' : '') + '</span>' : '<span class="ct-leyenda">—</span>';
+        var act = p.actividades || {};
+        var acts = act.total ? plural(act.aprobadas, 'activa', 'activas') + (act.diarias ? ' (' + act.diarias + ' diarias)' : '') + (act.por_aprobar ? ' · <span class="ct-chip ct-chip--ojo">' + act.por_aprobar + ' por aprobar</span>' : '') : '<span class="sx2-tenue">ninguna</span>';
+        var boton = gestiona() && p.descriptor ? U.boton({ texto: p.estado === 'completo' ? 'Revisar' : 'Pasar funciones', icono: 'documento', variante: p.estado === 'completo' ? 'secundario' : 'primario', sm: true, clase: 'js-cj-desc-abrir', datos: { email: p.email } }) : '';
+        return '<div class="ct-desc"><span class="ct-ava">' + esc(iniciales(p.nombre)) + '</span>' +
+          '<span class="ct-nom"><b>' + esc(p.nombre) + '</b><span>' + esc(p.cargo || '') + (p.es_jefatura ? ' · jefatura' : '') + '</span></span>' +
+          '<span class="ct-desc__doc">' + desc + '</span>' +
+          '<span class="ct-fila__barra">' + barra + '</span>' +
+          '<span class="ct-desc__act">' + acts + '</span>' +
+          '<span><span class="ct-chip ct-chip--' + e[1] + '">' + esc(e[0]) + '</span></span>' +
+          '<span class="ct-desc__acc">' + boton + '</span></div>';
+      }).join('');
+      var intro = '<p class="ct-regla">' + U.ico('info', 14) + ' Reunión del 18-12: el % tiene dos partes, las <b>actividades del cargo</b> (lo del día a día que dice el descriptor: diario, semanal o mensual) y las <b>tareas extra</b> que asigna el Director. Para medir la primera, cada persona necesita su descriptor en Calidad › Personas y sus funciones pasadas a actividades. Las funciones eventuales («cuando se requiera») no se programan.</p>';
+      marco('Descriptores de cargo', gestiona() ? 'De dónde sale la parte «del cargo» del %: quién tiene descriptor y qué funciones ya se miden.' : 'Tu descriptor de cargo y el de tu gente: qué funciones ya se miden como actividades del cargo.', '',
+        kpis + hoja({ titulo: 'Personas del módulo', n: d.personas.length, clase: 'ct-card--tabla', cuerpo: d.personas.length ?
+          '<div class="ct-descs"><div class="ct-desc ct-desc--cab" aria-hidden="true"><span></span><span>Persona</span><span>Descriptor vigente</span><span>Funciones que ya se miden</span><span>Actividades del cargo</span><span>Estado</span><span></span></div>' + filas + '</div>' :
+          '<p class="ct-vacio">No hay personas para mostrar.</p>' }) + intro);
+    });
+  }
+  // Panel: las funciones del descriptor de una persona, con su frecuencia sugerida, para pasarlas a actividades del cargo.
+  var REGLAS_CORTAS = [['diaria', 'Cada día hábil'], ['semanal', 'Cada semana'], ['dia_mes', 'Día fijo del mes'], ['dia_habil', 'N.º día hábil del mes'], ['ultimo_habil', 'Último hábil del mes']];
+  function panelDescriptor(email) {
+    var d = U.drawer({ titulo: 'Descriptor de cargo', cuerpo: U.esqueleto('tabla', 6) });
+    d.el.classList.add('sx2-drawer--ancho');
+    api('cmpDescriptores', { persona_email: email }).then(function (r) {
+      if (!r || !r.ok || !r.data.personas.length) { d.cuerpo(U.vacio({ icono: 'alerta', titulo: 'No se pudo abrir', texto: (r && r.message) || '' })); return; }
+      var p = r.data.personas[0], fs = p.funciones || [];
+      d.el.querySelector('.sx2-drawer__titulo').textContent = 'Descriptor de ' + p.nombre;
+      if (!p.descriptor) { d.cuerpo('<p class="cj2-nota">' + U.ico('info', 14) + ' ' + esc((ESTADO_DESC[p.estado] || [])[2] || 'Sin descriptor vigente.') + '</p>'); return; }
+      var opc = function (sel) { return REGLAS_CORTAS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sel ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
+      var diaSel = function (regla, dia) {
+        if (regla === 'semanal') return '<select class="sx2-input js-cj-dsc-dia" aria-label="Día de la semana">' + DIAS_SEM.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(dia || 1) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+        if (regla === 'dia_mes' || regla === 'dia_habil') return '<input class="sx2-input js-cj-dsc-dia" type="number" min="1" max="' + (regla === 'dia_mes' ? 31 : 23) + '" value="' + esc(dia || (regla === 'dia_mes' ? 30 : 5)) + '" aria-label="Día">';
+        return '<span class="ct-fijas__nada">—</span>';
+      };
+      var filas = fs.map(function (f, i) {
+        var marcado = !f.ya_es_fija && !f.eventual;
+        var regla = f.regla_sugerida || 'dia_habil';
+        return '<div class="ct-dsc' + (f.ya_es_fija ? ' is-ya' : '') + '" data-i="' + i + '">' +
+          '<input type="checkbox" class="js-cj-dsc-sel" aria-label="Pasar esta función"' + (marcado ? ' checked' : '') + (f.ya_es_fija ? ' disabled' : '') + '>' +
+          '<div class="ct-dsc__t"><input class="sx2-input js-cj-dsc-txt" maxlength="300" value="' + esc(f.texto) + '"' + (f.ya_es_fija ? ' disabled' : '') + '>' +
+          '<span class="ct-meta">' + (f.ya_es_fija ? '<span class="ct-chip ct-chip--ok">Ya es actividad del cargo</span>' : f.eventual ? '<span class="ct-chip ct-chip--gris" title="Se hace cuando aparece: no se programa">Parece eventual</span>' : '<span class="ct-chip ct-chip--gris">Sugerido: ' + esc(f.regla_texto) + '</span>') +
+          '<span class="ct-cod">' + (f.origen === 'funciones' ? 'Funciones' : 'Responsabilidades') + '</span></span></div>' +
+          '<select class="sx2-input js-cj-dsc-regla" aria-label="Cada cuánto"' + (f.ya_es_fija ? ' disabled' : '') + '>' + opc(regla) + '</select>' +
+          '<span class="js-cj-dsc-diac">' + (f.ya_es_fija ? '' : diaSel(regla, f.dia_sugerido)) + '</span></div>';
+      }).join('');
+      d.cuerpo('<div class="ct-agregar"><p class="ct-sub">' + esc([p.descriptor.cargo, p.descriptor.version, p.descriptor.fecha ? 'del ' + fechaLarga(p.descriptor.fecha) : ''].filter(Boolean).join(' · ')) + '</p>' +
+        (p.descriptor.objetivo ? '<p class="ct-sub ct-sub--chica"><b>Objetivo del cargo:</b> ' + esc(p.descriptor.objetivo) + '</p>' : '') +
+        '<p class="cj2-nota">' + U.ico('info', 14) + ' Marca las funciones que se repiten con fecha y ajusta cada cuánto. Vienen marcadas las que no son actividad todavía y no parecen eventuales. Puedes acortar el texto: queda como el nombre de la tarea. ' +
+        (roles().director ? 'Como Director, quedan aprobadas al guardarlas y SIGSO crea sus tareas desde hoy.' : 'Quedan esperando la aprobación del Director (pestaña «Por aprobar»).') + ' Las diarias se crean de a una semana.</p>' +
+        (fs.length ? '<div class="ct-dscs">' + filas + '</div>' : '<p class="ct-vacio">El descriptor no tiene funciones escritas.</p>') + '<div class="js-cj-dsc-error"></div></div>');
+      var pie = d.el.querySelector('.sx2-drawer__pie');
+      if (!pie && fs.length) { pie = document.createElement('div'); pie.className = 'sx2-drawer__pie'; d.el.querySelector('.sx2-drawer__panel').appendChild(pie); }
+      if (pie && fs.length) pie.innerHTML = '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Pasar a actividades', icono: 'check', variante: 'primario', clase: 'js-cj-dsc-ok' });
+      function contar() {
+        var b = d.el.querySelector('.js-cj-dsc-ok'); if (!b) return;
+        var n = d.el.querySelectorAll('.js-cj-dsc-sel:checked').length;
+        b.disabled = !n; b.lastChild.textContent = n ? 'Pasar ' + plural(n, 'función', 'funciones') + ' a actividades' : 'Marca al menos una';
+      }
+      contar();
+      d.el.addEventListener('change', function (ev) {
+        if (ev.target.closest('.js-cj-dsc-sel')) return contar();
+        var sel = ev.target.closest('.js-cj-dsc-regla');
+        if (sel) { var fila = sel.closest('.ct-dsc'); fila.querySelector('.js-cj-dsc-diac').innerHTML = diaSel(sel.value, ''); fila.querySelector('.js-cj-dsc-sel').checked = true; contar(); }
+      });
+      d.el.addEventListener('click', function (ev) {
+        var b = ev.target.closest('.js-cj-dsc-ok'); if (!b) return;
+        var items = [];
+        d.el.querySelectorAll('.ct-dsc').forEach(function (f) {
+          if (!f.querySelector('.js-cj-dsc-sel').checked) return;
+          var regla = f.querySelector('.js-cj-dsc-regla').value, dia = f.querySelector('.js-cj-dsc-dia');
+          items.push({ texto: f.querySelector('.js-cj-dsc-txt').value.trim(), regla: regla, dia: dia ? Number(dia.value) || '' : '' });
+        });
+        if (!items.length) return;
+        b.disabled = true;
+        api('cmpCrearDesdeDescriptor', { persona_email: email, items: items }).then(function (r2) {
+          b.disabled = false;
+          if (!r2 || !r2.ok) { d.el.querySelector('.js-cj-dsc-error').innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r2 && r2.message) || 'No se pudo.') + '</div></div>'; return; }
+          var x = r2.data;
+          aviso(plural(x.creadas.length, 'actividad del cargo', 'actividades del cargo') + (x.aprobadas ? ' aprobada' + (x.creadas.length === 1 ? '' : 's') + (x.tareas_nuevas ? ': se crearon ' + plural(x.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.') : ': esperan la aprobación del Director.'));
+          d.cerrar(true); recargarTodo();
+        });
+      });
+    });
+  }
+
+  // «Marcar hechas»: varias tareas propias con un solo comentario (lo de todos los días).
+  function panelMarcarVarias() {
+    var abiertas = tareasFicha_.filter(function (c) { return abierta(c) && esMia(c); });
+    var hoy = ini_.hoy;
+    var grupos = [
+      ['Atrasadas y de hoy', abiertas.filter(function (c) { return c.estado === 'vencido' || c.fecha_limite === hoy; }), true],
+      ['Próximos 7 días', abiertas.filter(function (c) { return c.estado !== 'vencido' && c.fecha_limite > hoy && diasEntre(hoy, c.fecha_limite) <= 7; }), false]
+    ];
+    var html = grupos.filter(function (g) { return g[1].length; }).map(function (g) {
+      return '<h3 class="ct-grupo">' + esc(g[0]) + ' · ' + g[1].length + '</h3>' + g[1].map(function (c) {
+        return '<label class="ct-traer"><input type="checkbox" class="js-cj-mv" value="' + esc(c.compromiso_id) + '"' + (g[2] ? ' checked' : '') + '>' +
+          '<span><b>' + esc(c.texto) + '</b><span class="ct-meta"><span class="ct-chip ' + (c.tipo === 'fija' ? 'ct-chip--fija">Del cargo' : 'ct-chip--gris">Extra') + '</span>' + fechaTarea(c) + '</span></span></label>';
+      }).join('');
+    }).join('');
+    var d = U.drawer({
+      titulo: 'Marcar hechas',
+      cuerpo: '<div class="ct-agregar">' + (html ? '<p class="ct-sub ct-sub--chica">Marca lo que hiciste y cuenta en una línea qué fue (un enlace a Drive o «revisada la asistencia, sin novedades»). Queda como evidencia de cada una y la fecha la pone SIGSO: hoy.</p>' + html +
+        U.campo('¿Qué hiciste?', '<textarea class="sx2-input js-cj-mv-txt" rows="3" placeholder="https://drive… o «Revisado y subido a la carpeta de diciembre»"></textarea>') : '<p class="ct-vacio">No tienes tareas abiertas para esta semana.</p>') +
+        '<div class="js-cj-mv-error"></div></div>',
+      pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + (html ? U.boton({ texto: 'Marcar hechas', icono: 'check', variante: 'primario', clase: 'js-cj-mv-ok' }) : '')
+    });
+    d.el.classList.add('sx2-drawer--ancho');
+    function contar() { var b = d.el.querySelector('.js-cj-mv-ok'); if (!b) return; var n = d.el.querySelectorAll('.js-cj-mv:checked').length; b.disabled = !n; b.lastChild.textContent = n ? 'Marcar ' + plural(n, 'hecha', 'hechas') : 'Marca al menos una'; }
+    contar();
+    d.el.addEventListener('change', function (ev) { if (ev.target.closest('.js-cj-mv')) contar(); });
+    d.el.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.js-cj-mv-ok'); if (!b) return;
+      var ids = Array.prototype.map.call(d.el.querySelectorAll('.js-cj-mv:checked'), function (x) { return x.value; });
+      var txt = d.el.querySelector('.js-cj-mv-txt').value.trim();
+      var err = d.el.querySelector('.js-cj-mv-error');
+      if (txt.length < 3) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>Cuenta en una línea qué hiciste.</div></div>'; return; }
+      b.disabled = true;
+      api('cmpCerrarVarios', { ids: ids, comentario: txt }).then(function (r) {
+        b.disabled = false;
+        if (!r || !r.ok) { err.innerHTML = '<div class="ct-alerta">' + U.ico('alerta', 16) + '<div>' + esc((r && r.message) || 'No se pudo.') + '</div></div>'; return; }
+        var x = r.data;
+        aviso(plural(x.hechas.length, 'tarea marcada', 'tareas marcadas') + ' (' + x.a_tiempo + ' a tiempo)' + (x.no_cerradas.length ? '. ' + x.no_cerradas.length + ' no se pudieron: ' + x.no_cerradas[0].motivo : '.'), x.no_cerradas.length ? 'error' : 'exito');
+        d.cerrar(true); recargarTodo();
+      });
     });
   }
 
@@ -864,7 +1064,7 @@
         '<p class="sx2-tenue">Todavía no hay nadie en el módulo.</p>';
       var v = cfg && cfg.valores;
       var params = v ? '<dl class="cj2-dl">' +
-        (v.formula === 'fijas_variables' ? '<dt>Cómo se calcula</dt><dd>Promedio del % de las tareas fijas y del % de las variables (sin fijas, el de variables). El de su gente se muestra pero no suma.</dd>' :
+        (v.formula === 'fijas_variables' ? '<dt>Cómo se calcula</dt><dd>Promedio del % de las actividades del cargo y del % de las tareas extra (sin actividades del cargo, el de las extra). El de su gente se muestra pero no suma.</dd>' :
           '<dt>Pesos</dt><dd>Compromisos ' + Math.round(v.pesos.compromisos * 100) + ' % · Funciones ' + Math.round(v.pesos.funciones * 100) + ' % · Equipo ' + Math.round(v.pesos.equipo * 100) + ' %</dd>') +
         '<dt>Puntajes</dt><dd>A tiempo ' + v.puntajes.cumplido_a_tiempo + ' · Con atraso ' + v.puntajes.cumplido_con_atraso + ' · Vencido ' + v.puntajes.vencido + '</dd>' +
         '<dt>Semáforo</dt><dd>Verde desde ' + v.semaforo.verde_desde + ' %, amarillo desde ' + v.semaforo.amarillo_desde + ' % (sobre el ' + (v.semaforo.base === 'mostrado' ? 'número que se ve' : 'valor con decimales') + ')</dd>' +
@@ -878,8 +1078,8 @@
       cfgActual_ = v;
       var cuerpo = '<div class="cj2-dos">' + hoja({ titulo: 'Quién decide', cuerpo: quien }) +
         hoja({ titulo: 'Parámetros del cálculo', sub: cfg ? nombreMes(cfg.periodo_id) : '', cuerpo: params }) + '</div>' +
-        hoja({ titulo: 'Tareas fijas del cargo', n: pfs.length, sub: 'una por cada tarea que se repite con fecha; las carga el administrador desde el descriptor y las aprueba el Director',
-          accion: U.boton({ texto: 'Agregar tarea fija', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-pf-nueva', datos: { email: '' } }), cuerpo: fijasHtml(pfs, false, true) }) +
+        hoja({ titulo: 'Actividades del cargo', n: pfs.length, sub: 'una por cada función del descriptor que se repite con fecha; las pasa el administrador (pestaña «Descriptores de cargo») y las aprueba el Director',
+          accion: U.boton({ texto: 'Agregar a mano', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-pf-nueva', datos: { email: '' } }), cuerpo: fijasHtml(pfs, false, true) }) +
         hoja({ titulo: 'Personas del módulo', sub: 'el equipo sale del organigrama de SIGSO', cuerpo: tablaPersonas + (roles().admin ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Agregar persona', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-persona-nueva' }) + '</div>' : '') }) +
         (roles().admin ? hoja({ titulo: 'Carga inicial de compromisos', cuerpo: '<p class="cj2-nota">Sube el archivo <b>compromisos_abiertos.json</b> del paquete y asigna el correo de cada persona (P01, P02…). Primero se simula: no se guarda nada hasta que confirmes. Cargarlo de nuevo no duplica.</p>' +
           U.boton({ texto: 'Cargar compromisos', icono: 'subir', variante: 'primario', sm: true, clase: 'js-cj-importar' }) }) : '') +
@@ -1214,6 +1414,8 @@
       return;
     }
     if ((b = ev.target.closest('.js-cj-solomes'))) { soloMes_ = b.getAttribute('data-v') === '1'; pintar(); return; }
+    if (ev.target.closest('.js-cj-varias')) { panelMarcarVarias(); return; }
+    if ((b = ev.target.closest('.js-cj-desc-abrir'))) { panelDescriptor(b.getAttribute('data-email')); return; }
     if ((b = ev.target.closest('.js-cj-pf-nueva'))) { formFija(null, b.getAttribute('data-email') || ''); return; }
     if ((b = ev.target.closest('.js-cj-pf-ed'))) { formFija(plantillas_[b.getAttribute('data-id')], ''); return; }
     if ((b = ev.target.closest('.js-cj-pf-ok'))) {
@@ -1221,18 +1423,18 @@
       btnPf.disabled = true;
       api('cmpResolverPlantillaFija', { plantilla_id: btnPf.getAttribute('data-id'), aprobar: true }).then(function (r) {
         if (!r || !r.ok) { btnPf.disabled = false; return respuestaError(r, 'No se pudo aprobar.'); }
-        aviso('Tarea fija aprobada' + (r.data.tareas_nuevas ? ': se crearon ' + plural(r.data.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.')); recargarTodo();
+        aviso('Actividad del cargo aprobada' + (r.data.tareas_nuevas ? ': se crearon ' + plural(r.data.tareas_nuevas, 'tarea', 'tareas') + ' con fecha.' : '.')); recargarTodo();
       });
       return;
     }
     if ((b = ev.target.closest('.js-cj-pf-no'))) {
       var idPn = b.getAttribute('data-id');
-      formMotivo('No aprobar la tarea fija', 'No crea tareas. El administrador la puede corregir y volver a proponer.', 'cmpResolverPlantillaFija', function (m) { return { plantilla_id: idPn, aprobar: false, motivo: m }; }, 'Tarea fija no aprobada.', 'No aprobar');
+      formMotivo('No aprobar la actividad del cargo', 'No crea tareas. El administrador la puede corregir y volver a proponer.', 'cmpResolverPlantillaFija', function (m) { return { plantilla_id: idPn, aprobar: false, motivo: m }; }, 'Actividad del cargo no aprobada.', 'No aprobar');
       return;
     }
     if ((b = ev.target.closest('.js-cj-pf-baja'))) {
       var idPb = b.getAttribute('data-id');
-      formMotivo('Dar de baja la tarea fija', 'Deja de crearse. Las que tiene por delante y abiertas se anulan; lo ya cumplido o vencido queda como está.', 'cmpBajaPlantillaFija', function (m) { return { plantilla_id: idPb, motivo: m }; }, 'Tarea fija dada de baja.', 'Dar de baja');
+      formMotivo('Dar de baja la actividad del cargo', 'Deja de crearse. Las que tiene por delante y abiertas se anulan; lo ya cumplido o vencido queda como está.', 'cmpBajaPlantillaFija', function (m) { return { plantilla_id: idPb, motivo: m }; }, 'Actividad del cargo dada de baja.', 'Dar de baja');
       return;
     }
     if ((b = ev.target.closest('.js-cj-persona-ed'))) { formPersona(b.getAttribute('data-email')); return; }

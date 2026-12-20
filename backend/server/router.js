@@ -791,6 +791,10 @@ const ACCIONES = {
   cmpGuardarPlantillaFija: (db, data, contexto) => require('../logica/cumplimientoJefaturas').guardarPlantillaFija(db, data, contexto),
   cmpResolverPlantillaFija: (db, data, contexto) => require('../logica/cumplimientoJefaturas').resolverPlantillaFija(db, data, contexto),
   cmpBajaPlantillaFija: (db, data, contexto) => require('../logica/cumplimientoJefaturas').bajaPlantillaFija(db, data, contexto),
+  // 2026-12-20 (reunión 18-12): descriptor de cargo → actividades del cargo, y marcar varias hechas.
+  cmpDescriptores: (db, data, contexto) => require('../logica/cumplimientoJefaturas').descriptores(db, data, contexto),
+  cmpCrearDesdeDescriptor: (db, data, contexto) => require('../logica/cumplimientoJefaturas').crearDesdeDescriptor(db, data, contexto),
+  cmpCerrarVarios: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cerrarVarios(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Derivación a comercial de una minuta (podcast): Word editable / PDF.
   getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),

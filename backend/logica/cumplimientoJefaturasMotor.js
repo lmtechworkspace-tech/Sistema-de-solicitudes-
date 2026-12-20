@@ -204,7 +204,8 @@ function diasDe_(q) {
 // Si la fecha cae en un día no hábil se corre al hábil anterior ('antes') o
 // al siguiente ('despues'), sin salir del mes; 'ninguno' la deja tal cual.
 // --------------------------------------------------------------------------
-const REGLAS_FIJAS = ['dia_mes', 'ultimo_habil', 'dia_habil', 'semanal'];
+// 2026-12-20 (reunión 18-12: «actividades diarias según el descriptor de cargo»): 'diaria' = cada día hábil.
+const REGLAS_FIJAS = ['diaria', 'dia_mes', 'ultimo_habil', 'dia_habil', 'semanal'];
 const DIAS_SEMANA = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'];
 function habilEnMes_(d, q, fs, paso) {
   const busca = (p) => {
@@ -232,6 +233,7 @@ function fechasDePlantilla(p, periodo, feriados) {
   else if (p.regla === 'ultimo_habil') out = [habilEnMes_(q.fin, q, fs, -1)];
   else if (p.regla === 'dia_habil' && n >= 1 && n <= 23) out = [diasDe_(q).filter((d) => esHabil(d, fs))[n - 1]];
   else if (p.regla === 'semanal' && n >= 1 && n <= 5) out = diasDe_(q).filter((d) => diaSemana(d) === n).map(correr);
+  else if (p.regla === 'diaria') out = diasDe_(q).filter((d) => esHabil(d, fs));
   return out.filter(Boolean).filter((d, i, a) => a.indexOf(d) === i).sort();
 }
 /** La regla en palabras: «Día 30 de cada mes (si no es hábil, el hábil anterior)». */
@@ -240,6 +242,7 @@ function describirRegla(p) {
   const aj = ajustePlantilla_(p || {});
   const corre = aj === 'ninguno' ? '' : ' (si no es hábil, el hábil ' + (aj === 'despues' ? 'siguiente' : 'anterior') + ')';
   switch (p && p.regla) {
+    case 'diaria': return 'Cada día hábil';
     case 'dia_mes': return 'Día ' + n + ' de cada mes' + corre;
     case 'ultimo_habil': return 'Último día hábil de cada mes';
     case 'dia_habil': return 'Día hábil n.º ' + n + ' de cada mes';

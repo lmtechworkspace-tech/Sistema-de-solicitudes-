@@ -305,3 +305,52 @@ button.ct-chip:hover { filter: brightness(.96); }
   .ct-fijas__i { grid-template-columns: minmax(0, 1fr); }
   .ct-fijas__acc { justify-content: flex-start; }
 }
+
+/* ---------------------------------------------------------------- 2026-12-20: privacidad entre jefaturas, dos partes del % y descriptores */
+/* Resumen: la fila propia se marca; la de otra jefatura muestra solo su % (sin conteos ni acceso a sus tareas). */
+#cj2 .ct-fila.is-propia { background: linear-gradient(90deg, var(--ct-pet-sua), transparent 60%); box-shadow: inset 4px 0 0 var(--ct-pet); }
+.ct-tu { font-style: normal; font-weight: 700; color: var(--ct-pet); }
+#cj2 .ct-fila.is-privada { cursor: default; }
+#cj2 .ct-fila.is-privada:hover { background: none; }
+.ct-privado { grid-column: span 3; display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--ct-tinta-3); }
+.gg-col.is-privada { cursor: default; }
+.gg-col.is-propia .gg-col__n { color: var(--ct-pet); font-weight: 700; }
+
+/* Ficha: franja «Para hoy» y las dos partes con su borde de color. */
+.ct-hoy { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 20px; border-radius: 12px; background: var(--ct-pet); color: #fff; }
+.ct-hoy__txt b { display: block; font-size: 1.0625rem; }
+.ct-hoy__txt span { font-size: .8125rem; opacity: .85; }
+.ct-hoy .sx2-boton { background: #fff; color: var(--ct-pet); border-color: #fff; }
+.ct-hoy.is-libre { background: var(--ct-ok-sua); color: var(--ct-ok); }
+.ct-hoy.is-libre .ct-hoy__txt span { opacity: 1; color: var(--ct-tinta-2); }
+.ct-card--cargo { border-top: 4px solid var(--ct-pet); }
+.ct-card--extra { border-top: 4px solid #33406B; }
+.ct-mas { border-top: 1px solid var(--ct-linea-2); }
+.ct-mas summary { padding: 10px 20px; cursor: pointer; font-size: .8125rem; font-weight: 600; color: var(--ct-pet); }
+
+/* Descriptores de cargo: una fila por persona. */
+.ct-descs { display: grid; }
+.ct-desc { display: grid; grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr) 150px auto; gap: 14px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--ct-linea); }
+.ct-desc--cab { padding-top: 8px; padding-bottom: 8px; font-size: .75rem; font-weight: 600; color: var(--ct-tinta-3); }
+.ct-desc__doc b { display: block; font-size: .875rem; }
+.ct-desc__doc span { display: block; font-size: .75rem; color: var(--ct-tinta-3); }
+.ct-desc__act { font-size: .8125rem; color: var(--ct-tinta-2); }
+.ct-desc__acc { justify-self: end; }
+/* Panel del descriptor: casilla · texto editable · cada cuánto · día. */
+.ct-dscs { display: grid; gap: 8px; }
+.ct-dsc { display: grid; grid-template-columns: 22px minmax(0, 1fr) 190px 110px; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--ct-linea); border-radius: 10px; }
+.ct-dsc input[type=checkbox] { width: 18px; height: 18px; margin-top: 10px; accent-color: var(--ct-pet); }
+.ct-dsc.is-ya { background: var(--ct-fondo); }
+.ct-dsc__t .ct-meta { margin-top: 4px; }
+@media (max-width: 1000px) {
+  .ct-desc { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 8px; }
+  .ct-desc > * { min-width: 0; }
+  .ct-desc__acc:not(:empty) { grid-column: 2 / -1; justify-self: start; }
+  .ct-desc--cab, .ct-desc__doc, .ct-desc .ct-fila__barra, .ct-desc__act { display: none; }
+  .ct-privado { display: none; }
+}
+@media (max-width: 720px) {
+  .ct-dsc { grid-template-columns: 22px minmax(0, 1fr); }
+  .ct-dsc > select, .ct-dsc > span { grid-column: 2; }
+}
+@media print { .ct-hoy { display: none !important; } }

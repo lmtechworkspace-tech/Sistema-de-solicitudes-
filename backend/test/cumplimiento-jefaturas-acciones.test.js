@@ -216,7 +216,10 @@ test('A07 · visibilidad: el integrante ve lo suyo; la jefatura, su equipo; el d
   assert.equal(C.listarCompromisos(db, {}, ctx(DIRECTOR)).compromisos.length, 3);
   assert.ok(C.tablero(db, {}, ctx(ANA))._forbidden, 'el tablero es de jefaturas');
   assert.ok(C.detalleJefatura(db, { persona_email: PEDRO }, ctx(LIS))._forbidden);
-  assert.ok(!C.detalleJefatura(db, { persona_email: HER }, ctx(LIS))._forbidden, 'el detalle de una jefatura lo ven las jefaturas');
+  // 2026-12-20: entre jefaturas se comparte el %, no las tareas.
+  assert.ok(C.detalleJefatura(db, { persona_email: HER }, ctx(LIS))._forbidden, 'una jefatura no abre la ficha de otra');
+  assert.ok(!C.detalleJefatura(db, { persona_email: HER }, ctx(DIRECTOR))._forbidden, 'el Director sí');
+  assert.ok(!C.detalleJefatura(db, { persona_email: LIS }, ctx(LIS))._forbidden, 'la propia sí');
   assert.ok(!C.detalleJefatura(db, { persona_email: ANA }, ctx(LIS))._forbidden);
   const mios = C.misCompromisos(db, {}, ctx(ANA));
   assert.equal(mios.esta_semana.length, 1);
@@ -385,8 +388,9 @@ test('A15 · conteos por persona y por reunión, y el detalle trae todas sus tar
   assert.deepEqual([her.tareas.total, her.tareas.cumplidas, her.tareas.atrasadas, her.tareas.por_venir, her.tareas.sin_fecha], [4, 1, 1, 1, 1]);
   assert.equal(her.tareas.pct, 50, 'a tiempo 100 + vencido 0 → 50');
   assert.equal(t.tareas.total, 4);
-  const det = C.detalleJefatura(db, { persona_email: HER }, ctx(LIS));
-  assert.equal(det.tareas.length, 4, 'otra jefatura ve todas sus tareas en la reunión');
+  const det = C.detalleJefatura(db, { persona_email: HER }, ctx(DIRECTOR));
+  assert.equal(det.tareas.length, 4, 'el Director ve todas sus tareas en la reunión');
+  assert.ok(C.detalleJefatura(db, { persona_email: HER }, ctx(LIS))._forbidden, 'otra jefatura ya no');
   const reu = C.reuniones(db, {}, ctx(ADMIN));
   const r14 = reu.reuniones.find((x) => x.nombre === 'Reunión 14-12');
   assert.deepEqual([r14.conteo.total, r14.conteo.cumplidas, r14.conteo.atrasadas], [3, 1, 1]);
