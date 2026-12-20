@@ -209,3 +209,46 @@
 .dp-jef .sx2-tenue { font-size: .75rem; }
 .dp-form__h { margin: 4px 0 8px; font: 600 .875rem var(--fuente); }
 .dp-form__ayuda { margin: 0 0 12px; font-size: .8125rem; }
+
+/* =====================================================================================
+   Fase 3 (20-12-2026): calendario del traspaso e informe semanal
+   ===================================================================================== */
+.dp .dp-cal { overflow-x: auto; }
+.dp .dp-cal__fila { display: grid; grid-template-columns: 190px 1fr; min-width: 860px; border-top: 1px solid var(--sx-borde-suave); }
+.dp .dp-cal__fila--cab { border-top: 0; position: sticky; top: 0; background: var(--sx-superficie); z-index: 1; }
+.dp .dp-cal__nom { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; font-size: .8125rem; border-right: 1px solid var(--sx-borde-suave); }
+.dp .dp-cal__nom .sx2-enlace { font-weight: 600; text-align: left; }
+.dp .dp-cal__fechas { font-size: .75rem; text-align: left; }
+.dp .dp-cal__sems { display: grid; grid-template-columns: repeat(var(--n), minmax(34px, 1fr)); position: relative; }
+.dp .dp-cal__sem { padding: 8px 2px; text-align: center; font: var(--sx-t-micro); color: var(--sx-texto-3); border-left: 1px solid var(--sx-borde-suave); line-height: 1.2; }
+.dp .dp-cal__sem b { display: block; color: var(--sx-texto-2); text-transform: uppercase; font-size: .625rem; }
+.dp .dp-cal__sem.es-hoy { color: var(--sx-primario); font-weight: 700; }
+.dp .dp-cal__sems--cuerpo { grid-auto-rows: min-content; align-content: center; row-gap: 6px; padding: 10px 0; min-height: 56px; }
+.dp .dp-cal__hoy { grid-row: 1 / 4; justify-self: start; width: 2px; height: 100%; background: var(--sx-primario); opacity: .55; position: relative; }
+.dp .dp-cal__tramos, .dp .dp-cal__puntos { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; grid-row: auto; }
+.dp .dp-cal__tramos { grid-row: 1; }
+.dp .dp-cal__puntos { grid-row: 2; }
+.dp .dp-cal__hoy { grid-row: 1 / 3; }
+.dp .dp-cal__tramo { height: 24px; margin: 0 1px; border-radius: 6px; display: flex; align-items: center; padding: 0 8px; overflow: hidden; white-space: nowrap;
+  font: 600 .6875rem/1 var(--fuente); color: #fff; }
+.dp .dp-cal__tramo span { overflow: hidden; text-overflow: ellipsis; }
+.dp .dp-cal__tramo--listo, .dp-cal__ley .dp-cal__tramo--listo { background: var(--sx-ok); }
+.dp .dp-cal__tramo--curso, .dp-cal__ley .dp-cal__tramo--curso { background: var(--sx-primario); }
+.dp .dp-cal__tramo--futuro, .dp-cal__ley .dp-cal__tramo--futuro { background: var(--sx-superficie-2); color: var(--sx-texto-2); border: 1px solid var(--sx-borde-suave); }
+.dp .dp-cal__tramo--vencido, .dp-cal__ley .dp-cal__tramo--vencido { background: var(--sx-critico); }
+.dp .dp-cal__punto { justify-self: center; width: 10px; height: 10px; border-radius: 50%; background: var(--sx-tono, var(--sx-alerta)); box-shadow: 0 0 0 2px var(--sx-superficie); display: inline-block; }
+.dp .dp-cal__vacio { grid-column: 1 / -1; grid-row: 1; padding: 0 12px; font: var(--sx-t-micro); color: var(--sx-texto-3); }
+.dp .dp-cal__ley { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--sx-borde-suave); font: var(--sx-t-micro); color: var(--sx-texto-2); }
+.dp .dp-cal__ley span { display: inline-flex; align-items: center; gap: 6px; }
+.dp .dp-cal__ley i { display: inline-block; width: 18px; height: 10px; border-radius: 3px; }
+.dp .dp-inf__hechos { list-style: none; margin: 0; padding: 0; font-size: .8125rem; display: flex; flex-direction: column; gap: 2px; }
+
+/* Imprimir el informe: solo el contenido del módulo */
+@media print {
+  body.dp-imprimiendo * { visibility: hidden; }
+  body.dp-imprimiendo #depto-v2, body.dp-imprimiendo #depto-v2 * { visibility: visible; }
+  body.dp-imprimiendo #depto-v2 { position: absolute; left: 0; top: 0; width: 100%; }
+  body.dp-imprimiendo #depto-v2 .sx2-cabecera .sx2-boton, body.dp-imprimiendo #depto-v2 .dp-migas { display: none; }
+  body.dp-imprimiendo #depto-v2 .sx2-card { box-shadow: none; break-inside: avoid; }
+}
+.dp .dp-cal__celda { grid-row: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; padding: 0 2px; }

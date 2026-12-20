@@ -529,6 +529,19 @@ function normalizar_(d) {
 function guardarMaterial(db, data, contexto) {
   if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo Marketing, el Encargado SGC o un administrador ordenan la biblioteca.' };
   const n = normalizar_(data || {});
+  // Fase 3 (20-12): el formulario trae las tres preguntas. Si vienen, se guardan como revisadas y,
+  // si no se eligió empresa ni tipo, salen de ellas (la empresa decide qué jefatura lo aprueba).
+  const C = require('./bibliotecaClasificacion');
+  const nombres = (l) => l.map((x) => x[0]);
+  if (data && data.marca !== undefined && data.marca !== '') {
+    const f = { marca: String(data.marca || ''), uso: String(data.uso || ''), para_quien: String(data.para_quien || ''), rubro: String(data.rubro || '') };
+    if (nombres(C.MARCAS).indexOf(f.marca) === -1 || nombres(C.USOS).indexOf(f.uso) === -1) return { _validationError: true, message: 'Elige la marca y para qué sirve el video.', fields: { marca: 'requerido' } };
+    if (f.para_quien && nombres(C.PARA_QUIEN).indexOf(f.para_quien) === -1) return { _validationError: true, message: 'Revisa «Para quién».', fields: { para_quien: 'formato' } };
+    if (f.rubro && nombres(C.RUBROS).indexOf(f.rubro) === -1) return { _validationError: true, message: 'Revisa el rubro.', fields: { rubro: 'formato' } };
+    Object.assign(n, { marca: f.marca, uso: f.uso, para_quien: f.para_quien, rubro: f.rubro || 'ninguno', clasif_revisada: true });
+    if (!data.empresa) n.empresa = f.uso === 'interno' ? 'Interno' : { gde: 'GDE', gi: 'RLD', hp: 'HomePymes Digital', ayb: 'AyB', vdc: 'Vida de Contratistas' }[f.marca];
+    if (!data.tipo) n.tipo = { vender: 'comercial', capacitar: 'capacitacion', duda: 'soporte', redes: 'redes', interno: 'interno' }[f.uso];
+  }
   if (!/^[A-Z0-9]{2,5}-[A-Z0-9]{1,6}$/.test(n.codigo)) return { _validationError: true, message: 'El código debe ser como GDE-01 o RLD-P03.', fields: { codigo: 'formato' } };
   if (!n.titulo) return { _validationError: true, message: 'Falta el nombre del material.', fields: { titulo: 'requerido' } };
   if ((data.link && !n.link) || (data.link_whatsapp && !n.link_whatsapp)) return { _validationError: true, message: 'El link debe empezar con https://', fields: { link: 'formato' } };
@@ -545,7 +558,7 @@ function guardarMaterial(db, data, contexto) {
   }
   const nuevo = Object.assign({ material_id: crypto.randomUUID(), activa: true, creado_en: new Date().toISOString() }, n, sello);
   agregarFila_(db, 'BIBLIOTECA_MATERIAL', nuevo);
-  // 17-12 (U2): si hay revisores, queda «En revisión» hasta que todos lo aprueben.
+  // 17-12 (U2): si hay revisores, queda «En revisión» hasta que lo aprueben (fase 3: jefatura de su plataforma + Lisseth o Camila).
   const rev = require('./bibliotecaRevision').iniciar_(db, nuevo, { tipo: 'NUEVO' }, contexto);
   return rev ? { material_id: nuevo.material_id, creado: true, en_revision: true, revisores: rev.revisores, plazo: rev.plazo } : { material_id: nuevo.material_id, creado: true };
 }

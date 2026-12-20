@@ -311,3 +311,37 @@ test('fase 2: los videos de la ruta se pueden mirar aunque la Biblioteca no los 
   assert.equal(mod.videos[0].segundos, 15);
   assert.match(mod.videos[0].vista_previa, /\/preview$/);
 });
+
+// --- Fase 3 (20-12-2026): plantillas, fechas meta e informe semanal ---------------------------
+test('fase 3: crear con plantilla deja entregas, metas y (al copiar) la ruta sin videos', () => {
+  const db = db_(); conDuenas_(db);
+  const r1 = D.guardarPlataforma(db, { nombre: 'Ceres', responsable: 'Hernán', plantilla: 'estandar' }, CONI);
+  assert.equal(r1.entregas, 5);
+  const d = D.getDepto(db, {}, CONI);
+  const ceres = d.plataformas.find((p) => p.id === r1.plataforma_id);
+  assert.equal(ceres.entregas.length, 5);
+  assert.ok(ceres.entregas[0].titulo.includes('Ceres'));
+  assert.deepEqual(Object.keys(ceres.metas), ['1', '2', '3', '4', '5']);
+  // Copiar la ruta de GDE: módulos con su nombre, sin videos.
+  assert.deepEqual(Object.keys(D.guardarModuloRuta(db, { plataforma_id: 'GDE', titulo: 'Qué es GDE', codigos: '' }, CONI)), ['ok', 'modulo_id']);
+  const r2 = D.guardarPlataforma(db, { nombre: 'Portal Nuevo', plantilla: 'copiar:GDE' }, CONI);
+  const gde = D.getDepto(db, {}, CONI).plataformas.find((p) => p.id === 'GDE');
+  assert.equal(r2.modulos, gde.ruta.modulos.length);
+  const tasky = D.getDepto(db, {}, CONI).plataformas.find((p) => p.id === r2.plataforma_id);
+  const copia = tasky.ruta.modulos.find((m) => m.titulo === 'Qué es GDE');
+  assert.ok(copia, JSON.stringify(tasky.ruta.modulos.map((m) => m.titulo)) + ' / gde: ' + JSON.stringify(gde.ruta.modulos.map((m) => m.titulo)));
+  assert.ok(tasky.ruta.modulos.every((m) => m.codigos.length === 0), 'sin videos');
+  assert.equal(tasky.ruta.modulos.length, gde.ruta.modulos.length);
+  assert.ok(tasky.entregas.some((e) => e.titulo.includes('Portal Nuevo')), 'el nombre de la plataforma cambia en las entregas');
+});
+
+test('fase 3: fechas meta del traspaso y el informe de la semana', () => {
+  const db = db_(); conDuenas_(db);
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'GDE', metas: { 1: '2026-12-31', 2: 'mañana' } }, CONI)._validationError, true);
+  assert.equal(D.guardarPlataforma(db, { plataforma_id: 'GDE', metas: { 1: '2026-12-31', 3: '2027-02-15' } }, CONI).ok, true);
+  const d = D.getDepto(db, {}, CONI);
+  assert.deepEqual(d.plataformas.find((p) => p.id === 'GDE').metas, { 1: '2026-12-31', 3: '2027-02-15' });
+  assert.ok(d.informe && Array.isArray(d.informe.hechos));
+  assert.equal(D.getDepto(db, {}, CATA).informe, null, 'las practicantes no ven el informe');
+  assert.ok(D.getDepto(db, {}, GER).informe, 'Dirección sí');
+});

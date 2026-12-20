@@ -19,6 +19,8 @@
     { id: 'ruta', nombre: 'Mi ruta', icono: 'libro', descripcion: 'Tus videos y pruebas de cada plataforma' },
     { id: 'equipo', nombre: 'Personas', icono: 'equipo', descripcion: 'La ficha de cada persona: ruta, semana, nota y observaciones' },
     { id: 'plataformas', nombre: 'Plataformas', icono: 'capas', descripcion: 'Traspaso, ruta y procedimiento' },
+    { id: 'calendario', nombre: 'Calendario', icono: 'calendario', descripcion: 'Cada plataforma hasta marzo: metas y plazos' },
+    { id: 'informe', nombre: 'Informe semanal', icono: 'grafico', descripcion: 'Para Dirección: se copia o se imprime' },
     { id: 'bitacora', nombre: 'Bitácora', icono: 'documento', descripcion: 'Lo aprendido, paso a paso' },
     { id: 'migracion', nombre: 'Migración GDE', icono: 'empresa', descripcion: 'Los clientes al GDE nuevo' },
     { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes', descripcion: 'Acceso y plataformas' }
@@ -71,10 +73,10 @@
   // --- Árbol del sidebar -----------------------------------------------------------------
   // Fase 1 (20-12): cada rol ve su propio menú. La jefatura dirige y la practicante trabaja.
   var MENU = {
-    depto: [['inicio', 'Hoy'], ['equipo', 'Personas'], ['plataformas', 'Plataformas'], ['bitacora', 'Bitácora'], ['migracion', 'Migración GDE'], ['ajustes', 'Ajustes']],
-    plat: [['inicio', 'Hoy'], ['plataformas', 'Mis plataformas'], ['equipo', 'Personas']],
+    depto: [['inicio', 'Hoy'], ['equipo', 'Personas'], ['plataformas', 'Plataformas'], ['calendario', 'Calendario'], ['bitacora', 'Bitácora'], ['migracion', 'Migración GDE'], ['informe', 'Informe semanal'], ['ajustes', 'Ajustes']],
+    plat: [['inicio', 'Hoy'], ['plataformas', 'Mis plataformas'], ['calendario', 'Calendario'], ['equipo', 'Personas']],
     prac: [['inicio', 'Hoy'], ['ruta', 'Mi ruta'], ['bitacora', 'Mi bitácora'], ['migracion', 'Migración GDE'], ['plataformas', 'Plataformas']],
-    dir: [['inicio', 'Resumen'], ['plataformas', 'Plataformas'], ['equipo', 'Personas'], ['migracion', 'Migración GDE']]
+    dir: [['inicio', 'Resumen'], ['informe', 'Informe semanal'], ['plataformas', 'Plataformas'], ['calendario', 'Calendario'], ['equipo', 'Personas'], ['migracion', 'Migración GDE']]
   };
   function menu() {
     if (!datos_) return MENU.depto;
@@ -149,6 +151,8 @@
     else if (vista_ === 'plataforma') html = vFicha();
     else if (vista_ === 'equipo') html = vEquipo();
     else if (vista_ === 'persona') html = vPersona();
+    else if (vista_ === 'calendario') html = vCalendario();
+    else if (vista_ === 'informe') html = vInforme();
     else if (vista_ === 'ruta') html = vRuta();
     else if (vista_ === 'bitacora') html = vBitacora();
     else if (vista_ === 'migracion') html = vMigracion();
@@ -592,6 +596,160 @@
       '<div class="dp-dos"><div class="dp-lado">' + cRuta + cObs + '</div><div class="dp-lado">' + cTareas + cBit + '</div></div>';
   }
 
+  // --- Calendario del traspaso (fase 3, 20-12) -------------------------------------------------
+  // Una fila por plataforma y una columna por semana: los 5 pasos como tramos hasta su fecha meta
+  // y las entregas como puntos en la semana de su plazo. La línea de hoy, siempre a la vista.
+  function lunes(iso) { var d = new Date(iso + 'T12:00:00Z'); var w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return d.toISOString().slice(0, 10); }
+  function masDias(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function semanasCal() {
+    var desde = masDias(lunes(hoy()), -7), hasta = '2027-03-31';
+    (datos_.plataformas || []).forEach(function (p) {
+      Object.keys(p.metas || {}).forEach(function (k) { if (p.metas[k] > hasta) hasta = p.metas[k]; });
+      p.entregas.forEach(function (e) { if (e.plazo && e.plazo < desde && e.estado !== 'RECIBIDA') desde = lunes(e.plazo); });
+    });
+    var s = [], d = desde;
+    while (d <= hasta && s.length < 30) { s.push(d); d = masDias(d, 7); }
+    return s;
+  }
+  function colDe(sem, iso) { for (var i = sem.length - 1; i >= 0; i--) if (iso >= sem[i]) return i; return -1; }
+  var MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function vCalendario() {
+    var sem = semanasCal(), n = sem.length, h = hoy(), cHoy = colDe(sem, h);
+    var plats = (datos_.plataformas || []).filter(function (p) { return p.paso < 5 || Object.keys(p.metas || {}).length; });
+    var cab = '<div class="dp-cal__fila dp-cal__fila--cab"><div class="dp-cal__nom"></div><div class="dp-cal__sems" style="--n:' + n + '">' + sem.map(function (s, i) {
+      var d = new Date(s + 'T12:00:00Z'), nuevoMes = i === 0 || new Date(sem[i - 1] + 'T12:00:00Z').getUTCMonth() !== d.getUTCMonth();
+      return '<span class="dp-cal__sem' + (i === cHoy ? ' es-hoy' : '') + '">' + (nuevoMes ? '<b>' + MES[d.getUTCMonth()] + '</b>' : '') + d.getUTCDate() + '</span>';
+    }).join('') + '</div></div>';
+    var filas = plats.map(function (p) {
+      var metas = p.metas || {}, tramos = '', ini = 0;
+      for (var k = 1; k <= 5; k++) {
+        var f = metas[k];
+        if (!f) continue;
+        var fin = Math.max(colDe(sem, f), ini);
+        // «Paso n de 5» es el paso en curso: los anteriores están listos; con el 5 confirmado, todos.
+        var est = k < p.paso || p.paso >= 5 ? 'listo' : f < h ? 'vencido' : k === p.paso ? 'curso' : 'futuro';
+        var txt = datos_.pasos[k - 1].titulo;
+        tramos += '<span class="dp-cal__tramo dp-cal__tramo--' + est + '" style="grid-column:' + (ini + 1) + ' / ' + (fin + 2) + '" title="' + U.esc('Paso ' + k + ' · ' + txt + ' · meta ' + fecha(f) + (est === 'vencido' ? ' · vencido' : est === 'listo' ? ' · listo' : '')) + '">' +
+          '<span>' + k + ' · ' + U.esc(txt) + '</span></span>';
+        ini = fin + 1;
+      }
+      // Las entregas de una misma semana, juntas en su celda.
+      var porCol = {};
+      p.entregas.filter(function (e) { return e.plazo; }).forEach(function (e) {
+        var c = colDe(sem, e.plazo);
+        if (c < 0) return;
+        var est = e.estado === 'RECIBIDA' ? 'ok' : e.vencida ? 'critico' : 'alerta';
+        (porCol[c] = porCol[c] || []).push('<span class="dp-cal__punto sx2-tono-' + est + '" title="' + U.esc(e.titulo + ' · ' + fecha(e.plazo) + ' · ' + ENTREGA[e.estado][0] + (e.vencida ? ' (vencida)' : '')) + '"></span>');
+      });
+      var puntos = Object.keys(porCol).map(function (c) { return '<span class="dp-cal__celda" style="grid-column:' + (Number(c) + 1) + '">' + porCol[c].join('') + '</span>'; }).join('');
+      var sinMetas = !Object.keys(metas).length;
+      return '<div class="dp-cal__fila"><div class="dp-cal__nom"><button type="button" class="sx2-enlace js-dp-plat" data-id="' + U.esc(p.id) + '">' + U.esc(p.nombre) + '</button>' +
+          '<span class="sx2-tenue">' + U.esc(p.paso ? 'Paso ' + p.paso + ' de 5' : 'No empieza') + '</span>' +
+          (puede('plataformas') ? '<button type="button" class="sx2-enlace dp-cal__fechas js-dp-metas" data-id="' + U.esc(p.id) + '">' + (sinMetas ? 'Poner fechas meta' : 'Cambiar fechas') + '</button>' : '') + '</div>' +
+        '<div class="dp-cal__sems dp-cal__sems--cuerpo" style="--n:' + n + '">' + (cHoy >= 0 ? '<span class="dp-cal__hoy" style="grid-column:' + (cHoy + 1) + '" aria-hidden="true"></span>' : '') +
+          (tramos ? '<div class="dp-cal__tramos">' + tramos + '</div>' : '<div class="dp-cal__vacio">Sin fechas meta</div>') +
+          (puntos ? '<div class="dp-cal__puntos">' + puntos + '</div>' : '') + '</div></div>';
+    }).join('');
+    var ley = '<div class="dp-cal__ley"><span><i class="dp-cal__tramo--listo"></i>Paso listo</span><span><i class="dp-cal__tramo--curso"></i>En curso</span><span><i class="dp-cal__tramo--futuro"></i>Más adelante</span>' +
+      '<span><i class="dp-cal__tramo--vencido"></i>Meta vencida</span><span><b class="dp-cal__punto sx2-tono-alerta"></b>Entrega pendiente</span><span><b class="dp-cal__punto sx2-tono-ok"></b>Recibida</span><span><b class="dp-cal__punto sx2-tono-critico"></b>Vencida</span></div>';
+    return cabecera('Calendario del traspaso', 'Cada plataforma hasta marzo: la meta de cada paso y el plazo de cada entrega.') +
+      U.card({ sinRelleno: true, i: 1, cuerpo: plats.length ? '<div class="dp-cal" role="table" aria-label="Calendario del traspaso">' + cab + filas + '</div>' + ley
+        : U.vacio({ icono: 'calendario', titulo: 'Nada que mostrar', texto: 'Todas las plataformas están traspasadas.' }) }) +
+      '<p class="sx2-tenue dp-pie">Pasa el mouse sobre un tramo o un punto para ver el detalle. Las fechas meta las pone la jefatura del departamento.</p>';
+  }
+  function fMetas(p) {
+    var m = p.metas || {};
+    U.formulario({
+      titulo: 'Fechas meta · ' + p.nombre,
+      subtitulo: '<span class="sx2-tenue" style="font-size:.8125rem">Hasta cuándo debería terminar cada paso. Se ven en el calendario y en el informe.</span>',
+      campos: datos_.pasos.map(function (x) {
+        return U.campo('Paso ' + x.n + ' · ' + x.titulo, '<input class="sx2-input" type="date" name="m' + x.n + '" value="' + U.esc(m[x.n] || '') + '" />', x.sub);
+      }).join(''),
+      boton: 'Guardar', aviso: 'Fechas guardadas.',
+      preparar: function (d) {
+        var metas = {}, ant = '';
+        for (var k = 1; k <= 5; k++) {
+          var f = d['m' + k] || '';
+          if (f && ant && f < ant) return 'El paso ' + k + ' no puede terminar antes que el anterior.';
+          if (f) { metas[k] = f; ant = f; }
+        }
+        return { plataforma_id: p.id, metas: metas };
+      },
+      enviar: function (d) { return api('guardarPlataformaDepto', d); },
+      listo: function () { cargar(true); }
+    });
+  }
+
+  // --- Informe semanal para Dirección (fase 3, 20-12) -------------------------------------------
+  // Se arma solo con lo que ya está en el módulo. Se copia como texto (correo o WhatsApp) o se imprime.
+  function datosInforme() {
+    var inf = datos_.informe || { desde: hoy(), hasta: hoy(), hechos: [] };
+    var r = datos_.resumen || {};
+    var plats = (datos_.plataformas || []).map(function (p) {
+      var prox = p.entregas.filter(function (e) { return e.estado !== 'RECIBIDA' && e.plazo; }).sort(function (x, y) { return x.plazo.localeCompare(y.plazo); })[0];
+      var meta = p.metas && p.metas[p.paso || 1];
+      return { p: p, est: estadoPlat(p), prox: prox, meta: p.paso < 5 ? meta : '', atrasada: p.paso < 5 && meta && meta < hoy(),
+        hechos: inf.hechos.filter(function (h) { return h.plataforma_id === p.id; }) };
+    });
+    var gente = (datos_.equipo || []).filter(function (e) { return e.rol !== 'JEFATURA' && e.rol !== 'ENCARGADA'; }).map(function (e) {
+      var rs = (e.niveles || []).filter(function (n) { return n.total; });
+      var h = rs.reduce(function (s, n) { return s + n.hechos; }, 0), t = rs.reduce(function (s, n) { return s + n.total; }, 0);
+      return { e: e, ruta: t ? Math.round(100 * h / t) : null, s: e.semana || {} };
+    });
+    return { inf: inf, r: r, plats: plats, gente: gente };
+  }
+  function textoInforme() {
+    var x = datosInforme(), r = x.r, l = [];
+    l.push('Departamento de Plataformas · semana del ' + fecha(x.inf.desde) + ' al ' + fecha(x.inf.hasta));
+    l.push('');
+    l.push('Resumen: ' + r.traspasadas + ' de ' + r.total_plataformas + ' plataformas traspasadas · entregas ' + r.entregas_recibidas + ' de ' + r.entregas_total + ' recibidas' +
+      (r.entregas_vencidas ? ' (' + r.entregas_vencidas + ' vencidas)' : '') + ' · migración GDE ' + r.clientes_completos + ' de ' + r.clientes_total + ' clientes completos.');
+    l.push('');
+    l.push('PLATAFORMAS');
+    x.plats.forEach(function (o) {
+      l.push('- ' + o.p.nombre + ': ' + pasoTxt(o.p.paso) + (o.p.paso ? ' · ' + o.est[0] : '') + (o.meta ? ' · meta del paso: ' + fecha(o.meta) + (o.atrasada ? ' (atrasada)' : '') : '') +
+        (o.prox ? ' · próxima entrega: ' + o.prox.titulo + ' (' + fecha(o.prox.plazo) + ')' : ''));
+      o.hechos.forEach(function (h) { l.push('    · ' + fecha(h.fecha) + ' ' + h.accion_txt + (h.texto ? ': ' + h.texto : '')); });
+    });
+    l.push('');
+    l.push('EQUIPO');
+    x.gente.forEach(function (g) {
+      l.push('- ' + g.e.nombre + ': ruta ' + (g.ruta === null ? '—' : g.ruta + ' %') + ' · tareas ' + (g.s.tareas_hechas || 0) + ' de ' + (g.s.tareas_total || 0) +
+        ' · bitácora ' + (g.s.bitacora || 0) + (g.e.practica ? ' · nota interna ' + nota(g.e.nota_final) : ''));
+    });
+    return l.join('\n');
+  }
+  function vInforme() {
+    var x = datosInforme(), r = x.r;
+    var acc = U.boton({ texto: 'Copiar texto', icono: 'copiar', variante: 'primario', clase: 'js-dp-inf-copiar' }) + U.boton({ texto: 'Imprimir', icono: 'imprimir', variante: 'fantasma', clase: 'js-dp-inf-imprimir' });
+    var cifras = '<div class="dp-ind">' +
+      indicador(1, 'Plataformas traspasadas', r.traspasadas + ' de ' + r.total_plataformas, x.plats.filter(function (o) { return o.atrasada; }).length + ' con la meta del paso atrasada') +
+      indicador(2, 'Entregas recibidas', r.entregas_recibidas + ' de ' + r.entregas_total, r.entregas_vencidas ? r.entregas_vencidas + ' vencidas' : 'ninguna vencida') +
+      indicador(3, 'Migración GDE', r.clientes_completos + ' de ' + r.clientes_total, 'clientes con sus 4 partes completas') + '</div>';
+    var filas = x.plats.map(function (o) {
+      return '<tr class="dp-fila js-dp-plat" data-id="' + U.esc(o.p.id) + '" tabindex="0"><td><b>' + U.esc(o.p.nombre) + '</b></td><td>' + pasos(o.p.paso) + '<span class="sx2-tenue dp-nota">' + U.esc(pasoTxt(o.p.paso)) + '</span></td>' +
+        '<td>' + U.badge(o.est[0], o.est[1]) + '</td><td>' + (o.meta ? '<span class="' + (o.atrasada ? 'dp-vencida' : '') + '">' + fecha(o.meta) + '</span>' : '<span class="sx2-tenue">—</span>') + '</td>' +
+        '<td>' + (o.hechos.length ? '<ul class="dp-inf__hechos">' + o.hechos.map(function (h) { return '<li><span class="sx2-tenue">' + fecha(h.fecha) + '</span> ' + U.esc(h.accion_txt + (h.texto ? ': ' + h.texto : '')) + '</li>'; }).join('') + '</ul>'
+          : '<span class="sx2-tenue">Sin movimientos</span>') + '</td></tr>';
+    }).join('');
+    var cPlats = U.card({ titulo: 'Plataformas', icono: 'capas', sinRelleno: true, i: 4, cuerpo: tabla(['Plataforma', 'Paso', 'Estado', 'Meta del paso', 'Esta semana'], filas, 'Sin plataformas.') });
+    var filasG = x.gente.map(function (g) {
+      return '<tr><td><b>' + U.esc(g.e.nombre) + '</b></td><td>' + (g.ruta === null ? '—' : g.ruta + ' % ' + U.barra(g.ruta, g.ruta === 100 ? 'ok' : 'primario')) + '</td>' +
+        '<td>' + (g.s.tareas_hechas || 0) + ' de ' + (g.s.tareas_total || 0) + '</td><td>' + (g.s.bitacora || 0) + '</td><td>' + (g.e.practica ? nota(g.e.nota_final) : '—') + '</td></tr>';
+    }).join('');
+    var cGente = U.card({ titulo: 'Equipo', icono: 'equipo', sinRelleno: true, i: 5, cuerpo: tabla(['Persona', 'Ruta', 'Tareas de la semana', 'Bitácora', 'Nota interna'], filasG, 'Sin equipo todavía.') });
+    return cabecera('Informe semanal', 'Semana del ' + fecha(x.inf.desde) + ' al ' + fecha(x.inf.hasta) + '. Se arma solo con lo registrado en el módulo.', acc) + cifras + cPlats + cGente;
+  }
+  function copiarInforme() {
+    var t = textoInforme();
+    var ok = function () { aviso('Informe copiado: pégalo en un correo o en WhatsApp.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { mostrarTexto(t); });
+    else mostrarTexto(t);
+  }
+  function mostrarTexto(t) {
+    U.drawer({ titulo: 'Informe para copiar', cuerpo: '<textarea class="sx2-input" rows="20" style="width:100%" readonly>' + U.esc(t) + '</textarea>' });
+  }
+
   // --- Bitácora --------------------------------------------------------------------------------
   function vBitacora() {
     var acc = puede('bitacora') ? U.boton({ texto: 'Escribir en la bitácora', icono: 'mas', variante: 'primario', clase: 'js-dp-bit-nueva' }) : '';
@@ -673,8 +831,11 @@
         '<div class="pf-dos">' + U.campo('Turno', '<input class="sx2-input" name="turno" maxlength="40" list="dp-turnos" value="' + U.esc(p.turno) + '" /><datalist id="dp-turnos"><option value="Turno 1"></option><option value="Turno 2"></option><option value="Turno 3"></option><option value="Por fijar"></option><option value="Más adelante"></option></datalist>') +
         U.campo('Orden', '<input class="sx2-input" name="orden" inputmode="numeric" maxlength="2" value="' + U.esc(p.orden || '') + '" />') + '</div>' +
         U.campo('La entrega', '<input class="sx2-input" name="responsable" maxlength="120" placeholder="Ej.: Camila y Lisseth" value="' + U.esc(p.responsable) + '" />', 'El nombre que se muestra.') +
+        (nueva ? U.campo('Empezar con', '<select class="sx2-input" name="plantilla"><option value="estandar">Traspaso estándar: 5 entregas y fechas meta hasta 12 semanas</option>' +
+            (datos_.plataformas || []).filter(function (x) { return x.entregas.length || (x.ruta.modulos || []).length; }).map(function (x) { return '<option value="copiar:' + U.esc(x.id) + '">Copiar de ' + U.esc(x.nombre) + ': sus entregas y su ruta (sin los videos)</option>'; }).join('') +
+            '<option value="">Vacía: la armo yo</option></select>', 'Todo se puede cambiar después.') : '') +
         (nueva ? '' : '<p><button type="button" class="pf-eliminar js-dp-plat-borrar" data-id="' + U.esc(p.id) + '">Quitar esta plataforma</button></p>'),
-      boton: 'Guardar', aviso: 'Plataforma guardada.',
+      boton: 'Guardar', aviso: function (r) { var x = r.data || {}; return nueva && (x.entregas || x.modulos) ? 'Plataforma creada con ' + x.entregas + ' entregas' + (x.modulos ? ' y ' + x.modulos + ' módulos de ruta' : '') + '.' : 'Plataforma guardada.'; },
       enviar: function (d) { if (!nueva) d.plataforma_id = p.id; return api('guardarPlataformaDepto', d); },
       listo: function (r) { if (nueva && r.data && r.data.plataforma_id) { plat_ = r.data.plataforma_id; vista_ = 'plataforma'; } cargar(true); }
     });
@@ -859,6 +1020,13 @@
     if ((b = t.closest('.js-dp-confirmar'))) return confirmarVideo();
     if ((b = t.closest('.js-dp-rendir'))) return rendir(b.getAttribute('data-id'));
     if ((b = t.closest('.js-dp-jefaturas'))) return fJefaturas(platDe(b.getAttribute('data-id')));
+    if ((b = t.closest('.js-dp-metas'))) return fMetas(platDe(b.getAttribute('data-id')));
+    if ((b = t.closest('.js-dp-inf-copiar'))) return copiarInforme();
+    if ((b = t.closest('.js-dp-inf-imprimir'))) {
+      document.body.classList.add('dp-imprimiendo');
+      setTimeout(function () { window.print(); document.body.classList.remove('dp-imprimiendo'); }, 50);
+      return;
+    }
     if ((b = t.closest('.js-dp-obs-guardar'))) {
       var caja = b.closest('.js-dp-obs-form'), txt = caja.querySelector('textarea');
       if (!txt.value.trim()) { txt.focus(); return; }

@@ -170,3 +170,26 @@ test('U2: las acciones están en el router', () => {
   ['getRevisionesBiblioteca', 'comentarRevisionBiblioteca', 'decidirRevisionBiblioteca', 'reenviarRevisionBiblioteca', 'sumarRevisorBiblioteca',
     'descartarRevisionBiblioteca', 'getRevisoresBiblioteca', 'guardarRevisoresBiblioteca'].forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
 });
+
+// Fase 3 (20-12-2026): regla acordada — aprueba la jefatura de la plataforma (basta una) + Lisseth o
+// Camila (los revisores de «todos los videos»; basta una).
+test('fase 3: jefatura de la plataforma + una de las revisoras generales publica el video', () => {
+  const db = db_();
+  agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'c9', usuario: 'cami', nombre: 'Cami General', emails: JSON.stringify(['cami@demo.cl']), rol: 'DEV', activo: true });
+  R.guardarRevisores(db, { revisores: [{ email: 'ana@demo.cl', empresa: '' }, { email: 'cami@demo.cl', empresa: '' }, { email: 'bea@demo.cl', empresa: 'GDE' }] }, ADM);
+  const r = B.guardarMaterial(db, { codigo: 'GDE-30', titulo: 'Video regla', empresa: 'GDE', estado: 'VIGENTE', duracion: '0:30', link: 'https://drive.google.com/file/d/AAAAAAAAAAAAAA30/view' }, MKT);
+  assert.equal(r.en_revision, true);
+  const rev = leerFilas_(db, 'BIBLIOTECA_REVISIONES', COLUMNAS.BIBLIOTECA_REVISIONES).find((x) => x.codigo === 'GDE-30');
+  assert.deepEqual(JSON.parse(rev.grupos), { 'ana@demo.cl': 'GENERAL', 'cami@demo.cl': 'GENERAL', 'bea@demo.cl': 'PLATAFORMA' });
+  // Ana (general) aprueba: Cami ya no hace falta, pero falta la jefatura de GDE.
+  const a1 = R.decidir(db, { revision_id: rev.revision_id, decision: 'APROBAR' }, { email: 'ana@demo.cl', emails: ['ana@demo.cl'], rol: 'DEV' });
+  assert.deepEqual(a1, { estado: 'EN_REVISION', faltan: 1 });
+  const cami = R.decidir(db, { revision_id: rev.revision_id, decision: 'APROBAR' }, { email: 'cami@demo.cl', emails: ['cami@demo.cl'], rol: 'DEV' });
+  assert.equal(cami._validationError, true, 'a Cami ya no le hace falta aprobar');
+  assert.ok(!R.pendientesDe(db, { email: 'cami@demo.cl', emails: ['cami@demo.cl'] }).length, 'Cami ya no lo tiene en Mi trabajo');
+  assert.ok(!codigos_(db, PERSONAL).includes('GDE-30'), 'todavía no se publica');
+  // La jefatura de GDE aprueba: se publica.
+  const a2 = R.decidir(db, { revision_id: rev.revision_id, decision: 'APROBAR' }, BEA);
+  assert.equal(a2.estado, 'APROBADO');
+  assert.ok(codigos_(db, PERSONAL).includes('GDE-30'));
+});

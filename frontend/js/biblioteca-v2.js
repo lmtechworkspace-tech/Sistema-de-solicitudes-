@@ -42,7 +42,7 @@
     avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' },
     // 17-12 (U2): filtro de aprobación (backend/logica/bibliotecaRevision.js).
     porrevisar: { titulo: 'Por revisar', sub: 'Cada video nuevo y cada versión nueva se revisa aquí antes de quedar disponible para todos.' },
-    revisores: { titulo: 'Revisión de videos', sub: 'Quiénes revisan los videos antes de publicarlos. Deben aprobar todos; una observación lo devuelve a quien lo subió.' },
+    revisores: { titulo: 'Revisión de videos', sub: 'Quiénes aprueban cada video antes de publicarlo: la jefatura de su plataforma y una de las revisoras generales. Una observación lo devuelve a quien lo subió.' },
     clasificacion: { titulo: 'Clasificación', sub: 'Las tres preguntas de cada video: marca, para qué sirve y para quién. Revisa la propuesta y confírmala.' },
     permisos: { titulo: '¿Quién ve qué?', sub: 'Decide qué material ve cada persona. Lo interno, si no decides otra cosa, solo lo ve administración.' },
     // Evaluaciones y certificados (2026-12-08, backend/logica/bibliotecaEvaluaciones.js).
@@ -230,7 +230,7 @@
     var v = VISTAS[vista_], area = areaDe(vista_);
     var acciones = U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' });
     if (vista_ === 'catalogo') acciones += U.boton({ texto: 'Importar planilla', icono: 'subir', variante: 'fantasma', clase: 'js-bb-importar' }) +
-      U.boton({ texto: 'Agregar material', icono: 'mas', variante: 'primario', clase: 'js-bb-nuevo' });
+      U.boton({ texto: 'Subir un video', icono: 'mas', variante: 'primario', clase: 'js-bb-nuevo' });
     if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
     // v4 (2026-12-09): las pestañas y vistas viven en la barra lateral (tres niveles);
     // la página solo dice dónde estás: «Plataformas · Clientes» y el nombre de la pantalla.
@@ -1269,10 +1269,11 @@
     var meta = 'Lo subió ' + r.subido_por + ' · ' + (r.estado === 'EN_REVISION' ? 'revisar a más tardar el ' + diaRev(r.plazo)
       : r.estado === 'OBSERVADO' ? 'esperando que lo corrijan' : r.estado === 'APROBADO' ? 'publicado el ' + fechaHoraRev(r.cerrado_en) : 'descartado el ' + fechaHoraRev(r.cerrado_en));
     var quienes = (r.revisores || []).map(function (x) {
-      var txt = x.estado === 'APROBADO' ? (x.por_adm ? 'aprobado por ' + x.quien : 'aprobó') : x.estado === 'OBSERVADO' ? 'observó' : 'falta';
+      var txt = x.estado === 'APROBADO' ? (x.por_adm ? 'aprobado por ' + x.quien : 'aprobó') : x.estado === 'OBSERVADO' ? 'observó' : x.estado === 'NO_HACE_FALTA' ? 'ya no hace falta' : 'falta';
+      var grupo = x.grupo === 'PLATAFORMA' ? 'Jefatura' : x.grupo === 'GENERAL' ? 'General' : x.grupo === 'EXTRA' ? 'Sumado' : '';
       return '<li class="bb-rev__quien bb-rev__quien--' + x.estado.toLowerCase() + '">' +
         U.ico(x.estado === 'APROBADO' ? 'check' : x.estado === 'OBSERVADO' ? 'alerta' : 'reloj', 13) +
-        '<span class="bb-rev__nombre">' + U.esc(x.nombre) + '</span><span class="bb-rev__dice">' + U.esc(txt) + '</span>' +
+        '<span class="bb-rev__nombre">' + U.esc(x.nombre) + (grupo ? ' <span class="sx2-tenue">· ' + grupo + '</span>' : '') + '</span><span class="bb-rev__dice">' + U.esc(txt) + '</span>' +
         (r.puedo.aprobar_en_lugar && x.estado === 'PENDIENTE' ? U.boton({ texto: 'Aprobar en su lugar', sm: true, variante: 'fantasma', clase: 'js-bb-rev-lugar', datos: { email: x.email, nombre: x.nombre } }) : '') +
       '</li>';
     }).join('');
@@ -1391,7 +1392,7 @@
     }
     if ((b = ev.target.closest('.js-bb-rev-aprobar'))) {
       hacer('decidirRevisionBiblioteca', Object.assign({ decision: 'APROBAR' }, leer()), function (d) {
-        return d.estado === 'APROBADO' ? 'Aprobado por todos: ya está publicado y se avisó al equipo.' : 'Aprobado. Falta' + (d.faltan === 1 ? ' 1 revisor.' : 'n ' + d.faltan + ' revisores.');
+        return d.estado === 'APROBADO' ? 'Aprobado: se completaron las aprobaciones, ya está publicado y se avisó al equipo.' : 'Aprobado. Falta' + (d.faltan === 1 ? ' 1 revisor.' : 'n ' + d.faltan + ' revisores.');
       }, b);
       return true;
     }
@@ -1442,8 +1443,8 @@
     var cambiado = JSON.stringify(filas.map(function (f) { return f.email + '|' + f.empresa; }).sort()) !==
       JSON.stringify((revisores_.revisores || []).map(function (f) { return f.email + '|' + (f.empresa || ''); }).sort());
     var empresas = revisores_.empresas || [];
-    var opcEmp = function (actual) { return '<option value=""' + (!actual ? ' selected' : '') + '>Todos los videos</option>' + empresas.map(function (e) { return '<option value="' + U.esc(e) + '"' + (e === actual ? ' selected' : '') + '>Solo ' + U.esc(e) + '</option>'; }).join(''); };
-    var tabla = filas.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th><th>Revisa</th><th></th></tr></thead><tbody>' +
+    var opcEmp = function (actual) { return '<option value=""' + (!actual ? ' selected' : '') + '>Revisora general (todos los videos)</option>' + empresas.filter(function (e) { return e !== 'Interno' || e === actual; }).map(function (e) { return '<option value="' + U.esc(e) + '"' + (e === actual ? ' selected' : '') + '>Jefatura de ' + U.esc(e === 'RLD' ? 'Gestión Integral (RLD)' : e) + '</option>'; }).join(''); };
+    var tabla = filas.length ? '<div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th><th>Aprueba como</th><th></th></tr></thead><tbody>' +
       filas.map(function (f, i) {
         return '<tr><td><strong>' + U.esc(f.nombre) + '</strong><span class="sx2-tenue" style="display:block;font-size:.75rem">' + U.esc(f.email) + '</span></td>' +
           '<td><select class="sx2-input js-bb-revcfg-emp" data-i="' + i + '" aria-label="Qué videos revisa ' + U.esc(f.nombre) + '">' + opcEmp(f.empresa) + '</select></td>' +
@@ -1463,8 +1464,8 @@
       U.card({ i: 1, titulo: 'Cómo funciona', cuerpo: '<ol class="bb-revcfg__pasos">' +
         '<li><strong>Se sube.</strong> Quien administra la Biblioteca agrega el video o registra una versión nueva. Queda «En revisión»: lo ven solo los revisores y quien administra.</li>' +
         '<li><strong>Revisan.</strong> Cada revisor lo mira y comenta con el minuto del video. Tiene ' + (revisores_.plazo_dias || 2) + ' días hábiles; después, SIGSO le recuerda cada día.</li>' +
-        '<li><strong>Deciden.</strong> Deben aprobar todos. Una observación lo devuelve a quien lo subió, que lo corrige y lo reenvía; entonces todos vuelven a aprobar.</li>' +
-        '<li><strong>Se publica.</strong> Con todas las aprobaciones queda para todos, se avisa al equipo y entra al contador de cada persona. Una versión nueva reemplaza a la anterior recién al aprobarse.</li>' +
+        '<li><strong>Deciden.</strong> Hacen falta dos aprobaciones: la <b>jefatura de la plataforma</b> del video (si hay más de una, basta una) y una <b>revisora general</b> (Lisseth o Camila: basta una). Una observación de cualquiera lo devuelve a quien lo subió, que lo corrige y lo reenvía; entonces se vuelve a aprobar.</li>' +
+        '<li><strong>Se publica.</strong> Con las dos aprobaciones queda para todos, se avisa al equipo y entra al contador de cada persona. Una versión nueva reemplaza a la anterior recién al aprobarse.</li>' +
         '<li><strong>Si alguien no alcanza.</strong> Un administrador puede aprobar en su lugar, y queda escrito quién lo hizo. Quien sube un video no lo revisa.</li>' +
         '</ol><p class="sx2-tenue" style="margin:10px 0 0;font-size:.8125rem">Los videos que ya estaban publicados no pasan por revisión.</p>' });
   }
@@ -1802,35 +1803,49 @@
   }
   function editar(m) {
     m = m || {};
-    var tipos = Object.keys(datos_.tipos || {}).map(function (k) { return [k, datos_.tipos[k]]; });
+    var nuevo = !m.material_id;
     var campo = function (id, etiqueta, valor, extra) { return U.campo(etiqueta, '<input class="sx2-input" id="bb-f-' + id + '" name="' + id + '" value="' + U.esc(valor || '') + '"' + (extra || '') + ' />'); };
     var area = function (id, etiqueta, valor, filas) { return U.campo(etiqueta, '<textarea class="sx2-input" id="bb-f-' + id + '" name="' + id + '" rows="' + (filas || 3) + '">' + U.esc(valor || '') + '</textarea>'); };
+    // Fase 3 (20-12): el formulario en el orden de las tres preguntas. Marca y uso deciden la empresa
+    // y el tipo de un video nuevo (y con eso, qué jefatura lo aprueba).
+    var sel = function (id, etiqueta, lista, valor, vacio) {
+      return U.campo(etiqueta, '<select class="sx2-input" id="bb-f-' + id + '" name="' + id + '"' + (vacio ? '' : ' required') + '>' + (vacio ? '<option value="">' + vacio + '</option>' : '<option value="" disabled' + (valor ? '' : ' selected') + '>Elige…</option>') +
+        lista.map(function (x) { return '<option value="' + U.esc(x[0]) + '"' + (x[0] === valor ? ' selected' : '') + '>' + U.esc(x[1]) + '</option>'; }).join('') + '</select>');
+    };
+    var formato = /9\s*:\s*16/.test(m.formato || '') ? '9:16' : m.formato ? '16:9' : '';
+    var ocultos = nuevo ? '' : '<input type="hidden" name="empresa" value="' + U.esc(m.empresa || '') + '" /><input type="hidden" name="tipo" value="' + U.esc(m.tipo || '') + '" />';
     U.formulario({
-      titulo: m.material_id ? 'Editar ' + m.codigo : 'Agregar material',
+      titulo: nuevo ? 'Subir un video' : 'Editar ' + m.codigo,
       ancho: true,
-      campos: '<input type="hidden" name="material_id" value="' + U.esc(m.material_id || '') + '" />' +
-        campo('codigo', 'Código (no cambia aunque el video se actualice)', m.codigo, ' required placeholder="RLD-10"') +
-        campo('titulo', 'Nombre', m.titulo, ' required') +
-        U.campo('Empresa', '<select class="sx2-input" id="bb-f-empresa" name="empresa">' + opciones(OPC_EMPRESA, m.empresa || 'GDE') + '</select>') +
-        U.campo('Tipo', '<select class="sx2-input" id="bb-f-tipo" name="tipo">' + opciones(tipos, m.tipo || 'comercial') + '</select>') +
-        campo('publico', 'Para quién', m.publico) + campo('cuando', 'Cuándo enviarlo', m.cuando) +
-        campo('link', 'Link de Drive', m.link, ' placeholder="https://drive.google.com/file/d/…/view"') +
-        campo('link_whatsapp', 'Link versión WhatsApp (opcional)', m.link_whatsapp) +
-        campo('duracion', 'Duración', m.duracion, ' placeholder="1:31"') + campo('version_fecha', 'Última versión', m.version_fecha, ' placeholder="01/12/2026"') +
-        U.campo('Estado', '<select class="sx2-input" id="bb-f-estado" name="estado">' + opciones([['VIGENTE', 'Vigente'], ['REVISAR', 'Por revisar'], ['INTERNO', 'Interno'], ['NO_ENCONTRADO', 'Sin archivo'], ['RETIRADO', 'Retirado']], m.estado || 'VIGENTE') + '</select>') +
+      campos: '<input type="hidden" name="material_id" value="' + U.esc(m.material_id || '') + '" />' + ocultos +
+        '<h3 class="bb-form-sub">1 · El video</h3>' +
+        '<div class="pf-dos">' + campo('titulo', 'Nombre', m.titulo, ' required placeholder="Presentación para mandantes"') +
+          campo('codigo', 'Código (no cambia aunque el video se actualice)', m.codigo, ' required placeholder="GDE-15"') + '</div>' +
+        campo('link', 'Link de Drive', m.link, ' required placeholder="https://drive.google.com/file/d/…/view"') +
+        '<div class="pf-dos">' + campo('duracion', 'Duración', m.duracion, ' placeholder="1:31"') +
+          U.campo('Formato', '<select class="sx2-input" name="formato">' + [['', '—'], ['16:9', 'Horizontal (16:9)'], ['9:16', 'Vertical (9:16)']].map(function (x) {
+            return '<option value="' + x[0] + '"' + (x[0] === formato ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>') + '</div>' +
+        campo('link_whatsapp', 'Link de la versión liviana para WhatsApp (opcional)', m.link_whatsapp) +
+        '<h3 class="bb-form-sub">2 · Las tres preguntas</h3>' +
+        '<div class="pf-dos">' + sel('marca', '¿De qué marca es?', listaClasif('marcas'), m.marca || '') + sel('uso', '¿Para qué sirve?', listaClasif('usos'), m.uso || '') + '</div>' +
+        '<div class="pf-dos">' + sel('para_quien', '¿Para quién es?', listaClasif('para_quien'), m.para_quien || '', 'Sin definir') + sel('rubro', 'Rubro (opcional)', listaClasif('rubros'), m.rubro || '', 'Todos los rubros') + '</div>' +
         U.campo('Inducción', '<span class="sx2-flex" style="gap:8px"><input type="checkbox" id="bb-f-obligatorio" name="obligatorio" value="true"' + (m.obligatorio ? ' checked' : '') + ' /> Obligatorio para el personal nuevo</span>') +
-        campo('nota', 'Nota', m.nota) +
-        campo('parte_de', 'Viene de (si es una cápsula: código del video completo)', m.parte_de, ' placeholder="RLD-07"') +
-        '<h3 class="bb-form-sub">Ficha para quien envía</h3>' +
-        area('resumen', 'De qué trata', m.resumen, 3) +
-        area('claves', 'Lo que dice (una idea por línea)', (m.claves || []).join('\n'), 4) +
-        area('enviar_a', 'Envíalo a', m.enviar_a, 2) + area('no_enviar', 'No lo envíes a', m.no_enviar, 2) +
-        area('mensaje', 'Mensaje sugerido para WhatsApp (sin el link)', m.mensaje, 3) +
-        area('respaldo', 'Respaldo: qué decir si preguntan', m.respaldo, 3) +
-        campo('relacionados', 'Después enviar (códigos separados por coma)', (m.relacionados || []).join(', '), ' placeholder="RLD-02, RLD-07"'),
+        '<details class="bb-form-mas"' + (nuevo ? '' : ' open') + '><summary>3 · Ficha para quien lo envía <span class="sx2-tenue">(se puede completar después)</span></summary>' +
+          area('resumen', 'De qué trata', m.resumen, 3) +
+          area('claves', 'Lo que dice (una idea por línea)', (m.claves || []).join('\n'), 4) +
+          '<div class="pf-dos">' + area('enviar_a', 'Envíalo a', m.enviar_a, 2) + area('no_enviar', 'No lo envíes a', m.no_enviar, 2) + '</div>' +
+          campo('cuando', 'Cuándo enviarlo', m.cuando) +
+          area('mensaje', 'Mensaje sugerido para WhatsApp (sin el link)', m.mensaje, 3) +
+          area('respaldo', 'Respaldo: qué decir si preguntan', m.respaldo, 3) +
+          campo('relacionados', 'Después enviar (códigos separados por coma)', (m.relacionados || []).join(', '), ' placeholder="RLD-02, RLD-07"') + '</details>' +
+        '<details class="bb-form-mas"><summary>Más opciones</summary>' +
+          '<div class="pf-dos">' + U.campo('Estado', '<select class="sx2-input" id="bb-f-estado" name="estado">' + opciones([['VIGENTE', 'Vigente'], ['REVISAR', 'Por revisar'], ['INTERNO', 'Interno'], ['NO_ENCONTRADO', 'Sin archivo'], ['RETIRADO', 'Retirado']], m.estado || 'VIGENTE') + '</select>') +
+            campo('version_fecha', 'Última versión', m.version_fecha, ' placeholder="01/12/2026"') + '</div>' +
+          campo('parte_de', 'Viene de (si es una cápsula: código del video completo)', m.parte_de, ' placeholder="RLD-07"') +
+          campo('publico', 'Para quién, en palabras (texto libre)', m.publico) + campo('nota', 'Nota interna', m.nota) + '</details>',
       boton: 'Guardar',
-      subtitulo: !m.material_id && datos_.revision && datos_.revision.activa ? '<span class="sx2-tenue" style="font-size:.8125rem">' + U.ico('ojo', 13) + ' Al guardarlo queda «En revisión»: lo ven solo los revisores y quien administra, hasta que todos lo aprueben.</span>' : '',
-      aviso: function (r) { return r.data && r.data.en_revision ? 'Quedó en revisión: lo revisan ' + r.data.revisores.join(' y ') + '.' : 'Material guardado.'; },
+      subtitulo: !m.material_id && datos_.revision && datos_.revision.activa ? '<span class="sx2-tenue" style="font-size:.8125rem">' + U.ico('ojo', 13) + ' Al guardarlo queda «En revisión»: lo aprueban la jefatura de su plataforma y Lisseth o Camila. Mientras, solo lo ven ellas y quien administra.</span>' : '',
+      aviso: function (r) { return r.data && r.data.en_revision ? 'Quedó en revisión. Se avisó a ' + r.data.revisores.join(', ') + '.' : 'Video guardado.'; },
       enviar: function (datos) {
         datos.obligatorio = !!document.getElementById('bb-f-obligatorio').checked;
         return api('guardarMaterialBiblioteca', datos);
