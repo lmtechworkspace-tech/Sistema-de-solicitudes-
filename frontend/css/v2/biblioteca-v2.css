@@ -1316,6 +1316,8 @@ button.p4-mat__parte:hover { border-color: var(--sx-primario); }
 .bb-rev__quien--observado { border-color: color-mix(in srgb, var(--sx-critico, #B91C1C) 35%, transparent); }
 .bb-rev__quien--observado svg { color: var(--sx-critico, #B91C1C); }
 .bb-rev__quien--pendiente svg { color: var(--sx-texto-3); }
+.bb-rev__quien--no_hace_falta { opacity: .6; }
+.bb-rev__quien--no_hace_falta svg { color: var(--sx-texto-3); }
 .bb-rev__quien .sx2-boton { margin-left: 2px; }
 .bb-rev__notas { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .bb-rev__nota { padding-left: 12px; border-left: 2px solid var(--sx-borde); }
@@ -1608,3 +1610,9 @@ a.bb2-ff__abrir:hover b { color: var(--sx-primario); text-decoration: underline;
   .bb2-ff { flex-wrap: wrap; }
   .bb2-ff__acc { margin-left: 70px; }
 }
+
+/* Fase 3 (20-12): formulario para subir un video, por pasos */
+.bb-form-mas { margin-top: var(--sx-e-4); border: 1px solid var(--sx-borde-suave); border-radius: 10px; padding: 0 14px; }
+.bb-form-mas > summary { cursor: pointer; padding: 12px 0; font: 700 .875rem var(--fuente); color: var(--sx-texto); }
+.bb-form-mas > summary .sx2-tenue { font-weight: 400; }
+.bb-form-mas[open] { padding-bottom: 12px; }

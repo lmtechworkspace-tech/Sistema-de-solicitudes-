@@ -113,6 +113,60 @@ function esJefaturaDe_(a, plat) {
   if (!a.jefatura_plat) return false;
   return json_(plat.jefaturas, []).some((j) => a.mios.has(correo_(j)));
 }
+// Fase 3 (20-12): fechas meta de cada paso (calendario del traspaso) y plantillas al crear.
+function metas_(v) {
+  const m = json_(v, {}), r = {};
+  ['1', '2', '3', '4', '5'].forEach((k) => { const f = fecha_(m && m[k]); if (f) r[k] = f; });
+  return r;
+}
+function sumarDias_(dia, n) { const d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+// Traspaso estándar: lo que cada jefatura entrega (minuta 18-12) y metas a 2, 3, 6, 9 y 12 semanas.
+const PLANTILLA_ENTREGAS = [['Lista de funciones del departamento en {P}', 14], ['Planificación y horarios de capacitación', 14],
+  ['Material de capacitación (videos en la Biblioteca)', 21], ['Reportabilidad: clientes y servicios', 21], ['Prueba de nivelación del equipo', 21]];
+const PLANTILLA_METAS = { 1: 14, 2: 21, 3: 42, 4: 63, 5: 84 };
+function aplicarPlantilla_(db, a, id, nombre, responsable, plantilla) {
+  const hoy = hoy_(), ahora = ahora_();
+  const ents = [];
+  let mods = [];
+  if (plantilla === 'estandar') {
+    PLANTILLA_ENTREGAS.forEach(([t, d]) => ents.push([t.replace('{P}', nombre), sumarDias_(hoy, d)]));
+  } else if (/^copiar:/.test(plantilla)) {
+    const origen = plataforma_(db, plantilla.slice(7));
+    if (!origen) return {};
+    const viejas = leer_(db, 'DP_ENTREGAS').filter(vivo_).filter((e) => e.plataforma_id === origen.plataforma_id).sort((x, y) => (Number(x.orden) || 0) - (Number(y.orden) || 0));
+    viejas.forEach((e, i) => ents.push([String(e.titulo || '').split(origen.nombre).join(nombre), sumarDias_(hoy, i < 1 ? 14 : 21)]));
+    const curso = cursoDe_(db, origen.plataforma_id);
+    if (curso) mods = leer_(db, 'PLAT_CURSO_MODULOS').filter(vivo_).filter((m) => m.curso_id === curso.curso_id).sort((x, y) => (Number(x.orden) || 0) - (Number(y.orden) || 0));
+  } else return {};
+  ents.forEach(([titulo, plazo], j) => agregarFila_(db, 'DP_ENTREGAS', { entrega_id: id_('de'), plataforma_id: id, titulo, responsable: responsable || '', plazo, enlace: '', nota: '',
+    estado: 'PENDIENTE', orden: j + 1, activo: 'TRUE', creado_en: ahora, creado_por: a.email }));
+  if (mods.length) {
+    // La ruta se copia con sus módulos, sin los videos: cada plataforma tiene los suyos.
+    let curso = cursoDe_(db, id);
+    if (!curso) {
+      curso = { curso_id: id_('cur'), plataforma: id, tipo: 'PLATAFORMA', titulo: 'Ruta ' + nombre, descripcion: '', orden: leer_(db, 'PLAT_CURSOS').length + 1,
+        activo: 'TRUE', creado_en: ahora, actualizado_en: ahora, actualizado_por: a.email };
+      agregarFila_(db, 'PLAT_CURSOS', curso);
+    }
+    const base = leer_(db, 'PLAT_CURSO_MODULOS').filter(vivo_).filter((m) => m.curso_id === curso.curso_id).length;
+    mods.forEach((m, i) => agregarFila_(db, 'PLAT_CURSO_MODULOS', { modulo_id: id_('mod'), curso_id: curso.curso_id, orden: base + i + 1, titulo: m.titulo,
+      descripcion: m.descripcion || '', codigos: '[]', tipo: m.tipo === 'PREPARACION' ? 'PREPARACION' : 'OBLIGATORIO', version: 1, vigente_desde: ahora, activo: 'TRUE',
+      creado_en: ahora, actualizado_en: ahora, actualizado_por: a.email }));
+  }
+  const metas = {}; Object.keys(PLANTILLA_METAS).forEach((k) => { metas[k] = sumarDias_(hoy, PLANTILLA_METAS[k]); });
+  return { entregas: ents.length, modulos: mods.length, metas };
+}
+// Informe semanal (fase 3): lo que cambió esta semana en cada plataforma, desde el historial.
+const ACCION_TXT = { CREADA: 'Se creó la plataforma', PASO: 'Avanzó de paso', SUBIDA: 'Entrega subida', RECIBIDA: 'Entrega recibida',
+  NO_RECIBIDA: 'Entrega devuelta', NIVEL: 'Nivel del equipo', PROC_APROBADO: 'Procedimiento aprobado', PROC_DEVUELTO: 'Procedimiento devuelto' };
+function informeSemana_(db, sem, plats, nombres) {
+  const ids = new Set(plats.map((p) => p.id));
+  const hechos = leer_(db, 'DP_HIST').filter((h) => { const d = String(h.fecha || '').slice(0, 10); return d >= sem.desde && d <= sem.hasta && ACCION_TXT[h.accion] && ids.has(h.plataforma_id); })
+    .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
+    .map((h) => ({ fecha: String(h.fecha).slice(0, 10), plataforma_id: h.plataforma_id || '', accion: h.accion, accion_txt: ACCION_TXT[h.accion] || h.accion,
+      texto: h.texto || '', quien: nombres[correo_(h.usuario_email)] || correo_(h.usuario_email) }));
+  return { desde: sem.desde, hasta: sem.hasta, hechos };
+}
 function hist_(db, a, plataforma, accion, txt) {
   agregarFila_(db, 'DP_HIST', { hist_id: id_('dh'), fecha: ahora_(), usuario_email: a.email, plataforma_id: plataforma || '', accion, texto: texto_(txt, 500) });
 }
@@ -263,7 +317,7 @@ function getDepto(db, data, contexto) {
       estado: e.estado || 'PENDIENTE', subida_en: e.subida_en || '', recibida_en: e.recibida_en || '', vencida: (e.estado || 'PENDIENTE') === 'PENDIENTE' && !!e.plazo && e.plazo < hoy_() }));
     return {
       id: p.plataforma_id, nombre: p.nombre, descripcion: p.descripcion || '', turno: p.turno || '', orden: Number(p.orden) || 0, responsable: p.responsable || '',
-      jefaturas: json_(p.jefaturas, []), paso: Number(p.paso) || 0, paso_en: p.paso_en || '', soy_jefatura: esJefaturaDe_(a, p),
+      jefaturas: json_(p.jefaturas, []), paso: Number(p.paso) || 0, paso_en: p.paso_en || '', soy_jefatura: esJefaturaDe_(a, p), metas: metas_(p.metas),
       entregas: ents, entregas_recibidas: ents.filter((e) => e.estado === 'RECIBIDA').length,
       ruta, procedimientos: procs.filter((x) => x.plataforma_id === p.plataforma_id && (x.estado === 'APROBADO' || !a.practicante || a.mios.has(correo_(x.autor_email))))
         .map((x) => ({ proc_id: x.proc_id, titulo: x.titulo, resumen: x.resumen || '', contenido: x.contenido || '', estado: x.estado || 'BORRADOR',
@@ -323,11 +377,13 @@ function getDepto(db, data, contexto) {
     pasos: PASOS.map(([n, titulo, sub]) => ({ n, titulo, sub })), roles: ROLES.map(([id, nombre]) => ({ id, nombre })), partes: PARTES.map(([id, nombre]) => ({ id, nombre })),
     plataformas: plats, tareas, equipo: team, bitacora, migracion: mig, nombres,
     mi_ruta: enRuta_(equipo, a) ? miRuta_(db, a, cache, marcas, habs) : null,
+    // Fase 3: lo que pasó esta semana, para el informe a Dirección (no lo ven las practicantes).
+    informe: verTodo ? informeSemana_(db, sem, plats, nombres) : null,
     resumen: {
       traspasadas: plats.filter((p) => p.paso >= 5).length, total_plataformas: plats.length,
       entregas_recibidas: plats.reduce((x, p) => x + p.entregas_recibidas, 0), entregas_total: plats.reduce((x, p) => x + p.entregas.length, 0),
       entregas_vencidas: plats.reduce((x, p) => x + p.entregas.filter((e) => e.vencida).length, 0),
-      habilitadas: team.filter((t) => t.niveles.some((n) => n.nivel === 'HABILITADA' || n.nivel === 'FORMADORA')).length, equipo: team.filter((t) => t.rol !== 'JEFATURA').length,
+      habilitadas: team.filter((t) => t.niveles.some((n) => n.nivel === 'HABILITADA' || n.nivel === 'FORMADORA')).length, equipo: team.filter((t) => t.rol !== 'JEFATURA' && t.rol !== 'ENCARGADA').length,
       clientes_completos: mig.completos, clientes_total: mig.total,
       procedimientos_por_aprobar: plats.reduce((x, p) => x + p.procedimientos.filter((q) => q.estado === 'PROPUESTO').length, 0),
       bitacora_por_revisar: bitacora.filter((b) => b.estado !== 'REVISADA').length
@@ -437,6 +493,12 @@ function guardarPlataforma(db, data, contexto) {
     ['descripcion', 'turno', 'responsable'].forEach((k) => { if (data[k] !== undefined) cambios[k] = texto_(data[k], k === 'descripcion' ? 500 : 120); });
     if (data.orden !== undefined && data.orden !== '') cambios.orden = Number(data.orden) || actual.orden;
     if (jefaturas !== undefined) cambios.jefaturas = JSON.stringify(jefaturas);
+    if (data.metas !== undefined) {
+      const pedidas = json_(data.metas, {}) || {};
+      const mal = Object.keys(pedidas).filter((k) => pedidas[k] && !fecha_(pedidas[k]));
+      if (mal.length) return invalido_('Revisa las fechas meta.');
+      cambios.metas = JSON.stringify(metas_(pedidas));
+    }
     actualizarFilaPorId_(db, 'DP_PLATAFORMAS', 'plataforma_id', actual.plataforma_id, cambios);
     sumarJefaturas_(db, a, jefaturas, data.nombres);
     return { ok: true, plataforma_id: actual.plataforma_id };
@@ -449,7 +511,9 @@ function guardarPlataforma(db, data, contexto) {
     activo: 'TRUE', creado_en: ahora, creado_por: a.email, actualizado_en: ahora, actualizado_por: a.email });
   hist_(db, a, id, 'CREADA', nombre);
   sumarJefaturas_(db, a, jefaturas, data.nombres);
-  return { ok: true, plataforma_id: id };
+  const pl = data.plantilla ? aplicarPlantilla_(db, a, id, nombre, texto_(data.responsable, 120), String(data.plantilla)) : {};
+  if (pl.metas) actualizarFilaPorId_(db, 'DP_PLATAFORMAS', 'plataforma_id', id, { metas: JSON.stringify(pl.metas) });
+  return { ok: true, plataforma_id: id, entregas: pl.entregas || 0, modulos: pl.modulos || 0 };
 }
 // Fase 2 (20-12): quien queda como jefatura de una plataforma entra al módulo con ese rol (si no
 // estaba). A quien ya está en el equipo no se le cambia el rol.

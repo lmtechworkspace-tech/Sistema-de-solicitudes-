@@ -3,6 +3,11 @@
  * bibliotecaRevision.js — U2 «Filtro de aprobación» (propuesta «Uso de SIGSO y videos
  * validados», aprobada por el dueño 17-12-2026, todas A).
  *
+ * Regla de aprobación (acordada 19-12, fase 3 20-12): aprueba la JEFATURA DE LA PLATAFORMA (los
+ * revisores de esa empresa; basta una) + LISSETH O CAMILA (los revisores de «todos los videos»;
+ * basta una). Un revisor sumado a una revisión puntual debe aprobar él mismo. Una observación de
+ * cualquiera lo devuelve. Las revisiones abiertas antes de esta regla siguen con «todos aprueban».
+ *
  * Cada video NUEVO y cada VERSIÓN nueva pasa por revisión antes de quedar para todos:
  *
  *   1. Se sube: quien administra la Biblioteca lo registra como siempre. Si hay revisores
@@ -97,6 +102,21 @@ function revisoresPara_(db, empresa, subidoPor, extras) {
   return [...new Set(l)].filter((c) => c && !mios.has(c));
 }
 function hayFiltro_(db) { return revisoresConfig_(db).length > 0; }
+/** El grupo de cada revisor: PLATAFORMA (jefatura de esa empresa), GENERAL (todos los videos) o EXTRA (sumado). */
+function gruposPara_(db, empresa, revisores, extras) {
+  const conf = revisoresConfig_(db);
+  const plat = new Set(conf.filter((r) => r.empresa && r.empresa === empresa).map((r) => correo_(r.usuario_email)));
+  const gen = new Set(conf.filter((r) => !r.empresa).map((r) => correo_(r.usuario_email)));
+  const g = {};
+  revisores.forEach((c) => { g[c] = plat.has(c) ? 'PLATAFORMA' : gen.has(c) ? 'GENERAL' : 'EXTRA'; });
+  lista_(extras).forEach((c) => { if (g[c] && !plat.has(c) && !gen.has(c)) g[c] = 'EXTRA'; });
+  return g;
+}
+function gruposDe_(rev) {
+  try { const g = JSON.parse(rev.grupos || '{}'); return g && typeof g === 'object' && !Array.isArray(g) ? g : {}; } catch (e) { return {}; }
+}
+/** ¿Ya está aprobada? Cada estado es APROBADO o NO_HACE_FALTA (otro de su grupo ya aprobó). */
+function completa_(estados) { return estados.length > 0 && estados.every((x) => x.estado === 'APROBADO' || x.estado === 'NO_HACE_FALTA'); }
 
 function revisiones_(db) { return leer_(db, 'BIBLIOTECA_REVISIONES'); }
 function notas_(db) { return leer_(db, 'BIBLIOTECA_REVISION_NOTAS'); }
@@ -113,11 +133,17 @@ function ronda_(rev, notas) {
       if (n.tipo === 'APROBADO' || n.tipo === 'OBSERVADO') decisiones[correo_(n.usuario_email)] = n;
       if (n.tipo === 'APROBADO_ADM') decisiones[correo_(n.en_lugar_de)] = n;
     });
-  return lista_(rev.revisores).map((email) => {
+  const grupos = gruposDe_(rev);
+  const estados = lista_(rev.revisores).map((email) => {
     const d = decisiones[email];
-    return { email, estado: d ? (d.tipo === 'OBSERVADO' ? 'OBSERVADO' : 'APROBADO') : 'PENDIENTE', por_adm: !!d && d.tipo === 'APROBADO_ADM',
+    return { email, grupo: grupos[email] || '', estado: d ? (d.tipo === 'OBSERVADO' ? 'OBSERVADO' : 'APROBADO') : 'PENDIENTE', por_adm: !!d && d.tipo === 'APROBADO_ADM',
       fecha: d ? d.fecha : '', quien: d && d.tipo === 'APROBADO_ADM' ? (d.persona_nombre || d.usuario_email) : '' };
   });
+  // Regla por grupos: en PLATAFORMA y en GENERAL basta una aprobación; al resto del grupo ya no le hace falta.
+  ['PLATAFORMA', 'GENERAL'].forEach((g) => {
+    if (estados.some((x) => x.grupo === g && x.estado === 'APROBADO')) estados.forEach((x) => { if (x.grupo === g && x.estado === 'PENDIENTE') x.estado = 'NO_HACE_FALTA'; });
+  });
+  return estados;
 }
 
 function nota_(db, rev, ctx, tipo, extra) {
@@ -157,10 +183,11 @@ function iniciar_(db, material, opciones, ctx) {
     subido_por: correo_(ctx.email), subido_nombre: quien_(db, ctx),
     creado_en: ahora, enviado_en: ahora, plazo: plazoDesde_(ahora, feriados_(db)), cerrado_en: '', cerrado_por: '', recordado_en: ''
   };
+  rev.grupos = JSON.stringify(gruposPara_(db, material.empresa, revisores, o.extras));
   agregarFila_(db, 'BIBLIOTECA_REVISIONES', rev);
   if (rev.tipo === 'NUEVO') actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', material.material_id, { revision: 'EN_REVISION' });
   avisar_(db, revisores, 'Video por revisar: ' + nombreVideo_(rev),
-    rev.subido_nombre + ' lo subió. Revísalo antes del ' + fechaCorta_(rev.plazo) + ': apruébalo u obsérvalo en Clientes y plataformas › Material › Por revisar.', 'Revisar');
+    rev.subido_nombre + ' lo subió. Revísalo antes del ' + fechaCorta_(rev.plazo) + ': apruébalo u obsérvalo en Biblioteca › Por revisar.', 'Revisar');
   const nombres = nombres_(db);
   return { revision_id: rev.revision_id, revisores: revisores.map((c) => nombres.get(c) || c), plazo: rev.plazo };
 }
@@ -297,11 +324,12 @@ function decidir(db, data, ctx) {
     if (!esAdm_(ctx)) return { _forbidden: true, message: 'Solo un administrador aprueba en lugar de un revisor.' };
     if (decision !== 'APROBAR') return { _validationError: true, message: 'En lugar de otro solo se puede aprobar.' };
     const x = estados.find((e) => e.email === enLugar);
-    if (!x || x.estado !== 'PENDIENTE') return { _validationError: true, message: 'Esa persona ya decidió o no revisa este video.' };
+    if (!x || x.estado !== 'PENDIENTE') return { _validationError: true, message: x && x.estado === 'NO_HACE_FALTA' ? 'Ya aprobó otra persona de su grupo.' : 'Esa persona ya decidió o no revisa este video.' };
     nota_(db, rev, ctx, 'APROBADO_ADM', { texto, en_lugar_de: enLugar });
   } else {
     const yo = estados.find((e) => mios.has(e.email));
     if (!yo) return { _forbidden: true, message: 'No eres revisor de este video.' };
+    if (yo.estado === 'NO_HACE_FALTA') return { _validationError: true, message: 'Ya lo aprobó otra persona de tu grupo: tu aprobación no hace falta. Si ves un problema, coméntalo.' };
     if (yo.estado !== 'PENDIENTE') return { _validationError: true, message: 'Ya decidiste en esta ronda.' };
     if (decision === 'OBSERVAR' && !texto) return { _validationError: true, message: 'Cuenta qué hay que corregir (y en qué minuto, si aplica).', fields: { texto: 'requerido' } };
     nota_(db, rev, ctx, decision === 'APROBAR' ? 'APROBADO' : 'OBSERVADO', { texto, minuto, usuario_email: yo.email });
@@ -314,7 +342,7 @@ function decidir(db, data, ctx) {
     return { estado: 'OBSERVADO' };
   }
   const despues = ronda_(buscar_(db, rev.revision_id), notas_(db));
-  if (despues.every((x) => x.estado === 'APROBADO')) return Object.assign({ estado: 'APROBADO' }, publicar_(db, rev, ctx));
+  if (completa_(despues)) return Object.assign({ estado: 'APROBADO' }, publicar_(db, rev, ctx));
   return { estado: 'EN_REVISION', faltan: despues.filter((x) => x.estado === 'PENDIENTE').length };
 }
 
@@ -338,9 +366,9 @@ function publicar_(db, rev, ctx) {
     actualizarFilaPorId_(db, 'BIBLIOTECA_MATERIAL', 'material_id', m.material_id, { revision: '', creado_en: ahora });
     const miembros = leer_(db, 'CI_MIEMBROS');
     avisarA = cuentasActivas_(db).filter((p) => B().puedeVer_(m, B().perfil_(db, { emails: p.correos, email: p.email, rol: p.rol, super_admin: p.super_admin }, miembros))).map((p) => p.email);
-    avisar_(db, avisarA, 'Video nuevo: ' + (m.titulo || m.codigo), 'Ya está en Clientes y plataformas › Material. Míralo y confirma con «Lo vi completo».', 'Ver');
+    avisar_(db, avisarA, 'Video nuevo: ' + (m.titulo || m.codigo), 'Ya está en la Biblioteca. Míralo y confirma con «Lo vi completo».', 'Ver');
   }
-  avisar_(db, [rev.subido_por].filter((c) => correo_(c) !== correo_(ctx.email)), 'Se publicó ' + nombreVideo_(rev), 'Todos los revisores lo aprobaron. Ya está disponible para todos.', 'Ver');
+  avisar_(db, [rev.subido_por].filter((c) => correo_(c) !== correo_(ctx.email)), 'Se publicó ' + nombreVideo_(rev), 'Se completaron las aprobaciones. Ya está disponible para todos.', 'Ver');
   return { publicado: true, avisados: (avisarA || []).length };
 }
 
@@ -382,9 +410,12 @@ function sumarRevisor(db, data, ctx) {
   if (revisores.indexOf(persona.email) !== -1) return { _validationError: true, message: persona.nombre + ' ya revisa este video.' };
   if (correo_(rev.subido_por) === persona.email) return { _validationError: true, message: 'Quien lo subió no se revisa a sí mismo.' };
   revisores.push(persona.email);
-  actualizarFilaPorId_(db, 'BIBLIOTECA_REVISIONES', 'revision_id', rev.revision_id, { revisores });
+  const cambios = { revisores };
+  const grupos = gruposDe_(rev);
+  if (Object.keys(grupos).length) { grupos[persona.email] = 'EXTRA'; cambios.grupos = JSON.stringify(grupos); }
+  actualizarFilaPorId_(db, 'BIBLIOTECA_REVISIONES', 'revision_id', rev.revision_id, cambios);
   nota_(db, rev, ctx, 'COMENTARIO', { texto: 'Sumó a ' + persona.nombre + ' como revisor.' });
-  avisar_(db, [persona.email], 'Video por revisar: ' + nombreVideo_(rev), 'Te sumaron como revisor. Revísalo en Clientes y plataformas › Material › Por revisar.', 'Revisar');
+  avisar_(db, [persona.email], 'Video por revisar: ' + nombreVideo_(rev), 'Te sumaron como revisor. Revísalo en Biblioteca › Por revisar.', 'Revisar');
   return { revisores: revisores.length };
 }
 
@@ -486,7 +517,7 @@ function recordatorios(db, ahora) {
   abiertas_(db).filter((r) => r.estado === 'EN_REVISION' && hoy >= r.plazo && r.recordado_en !== hoy).forEach((r) => {
     const faltan = ronda_(r, notas).filter((x) => x.estado === 'PENDIENTE').map((x) => x.email);
     if (!faltan.length) return;
-    avisar_(db, faltan, 'Recordatorio: falta tu revisión de ' + nombreVideo_(r), 'El plazo era el ' + fechaCorta_(r.plazo) + '. Apruébalo u obsérvalo en Clientes y plataformas › Material › Por revisar.', 'Revisar');
+    avisar_(db, faltan, 'Recordatorio: falta tu revisión de ' + nombreVideo_(r), 'El plazo era el ' + fechaCorta_(r.plazo) + '. Apruébalo u obsérvalo en Biblioteca › Por revisar.', 'Revisar');
     if (!r.recordado_en) {
       avisar_(db, [r.subido_por], 'Falta revisión de ' + nombreVideo_(r), 'Aún no deciden: ' + faltan.map((c) => nombres.get(c) || c).join(', ') + '. Un administrador puede aprobar en su lugar.', 'Ver');
     }
@@ -498,5 +529,5 @@ function recordatorios(db, ahora) {
 
 module.exports = {
   listar, comentar, decidir, reenviar, sumarRevisor, descartar, getRevisores, guardarRevisores, pendientesDe, recordatorios,
-  iniciar_, estadoPara_, hayFiltro_, cerrarPorRetiro_, plazoDesde_, ronda_, PLAZO_DIAS_HABILES
+  iniciar_, estadoPara_, hayFiltro_, cerrarPorRetiro_, plazoDesde_, ronda_, completa_, gruposPara_, PLAZO_DIAS_HABILES
 };

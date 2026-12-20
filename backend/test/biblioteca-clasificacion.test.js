@@ -122,3 +122,21 @@ test('Clasificación: solo quien administra; guarda listas cerradas y queda revi
   B.guardarMaterial(db, { material_id: 'm-GDE-14', codigo: 'GDE-14', titulo: 'Presentación para contratistas (v3)', empresa: 'GDE' }, ADM);
   assert.equal(de_(B.getBiblioteca(db, {}, ADM).materiales, 'GDE-14').para_quien, 'mandante');
 });
+
+// Fase 3 (20-12-2026): el formulario de subida trae las tres preguntas.
+test('fase 3: subir un video con las tres preguntas lo deja clasificado y deriva empresa y tipo', () => {
+  const { abrirDb_, sembrarTabla_, leerFilas_ } = require('../db/sqliteRepo');
+  const { COLUMNAS } = require('../db/schema');
+  const B = require('../logica/biblioteca');
+  const db = abrirDb_();
+  ['BIBLIOTECA_MATERIAL', 'BIBLIOTECA_REVISORES', 'BIBLIOTECA_REVISIONES', 'CI_MIEMBROS', 'CUENTAS_PORTAL'].forEach((h) => sembrarTabla_(db, h, COLUMNAS[h], []));
+  const ADM = { email: 'admin@demo.cl', emails: ['admin@demo.cl'], rol: 'ADM' };
+  const r = B.guardarMaterial(db, { codigo: 'RLD-50', titulo: 'Charla AST', link: 'https://drive.google.com/file/d/AAAAAAAAAAAAAA50/view', marca: 'gi', uso: 'capacitar', para_quien: 'supervisor' }, ADM);
+  assert.equal(r.creado, true);
+  const m = leerFilas_(db, 'BIBLIOTECA_MATERIAL', COLUMNAS.BIBLIOTECA_MATERIAL).find((x) => x.codigo === 'RLD-50');
+  assert.equal(m.empresa, 'RLD');
+  assert.equal(m.tipo, 'capacitacion');
+  assert.equal(m.para_quien, 'supervisor');
+  assert.equal(String(m.clasif_revisada), 'true');
+  assert.equal(B.guardarMaterial(db, { codigo: 'RLD-51', titulo: 'X', marca: 'nada', uso: 'vender' }, ADM)._validationError, true);
+});

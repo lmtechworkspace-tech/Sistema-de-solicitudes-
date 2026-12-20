@@ -529,7 +529,9 @@ const COLUMNAS = {
   // antes de quedar para todos. Una fila por revisión; «ronda» sube cada vez que se reenvía corregido.
   BIBLIOTECA_REVISIONES: ['revision_id', 'material_id', 'codigo', 'titulo', 'empresa', 'tipo', 'version_numero', 'datos_version',
     'link_revision', 'estado', 'revisores', 'ronda', 'subido_por', 'subido_nombre', 'creado_en', 'enviado_en', 'plazo',
-    'cerrado_en', 'cerrado_por', 'recordado_en'],
+    'cerrado_en', 'cerrado_por', 'recordado_en', 'grupos'],
+  // grupos (fase 3, 20-12): { correo: 'PLATAFORMA' | 'GENERAL' | 'EXTRA' } — regla acordada: aprueba la
+  // jefatura de la plataforma (basta una) + Lisseth o Camila (basta una). Vacío = revisiones de antes: todos.
   // Lo que pasa en cada revisión: comentarios (con el minuto del video), aprobaciones,
   // observaciones, reenvíos y lo que ADM aprobó en lugar de un revisor (en_lugar_de).
   BIBLIOTECA_REVISION_NOTAS: ['nota_id', 'revision_id', 'material_id', 'ronda', 'usuario_email', 'persona_nombre', 'tipo',
@@ -608,7 +610,8 @@ const COLUMNAS = {
   // Departamento de Plataformas (19-12-2026, logica/deptoPlataformas.js): solo lo que el Intranet RLD
   // no cubre. Capacitaciones a clientes, soporte, tickets y empresas se registran en el Intranet.
   DP_PLATAFORMAS: ['plataforma_id', 'nombre', 'descripcion', 'turno', 'orden', 'responsable', 'jefaturas', 'paso', 'paso_en',
-    'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por'],
+    'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'metas'],
+  // metas (fase 3, 20-12): { "1": "aaaa-mm-dd", … "5": … } — fecha meta en que termina cada paso del traspaso (calendario).
   DP_ENTREGAS: ['entrega_id', 'plataforma_id', 'titulo', 'responsable', 'plazo', 'enlace', 'nota', 'estado', 'subida_en', 'subida_por',
     'recibida_en', 'recibida_por', 'orden', 'activo', 'creado_en', 'creado_por'],
   DP_PROCEDIMIENTOS: ['proc_id', 'plataforma_id', 'titulo', 'resumen', 'contenido', 'estado', 'autor_email', 'aprobado_en', 'aprobado_por',
