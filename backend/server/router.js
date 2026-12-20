@@ -800,6 +800,8 @@ const ACCIONES = {
   cmpCambiarFecha: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cambiarFecha(db, data, contexto),
   cmpCambiarEstado: (db, data, contexto) => require('../logica/cumplimientoJefaturas').cambiarEstado(db, data, contexto),
   cmpVincularFicha: (db, data, contexto) => require('../logica/cumplimientoJefaturas').vincularFicha(db, data, contexto),
+  cmpMarcarFuncion: (db, data, contexto) => require('../logica/cumplimientoJefaturas').marcarFuncion(db, data, contexto),
+  cmpOrigenActividad: (db, data, contexto) => require('../logica/cumplimientoJefaturas').origenActividad(db, data, contexto),
   crearMinutaDesdePlantilla: (db, data, contexto) => Minutas.crearDesdePlantilla(db, data, contexto),
   // Derivación a comercial de una minuta (podcast): Word editable / PDF.
   getDerivacionMinuta: (db, data, contexto) => require('../logica/minutasDerivacion').obtener(db, data, contexto),

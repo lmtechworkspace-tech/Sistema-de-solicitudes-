@@ -156,3 +156,42 @@ test('K04 · descriptores: se vincula la ficha de Calidad aunque el correo no ca
   // La jefatura no ve la lista de fichas.
   assert.deepEqual(C.descriptores(db, {}, ctx(LIS)).fichas, []);
 });
+
+test('K05 · cobertura del descriptor: la actividad recuerda de qué funciones sale; lo que no se programa sale del cálculo', () => {
+  const db = crearDb();
+  agregarFila_(db, 'SGC_PERSONAS', { persona_id: 'SG-LIS', usuario_email: LIS, nombre: 'Lisseth Vílchez', cargo: 'Encargada de Administración', activa: true });
+  agregarFila_(db, 'SGC_DESCRIPTORES', { descriptor_id: 'D1', persona_id: 'SG-LIS', version: 'V01', vigente: true, fecha: '2026-10-01',
+    funciones: '- Levantar, consolidar y analizar los KPIs de cada departamento\n- Generar reportabilidad a Gerencia de las actividades realizadas\n- Garantizar la entrega oportuna de los indicadores a la Gerencia\n- Mantener la confidencialidad de la información',
+    items_responsabilidades: JSON.stringify(['1) Generar reportabilidad a Gerencia de las actividades realizadas.']) });
+  const A = ctx(ADMIN);
+  let p = C.descriptores(db, { persona_email: LIS }, A).personas[0];
+  assert.equal(p.funciones.length, 4, '«1) Generar…» y «Generar…» son la misma función');
+  const k = (re) => p.funciones.find((f) => re.test(f.texto)).clave;
+  const kpi = k(/KPIs/), rep = k(/reportabilidad/), ind = k(/indicadores/), conf = k(/confidencialidad/);
+  // Una actividad reescrita (no se parece por texto) que cubre dos funciones.
+  const r = C.crearDesdeDescriptor(db, { persona_email: LIS, items: [
+    { texto: 'Revisar los KPIs de los departamentos', regla: 'semanal', dia: 1, funciones: [kpi] },
+    { texto: 'Informe mensual a la dirección', regla: 'ultimo_habil', funciones: [rep, ind, 'zzz'] }
+  ] }, A);
+  assert.equal(r.creadas.length, 2);
+  p = C.descriptores(db, { persona_email: LIS }, A).personas[0];
+  assert.equal(p.funciones_cubiertas, 3);
+  assert.equal(p.funciones_programables, 4);
+  assert.equal(p.estado, 'parcial');
+  assert.deepEqual(p.funciones.find((f) => f.clave === rep).cubierta_por.map((c) => c.texto), ['Informe mensual a la dirección']);
+  // La confidencialidad no se programa: sale del cálculo y queda al día.
+  assert.ok(C.marcarFuncion(db, { persona_email: LIS, clave: conf, no_se_programa: true }, ctx(LIS))._forbidden);
+  p = C.marcarFuncion(db, { persona_email: LIS, clave: conf, no_se_programa: true }, A).personas[0];
+  assert.equal(p.funciones_programables, 3);
+  assert.equal(p.funciones_no_programadas, 1);
+  assert.equal(p.estado, 'completo');
+  // Volver a programarla.
+  assert.equal(C.marcarFuncion(db, { persona_email: LIS, clave: conf, no_se_programa: false }, A).personas[0].estado, 'parcial');
+  // Corregir el origen de una actividad que ya existía, sin tocar su aprobación.
+  const plantilla = p.actividades_lista.find((a) => /KPIs/.test(a.texto));
+  p = C.origenActividad(db, { plantilla_id: plantilla.plantilla_id, funciones: [kpi, conf] }, A).personas[0];
+  assert.equal(p.estado, 'completo');
+  assert.equal(p.actividades_lista.find((a) => a.plantilla_id === plantilla.plantilla_id).estado, 'APROBADA');
+  assert.match(C.marcarFuncion(db, { persona_email: LIS, clave: 'abcdefabcdef', no_se_programa: true }, A).message, /descriptor vigente/);
+  ['cmpMarcarFuncion', 'cmpOrigenActividad'].forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
+});
