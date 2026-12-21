@@ -62,3 +62,8 @@
 }
 @keyframes inicio2-sube { from { transform: scaleY(0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .inicio2-barra i { animation: none; } }
+
+/* 2026-12-21: avisos de Cumplimiento en la tarjeta «Mi cumplimiento del mes» */
+.inicio2-cmp-avisos { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--borde); display: grid; gap: 6px; font-size: .8125rem; line-height: 1.4; color: var(--texto-2); }
+.inicio2-cmp-avisos li { padding-left: 10px; border-left: 3px solid #E3A008; }
+.inicio2-cmp-avisos .inicio2-cmp-aviso--mal { border-left-color: var(--sx-critico); }

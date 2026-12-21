@@ -1305,7 +1305,10 @@ const COLUMNAS = {
     'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa',
     // 2026-12-17: 'fija' (creada por una plantilla de CMP_PLANTILLAS_FIJAS) o '' (variable).
     // ocurrencia = la fecha que le tocó; (plantilla_id, ocurrencia) no se repite.
-    'tipo', 'plantilla_id', 'ocurrencia'
+    'tipo', 'plantilla_id', 'ocurrencia',
+    // 2026-12-21: reinicio por falta de prueba. cierre_previo = el cierre que
+    // tenía; si sube la prueba hasta regularizar_hasta, recupera ese cierre.
+    'cierre_previo', 'regularizar_hasta'
   ],
   // Avances y evidencias de cierre (archivo, enlace o comentario verificable).
   // Una evidencia objetada antes del corte reabre el compromiso.

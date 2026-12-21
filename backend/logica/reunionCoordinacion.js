@@ -115,6 +115,22 @@ function armarAgenda_(db, hoy) {
     items.push({ tipo: 'ATRASO', origen: 'NC', ref_id: n.nc_id, titulo: (n.correlativo || 'No conformidad') + ' · ' + et[2], detalle: String(n.descripcion || '').slice(0, 160),
       responsable_email: norm_(n.responsable_email), meta: plazo, dias: diasEntre_(plazo, hoy) });
   });
+  // 2026-12-21: tareas de Cumplimiento de jefaturas que llevan más de 14 días sin fecha.
+  try {
+    const nombresCmp = {};
+    leer_(db, 'CMP_COMPROMISOS').filter((c) => activa_(c) && !c.anulado_en && !String(c.fecha_limite || '').slice(0, 10) && !String(c.fecha_cierre_real || '').slice(0, 10)).forEach((c) => {
+      const desde = String(c.creado_en || '').slice(0, 10);
+      if (!desde || diasEntre_(desde, hoy) <= 14) return;
+      let resp = c.responsables;
+      if (typeof resp === 'string') { try { resp = JSON.parse(resp); } catch (e) { resp = [resp]; } }
+      (Array.isArray(resp) ? resp : []).forEach((e) => {
+        if (nombresCmp[c.compromiso_id + '|' + e]) return;
+        nombresCmp[c.compromiso_id + '|' + e] = true;
+        items.push({ tipo: 'ATRASO', origen: 'CUMPLIMIENTO', ref_id: c.compromiso_id, titulo: (c.codigo ? c.codigo + ' · ' : '') + c.texto, responsable_email: norm_(e), meta: desde,
+          dias: diasEntre_(desde, hoy), detalle: 'Sin fecha desde el ' + fechaTxt_(desde) + ': no cuenta en el % hasta tenerla.' });
+      });
+    });
+  } catch (e) { /* la agenda nunca falla por Cumplimiento */ }
   // Compromisos de la última reunión cerrada que volvieron a vencer y siguen abiertos.
   const ultima = leer_(db, 'REUNIONES_COORD').filter((r) => activa_(r) && r.estado === ESTADOS.CERRADA).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
   if (ultima) {
