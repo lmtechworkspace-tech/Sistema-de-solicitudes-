@@ -87,7 +87,7 @@
   }
   function filaAtraso(i, k) {
     var listo = completo(i);
-    var etiqueta = i.tipo === 'COMPROMISO' ? U.badge('Compromiso no cumplido', 'critico') : U.badge(i.origen === 'NC' ? 'No conformidad' : (i.origen === 'AGENDA' ? 'Agenda del área' : 'Tarea'), 'alerta');
+    var etiqueta = i.tipo === 'COMPROMISO' ? U.badge('Compromiso no cumplido', 'critico') : U.badge(i.origen === 'NC' ? 'No conformidad' : (i.origen === 'AGENDA' ? 'Agenda del área' : (i.origen === 'CUMPLIMIENTO' ? 'Cumplimiento: sin fecha' : 'Tarea')), 'alerta');
     var cuerpo = puede()
       ? '<div class="rc2-atraso__campos">' +
           '<label class="rc2-fecha"><span>Por qué no se cumplió</span>' + selectCausa(i) + '</label>' +

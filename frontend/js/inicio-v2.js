@@ -188,13 +188,15 @@
     }
     // Mi cumplimiento del mes: solo si la persona está en el módulo de Cumplimiento de jefaturas; no frena el resto.
     if (tiene('cumplimiento_jefaturas')) {
+      var cmpIni = null;
       api('cmpInicio', {}).then(function (r) {
         var x = r && r.ok && r.data;
         if (!x || !(x.roles || {}).persona) return null;
+        cmpIni = x;
         return api('cmpDetalleJefatura', { persona_email: x.roles.email, periodo_id: (x.periodo || x.quincena || {}).id });
       }).then(function (r) {
         if (g !== generacion_ || !r || !r.ok) return;
-        parcial.cumplimiento = r.data;
+        parcial.cumplimiento = Object.assign({}, r.data, { avisos: (cmpIni && cmpIni.avisos) || {}, aviso_fechas_hasta: (cmpIni && cmpIni.aviso_fechas_hasta) || '' });
         aplicar(true);
       });
     }
@@ -573,7 +575,16 @@
     return U.card({ titulo: 'Mi cumplimiento del mes', icono: 'diana', i: 3, accion: { texto: 'Mis tareas', clase: 'js-in2-ir', datos: { ir: 'cumplimiento_jefaturas' } },
       cuerpo: '<div class="inicio2-cmp"><div class="inicio2-anillo" style="--p:' + (p || 0) + ';--c:' + color + '" role="img" aria-label="Cumplimiento ' + (p === null || p === undefined ? 'sin medición' : Math.round(p) + ' %') + '">' +
         '<span>' + (p === null || p === undefined ? '—' : Math.round(p) + '%') + '<small>' + (tot ? tot + (tot === 1 ? ' tarea' : ' tareas') + ' del mes' : 'sin tareas del mes') + '</small></span></div>' +
-        '<dl>' + filas.map(function (f) { return '<dt><i style="background:' + f[2] + '"></i>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl></div>' });
+        '<dl>' + filas.map(function (f) { return '<dt><i style="background:' + f[2] + '"></i>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl></div>' + avisosCumplimiento(c) });
+  }
+  // 2026-12-21: lo que hay que hacer ya en Cumplimiento (pruebas que faltan y tareas sin fecha).
+  function avisosCumplimiento(c) {
+    var a = c.avisos || {}, l = [];
+    if (a.falta_prueba) l.push('<li class="inicio2-cmp-aviso--mal"><b>' + a.falta_prueba + (a.falta_prueba === 1 ? ' tarea' : ' tareas') + ' sin prueba</b>: súbela hasta el ' + U.esc(diaMes(a.falta_prueba_hasta)) + ' y recupera su resultado.</li>');
+    if (a.sin_fecha) l.push('<li><b>' + a.sin_fecha + (a.sin_fecha === 1 ? ' tarea' : ' tareas') + ' sin fecha</b>: no cuentan hasta tenerla' + (c.aviso_fechas_hasta ? '; ponles fecha antes del ' + U.esc(diaMes(c.aviso_fechas_hasta)) : '') + '.</li>');
+    return l.length ? '<ul class="inicio2-cmp-avisos">' + l.join('') + '</ul>' : '';
+  }
+  function diaMes(f) { var p = String(f || '').slice(0, 10).split('-'); return p.length === 3 ? Number(p[2]) + '-' + p[1] : String(f || '');
   }
 
   function pintar(silencioso) {

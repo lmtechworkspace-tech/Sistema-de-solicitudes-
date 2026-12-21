@@ -126,7 +126,7 @@
     if (gestiona()) v.push({ id: 'ajustes', texto: 'Ajustes' });
     return v;
   }
-  function botonAgregar() { return roles().admin ? U.boton({ texto: 'Agregar tareas de una reunión', icono: 'nueva', variante: 'primario', clase: 'js-cj-agregar' }) : ''; }
+  function botonAgregar() { return gestiona() ? U.boton({ texto: 'Agregar tareas de una reunión', icono: 'nueva', variante: 'primario', clase: 'js-cj-agregar' }) : ''; }
   function marco(titulo, sub, acciones, cuerpo) {
     var c = contenedor();
     if (!c) return;
@@ -138,7 +138,19 @@
     var migas = '<nav class="gde-migas" aria-label="Ruta"><span>Gestión</span>' + U.ico('derecha', 12) + '<span>Cumplimiento de jefaturas</span>' +
       (detalle_ ? U.ico('derecha', 12) + '<span>Ficha</span>' : '') + '</nav>';
     c.innerHTML = '<div class="ct ct--gde"><header class="ct-cab gde-banda"><div>' + migas + '<h1>' + esc(titulo) + '</h1>' + (sub ? '<p class="ct-sub">' + sub + '</p>' : '') + '</div>' +
-      '<div class="ct-cab__acc">' + (acciones || '') + '</div></header>' + pest + '<div class="ct-cuerpo">' + cuerpo + '</div></div>';
+      '<div class="ct-cab__acc">' + (acciones || '') + '</div></header>' + pest + '<div class="ct-cuerpo">' + franjaAvisos() + cuerpo + '</div></div>';
+  }
+  // 2026-12-21: lo que la persona tiene que hacer ya (pruebas que faltan y tareas sin fecha), fijo arriba.
+  function franjaAvisos() {
+    var a = (ini_ && ini_.avisos) || {};
+    var out = '';
+    if (a.falta_prueba) out += '<div class="ct-franja ct-franja--mal">' + U.ico('alerta', 18) + '<div><b>' + plural(a.falta_prueba, 'tarea tuya quedó', 'tareas tuyas quedaron') + ' en «Falta la prueba».</b> ' +
+      'Se marcaron cumplidas sin enlace, foto ni archivo y hoy valen 0. Sube la prueba hasta el <b>' + esc(fechaLarga(a.falta_prueba_hasta)) + '</b> y cada una recupera su resultado, sin cambiar fechas.</div>' +
+      (vista_ !== 'mias' || detalle_ ? U.boton({ texto: 'Ver cuáles', variante: 'secundario', sm: true, clase: 'js-cj-vista', datos: { id: 'mias' } }) : '') + '</div>';
+    if (a.sin_fecha) out += '<div class="ct-franja">' + U.ico('calendario', 18) + '<div><b>' + plural(a.sin_fecha, 'tarea tuya no tiene', 'tareas tuyas no tienen') + ' fecha</b> y por eso no ' + (a.sin_fecha === 1 ? 'cuenta' : 'cuentan') + ' en tu %. ' +
+      (ini_.aviso_fechas_hasta ? 'Ponles fecha antes del <b>' + esc(fechaLarga(ini_.aviso_fechas_hasta)) + '</b>. ' : '') + 'La pones tú una vez; después solo cambia pidiendo más plazo antes de que venza.</div>' +
+      U.boton({ texto: 'Ponerles fecha', icono: 'calendario', variante: 'primario', sm: true, clase: 'js-cj-fechas' }) + '</div>';
+    return out;
   }
   function cargando(titulo) { marco(titulo, '', '', '<div class="ct-cargando">' + U.esqueleto('tabla', 6) + '</div>'); }
   function hoja(o) {
@@ -205,6 +217,7 @@
   function esMia(c) { var yo = roles().email; return c.responsables.some(function (x) { return x.email === yo; }); }
   function grupoDe(c) {
     var hoy = ini_.hoy;
+    if (c.falta_prueba && c.falta_prueba.vigente && abierta(c)) return 'falta';
     if (c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso') return 'hecha';
     if (c.estado === 'vencido') return 'atrasada';
     if (c.estado === 'borrador' || !c.fecha_limite) return 'sinfecha';
@@ -214,6 +227,7 @@
   function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
   function fechaTarea(c) {
     var g = grupoDe(c);
+    if (g === 'falta') return '<span class="ct-fecha ct-fecha--mal">Prueba hasta ' + esc(fecha(c.falta_prueba.hasta)) + '</span>';
     if (c.estado === 'cumplido_a_tiempo') return '<span class="ct-fecha ct-fecha--ok">Cumplida ' + esc(fecha(c.fecha_cierre_real)) + '</span>';
     if (c.estado === 'cumplido_con_atraso') return '<span class="ct-fecha ct-fecha--ojo">Cumplida con atraso ' + esc(fecha(c.fecha_cierre_real)) + '</span>';
     if (g === 'atrasada') return '<span class="ct-fecha ct-fecha--mal">Venció ' + esc(fecha(c.fecha_limite)) + '</span>';
@@ -231,12 +245,16 @@
     if (c.reprogramacion_pendiente) marcas.push('<span class="ct-chip ct-chip--ojo">Más plazo por aprobar</span>');
     if ((c.bloqueos || []).some(function (b) { return b.estado === 'PENDIENTE'; })) marcas.push('<span class="ct-chip ct-chip--ojo">Bloqueo por validar</span>');
     if (c.fecha_limite_original) marcas.push('<span class="ct-chip ct-chip--gris">Era ' + esc(fecha(c.fecha_limite_original)) + '</span>');
+    if (c.sin_prueba) marcas.push('<span class="ct-chip ct-chip--ojo" title="Se marcó cumplida sin enlace, foto ni archivo">Sin prueba</span>');
+    if (c.falta_prueba && !c.falta_prueba.vigente && abierta(c)) marcas.push('<span class="ct-chip ct-chip--mal" title="Se reabrió por falta de prueba y el plazo pasó">Sin prueba a tiempo</span>');
     if (c.estado === 'borrador' && c.motivo_estado && !/fecha/i.test(c.motivo_estado)) marcas.push('<span class="ct-chip ct-chip--gris">' + esc(c.motivo_estado) + '</span>');
-    var acc = puede ? '<span class="ct-acc">' +
+    var sinFechaMia = esMia(c) && !c.fecha_limite && c.estado === 'borrador';
+    var acc = puede && grupoDe(c) === 'falta' ? '' : puede ? '<span class="ct-acc">' +
       '<button type="button" class="js-cj-avance" data-id="' + esc(c.compromiso_id) + '">Avance</button>' +
-      (c.reprogramacion_pendiente ? '' : '<button type="button" class="js-cj-reprog" data-id="' + esc(c.compromiso_id) + '">Pedir más plazo</button>') +
-      (c.estado !== 'vencido' ? '<button type="button" class="js-cj-derivar" data-id="' + esc(c.compromiso_id) + '">Derivar</button>' : '') + '</span>' : '';
-    var casilla = '<button type="button" class="ct-check' + (hecha ? ' is-hecha' : '') + (puede ? ' js-cj-cerrar' : '') + '" data-id="' + esc(c.compromiso_id) + '"' + (porGestion ? ' data-gestion="1"' : '') +
+      (c.reprogramacion_pendiente || c.estado === 'vencido' ? '' : '<button type="button" class="js-cj-reprog" data-id="' + esc(c.compromiso_id) + '">Pedir más plazo</button>') +
+      (c.estado !== 'vencido' ? '<button type="button" class="js-cj-derivar" data-id="' + esc(c.compromiso_id) + '">Derivar</button>' : '') + '</span>' :
+      sinFechaMia ? '<span class="ct-acc"><button type="button" class="js-cj-fechas" data-id="' + esc(c.compromiso_id) + '">Ponerle fecha</button></span>' : '';
+    var casilla = '<button type="button" class="ct-check' + (hecha ? ' is-hecha' : '') + (puede ? ' js-cj-cerrar' : '') + '" data-id="' + esc(c.compromiso_id) + '"' + (porGestion ? ' data-gestion="1"' : '') + (grupoDe(c) === 'falta' ? ' data-prueba="1"' : '') +
       (puede ? ' aria-label="Marcar cumplida: ' + esc(c.texto) + '"' : ' disabled aria-label="' + (hecha ? 'Cumplida' : 'La marca su responsable') + '"') + '></button>';
     return '<li class="ct-tarea' + (hecha ? ' is-hecha' : '') + '">' + casilla +
       '<div class="ct-tarea__txt"><button type="button" class="ct-tarea__t js-cj-ficha" data-id="' + esc(c.compromiso_id) + '">' + esc(c.texto) + '</button>' +
@@ -244,7 +262,7 @@
       marcas.join('') + '<span class="ct-cod">' + esc(c.codigo) + '</span></div>' + acc + '</div>' +
       '<div class="ct-tarea__lado">' + fechaTarea(c) + '</div></li>';
   }
-  var GRUPOS = [['atrasada', 'Atrasadas', 'mal'], ['hoy', 'Vencen hoy', 'hoy'], ['semana', 'Próximos 7 días', ''], ['despues', 'Más adelante', ''], ['sinfecha', 'Sin fecha: no cuentan hasta tenerla', ''], ['hecha', 'Cumplidas', '']];
+  var GRUPOS = [['falta', 'Falta la prueba: súbela y recupera su resultado', 'mal'], ['atrasada', 'Atrasadas', 'mal'], ['hoy', 'Vencen hoy', 'hoy'], ['semana', 'Próximos 7 días', ''], ['despues', 'Más adelante', ''], ['sinfecha', 'Sin fecha: no cuentan hasta tenerla', ''], ['hecha', 'Cumplidas', '']];
   function listaTareas(lista, duenio) {
     if (!lista.length) return '<p class="ct-vacio">Sin tareas asignadas todavía.</p>';
     return GRUPOS.map(function (g) {
@@ -499,9 +517,9 @@
           '<span class="ct-fila__barra">' + barra(n) + '<span class="ct-leyenda">' + esc(leyenda(n)) + '</span></span>' +
           (g.minuta_id ? U.boton({ texto: 'Ver minuta', icono: 'documento', variante: 'fantasma', sm: true, clase: 'js-cj-minuta', datos: { id: g.minuta_id } }) : '') +
           U.boton({ texto: abierta ? 'Ocultar tareas' : 'Ver tareas', variante: 'secundario', sm: true, clase: 'js-cj-reu', datos: { i: i } }) + '</div>' + tareas + '</div>';
-      }).join('') : '<p class="ct-vacio">Todavía no hay tareas. ' + (roles().admin ? 'Agrégalas con «Agregar tareas de una reunión».' : '') + '</p>';
+      }).join('') : '<p class="ct-vacio">Todavía no hay tareas. ' + (gestiona() ? 'Agrégalas con «Agregar tareas de una reunión».' : '') + '</p>';
       reuniones_ = d.reuniones;
-      var minutas = roles().admin && d.minutas.length ? hoja({ titulo: 'Minutas de SIGSO', sub: 'trae los acuerdos de una minuta antigua (Reuniones › Minutas) como tareas; no se repiten los ya traídos. En las nuevas, marca «Se mide en Cumplimiento» en cada acuerdo', cuerpo:
+      var minutas = gestiona() && d.minutas.length ? hoja({ titulo: 'Minutas de SIGSO', sub: 'trae los acuerdos de una minuta antigua (Reuniones › Minutas) como tareas; no se repiten los ya traídos. En las nuevas, marca «Se mide en Cumplimiento» en cada acuerdo', cuerpo:
         '<ul class="ct-lista">' + d.minutas.map(function (m) {
           var faltan = m.acuerdos - m.ya_traidos;
           return '<li class="ct-lista__fila"><div><b>' + esc(m.correlativo + ' · ' + m.titulo) + '</b><span>' + esc(m.fecha ? fechaLarga(m.fecha) : '') + ' · ' + plural(m.acuerdos, 'acuerdo', 'acuerdos') + (m.ya_traidos ? ' · ' + m.ya_traidos + ' ya traídos' : '') + '</span></div>' +
@@ -545,7 +563,7 @@
           U.boton({ texto: 'Rechazar', variante: 'secundario', sm: true, clase: 'js-cj-blq-no', datos: { id: p.b.bloqueo_id } }));
       }).join('');
       var htmlS = borradores.map(function (c) {
-        return fila(c, esc(c.motivo_estado || 'Le falta la fecha.'), roles().admin ? U.boton({ texto: 'Ponerle fecha', icono: 'editar', variante: 'secundario', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }) : '');
+        return fila(c, esc(c.motivo_estado || 'Le falta la fecha.'), gestiona() ? U.boton({ texto: 'Ponerle fecha', icono: 'editar', variante: 'secundario', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }) : '');
       }).join('');
       var cuerpo = (reprogs.length + bloqueos.length + pfs.length === 0 ? '<div class="ct-card"><p class="ct-vacio">' + U.ico('check', 16) + ' Nada esperando aprobación.</p></div>' : '') +
         (pfs.length ? hoja({ titulo: 'Actividades del cargo nuevas o cambiadas', n: pfs.length, sub: 'salen del descriptor de cargo; al aprobarlas SIGSO crea la tarea con su fecha', cuerpo: fijasHtml(pfs, false, true) }) : '') +
@@ -1220,6 +1238,8 @@
         hoja({ titulo: 'Parámetros del cálculo', sub: cfg ? nombreMes(cfg.periodo_id) : '', cuerpo: params }) + '</div>' +
         hoja({ titulo: 'Actividades del cargo', n: pfs.length, sub: 'una por cada función del descriptor que se repite con fecha; las pasa el administrador (pestaña «Descriptores de cargo») y las aprueba el Director',
           accion: U.boton({ texto: 'Agregar a mano', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-pf-nueva', datos: { email: '' } }), cuerpo: fijasHtml(pfs, false, true) }) +
+        (gestiona() ? '<div class="cj2-dos">' + hoja({ titulo: 'Reinicio por falta de prueba', sub: 'cumplidas sin enlace, foto ni archivo', cuerpo: '<div class="ct-rein-caja">' + reinicioHtml() + '</div>' }) +
+          hoja({ titulo: 'Plazo para poner fechas', sub: 'aviso a quien tiene tareas sin fecha', cuerpo: '<div class="ct-rein-caja">' + plazoAvisoHtml() + '</div>' }) + '</div>' : '') +
         hoja({ titulo: 'Personas del módulo', sub: 'el equipo sale del organigrama de SIGSO', cuerpo: tablaPersonas + (roles().admin ? '<div class="cj2-pie-card">' + U.boton({ texto: 'Agregar persona', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-cj-persona-nueva' }) + '</div>' : '') }) +
         (roles().admin ? hoja({ titulo: 'Carga inicial de compromisos', cuerpo: '<p class="cj2-nota">Sube el archivo <b>compromisos_abiertos.json</b> del paquete y asigna el correo de cada persona (P01, P02…). Primero se simula: no se guarda nada hasta que confirmes. Cargarlo de nuevo no duplica.</p>' +
           U.boton({ texto: 'Cargar compromisos', icono: 'subir', variante: 'primario', sm: true, clase: 'js-cj-importar' }) }) : '') +
@@ -1227,6 +1247,70 @@
           U.boton({ texto: 'Cerrar ' + nombreMes(idMes(mesHoy(), -1)), icono: 'candado', variante: 'secundario', sm: true, clase: 'js-cj-cerrar-q', datos: { id: idMes(mesHoy(), -1) } }) }) : '');
       marco('Ajustes', '', '', cuerpo);
     });
+  }
+
+  // ---------------------------------------------------------------- poner fecha a lo que no tiene (21-12-2026)
+  function panelFechas(soloId) {
+    var d = U.drawer({ titulo: 'Ponerles fecha', cuerpo: U.esqueleto('tabla', 4) });
+    d.el.classList.add('sx2-drawer--ancho');
+    api('cmpMisCompromisos', {}).then(function (r) {
+      if (!r || !r.ok) { d.cuerpo(U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: (r && r.message) || '' })); return; }
+      var lista = (r.data.borradores || []).filter(function (c) { return !c.fecha_limite; });
+      if (!lista.length) { d.cuerpo('<p class="ct-vacio">No tienes tareas sin fecha.</p>'); return; }
+      var hoy = hoyIso();
+      var tope = new Date(hoy + 'T12:00:00'); tope.setDate(tope.getDate() + 60);
+      var max = tope.toISOString().slice(0, 10);
+      d.cuerpo('<div class="ct-agregar"><p class="cj2-nota">' + U.ico('info', 14) + ' <span>Elige para cuándo la entregas (hasta 60 días adelante). La pones <b>una vez</b>: después solo cambia pidiendo más plazo antes de que venza. Desde que tiene fecha, cuenta en tu %. Las que dejes vacías siguen sin fecha.</span></p>' +
+        '<ul class="ct-fechas">' + lista.map(function (c) {
+          return '<li><div><b>' + esc(c.texto) + '</b><span class="sx2-tenue">' + esc(c.codigo) + (c.origen_ref ? ' · ' + esc(c.origen_ref) : '') + (c.plazo_texto && !/por definir/i.test(c.plazo_texto) ? ' · se dijo «' + esc(c.plazo_texto) + '»' : '') + '</span></div>' +
+            '<input class="sx2-input js-cj-f-dia" type="date" min="' + hoy + '" max="' + max + '" data-id="' + esc(c.compromiso_id) + '"' + (soloId && soloId === c.compromiso_id ? ' autofocus' : '') + '></li>';
+        }).join('') + '</ul><div class="js-cj-f-error"></div><div class="cj2-pie-card">' + U.boton({ texto: 'Guardar fechas', icono: 'check', variante: 'primario', clase: 'js-cj-f-ok' }) + '</div></div>');
+      var el = soloId && d.el.querySelector('.js-cj-f-dia[data-id="' + soloId + '"]');
+      if (el) el.focus();
+      d.el.querySelector('.js-cj-f-ok').addEventListener('click', function () {
+        var fechas = Array.prototype.map.call(d.el.querySelectorAll('.js-cj-f-dia'), function (i) { return { compromiso_id: i.getAttribute('data-id'), fecha_limite: i.value }; }).filter(function (x) { return x.fecha_limite; });
+        var err = d.el.querySelector('.js-cj-f-error');
+        if (!fechas.length) { errorEn(err, 'Elige la fecha de al menos una tarea.'); return; }
+        this.disabled = true;
+        var btn = this;
+        api('cmpPonerFechas', { fechas: fechas }).then(function (x) {
+          if (!x || !x.ok) { btn.disabled = false; errorEn(err, (x && x.message) || 'No se pudo.'); return; }
+          aviso(plural(x.data.puestas.length, 'tarea con fecha', 'tareas con fecha') + ': desde hoy cuentan en tu %.');
+          d.cerrar(true);
+          recargarTodo();
+        });
+      });
+    });
+  }
+  function reinicioHtml() {
+    var yo = roles().email;
+    var gente = personas().filter(function (p) { return p.email !== yo && p.tiene_cuenta; });
+    var fin = (function () { var p = mesHoy().split('-'); var d = new Date(Date.UTC(Number(p[0]), Number(p[1]), 0)); return d.toISOString().slice(0, 10); })();
+    return '<p class="cj2-nota">' + U.ico('info', 14) + ' <span>Las tareas del mes que se marcaron cumplidas <b>sin prueba</b> (sin enlace, foto ni archivo) vuelven a 0 en «Falta la prueba». Si la persona sube la prueba dentro del plazo, recupera el día en que la había cerrado y su resultado: no se mueve ninguna fecha. A cada una le llega un correo. Primero se muestra la lista; no se cambia nada hasta que confirmes.</span></p>' +
+      '<div class="ct-rein">' + gente.map(function (p) { return '<label class="ct-rein__p"><input type="checkbox" class="js-cj-rein-p" value="' + esc(p.email) + '"> ' + esc(p.nombre) + '</label>'; }).join('') + '</div>' +
+      '<div class="cj2-form-fila">' + U.campo('Mes', '<input class="sx2-input" value="' + esc(nombreMes(mesHoy())) + '" disabled>') +
+      U.campo('Plazo para subir la prueba', '<input class="sx2-input js-cj-rein-hasta" type="date" min="' + hoyIso() + '" max="' + fin + '" value="' + fin + '">', 'Hasta el último día del mes: el día 1 el mes se congela.') + '</div>' +
+      '<div class="js-cj-rein-res"></div><div class="cj2-pie-card">' + U.boton({ texto: 'Ver qué tareas', icono: 'buscar', variante: 'secundario', sm: true, clase: 'js-cj-rein-ver' }) + '</div>';
+  }
+  function reinicio(confirmar) {
+    var caja = document.querySelector('.js-cj-rein-res');
+    var gente = Array.prototype.map.call(document.querySelectorAll('.js-cj-rein-p:checked'), function (i) { return i.value; });
+    var hasta = (document.querySelector('.js-cj-rein-hasta') || {}).value;
+    if (!gente.length) { errorEn(caja, 'Marca al menos una persona.'); return; }
+    api('cmpReiniciarSinPrueba', { personas: gente, periodo_id: mesHoy(), hasta: hasta, simular: !confirmar }).then(function (r) {
+      if (!r || !r.ok) { errorEn(caja, (r && r.message) || 'No se pudo.'); return; }
+      var x = r.data;
+      if (!x.simulado) { aviso(plural(x.total, 'tarea quedó', 'tareas quedaron') + ' en «Falta la prueba» hasta el ' + fechaLarga(x.hasta) + '. Se avisó por correo.'); recargarTodo(); return; }
+      caja.innerHTML = '<p class="cj2-nota"><span><b>' + plural(x.total, 'tarea vuelve', 'tareas vuelven') + ' a 0:</b> ' + x.personas.map(function (p) { return esc(p.nombre) + ' ' + p.tareas; }).join(' · ') + '</span></p>' +
+        (x.total ? '<ul class="ct-lista">' + x.tareas.map(function (t) {
+          return '<li><b>' + esc(t.codigo) + '</b> ' + esc(t.texto) + ' <span class="sx2-tenue">· ' + esc(t.responsables.join(' y ')) + ' · cerrada ' + esc(fecha(t.cierre)) + ' · «' + esc(t.evidencia || 'sin texto') + '»</span></li>';
+        }).join('') + '</ul><div class="cj2-pie-card">' + U.boton({ texto: 'Reiniciar ' + plural(x.total, 'tarea', 'tareas'), icono: 'alerta', variante: 'primario', sm: true, clase: 'js-cj-rein-ok' }) + '</div>' : '<p class="ct-vacio">No hay cumplidas sin prueba de esas personas en el mes.</p>');
+    });
+  }
+  function plazoAvisoHtml() {
+    return '<p class="cj2-nota">' + U.ico('info', 14) + ' Fecha que ven todos en la franja «Ponles fecha antes del…» y en el correo mensual de tareas sin fecha. Las que sigan sin fecha más de 14 días salen en la agenda de la reunión semanal.</p>' +
+      '<div class="cj2-form-fila">' + U.campo('Ponerles fecha antes del', '<input class="sx2-input js-cj-aviso-hasta" type="date" value="' + esc(ini_.aviso_fechas_hasta || '') + '">') + '</div>' +
+      '<div class="cj2-pie-card">' + U.boton({ texto: 'Guardar', icono: 'check', variante: 'secundario', sm: true, clase: 'js-cj-aviso-ok' }) + '</div>';
   }
 
   // ---------------------------------------------------------------- Ficha del compromiso (drawer)
@@ -1240,14 +1324,15 @@
       var c = r.data, p = c.puede || {};
       var abierto = c.estado === 'pendiente' || c.estado === 'en_curso' || c.estado === 'vencido';
       var cerrado = c.estado === 'cumplido_a_tiempo' || c.estado === 'cumplido_con_atraso';
+      var soloPrueba = !!(c.falta_prueba && c.falta_prueba.vigente && abierto);
       var acc = [];
       fichaActual_ = c;
-      if (abierto && p.cerrar) acc.push(U.boton({ texto: 'Marcar cumplida', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id, gestion: p.corregir ? '1' : '' } }));
+      if (abierto && p.cerrar) acc.push(U.boton({ texto: soloPrueba ? 'Subir la prueba' : 'Marcar cumplida', icono: 'check', variante: 'primario', sm: true, clase: 'js-cj-cerrar', datos: { id: c.compromiso_id, gestion: p.corregir ? '1' : '', prueba: soloPrueba ? '1' : '' } }));
       if (p.corregir && c.estado !== 'anulado') acc.push(U.boton({ texto: 'Cambiar fecha', icono: 'calendario', variante: 'secundario', sm: true, clase: 'js-cj-cfecha' }));
       if (p.corregir && c.estado === 'anulado') acc.push(U.boton({ texto: 'Reabrir', icono: 'derivar', variante: 'secundario', sm: true, clase: 'js-cj-reabrir' }));
       if (abierto && p.avanzar) acc.push(U.boton({ texto: 'Registrar avance', variante: 'secundario', sm: true, clase: 'js-cj-avance', datos: { id: c.compromiso_id } }));
-      if ((abierto || c.estado === 'borrador') && c.estado !== 'vencido' && p.cerrar) acc.push(U.boton({ texto: 'Derivar', variante: 'secundario', sm: true, clase: 'js-cj-derivar', datos: { id: c.compromiso_id } }));
-      if (abierto && p.reprogramar && !c.reprogramacion_pendiente) acc.push(U.boton({ texto: 'Pedir más plazo', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } }));
+      if ((abierto || c.estado === 'borrador') && c.estado !== 'vencido' && !soloPrueba && p.cerrar) acc.push(U.boton({ texto: 'Derivar', variante: 'secundario', sm: true, clase: 'js-cj-derivar', datos: { id: c.compromiso_id } }));
+      if (abierto && c.estado !== 'vencido' && !soloPrueba && p.reprogramar && !c.reprogramacion_pendiente) acc.push(U.boton({ texto: 'Pedir más plazo', variante: 'secundario', sm: true, clase: 'js-cj-reprog', datos: { id: c.compromiso_id } }));
       if (abierto && p.bloquear) acc.push(U.boton({ texto: 'Bloqueado por…', icono: 'candado', variante: 'secundario', sm: true, clase: 'js-cj-bloq', datos: { id: c.compromiso_id } }));
       if (p.editar && c.estado !== 'anulado') acc.push(U.boton({ texto: 'Editar', icono: 'editar', variante: 'fantasma', sm: true, clase: 'js-cj-editar', datos: { id: c.compromiso_id } }));
       if (cerrado && p.aprobar) acc.push(U.boton({ texto: 'Reabrir (objetar la evidencia)', variante: 'fantasma', sm: true, clase: 'js-cj-objetar', datos: { id: c.compromiso_id } }));
@@ -1290,6 +1375,11 @@
       drawer_.cuerpo('<div class="cj2-ficha">' +
         '<div class="cj2-ficha__estado">' + estadoBadge(c.estado) + (c.periodo ? '<span class="sx2-tenue">Cuenta en ' + esc(nombreMes(c.periodo)) + '</span>' : '') + '</div>' +
         (c.motivo_estado ? '<p class="cj2-nota">' + U.ico('info', 14) + ' ' + esc(c.motivo_estado) + '</p>' : '') +
+        (c.falta_prueba && abierto ? '<div class="ct-franja ct-franja--mal">' + U.ico('alerta', 16) + '<div>' + (c.falta_prueba.vigente
+          ? '<b>Falta la prueba.</b> Se había marcado cumplida el ' + esc(fechaLarga(c.falta_prueba.cierre_previo)) + ' sin enlace, foto ni archivo. Si subes la prueba hasta el <b>' + esc(fechaLarga(c.falta_prueba.hasta)) + '</b>, recupera ese día (y su resultado).'
+          : '<b>El plazo para la prueba pasó</b> (' + esc(fechaLarga(c.falta_prueba.hasta)) + '): si la marcas cumplida ahora, cuenta desde hoy.') + '</div></div>' : '') +
+        (c.sin_prueba ? '<p class="cj2-nota">' + U.ico('info', 14) + ' <span>Cumplida <b>sin prueba</b> (sin enlace, foto ni archivo). La gestión puede objetarla.</span></p>' : '') +
+        (c.estado === 'vencido' && p.reprogramar && !c.falta_prueba ? '<p class="cj2-nota">' + U.ico('info', 14) + ' Ya venció: el más plazo se pide antes de la fecha. Márcala cumplida con su prueba (cuenta con atraso).</p>' : '') +
         '<h3 class="cj2-ficha__texto">' + esc(c.texto) + '</h3>' + (c.detalle ? '<p class="cj2-ficha__detalle">' + esc(c.detalle) + '</p>' : '') +
         '<dl class="cj2-dl"><dt>Responsable' + (c.responsables.length > 1 ? 's' : '') + '</dt><dd>' + resp + '</dd>' +
         (c.apoyos.length ? '<dt>Apoyo</dt><dd>' + c.apoyos.map(function (a) { return esc(a.nombre); }).join(', ') + ' <span class="sx2-tenue">(no se mide)</span></dd>' : '') +
@@ -1473,7 +1563,7 @@
         (gestion ? '<p class="cj2-nota">' + U.ico('info', 14) + ' La registras tú por la responsable: queda en la bitácora con tu nombre. Si ya la hizo antes, pon el día real (cuenta a tiempo o con atraso según ese día).</p>' +
             U.campo('Día en que se hizo', '<input class="sx2-input js-cj-ev-dia" type="date" max="' + hoyIso() + '" value="' + hoyIso() + '">') +
             U.campo('Motivo', '<textarea class="sx2-input js-cj-ev-txt" rows="2" placeholder="«La entregó por correo el 15; lo vi en la reunión»"></textarea>') :
-          '<p class="cj2-nota">' + U.ico('info', 14) + ' Cuenta qué hiciste y deja la prueba: una foto, el archivo o el enlace. La fecha la pone SIGSO: hoy. Si no sirve, la gestión la objeta y la tarea se reabre.</p>' +
+          '<p class="cj2-nota">' + U.ico('info', 14) + (o.prueba ? ' <span>Ya la habías marcado cumplida: ahora deja la <b>prueba</b> (una foto, el archivo o el enlace). Recupera el día en que la cerraste y su resultado.</span></p>' : ' Cuenta qué hiciste y deja la prueba: una foto, el archivo o el enlace. La fecha la pone SIGSO: hoy. Si no sirve, la gestión la objeta y la tarea se reabre.</p>') +
             U.campo('¿Qué hiciste?', '<textarea class="sx2-input js-cj-ev-txt" rows="3" placeholder="«Revisé la asistencia de las 3 obras: sin ausencias»"></textarea>')) +
         '<div class="js-cj-ev-prueba"></div><div class="js-cj-ev-error"></div></div>',
       pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Cancelar', clase: 'js-sx2-drawer-cerrar' }) + U.boton({ texto: 'Marcar cumplida', icono: 'check', variante: 'primario', clase: 'js-cj-ev-ok' })
@@ -1511,8 +1601,8 @@
     });
     return d;
   }
-  function formCerrar(id, gestion) {
-    formEvidencia({ id: id, gestion: gestion, titulo: gestion ? 'Marcar cumplida (registro de la gestión)' : 'Marcar cumplida' });
+  function formCerrar(id, gestion, prueba) {
+    formEvidencia({ id: id, gestion: gestion, prueba: !!prueba && !gestion, titulo: gestion ? 'Marcar cumplida (registro de la gestión)' : prueba ? 'Subir la prueba' : 'Marcar cumplida' });
   }
 
   // ---------------------------------------------------------------- control de la gestión (20-12-2026)
@@ -1687,7 +1777,19 @@
     if ((b = ev.target.closest('.js-cj-traer'))) { traerMinuta(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-minuta'))) { if (window.SigsoReuniones) SigsoReuniones.abrirMinuta(b.getAttribute('data-id')); return; }
     if ((b = ev.target.closest('.js-cj-reu'))) { var g = reuniones_[Number(b.getAttribute('data-i'))]; if (g) abiertas_[g.nombre] = !abiertas_[g.nombre]; pintar(); return; }
-    if ((b = ev.target.closest('.js-cj-cerrar'))) { ev.stopPropagation(); formCerrar(b.getAttribute('data-id'), b.getAttribute('data-gestion') === '1'); return; }
+    if ((b = ev.target.closest('.js-cj-fechas'))) { ev.stopPropagation(); panelFechas(b.getAttribute('data-id') || ''); return; }
+    if (ev.target.closest('.js-cj-rein-ver')) { reinicio(false); return; }
+    if ((b = ev.target.closest('.js-cj-rein-ok'))) { b.disabled = true; reinicio(true); return; }
+    if ((b = ev.target.closest('.js-cj-aviso-ok'))) {
+      b.disabled = true;
+      api('cmpGuardarAjustes', { aviso_fechas_hasta: (document.querySelector('.js-cj-aviso-hasta') || {}).value || '' }).then(function (r) {
+        b.disabled = false;
+        if (!r || !r.ok) { respuestaError(r); return; }
+        aviso('Plazo guardado.'); recargarTodo();
+      });
+      return;
+    }
+    if ((b = ev.target.closest('.js-cj-cerrar'))) { ev.stopPropagation(); formCerrar(b.getAttribute('data-id'), b.getAttribute('data-gestion') === '1', b.getAttribute('data-prueba') === '1'); return; }
     if (ev.target.closest('.js-cj-cfecha')) { if (fichaActual_) formCambiarFecha(fichaActual_); return; }
     if (ev.target.closest('.js-cj-reabrir')) { if (fichaActual_) reabrir(fichaActual_); return; }
     if ((b = ev.target.closest('.js-cj-vincular'))) { panelVincular(b.getAttribute('data-email')); return; }
