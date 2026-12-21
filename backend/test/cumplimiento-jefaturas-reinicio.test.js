@@ -199,3 +199,21 @@ test('R06 · correos: sin fecha una vez al mes y resumen de pruebas los viernes'
   assert.match(viernes[0].cuerpo, /\[enlace\]/);
   C._fijarReloj(null);
 });
+
+test('R07 · el reinicio puede dejar fuera tareas puntuales de la lista', () => {
+  const db = crearDb();
+  const repo = require('../db/sqliteRepo');
+  const a = C.crearCompromiso(db, { texto: 'Evaluar la herramienta de redes', responsables: [HER], fecha_limite: '2026-12-10' }, ctx(ADMIN));
+  const b = C.crearCompromiso(db, { texto: 'Contactar al proveedor de material', responsables: [HER], fecha_limite: '2026-12-11' }, ctx(ADMIN));
+  [a, b].forEach((c, i) => {
+    agregarFila_(db, 'CMP_EVIDENCIAS', { evidencia_id: 'EX' + i, compromiso_id: c.compromiso_id, tipo: 'comentario', contenido: 'Hecho', es_cierre: true, subido_por: HER, subido_en: '2026-12-09T15:00:00Z' });
+    repo.actualizarFilaPorId_(db, 'CMP_COMPROMISOS', 'compromiso_id', c.compromiso_id, { fecha_cierre_real: '2026-12-09T15:00:00Z', cerrado_por: HER });
+  });
+  relojEn('2026-12-21T10:00:00');
+  let r;
+  capturarCorreos(() => { r = C.reiniciarSinPrueba(db, { personas: [HER], periodo_id: '2026-12', hasta: '2026-12-31', excluir: [a.compromiso_id] }, ctx(ADMIN)); });
+  assert.deepEqual(r.tareas.map((t) => t.codigo), [b.codigo]);
+  assert.equal(C.getCompromiso(db, { compromiso_id: a.compromiso_id }, ctx(ADMIN)).estado, 'cumplido_a_tiempo', 'la excluida no se toca');
+  assert.ok(C.getCompromiso(db, { compromiso_id: b.compromiso_id }, ctx(ADMIN)).falta_prueba);
+  C._fijarReloj(null);
+});
