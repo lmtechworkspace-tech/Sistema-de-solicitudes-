@@ -2392,8 +2392,11 @@ function reiniciarSinPrueba(db, data, ctx) {
   if (malas.length) return errorValidacion('personas', 'No están en el módulo: ' + malas.join(', ') + '.');
   if (personas.some((e) => esMio_(r, e))) return errorForbidden('Tus propias tareas las reinicia otra persona de la gestión.');
   const evidencias = leer_(db, 'CMP_EVIDENCIAS');
+  // 2026-12-21: la gestión puede dejar fuera tareas puntuales de la lista (p. ej. una compartida con el Director).
+  const excluir = arreglo_(data.excluir).map(String);
   const candidatas = [];
   d.filas.forEach((f) => {
+    if (excluir.indexOf(f.compromiso_id) !== -1 || excluir.indexOf(f.codigo) !== -1) return;
     const c = d.motor.find((x) => x.id === f.compromiso_id);
     if (!c || !c.responsables_principales.some((e) => personas.indexOf(e) !== -1)) return;
     if (esResponsable_(r, c)) return;

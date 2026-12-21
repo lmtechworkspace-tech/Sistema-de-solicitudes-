@@ -1297,14 +1297,15 @@
     var gente = Array.prototype.map.call(document.querySelectorAll('.js-cj-rein-p:checked'), function (i) { return i.value; });
     var hasta = (document.querySelector('.js-cj-rein-hasta') || {}).value;
     if (!gente.length) { errorEn(caja, 'Marca al menos una persona.'); return; }
-    api('cmpReiniciarSinPrueba', { personas: gente, periodo_id: mesHoy(), hasta: hasta, simular: !confirmar }).then(function (r) {
+    var excluir = confirmar ? Array.prototype.filter.call(document.querySelectorAll('.js-cj-rein-t'), function (i) { return !i.checked; }).map(function (i) { return i.value; }) : [];
+    api('cmpReiniciarSinPrueba', { personas: gente, periodo_id: mesHoy(), hasta: hasta, simular: !confirmar, excluir: excluir }).then(function (r) {
       if (!r || !r.ok) { errorEn(caja, (r && r.message) || 'No se pudo.'); return; }
       var x = r.data;
       if (!x.simulado) { aviso(plural(x.total, 'tarea quedó', 'tareas quedaron') + ' en «Falta la prueba» hasta el ' + fechaLarga(x.hasta) + '. Se avisó por correo.'); recargarTodo(); return; }
       caja.innerHTML = '<p class="cj2-nota"><span><b>' + plural(x.total, 'tarea vuelve', 'tareas vuelven') + ' a 0:</b> ' + x.personas.map(function (p) { return esc(p.nombre) + ' ' + p.tareas; }).join(' · ') + '</span></p>' +
         (x.total ? '<ul class="ct-lista">' + x.tareas.map(function (t) {
-          return '<li><b>' + esc(t.codigo) + '</b> ' + esc(t.texto) + ' <span class="sx2-tenue">· ' + esc(t.responsables.join(' y ')) + ' · cerrada ' + esc(fecha(t.cierre)) + ' · «' + esc(t.evidencia || 'sin texto') + '»</span></li>';
-        }).join('') + '</ul><div class="cj2-pie-card">' + U.boton({ texto: 'Reiniciar ' + plural(x.total, 'tarea', 'tareas'), icono: 'alerta', variante: 'primario', sm: true, clase: 'js-cj-rein-ok' }) + '</div>' : '<p class="ct-vacio">No hay cumplidas sin prueba de esas personas en el mes.</p>');
+          return '<li><label class="ct-rein__t"><input type="checkbox" class="js-cj-rein-t" value="' + esc(t.compromiso_id) + '" checked> <span><b>' + esc(t.codigo) + '</b> ' + esc(t.texto) + ' <span class="sx2-tenue">· ' + esc(t.responsables.join(' y ')) + ' · cerrada ' + esc(fecha(t.cierre)) + ' · «' + esc(t.evidencia || 'sin texto') + '»</span></span></label></li>';
+        }).join('') + '</ul><p class="sx2-tenue">Desmarca las que no quieras reiniciar.</p><div class="cj2-pie-card">' + U.boton({ texto: 'Reiniciar ' + plural(x.total, 'tarea', 'tareas'), icono: 'alerta', variante: 'primario', sm: true, clase: 'js-cj-rein-ok' }) + '</div>' : '<p class="ct-vacio">No hay cumplidas sin prueba de esas personas en el mes.</p>');
     });
   }
   function plazoAvisoHtml() {
@@ -1779,6 +1780,11 @@
     if ((b = ev.target.closest('.js-cj-reu'))) { var g = reuniones_[Number(b.getAttribute('data-i'))]; if (g) abiertas_[g.nombre] = !abiertas_[g.nombre]; pintar(); return; }
     if ((b = ev.target.closest('.js-cj-fechas'))) { ev.stopPropagation(); panelFechas(b.getAttribute('data-id') || ''); return; }
     if (ev.target.closest('.js-cj-rein-ver')) { reinicio(false); return; }
+    if (ev.target.closest('.js-cj-rein-t')) {
+      var n = document.querySelectorAll('.js-cj-rein-t:checked').length, bo = document.querySelector('.js-cj-rein-ok');
+      if (bo) { bo.disabled = !n; bo.lastChild.textContent = n ? 'Reiniciar ' + plural(n, 'tarea', 'tareas') : 'Marca al menos una'; }
+      return;
+    }
     if ((b = ev.target.closest('.js-cj-rein-ok'))) { b.disabled = true; reinicio(true); return; }
     if ((b = ev.target.closest('.js-cj-aviso-ok'))) {
       b.disabled = true;

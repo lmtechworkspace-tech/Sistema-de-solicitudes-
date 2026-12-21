@@ -454,3 +454,5 @@ button.ct-chip:hover { filter: brightness(.96); }
 @media (max-width: 700px) { .ct-franja { flex-wrap: wrap; } .ct-fechas li { grid-template-columns: minmax(0, 1fr); } }
 .ct-rein-caja { padding: 4px 18px 18px; }
 .ct-rein-caja .cj2-nota { margin-left: 0; margin-right: 0; }
+.ct-rein__t { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.ct-rein__t input { margin-top: 3px; flex: none; }
