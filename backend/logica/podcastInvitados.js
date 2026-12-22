@@ -19,6 +19,12 @@
  *  - Todo llega a Podcast › Invitados: Por revisar → Aprobar (crea o completa el
  *    capítulo), Dejar en espera o Descartar. Nada se publica sin esa revisión.
  *
+ *  - Dos formas de responder (2026-12-22, acordado con el Director): el formulario completo
+ *    o solo un AUDIO de presentación (1 a 2 minutos, máximo 5) con nombre y contacto. El audio
+ *    es interno, no trae autorización de imagen: el formulario completo se pide después, con el
+ *    mismo enlace, que sigue abierto aunque ya se haya aprobado.
+ *  - Queda registro de quién abre el enlace, cuántas veces y si empezó a responder.
+ *
  * Seguridad (formulario sin cuenta, como el de quejas): tope por IP y por
  * enlace, campo trampa, solo imágenes JPG/PNG reconocidas por sus bytes (no por
  * la extensión), con tope de tamaño; las imágenes se guardan en el almacén (R2)
@@ -40,10 +46,12 @@ const REDES = [
   { red: 'TikTok', usuario: '@vidadecontratistas', url: 'https://www.tiktok.com/@vidadecontratistas' }
 ];
 const RUBROS = ['Obra gruesa', 'Terminaciones', 'Instalaciones (eléctricas, sanitarias, gas)', 'Bodega y logística', 'Prevención de riesgos', 'Inspección técnica (ITO)',
-  'Topografía y trazado', 'Maquinaria', 'Contratista / subcontratista', 'Proveedor o arriendo', 'Formación y educación', 'Otro'];
+  'Topografía y trazado', 'Maquinaria', 'Contratista / subcontratista', 'Proveedor o arriendo', 'Servicios profesionales y tecnología', 'Formación y educación', 'Otro'];
 const ESTADOS = { ENVIADA: 'Invitación enviada', RECIBIDA: 'Por revisar', APROBADA: 'Aprobada', EN_ESPERA: 'En espera', DESCARTADA: 'Descartada' };
 const TOPE_FOTO = 10 * 1024 * 1024;
 const TOPE_LOGO = 5 * 1024 * 1024;
+const TOPE_AUDIO = 20 * 1024 * 1024;
+const AUDIO_MAX_SEG = 300;
 const FOTO_MINIMA = 1000; // lado mayor en px para que sirva en la portada (1280×720)
 
 function leer_(db, t) { try { return leerFilas_(db, t, COLUMNAS[t]); } catch (e) { return []; } }
@@ -110,6 +118,54 @@ function leerImagen_(x, tope, que) {
   if (bytes.length > tope) return { error: errorValidacion_(que, 'La imagen pesa más de ' + Math.round(tope / 1048576) + ' MB.') };
   return { bytes, mime, dims: dimensiones_(bytes), nombre: t_(x.nombre, 120).replace(/[^\w.\- ]/g, '_') || (que + (mime === 'image/png' ? '.png' : '.jpg')) };
 }
+// El audio de presentación: se reconoce por sus bytes. Las grabaciones del navegador llegan en
+// un contenedor de video (WebM/MP4) sin imagen: se guardan como audio.
+function leerAudio_(x) {
+  if (!x || !x.contenido_base64) return { vacia: true };
+  let bytes;
+  try { bytes = Buffer.from(String(x.contenido_base64), 'base64'); } catch (e) { bytes = null; }
+  if (!bytes || !bytes.length) return { error: errorValidacion_('audio', 'No se pudo leer el audio. Prueba con otro.') };
+  const tipo = require('./podcastTestimonios').tipoMedia_(bytes);
+  const mime = { 'video/webm': 'audio/webm', 'video/mp4': 'audio/mp4' }[tipo] || tipo;
+  if (!/^audio\//.test(mime)) return { error: errorValidacion_('audio', 'El audio debe ser M4A, MP3, OGG, WAV o WebM.') };
+  if (bytes.length > TOPE_AUDIO) return { error: errorValidacion_('audio', 'El audio pesa más de ' + Math.round(TOPE_AUDIO / 1048576) + ' MB. Graba uno más corto.') };
+  const ext = { 'audio/webm': '.webm', 'audio/mp4': '.m4a', 'audio/ogg': '.ogg', 'audio/wav': '.wav', 'audio/mpeg': '.mp3' }[mime];
+  return { bytes, mime, nombre: 'presentacion' + ext };
+}
+
+// --- uso del enlace: veces abierto y si empezó a responder ----------------------------------
+// El enlace personal lo guarda en su fila; el general, sumado en PODCAST_CONFIG. Una misma
+// conexión cuenta una vez cada 30 minutos, y «Ver como el invitado» del equipo no cuenta.
+function usoAbierta_(db) {
+  const f = leer_(db, 'PODCAST_CONFIG').find((x) => x.clave === 'uso_enlace_abierto');
+  const u = f ? json_(f.valor, {}) : {};
+  return { visitas: Number(u.visitas) || 0, iniciados: Number(u.iniciados) || 0 };
+}
+function sumarUsoAbierta_(db, campo) {
+  const u = usoAbierta_(db);
+  u[campo] += 1;
+  const fila = { valor: JSON.stringify(u), actualizado_por: 'formulario', actualizado_en: ahora_() };
+  if (leer_(db, 'PODCAST_CONFIG').some((x) => x.clave === 'uso_enlace_abierto')) actualizarFilaPorId_(db, 'PODCAST_CONFIG', 'clave', 'uso_enlace_abierto', fila);
+  else agregarFila_(db, 'PODCAST_CONFIG', Object.assign({ clave: 'uso_enlace_abierto' }, fila));
+}
+function registrarVisita_(db, p, meta) {
+  const ip = String((meta && meta.ip) || 'sin-ip');
+  if (topeSuperado_('v:' + (p ? p.postulacion_id : 'abierta') + ':' + ip, 1, 1800000)) return;
+  if (!p) return sumarUsoAbierta_(db, 'visitas');
+  actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id,
+    { visitas: (Number(p.visitas) || 0) + 1, primera_visita_en: p.primera_visita_en || ahora_(), ultima_visita_en: ahora_() });
+}
+// PÚBLICO: la persona empezó a escribir o a grabar. No recibe ni devuelve datos.
+function registrarInicio(db, data, meta) {
+  const d = data || {};
+  const p = d.token ? porToken_(db, d.token) : null;
+  if (d.token ? !p || p.estado === 'DESCARTADA' : !abierta_(db)) return { ok: true };
+  if (p) {
+    if (!p.iniciado_en) actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, { iniciado_en: ahora_() });
+  } else if (!topeSuperado_('i:' + String((meta && meta.ip) || 'sin-ip'), 1, 1800000)) sumarUsoAbierta_(db, 'iniciados');
+  return { ok: true };
+}
+
 async function guardarImagen_(db, postulacionId, img) {
   const archivoId = crypto.randomUUID();
   const solicitudId = 'podcast-' + postulacionId;
@@ -125,30 +181,36 @@ async function guardarImagen_(db, postulacionId, img) {
 }
 
 // --- PÚBLICO: lo que muestra la página del formulario ----------------------------------------
-function formularioPublico(db, data) {
+function formularioPublico(db, data, meta) {
   const d = data || {};
   const caps = leer_(db, 'PODCAST_CAPITULOS').filter((c) => activa_(c) && c.youtube_id && c.fecha_publicacion)
     .sort((a, b) => (Number(b.numero) || 0) - (Number(a.numero) || 0))
     .map((c) => ({ numero: Number(c.numero) || 0, titulo: c.titulo || '', invitado: c.invitado || '', cargo: c.cargo || '', youtube_id: c.youtube_id }));
-  const base = { redes: REDES, rubros: RUBROS, capitulos: caps, abierta: abierta_(db), foto_minima: FOTO_MINIMA };
+  const base = { redes: REDES, rubros: RUBROS, capitulos: caps, abierta: abierta_(db), foto_minima: FOTO_MINIMA, audio_max_seg: AUDIO_MAX_SEG, audio_max_mb: Math.round(TOPE_AUDIO / 1048576) };
+  if (!d.token && base.abierta && !d.vista_equipo) registrarVisita_(db, null, meta);
   if (!d.token) return Object.assign(base, { invitacion: null });
   const p = porToken_(db, d.token);
   if (!p || p.estado === 'DESCARTADA') return Object.assign(base, { invalida: true, invitacion: null });
-  const cerrada = p.estado === 'APROBADA' || p.estado === 'EN_ESPERA';
+  if (!d.vista_equipo) registrarVisita_(db, p, meta);
+  const cerrada = cerrada_(p);
+  const soloAudio = p.modo === 'audio';
   return Object.assign(base, {
     invitacion: {
-      nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada,
+      nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada, solo_audio: soloAudio,
       // El teléfono que anotó el equipo al invitar es el suyo: se le muestra para que lo confirme.
-      telefono: p.enviado_en ? '' : p.telefono || '',
+      telefono: p.enviado_en && !soloAudio ? '' : p.telefono || '', correo: soloAudio ? p.correo || '' : '',
       // Si ya lo envió y aún no se revisa, puede corregirlo: se le devuelve lo suyo (nunca las imágenes).
-      datos: p.enviado_en && !cerrada ? {
+      datos: p.enviado_en && !cerrada && !soloAudio ? {
         rubro: p.rubro, comuna: p.comuna, telefono: p.telefono, correo: p.correo, anios: p.anios, trayectoria: p.trayectoria, temas: p.temas,
-        anecdota: p.anecdota, no_tocar: p.no_tocar, disponibilidad: p.disponibilidad, redes: json_(p.redes, {}), referidos: p.referidos, como_supo: p.como_supo,
+        anecdota: p.anecdota, no_tocar: p.no_tocar, disponibilidad: p.disponibilidad, redes: json_(p.redes, {}), referidos: p.referidos, como_supo: p.como_supo, pregunta_siguiente: p.pregunta_siguiente || '',
         tiene_foto: !!p.foto_id, tiene_logo: !!p.logo_id
       } : null
     }
   });
 }
+
+// Quien solo mandó su audio puede completar después el formulario, incluso ya aprobado.
+function cerrada_(p) { return p.estado === 'EN_ESPERA' || (p.estado === 'APROBADA' && p.modo !== 'audio'); }
 
 // --- PÚBLICO: enviar el formulario -------------------------------------------------------------
 async function enviarFormulario(db, data, meta) {
@@ -160,7 +222,7 @@ async function enviarFormulario(db, data, meta) {
   if (d.token) {
     p = porToken_(db, d.token);
     if (!p || p.estado === 'DESCARTADA') return errorValidacion_('token', 'Este enlace ya no es válido. Pide uno nuevo al equipo del podcast.');
-    if (p.estado === 'APROBADA' || p.estado === 'EN_ESPERA') return errorValidacion_('token', 'Ya revisamos tu formulario. Si quieres cambiar algo, escríbele al equipo del podcast.');
+    if (cerrada_(p)) return errorValidacion_('token', 'Ya revisamos tu formulario. Si quieres cambiar algo, escríbele al equipo del podcast.');
     if (topeSuperado_('t:' + p.postulacion_id, 10, 3600000)) return errorValidacion_('token', 'Demasiados envíos seguidos. Espera unos minutos.');
   } else {
     if (!abierta_(db)) return errorValidacion_('token', 'Por ahora las invitaciones al podcast son personales.');
@@ -169,6 +231,7 @@ async function enviarFormulario(db, data, meta) {
   // Si deja el teléfono en blanco, se conserva el que anotó el equipo al invitar.
   const nombre = t_(d.nombre, 120), cargo = t_(d.cargo, 120), telefono = t_(d.telefono, 40) || (p && p.telefono) || '', correo = norm_(d.correo).slice(0, 160);
   if (!nombre) return errorValidacion_('nombre', 'Escribe tu nombre.');
+  if (d.modo === 'audio') return enviarAudio_(db, p, { nombre, cargo: cargo || (p && p.cargo) || '', empresa: t_(d.empresa, 160) || (p && p.empresa) || '', telefono, correo: correo || (p && p.correo) || '' }, d, ip);
   if (!cargo) return errorValidacion_('cargo', 'Cuéntanos tu cargo u oficio.');
   if (!telefono && !correo) return errorValidacion_('telefono', 'Déjanos un teléfono o un correo para coordinar.');
   if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return errorValidacion_('correo', 'Revisa el correo.');
@@ -190,7 +253,9 @@ async function enviarFormulario(db, data, meta) {
     nombre, cargo, empresa: t_(d.empresa, 160), rubro, comuna: t_(d.comuna, 80), telefono, correo, anios: t_(d.anios, 20),
     trayectoria: t_(d.trayectoria, 2000), temas, anecdota: t_(d.anecdota, 2000), no_tocar: t_(d.no_tocar, 1000), disponibilidad: t_(d.disponibilidad, 600),
     redes: JSON.stringify(redes), referidos: t_(d.referidos, 1500), como_supo: t_(d.como_supo, 200),
-    autoriza_en: ahora_(), estado: 'RECIBIDA', enviado_en: ahora_(), ip: ip.slice(0, 60), actualizado_en: ahora_()
+    pregunta_siguiente: t_(d.pregunta_siguiente, 400), modo: 'completo',
+    // Aprobado con su audio: al completar los datos sigue aprobado.
+    autoriza_en: ahora_(), estado: p && p.estado === 'APROBADA' ? 'APROBADA' : 'RECIBIDA', enviado_en: ahora_(), ip: ip.slice(0, 60), actualizado_en: ahora_()
   };
   // Postulación abierta: la fila se crea al final, cuando las imágenes ya se guardaron.
   const nueva = !p;
@@ -208,7 +273,38 @@ async function enviarFormulario(db, data, meta) {
   campos.envios = (Number(p.envios) || 0) + 1;
   if (nueva) agregarFila_(db, 'PODCAST_POSTULACIONES', Object.assign({}, p, campos));
   else actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, campos);
+  if (campos.estado === 'APROBADA' && p.capitulo_id) {
+    // Lo que el capítulo no tenía, con lo que recién completó.
+    const cap = leer_(db, 'PODCAST_CAPITULOS').find((c) => c.capitulo_id === p.capitulo_id && activa_(c));
+    const comp = {};
+    if (cap && !cap.cargo) comp.cargo = campos.cargo;
+    if (cap && !cap.empresa && campos.empresa) comp.empresa = campos.empresa;
+    if (Object.keys(comp).length) actualizarFilaPorId_(db, 'PODCAST_CAPITULOS', 'capitulo_id', cap.capitulo_id, Object.assign(comp, { actualizado_en: ahora_() }));
+  }
   return { recibido: true, nombre };
+}
+
+// Solo el audio de presentación. Sin autorización de imagen ni foto: eso va en el formulario completo.
+async function enviarAudio_(db, p, quien, d, ip) {
+  if (!quien.telefono && !quien.correo) return errorValidacion_('telefono', 'Déjanos un teléfono o un correo para contactarte.');
+  if (quien.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(quien.correo)) return errorValidacion_('correo', 'Revisa el correo.');
+  if (p && p.estado === 'APROBADA') return errorValidacion_('audio', 'Ya escuchamos tu audio. Ahora completa el formulario.');
+  if (p && p.enviado_en && p.modo !== 'audio') return errorValidacion_('audio', 'Ya nos llegó tu formulario completo: no hace falta el audio.');
+  const audio = leerAudio_(d.audio);
+  if (audio.error) return audio.error;
+  if (audio.vacia) return errorValidacion_('audio', 'Graba o elige tu audio.');
+  const nueva = !p;
+  // Con token propio también en la postulación abierta: es el enlace para pedirle después el formulario.
+  if (nueva) p = { postulacion_id: crypto.randomUUID(), token: crypto.randomBytes(18).toString('base64url'), origen: 'ABIERTA', capitulo_id: '', envios: 0, creado_por: 'formulario', fecha_creacion: ahora_(), activa: true };
+  const g = await guardarImagen_(db, p.postulacion_id, audio);
+  if (g.error) return g.error;
+  const campos = Object.assign({}, quien, {
+    modo: 'audio', audio_id: g.archivo_id, audio_url: g.url, audio_tipo: audio.mime, audio_bytes: audio.bytes.length,
+    estado: 'RECIBIDA', enviado_en: ahora_(), envios: (Number(p.envios) || 0) + 1, ip: ip.slice(0, 60), actualizado_en: ahora_()
+  });
+  if (nueva) agregarFila_(db, 'PODCAST_POSTULACIONES', Object.assign({}, p, campos));
+  else actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, campos);
+  return { recibido: true, nombre: quien.nombre, modo: 'audio' };
 }
 
 // --- MÓDULO: invitaciones y revisión ----------------------------------------------------------
@@ -234,6 +330,8 @@ function vista_(p, capitulos, todas) {
     anios: p.anios || '', trayectoria: p.trayectoria || '', temas: p.temas || '', anecdota: p.anecdota || '', no_tocar: p.no_tocar || '', disponibilidad: p.disponibilidad || '',
     redes: json_(p.redes, {}), referidos: p.referidos || '', como_supo: p.como_supo || '', autoriza_en: p.autoriza_en || '',
     foto_url: p.foto_url || '', foto_dims: p.foto_dims || '', foto_baja: !!(p.foto_dims && Math.max(dims[0] || 0, dims[1] || 0) < FOTO_MINIMA), logo_url: p.logo_url || '',
+    modo: p.modo === 'audio' ? 'audio' : p.enviado_en ? 'completo' : '', audio_url: p.audio_url || '', audio_tipo: p.audio_tipo || '', pregunta_siguiente: p.pregunta_siguiente || '',
+    visitas: Number(p.visitas) || 0, ultima_visita_en: p.ultima_visita_en || '', iniciado_en: p.iniciado_en || '',
     enviado_en: p.enviado_en || '', envios: Number(p.envios) || 0, nota_revision: p.nota_revision || '', revisado_por: p.revisado_por || '', revisado_en: p.revisado_en || '',
     fecha_creacion: p.fecha_creacion || '', creado_por: p.creado_por || ''
   };
@@ -252,9 +350,13 @@ function lista(db, data, contexto) {
     respondidas: cuenta((p) => !!p.enviado_en),
     invitaciones: cuenta((p) => p.origen === 'INVITACION'),
     respondidas_inv: cuenta((p) => p.origen === 'INVITACION' && !!p.enviado_en),
-    referidos: cuenta((p) => !!p.referido_de)
+    referidos: cuenta((p) => !!p.referido_de),
+    con_audio: cuenta((p) => p.modo === 'audio'),
+    abiertas_inv: cuenta((p) => p.origen === 'INVITACION' && p.visitas > 0),
+    iniciadas_inv: cuenta((p) => p.origen === 'INVITACION' && !!(p.iniciado_en || p.enviado_en))
   };
-  return { postulaciones: L, abierta: abierta_(db), por_revisar: indicadores.por_revisar, indicadores, rubros: RUBROS, etiquetas: ETIQUETAS, dias_sin_respuesta: DIAS_SIN_RESPUESTA };
+  const uso_abierta = Object.assign(usoAbierta_(db), { enviados: cuenta((p) => p.origen === 'ABIERTA') });
+  return { postulaciones: L, abierta: abierta_(db), uso_abierta, por_revisar: indicadores.por_revisar, indicadores, rubros: RUBROS, etiquetas: ETIQUETAS, dias_sin_respuesta: DIAS_SIN_RESPUESTA };
 }
 // Para el capítulo: su invitación (la más reciente) y si el formulario ya llegó.
 function deCapitulo_(db, capituloId) {
@@ -263,6 +365,13 @@ function deCapitulo_(db, capituloId) {
   const ps = todas.filter((p) => p.capitulo_id === capituloId && p.estado !== 'DESCARTADA')
     .sort((a, b) => (b.fecha_creacion || '').localeCompare(a.fecha_creacion || ''));
   return ps.length ? vista_(ps[0], caps, todas) : null;
+}
+// La pregunta que dejó el invitado del capítulo anterior, para hacérsela a este.
+function preguntaAnterior_(db, capitulo) {
+  const n = Number(capitulo.numero) || 0;
+  const ant = n > 1 ? leer_(db, 'PODCAST_CAPITULOS').find((c) => activa_(c) && Number(c.numero) === n - 1) : null;
+  const p = ant ? postulaciones_(db).find((x) => x.capitulo_id === ant.capitulo_id && x.pregunta_siguiente && x.estado !== 'DESCARTADA') : null;
+  return p ? { numero: n - 1, invitado: ant.invitado || p.nombre || '', pregunta: p.pregunta_siguiente } : null;
 }
 function porRevisar_(db) { return postulaciones_(db).filter((p) => p.estado === 'RECIBIDA').length; }
 
@@ -334,6 +443,6 @@ function configurar(db, data, contexto) {
 }
 
 module.exports = {
-  formularioPublico, enviarFormulario, lista, crearInvitacion, revisar, configurar,
+  formularioPublico, registrarInicio, preguntaAnterior_, enviarFormulario, lista, crearInvitacion, revisar, configurar,
   deCapitulo_, porRevisar_, dimensiones_, RUBROS, REDES, ESTADOS, ETIQUETAS, _reiniciarTopes: () => envios_.clear()
 };

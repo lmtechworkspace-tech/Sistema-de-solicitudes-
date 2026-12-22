@@ -194,7 +194,7 @@ const ACCIONES_PUBLICAS = new Set([
   'subirArchivo', 'crearQuejaSgc',
   // Podcast (2026-12-05): el formulario del invitado, sin cuenta por diseño (enlace
   // personal con token o postulación abierta si el módulo la activó; topes adentro).
-  'podcastFormularioPublico', 'podcastEnviarFormulario',
+  'podcastFormularioPublico', 'podcastEnviarFormulario', 'podcastFormularioInicio',
   // 07-12: la página del testimonio del invitado (enlace personal con token; topes adentro).
   'podcastTestimonioPublico', 'podcastEnviarTestimonio',
   // Respaldo documental (v17): la página del cliente (documentos.html#t=…), sin cuenta
@@ -843,7 +843,8 @@ const ACCIONES = {
   podcastMarcarLista: (db, data, contexto) => require('../logica/podcast').marcarLista(db, data, contexto),
   podcastGuardarLista: (db, data, contexto) => require('../logica/podcast').guardarLista(db, data, contexto),
   // Formulario del invitado (05-12, etapa 2): público y revisión en el módulo.
-  podcastFormularioPublico: (db, data) => require('../logica/podcastInvitados').formularioPublico(db, data),
+  podcastFormularioPublico: (db, data, meta) => require('../logica/podcastInvitados').formularioPublico(db, data, meta),
+  podcastFormularioInicio: (db, data, meta) => require('../logica/podcastInvitados').registrarInicio(db, data, meta),
   podcastEnviarFormulario: (db, data, meta) => require('../logica/podcastInvitados').enviarFormulario(db, data, meta),
   podcastInvitados: (db, data, contexto) => require('../logica/podcastInvitados').lista(db, data, contexto),
   podcastCrearInvitacion: (db, data, contexto) => require('../logica/podcastInvitados').crearInvitacion(db, data, contexto),

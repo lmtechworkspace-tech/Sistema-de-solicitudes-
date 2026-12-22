@@ -14,6 +14,7 @@
   var URL_API = (window.SIGSO_CONFIG || {}).INTAKE_URL;
   var TOKEN = (new URLSearchParams(location.search).get('i') || '').trim();
   var LLAVE_BORRADOR = 'vdc-formulario-' + (TOKEN || 'abierta');
+  var VISTA_EQUIPO = new URLSearchParams(location.search).get('ver') === 'equipo'; // «Ver como el invitado»: no cuenta como apertura
   var LADO_MAX = 2400;
   var PASOS = ['Sobre ti', 'Tu historia', 'Foto y redes', 'Coordinar', 'Revisar'];
   var DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -58,7 +59,7 @@
   function irA(i, sinScroll) {
     e.paso = i;
     [].forEach.call(form.querySelectorAll('.vp-paso'), function (f) { f.hidden = Number(f.getAttribute('data-paso')) !== i; });
-    $('vp-atras').hidden = i === 0;
+    $('vp-atras').hidden = i === 0 && !e.puedeElegir;
     $('vp-siguiente').hidden = i === PASOS.length - 1;
     $('vp-enviar').hidden = i !== PASOS.length - 1;
     $('vp-error').hidden = true;
@@ -111,8 +112,15 @@
 
   // --- Borrador en este equipo ---
   var CAMPOS = ['nombre', 'cargo', 'empresa', 'comuna', 'telefono', 'correo', 'anios', 'trayectoria', 'temas', 'anecdota', 'no_tocar',
-    'red_instagram', 'red_tiktok', 'red_linkedin', 'red_web', 'disp_nota', 'como_supo'];
+    'red_instagram', 'red_tiktok', 'red_linkedin', 'red_web', 'disp_nota', 'como_supo', 'pregunta_siguiente'];
   var tGuardar = null;
+  // Al primer dato (o al grabar) se avisa que empezó: solo el hecho, sin lo que escribe.
+  var inicioAvisado = false;
+  function avisarInicio() {
+    if (inicioAvisado || VISTA_EQUIPO) return;
+    inicioAvisado = true;
+    llamarApi(URL_API, 'podcastFormularioInicio', TOKEN ? { token: TOKEN } : {}).catch(function () { /* no afecta a la persona */ });
+  }
   function guardarBorrador() {
     clearTimeout(tGuardar);
     tGuardar = setTimeout(function () {
@@ -149,7 +157,7 @@
   }
 
   function cargar() {
-    llamarApi(URL_API, 'podcastFormularioPublico', TOKEN ? { token: TOKEN } : {}).then(function (resp) {
+    llamarApi(URL_API, 'podcastFormularioPublico', { token: TOKEN, vista_equipo: VISTA_EQUIPO }).then(function (resp) {
       if (!resp || !resp.ok) throw new Error((resp && resp.message) || 'error');
       var r = resp.data || {};
       pintarComun(r);
@@ -178,7 +186,7 @@
       if (inv && inv.datos) {
         var d = inv.datos;
         aplicar({ nombre: inv.nombre, cargo: inv.cargo, empresa: inv.empresa, comuna: d.comuna, telefono: d.telefono, correo: d.correo, anios: d.anios, trayectoria: d.trayectoria,
-          temas: d.temas, anecdota: d.anecdota, no_tocar: d.no_tocar, como_supo: d.como_supo, rubro: d.rubro, referidos: leerTextoReferidos(d.referidos),
+          temas: d.temas, anecdota: d.anecdota, no_tocar: d.no_tocar, como_supo: d.como_supo, pregunta_siguiente: d.pregunta_siguiente, rubro: d.rubro, referidos: leerTextoReferidos(d.referidos),
           red_instagram: (d.redes || {}).instagram, red_tiktok: (d.redes || {}).tiktok, red_linkedin: (d.redes || {}).linkedin, red_web: (d.redes || {}).web || (d.redes || {}).facebook });
         leerDisponibilidad(d.disponibilidad);
         e.tieneFoto = !!d.tiene_foto;
@@ -190,7 +198,7 @@
         aplicar(b);
         $('vp-guardado').textContent = 'Recuperamos lo que habías escrito';
       } else {
-        aplicar({ nombre: inv ? inv.nombre : '', cargo: inv ? inv.cargo : '', empresa: inv ? inv.empresa : '', telefono: inv ? inv.telefono : '' });
+        aplicar({ nombre: inv ? inv.nombre : '', cargo: inv ? inv.cargo : '', empresa: inv ? inv.empresa : '', telefono: inv ? inv.telefono : '', correo: inv ? inv.correo : '' });
       }
       marcarChips($('vp-rubros'), [e.rubro], false);
       marcarChips($('vp-dias'), e.dias, true);
@@ -198,8 +206,13 @@
       pintarIdeas();
       pintarPortada();
       mostrarEstado('');
-      $('vp-asistente').hidden = false;
+      e.audioMax = r.audio_max_seg || 300; e.audioMb = r.audio_max_mb || 20;
       irA(0, true);
+      // Con el formulario ya enviado, o con su audio ya recibido, se va directo al formulario.
+      if (inv && inv.solo_audio) $('vp-form-intro').textContent = 'Ya nos llegó tu audio, ¡gracias! Ahora completa tus datos, los temas y una foto para preparar tu capítulo.';
+      e.puedeElegir = !(inv && (inv.datos || inv.solo_audio));
+      ['nombre', 'cargo', 'telefono', 'correo'].forEach(function (k) { fa.elements[k].value = v(k); });
+      verModo(e.puedeElegir ? '' : 'formulario', true);
     }).catch(function () {
       mostrarEstado('<h2>No pudimos cargar el formulario</h2><p>Revisa tu conexión y vuelve a abrir el enlace.</p>');
     });
@@ -221,6 +234,141 @@
     limpiarError('temas');
     pintarIdeas();
     guardarBorrador();
+  });
+
+  // --- Audio o formulario ---
+  var fa = $('vp-form-audio');
+  function verModo(modo, sinScroll) {
+    $('vp-elegir').hidden = !!modo;
+    fa.hidden = modo !== 'audio';
+    $('vp-asistente').hidden = modo !== 'formulario';
+    if (modo !== 'audio' && grabadora) detener();
+    if (modo === 'formulario') irA(e.paso, true); // «Atrás» depende de si puede volver a elegir
+    if (!sinScroll) $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('vp-elegir').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-modo]');
+    if (b) verModo(b.getAttribute('data-modo'));
+  });
+  fa.querySelector('[data-volver]').addEventListener('click', function () { verModo(''); });
+
+  // --- Audio de presentación: grabado aquí o elegido (por ejemplo, una nota de voz guardada) ---
+  var grabadora = null, flujo = null, reloj = null, desde = 0, urlAudio = '';
+  function mmss(s) { return Math.floor(s / 60) + ':' + ('0' + Math.floor(s % 60)).slice(-2); }
+  function avisoAudio(txt, tipo) { var a = $('vp-audio-aviso'); a.textContent = txt; a.className = 'vp-ayuda' + (tipo ? ' vp-ayuda--' + tipo : ''); }
+  function ponerAudio(blob, nombre) {
+    if (urlAudio) URL.revokeObjectURL(urlAudio);
+    e.audio = blob ? { blob: blob, nombre: nombre } : null;
+    var caja = $('vp-audio-vista');
+    caja.innerHTML = ''; caja.hidden = !blob;
+    if (!blob) return;
+    urlAudio = URL.createObjectURL(blob);
+    var a = document.createElement('audio');
+    a.controls = true; a.src = urlAudio;
+    caja.appendChild(a);
+    errorAudio('');
+  }
+  function detener() {
+    clearInterval(reloj);
+    if (grabadora && grabadora.state !== 'inactive') grabadora.stop();
+    if (flujo) flujo.getTracks().forEach(function (t) { t.stop(); });
+    flujo = null; grabadora = null;
+    var b = $('vp-grabar'); b.classList.remove('grabando'); b.textContent = 'Grabar de nuevo';
+    $('vp-tiempo').hidden = true;
+  }
+  $('vp-grabar').addEventListener('click', function () {
+    if (grabadora) return detener();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return avisoAudio('Este navegador no permite grabar aquí. Graba con tu celular y elige el archivo.', 'alerta');
+    var b = $('vp-grabar'); b.disabled = true;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      var partes = [], g = new MediaRecorder(s);
+      flujo = s; grabadora = g;
+      ponerAudio(null);
+      g.ondataavailable = function (ev) { if (ev.data && ev.data.size) partes.push(ev.data); };
+      g.onstop = function () {
+        var dur = (Date.now() - desde) / 1000;
+        if (!partes.length || dur < 5) return avisoAudio('Quedó muy corto. Graba al menos unos segundos.', 'alerta');
+        ponerAudio(new Blob(partes, { type: g.mimeType || 'audio/webm' }), 'presentacion');
+        avisoAudio('Listo: ' + mmss(dur) + '. Escúchalo y, si te gusta, envíalo.', 'ok');
+      };
+      g.start(1000);
+      desde = Date.now();
+      avisarInicio();
+      avisoAudio('');
+      b.disabled = false; b.classList.add('grabando'); b.textContent = 'Detener';
+      $('vp-tiempo').hidden = false; $('vp-tiempo').textContent = '0:00';
+      reloj = setInterval(function () {
+        var seg = (Date.now() - desde) / 1000;
+        $('vp-tiempo').textContent = mmss(seg);
+        if (seg >= e.audioMax) detener();
+      }, 250);
+    }).catch(function () {
+      b.disabled = false;
+      avisoAudio('No pudimos usar el micrófono. Permite el acceso en tu navegador o elige un audio ya grabado.', 'alerta');
+    });
+  });
+  $('vp-audio-archivo').addEventListener('change', function () {
+    var input = this, a = input.files && input.files[0];
+    input.value = '';
+    if (!a) return;
+    if (grabadora) detener();
+    if (a.type && !/^(audio\/|application\/ogg|video\/(mp4|webm|ogg))/.test(a.type)) return avisoAudio('Elige un archivo de audio.', 'alerta');
+    if (a.size > e.audioMb * 1048576) return avisoAudio('El audio pesa más de ' + e.audioMb + ' MB. Graba uno más corto.', 'alerta');
+    var prueba = new Audio(), u = URL.createObjectURL(a);
+    var listo = function (dur) {
+      URL.revokeObjectURL(u);
+      if (isFinite(dur) && dur > e.audioMax + 5) return avisoAudio('Dura ' + mmss(dur) + ' y el máximo son ' + Math.round(e.audioMax / 60) + ' minutos.', 'alerta');
+      ponerAudio(a, a.name);
+      avisarInicio();
+      avisoAudio('Audio listo.', 'ok');
+    };
+    prueba.onloadedmetadata = function () { listo(prueba.duration); };
+    prueba.onerror = function () { listo(NaN); }; // el servidor revisa el formato
+    prueba.src = u;
+  });
+  function errorAudio(msg, campo) {
+    var x = $('vp-audio-error');
+    x.textContent = msg; x.hidden = !msg;
+    [].forEach.call(fa.querySelectorAll('.vp-campo--error'), function (c) { c.classList.remove('vp-campo--error'); });
+    var c = campo && fa.querySelector('[data-audio="' + campo + '"]');
+    if (c) { c.classList.add('vp-campo--error'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); var f = c.querySelector('input:not([type=file]), button'); if (f) f.focus({ preventScroll: true }); }
+  }
+  // XHR y no llamarApi: un audio por datos móviles puede tardar más que su tope de espera.
+  function subir(cuerpo, alAvanzar) {
+    return new Promise(function (ok, mal) {
+      var x = new XMLHttpRequest();
+      x.open('POST', URL_API);
+      x.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+      x.upload.onprogress = function (ev) { if (ev.lengthComputable) alAvanzar(ev.loaded / ev.total); };
+      x.onload = function () { try { ok(JSON.parse(x.responseText)); } catch (err) { mal(err); } };
+      x.onerror = function () { mal(new Error('red')); };
+      x.send(cuerpo);
+    });
+  }
+  fa.addEventListener('input', function (ev) { avisarInicio(); var c = ev.target.closest('.vp-campo'); if (c) c.classList.remove('vp-campo--error'); });
+  fa.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (e.enviando) return;
+    var val = function (k) { return fa.elements[k].value.trim(); };
+    if (grabadora) return errorAudio('Detén la grabación antes de enviar.', 'audio');
+    if (!e.audio) return errorAudio('Graba o elige tu audio.', 'audio');
+    if (!val('nombre')) return errorAudio('Escribe tu nombre.', 'nombre');
+    if (!val('telefono') && !val('correo')) return errorAudio('Déjanos un teléfono o un correo para contactarte.', 'telefono');
+    errorAudio('');
+    var btn = $('vp-audio-enviar'), prog = $('vp-audio-subida');
+    e.enviando = true; btn.disabled = true; btn.textContent = 'Enviando…';
+    aBase64(e.audio.blob).then(function (b64) {
+      var d = { modo: 'audio', nombre: val('nombre'), cargo: val('cargo'), telefono: val('telefono'), correo: val('correo'), sitio_web_empresa_2: val('sitio_web_empresa_2'), audio: { nombre: e.audio.nombre, contenido_base64: b64 } };
+      if (TOKEN) d.token = TOKEN;
+      return subir(JSON.stringify({ action: 'podcastEnviarFormulario', data: d }), function (f) { prog.textContent = f < 1 ? 'Subiendo ' + Math.round(f * 100) + '%' : 'Guardando…'; });
+    }).then(function (r) {
+      if (!r || !r.ok) return errorAudio((r && r.message) || 'No se pudo enviar. Intenta de nuevo.', r && r.fields && r.fields[0]);
+      fa.hidden = true; $('vp-ir').hidden = true;
+      mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>¡Gracias, ' + esc(primerNombre(val('nombre'))) + '!</h2><p>Nos llegó tu audio. El equipo del podcast lo escucha y, si tu historia calza con los próximos capítulos, te contacta para coordinar.</p>');
+      $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function () {
+      errorAudio('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');
+    }).then(function () { e.enviando = false; btn.disabled = false; btn.textContent = 'Enviar audio'; prog.textContent = ''; });
   });
 
   // --- Imágenes: vista previa, aviso de resolución y achicado ---
@@ -320,7 +468,7 @@
       [0, 'Sobre ti', [['Nombre', v('nombre')], ['Cargo', v('cargo')], ['Empresa', v('empresa')], ['Rubro', e.rubro], ['Teléfono', v('telefono')], ['Correo', v('correo')], ['Comuna', v('comuna')], ['Años en la construcción', v('anios')]]],
       [1, 'Tu historia', [['Trayectoria', v('trayectoria')], ['Temas', v('temas')], ['Anécdota', v('anecdota')], ['Prefieres no tocar', v('no_tocar')]]],
       [2, 'Foto, logo y redes', [['Foto', e.foto ? 'Lista' : e.tieneFoto ? 'La que ya nos enviaste' : ''], ['Logo', e.logo ? 'Listo' : '']].concat(redes)],
-      [3, 'Para coordinar', [['Disponibilidad', textoDisponibilidad()], ['Recomiendas invitar a', textoReferidos()], ['Cómo nos conociste', v('como_supo')]]]
+      [3, 'Para coordinar', [['Disponibilidad', textoDisponibilidad()], ['Recomiendas invitar a', textoReferidos()], ['Tu pregunta al próximo invitado', v('pregunta_siguiente')], ['Cómo nos conociste', v('como_supo')]]]
     ];
     $('vp-resumen').innerHTML = bloques.map(function (b) {
       var filas = b[2].filter(function (f) { return f[1]; });
@@ -336,7 +484,7 @@
     irA(e.paso + 1);
     guardarBorrador();
   });
-  $('vp-atras').addEventListener('click', function () { irA(Math.max(0, e.paso - 1)); });
+  $('vp-atras').addEventListener('click', function () { if (e.paso === 0) return verModo(''); irA(Math.max(0, e.paso - 1)); });
   form.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-ir]');
     if (b && !b.disabled) irA(Number(b.getAttribute('data-ir')));
@@ -354,6 +502,7 @@
   form.addEventListener('input', function (ev) {
     var n = ev.target.name;
     if (n) limpiarError(n);
+    avisarInicio();
     if (n === 'nombre' || n === 'cargo' || n === 'empresa') pintarPortada();
     if (n === 'temas') pintarIdeas();
     guardarBorrador();
@@ -373,7 +522,7 @@
     var d = {
       nombre: v('nombre'), cargo: v('cargo'), empresa: v('empresa'), rubro: e.rubro, telefono: v('telefono'), correo: v('correo'),
       comuna: v('comuna'), anios: v('anios'), trayectoria: v('trayectoria'), temas: v('temas'), anecdota: v('anecdota'), no_tocar: v('no_tocar'),
-      disponibilidad: textoDisponibilidad(), referidos: textoReferidos(), como_supo: v('como_supo'), sitio_web_empresa_2: v('sitio_web_empresa_2'),
+      disponibilidad: textoDisponibilidad(), referidos: textoReferidos(), como_supo: v('como_supo'), pregunta_siguiente: v('pregunta_siguiente'), sitio_web_empresa_2: v('sitio_web_empresa_2'),
       redes: { instagram: v('red_instagram'), tiktok: v('red_tiktok'), linkedin: v('red_linkedin'), web: v('red_web') },
       autoriza: el.autoriza.checked === true
     };

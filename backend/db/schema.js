@@ -1026,7 +1026,10 @@ const COLUMNAS = {
     'foto_id', 'foto_url', 'foto_dims', 'logo_id', 'logo_url', 'nota_revision', 'revisado_por', 'revisado_en',
     'enviado_en', 'envios', 'ip', 'creado_por', 'fecha_creacion', 'actualizado_en', 'activa',
     // 2026-12-05: valoración del equipo (1-5), etiquetas de la revisión y de qué postulación viene un referido.
-    'valoracion', 'etiquetas', 'referido_de'
+    'valoracion', 'etiquetas', 'referido_de',
+    // 2026-12-22: `modo` (completo | audio: solo mandó un audio de presentación), el audio, la
+    // pregunta que deja para el próximo invitado y el uso del enlace (veces abierto, si empezó).
+    'modo', 'audio_id', 'audio_url', 'audio_tipo', 'audio_bytes', 'pregunta_siguiente', 'visitas', 'primera_visita_en', 'ultima_visita_en', 'iniciado_en'
   ],
   // TESTIMONIOS y agradecimientos de los invitados (2026-12-07, podcastTestimonios.js):
   // enlace personal con `token` por capítulo; lo que dejó (texto, video/audio y foto

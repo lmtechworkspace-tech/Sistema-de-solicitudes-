@@ -19,13 +19,11 @@ a { color: var(--vp-naranjo-2); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--vp-naranjo); outline-offset: 2px; }
 
-/* Portada: Felipe y el set; el texto a la izquierda, sobre la pantalla con el logo. */
-.vp-hero { position: relative; min-height: 88vh; display: flex; align-items: flex-end; overflow: hidden; }
-.vp-hero__foto { position: absolute; inset: 0; background: url('../assets/podcast/set-felipe.webp') 62% 20% / cover no-repeat; }
-.vp-hero__foto::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,15,18,.9) 0%, rgba(14,15,18,.6) 40%, rgba(14,15,18,.05) 75%), linear-gradient(180deg, rgba(14,15,18,.1) 0%, rgba(14,15,18,.35) 60%, var(--vp-fondo) 100%); }
-.vp-hero__contenido { position: relative; width: 100%; max-width: 1100px; margin: 0 auto; padding: 48px 24px 56px; }
+/* Portada: la toma completa del set (cámara del medio), sin recortes; el texto va debajo. */
+.vp-hero { position: relative; }
+.vp-hero__foto { display: block; width: 100%; height: auto; max-height: 66vh; object-fit: cover; object-position: center 40%; -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent); mask-image: linear-gradient(180deg, #000 78%, transparent); }
+.vp-hero__contenido { position: relative; max-width: 900px; margin: -24px auto 0; padding: 0 24px 24px; }
 .vp-hero__contenido > * { max-width: 620px; }
-.vp-hero__logo { width: 132px; height: auto; display: block; margin-bottom: 8px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.5)); }
 .vp-hero__lema { font-family: 'Norican', cursive; font-size: 30px; color: var(--vp-naranjo); margin: 0 0 6px; }
 .vp-hero__titulo { font-size: clamp(32px, 5.4vw, 56px); line-height: 1.05; font-weight: 900; letter-spacing: -.02em; margin: 0 0 14px; text-transform: uppercase; }
 .vp-hero__bajada { font-size: 18px; color: #DDDBD6; margin: 0 0 26px; }
@@ -158,6 +156,28 @@ legend { font-weight: 900; font-size: 22px; text-transform: uppercase; letter-sp
 .vp-nav { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--vp-borde); }
 .vp-nav__guardado { flex: 1; font-size: 13px; color: var(--vp-suave); text-align: center; }
 
+/* Audio o formulario */
+.vp-opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.vp-opcion { font: inherit; text-align: left; color: var(--vp-texto); background: var(--vp-fondo); border: 2px solid var(--vp-borde); border-radius: var(--vp-radio); padding: 20px; cursor: pointer; display: grid; gap: 4px; }
+.vp-opcion:hover { border-color: var(--vp-naranjo); }
+.vp-opcion span { font-size: 30px; line-height: 1.2; }
+.vp-opcion strong { font-size: 18px; }
+.vp-opcion small { font-size: 14px; color: var(--vp-suave); }
+.vp-grabar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: var(--vp-fondo); border: 1px solid var(--vp-borde); border-radius: var(--vp-radio); padding: 18px; }
+.vp-campo--error .vp-grabar { border-color: var(--vp-error); }
+.vp-grabar__tiempo { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.vp-grabar__archivo { position: relative; }
+.vp-campo .vp-grabar__archivo input { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.vp-grabar__archivo:focus-within { outline: 2px solid var(--vp-naranjo); outline-offset: 2px; }
+.vp-boton.grabando { background: #C62828; border-color: #C62828; }
+#vp-audio-vista audio { width: 100%; margin-top: 10px; display: block; }
+#vp-audio-aviso { margin: 4px 0 0; }
+
+.vp-promo { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }
+.vp-promo li { border-left: 3px solid var(--vp-naranjo); padding-left: 14px; }
+.vp-promo strong, .vp-promo span { display: block; }
+.vp-promo span { color: var(--vp-suave); font-size: 14px; }
+
 /* Preguntas frecuentes */
 .vp-faq { display: grid; gap: 8px; }
 .vp-faq details { background: var(--vp-panel); border: 1px solid var(--vp-borde); border-radius: 12px; padding: 0 18px; }
@@ -178,10 +198,10 @@ legend { font-weight: 900; font-size: 22px; text-transform: uppercase; letter-sp
 @media (max-width: 680px) {
   .vp-fila, .vp-referido, .vp-guia ul { grid-template-columns: 1fr; gap: 0 8px; }
   .vp-referido { gap: 6px; }
-  .vp-hero { min-height: 82vh; }
-  .vp-hero__foto { background-position: 70% 20%; }
-  .vp-hero__foto::after { background: linear-gradient(180deg, rgba(14,15,18,.25) 0%, rgba(14,15,18,.7) 45%, var(--vp-fondo) 100%); }
-  .vp-hero__logo { width: 96px; }
+  .vp-hero__contenido { margin-top: -6px; }
+  .vp-hero__lema { font-size: 24px; line-height: 1.2; }
+  .vp-nav .vp-boton { padding-left: 14px; padding-right: 14px; }
+  .vp-opciones { grid-template-columns: 1fr; }
   .vp-seccion--form { padding: 24px 16px; width: calc(100% - 16px); }
   .vp-progreso li span { display: none; }
   .vp-resumen dl { grid-template-columns: 1fr; }

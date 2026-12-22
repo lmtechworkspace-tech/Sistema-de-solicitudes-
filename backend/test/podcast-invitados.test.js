@@ -158,3 +158,76 @@ test('el teléfono que anotó el equipo al invitar se le muestra y no se pierde 
   // Ya enviado: el enlace no vuelve a exponer el teléfono fuera de sus datos.
   assert.equal(I.formularioPublico(db, { token: a.token }).invitacion.telefono, '');
 });
+
+// --- 2026-12-22: audio de presentación, uso del enlace y pregunta al próximo invitado ---
+function audio(cabecera) { const b = Buffer.alloc(64); Buffer.from(cabecera).copy(b); return { nombre: 'nota', contenido_base64: b.toString('base64') }; }
+const WEBM = [0x1A, 0x45, 0xDF, 0xA3];
+
+test('solo un audio: basta nombre y contacto, no trae autorización y después completa el formulario con el mismo enlace', async () => {
+  const db = crearDb();
+  P.datos(db, {}, CAMILA);
+  const inv = I.crearInvitacion(db, { nombre: 'Rosa Díaz' }, CAMILA);
+  const A = { modo: 'audio', token: inv.token, nombre: 'Rosa Díaz', telefono: '+56 9 2222 3333', audio: audio(WEBM) };
+  assert.equal((await I.enviarFormulario(db, Object.assign({}, A, { audio: null }), {})).campo, 'audio');
+  assert.equal((await I.enviarFormulario(db, Object.assign({}, A, { audio: audio([0x4D, 0x5A]) }), {})).campo, 'audio', 'no es audio');
+  assert.equal((await I.enviarFormulario(db, Object.assign({}, A, { telefono: '' }), {})).campo, 'telefono');
+  assert.ok((await I.enviarFormulario(db, A, {})).recibido);
+  const p = I.lista(db, {}, CAMILA).postulaciones[0];
+  assert.equal(p.estado, 'RECIBIDA');
+  assert.equal(p.modo, 'audio');
+  assert.equal(p.audio_tipo, 'audio/webm');
+  assert.ok(p.audio_url.includes('/v1/archivo/'));
+  assert.equal(p.autoriza_en, '', 'el audio no autoriza el uso de imagen');
+  // Aprobada: crea el capítulo, pero el paso del formulario sigue pendiente y el enlace abierto.
+  const cap = I.revisar(db, { postulacion_id: p.postulacion_id, estado: 'APROBADA', crear_capitulo: true, numero: 7 }, CAMILA).capitulo_id;
+  const ver = () => P.datos(db, {}, CAMILA).capitulos.find((c) => c.capitulo_id === cap);
+  assert.ok(!ver().pasos.find((x) => x.clave === 'pedir_datos').hecho);
+  const pub = I.formularioPublico(db, { token: inv.token });
+  assert.ok(!pub.invitacion.cerrada && pub.invitacion.solo_audio);
+  assert.ok(!JSON.stringify(pub).includes('audio_url'));
+  assert.ok((await I.enviarFormulario(db, Object.assign({}, BASE, { token: inv.token, foto: jpeg(1600, 1200), pregunta_siguiente: '¿Qué obra repetirías?' }), {})).recibido);
+  const q = I.lista(db, {}, CAMILA).postulaciones[0];
+  assert.equal(q.estado, 'APROBADA');
+  assert.equal(q.modo, 'completo');
+  assert.ok(q.audio_url && q.autoriza_en);
+  assert.ok(ver().pasos.find((x) => x.clave === 'pedir_datos').hecho);
+  assert.equal(ver().cargo, 'Capataz');
+  assert.ok(I.formularioPublico(db, { token: inv.token }).invitacion.cerrada);
+  // El capítulo siguiente muestra la pregunta que dejó.
+  const sig = P.nuevo(db, { invitado: 'Luis Soto', numero: 8 }, CAMILA).capitulo_id;
+  const c8 = P.datos(db, {}, CAMILA).capitulos.find((c) => c.capitulo_id === sig);
+  assert.equal(c8.pregunta_anterior.pregunta, '¿Qué obra repetirías?');
+  assert.equal(c8.pregunta_anterior.numero, 7);
+});
+
+test('postulación abierta con audio: queda con enlace propio; cerrada, no recibe', async () => {
+  const db = crearDb();
+  const A = { modo: 'audio', nombre: 'Ana', correo: 'ana@obra.cl', audio: audio([0x4F, 0x67, 0x67, 0x53]) };
+  assert.equal((await I.enviarFormulario(db, A, { ip: '9.9.9.9' })).campo, 'token');
+  I.configurar(db, { abierta: true }, CAMILA);
+  assert.ok((await I.enviarFormulario(db, A, { ip: '9.9.9.9' })).recibido);
+  const p = I.lista(db, {}, CAMILA).postulaciones[0];
+  assert.equal(p.origen, 'ABIERTA');
+  assert.equal(p.audio_tipo, 'audio/ogg');
+  assert.ok(I.formularioPublico(db, { token: p.token }).invitacion.solo_audio);
+});
+
+test('uso del enlace: aperturas por conexión, quién empezó y la vista del equipo no cuenta', () => {
+  const db = crearDb();
+  const inv = I.crearInvitacion(db, { nombre: 'Rosa Díaz' }, CAMILA);
+  const ver = (d, ip) => I.formularioPublico(db, d, { ip });
+  ver({ token: inv.token, vista_equipo: true }, '1.1.1.1');
+  ver({ token: inv.token }, '1.1.1.1'); ver({ token: inv.token }, '1.1.1.1'); ver({ token: inv.token }, '2.2.2.2');
+  let L = I.lista(db, {}, CAMILA);
+  assert.equal(L.postulaciones[0].visitas, 2);
+  assert.equal(L.postulaciones[0].iniciado_en, '');
+  I.registrarInicio(db, { token: inv.token }, { ip: '1.1.1.1' });
+  ver({}, '3.3.3.3'); // apagada: no cuenta
+  I.registrarInicio(db, {}, { ip: '3.3.3.3' });
+  I.configurar(db, { abierta: true }, CAMILA);
+  ver({}, '3.3.3.3'); ver({}, '4.4.4.4'); I.registrarInicio(db, {}, { ip: '3.3.3.3' });
+  L = I.lista(db, {}, CAMILA);
+  assert.ok(L.postulaciones[0].iniciado_en);
+  assert.deepEqual(L.uso_abierta, { visitas: 2, iniciados: 1, enviados: 0 });
+  assert.equal(L.indicadores.abiertas_inv, 1);
+});

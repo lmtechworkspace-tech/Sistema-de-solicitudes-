@@ -350,6 +350,14 @@
     var base = location.origin + location.pathname.replace(/[^/]*$/, '') + 'podcast.html';
     return token ? base + '?i=' + encodeURIComponent(token) : base;
   }
+  // «Ver como el invitado» no suma a las aperturas del enlace.
+  function comoEquipo(url) { return /podcast\.html/.test(url) ? url + (url.indexOf('?') === -1 ? '?' : '&') + 'ver=equipo' : url; }
+  var MENSAJE_ABIERTO = '¿Trabajas en la construcción y tienes una historia que contar? Participa en Vida de Contratistas, el podcast de los que construyen Chile. Envíanos un audio de 1 a 2 minutos o completa el formulario: ';
+  function usoEnlace(p) {
+    if (p.enviado_en) return '';
+    if (p.iniciado_en) return 'Empezó a responder';
+    return p.visitas ? 'Abrió el enlace ' + (p.visitas === 1 ? '1 vez' : p.visitas + ' veces') : 'Aún no abre el enlace';
+  }
   function urlRed(red, v) {
     v = String(v || '').trim();
     if (!v) return '';
@@ -385,7 +393,7 @@
   function enlaceRecordatorio(p) {
     var num = String(p.telefono || '').replace(/\D/g, '');
     if (num.length === 9 && num[0] === '9') num = '56' + num;
-    var txt = 'Hola ' + primerNombre(p.nombre) + ', te escribimos de Vida de Contratistas. Te recordamos el formulario para preparar tu capítulo (toma unos 10 minutos y lo que avances queda guardado): ' + enlaceFormulario(p.token);
+    var txt = 'Hola ' + primerNombre(p.nombre) + ', te escribimos de Vida de Contratistas. Te recordamos la invitación al podcast: puedes responder con un audio de 1 a 2 minutos o con el formulario: ' + enlaceFormulario(p.token);
     return 'https://wa.me/' + (num.length >= 8 ? num : '') + '?text=' + encodeURIComponent(txt);
   }
   function filaInvitado(p, i) {
@@ -395,6 +403,8 @@
       (p.capitulo_numero ? U.badge(cap2(p.capitulo_numero), 'primario', true) : '') +
       (p.sin_respuesta ? U.badge('Sin respuesta ' + haceDias(p.dias_esperando), 'alerta', true) : '') +
       (p.referido_por ? U.badge('Referido por ' + p.referido_por, 'neutro', true) : '') +
+      (p.modo === 'audio' ? U.badge('Solo audio', 'primario', true) : '') +
+      (p.estado === 'ENVIADA' ? U.badge(usoEnlace(p), p.iniciado_en || p.visitas ? 'ok' : 'neutro', true) : '') +
       (p.foto_baja ? U.badge('Foto pequeña', 'alerta', true) : '') +
       (p.etiquetas || []).map(function (e) { return U.badge(e, e === 'Falta información' ? 'alerta' : 'ok', true); }).join('');
     var cuando = p.enviado_en ? 'Llegó ' + fechaCorta(diaLocal(p.enviado_en)) : p.estado === 'ENVIADA' ? 'Enviada ' + haceDias(p.dias_esperando) : 'Creada ' + fechaCorta(diaLocal(p.fecha_creacion));
@@ -429,6 +439,7 @@
     return '<div class="sx2-fila-kpis">' +
       U.kpi({ i: 0, icono: 'alerta', tono: k.por_revisar ? 'alerta' : 'ok', etiqueta: 'Por revisar', valor: k.por_revisar || 0 }) +
       U.kpi({ i: 1, icono: 'reloj', tono: k.sin_respuesta ? 'critico' : 'neutro', etiqueta: 'Esperando respuesta', valor: k.esperando || 0, unidad: k.sin_respuesta ? k.sin_respuesta + ' sin respuesta' : '' }) +
+      U.kpi({ i: 5, icono: 'ojo', tono: 'neutro', etiqueta: 'Abrieron su invitación', valor: k.abiertas_inv || 0, unidad: 'de ' + (k.invitaciones || 0) + ' · ' + (k.iniciadas_inv || 0) + ' empezaron' }) +
       U.kpi({ i: 2, icono: 'check', tono: 'ok', etiqueta: 'Aprobados', valor: k.aprobadas || 0 }) +
       U.kpi({ i: 3, icono: 'documento', tono: 'primario', etiqueta: 'Formularios recibidos', valor: k.respondidas || 0, unidad: tasa != null ? Math.min(tasa, 100) + '% de las invitaciones' : '' }) +
       U.kpi({ i: 4, icono: 'equipo', tono: k.referidos ? 'ok' : 'neutro', etiqueta: 'Llegaron por referido', valor: k.referidos || 0 }) +
@@ -444,15 +455,17 @@
     var lista = '<div class="pc2-inv-busca"><input class="sx2-input js-pc-busca-inv" type="search" placeholder="Buscar por nombre, empresa, rubro, comuna, tema o etiqueta…" value="' + esc(buscaInv_) + '" aria-label="Buscar invitados"></div>' +
       '<div id="pc2-inv-lista">' + listaInvitados() + '</div>';
     var abierta = !!inv_.abierta;
+    var uso = inv_.uso_abierta || {}, urlAb = enlaceFormulario('');
     var publica = '<div class="pc2-abierta">' +
       '<div><strong>Postulación abierta: ' + (abierta ? 'activada' : 'desactivada') + '</strong><p class="pc2-ayuda">' +
       (abierta ? 'Cualquiera con el enlace general puede postular para ser invitado; llega aquí a «Por revisar».' : 'Por ahora solo responden quienes reciben una invitación personal. Cuando el podcast crezca, se activa para recibir postulaciones.') + '</p>' +
-      (abierta ? '<code class="pc2-enlace-caja">' + esc(enlaceFormulario('')) + '</code>' : '') + '</div>' +
-      '<div class="pc2-abierta__acc">' + (abierta ? U.boton({ texto: 'Copiar enlace', icono: 'copiar', variante: 'fantasma', sm: true, clase: 'js-pc-copiar', datos: { url: enlaceFormulario('') } }) : '') +
+      (abierta ? '<code class="pc2-enlace-caja">' + esc(urlAb) + '</code><p class="pc2-ayuda">' + plural(uso.visitas || 0, 'apertura', 'aperturas') + ' · ' + plural(uso.iniciados || 0, 'empezó', 'empezaron') + ' a responder · ' + plural(uso.enviados || 0, 'enviado', 'enviados') + '</p>' +
+        '<div class="pc2-enlace-inv__acc">' + botonesCompartir({ url: urlAb, asunto: '¿Quieres participar en Vida de Contratistas?', wsp: 'https://wa.me/?text=' + encodeURIComponent(MENSAJE_ABIERTO + urlAb), mensaje: MENSAJE_ABIERTO + urlAb }) + '</div>' : '') + '</div>' +
+      '<div class="pc2-abierta__acc">' +
       U.boton({ texto: abierta ? 'Desactivar' : 'Activar', variante: abierta ? 'fantasma' : 'secundario', sm: true, clase: 'js-pc-abierta' }) + '</div></div>';
     return kpisInvitados() + U.card({ titulo: 'Formulario del invitado', icono: 'persona',
       accion: { texto: 'Invitar a alguien', clase: 'js-pc-invitar' },
-      cuerpo: '<p class="pc2-ayuda">Lo completa el invitado desde su enlace (solo o con ayuda de alguien del podcast): datos, temas, una foto para la portada, su logo y sus redes. Aquí se revisa y se filtra.</p>' +
+      cuerpo: '<p class="pc2-ayuda">El invitado responde desde su enlace: con un audio de presentación de 1 a 2 minutos, o con el formulario completo (datos, temas, foto para la portada, logo y redes). Aquí se revisa y se filtra.</p>' +
         '<nav class="pc2-tabs' + (buscaInv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroInv_, 'js-pc-filtro-inv') + '</nav>' + lista }) +
       U.card({ cuerpo: publica });
   }
@@ -473,7 +486,7 @@
       ['Correo', p.correo ? '<a href="mailto:' + esc(p.correo) + '">' + esc(p.correo) + '</a>' : ''], ['Cómo conoció el podcast', p.como_supo]]
       .filter(function (d) { return d[1]; }).map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + (/^</.test(d[1]) ? d[1] : esc(d[1])) + '</dd></div>'; }).join('');
     var textos = [['De qué quiere conversar', p.temas], ['Su historia', p.trayectoria], ['Una anécdota de obra', p.anecdota], ['Prefiere no tocar', p.no_tocar],
-      ['Disponibilidad para grabar', p.disponibilidad]]
+      ['Disponibilidad para grabar', p.disponibilidad], ['Su pregunta para el próximo invitado', p.pregunta_siguiente]]
       .filter(function (d) { return d[1]; }).map(function (d) { return '<h4>' + d[0] + '</h4><p>' + esc(d[1]) + '</p>'; }).join('');
     var refs = referidosDe(p);
     if (refs.length) {
@@ -486,7 +499,12 @@
       ? '<div class="pc2-ficha__rev">' + (p.valoracion ? estrellas(p.valoracion) : '') +
         (p.etiquetas || []).map(function (e) { return U.badge(e, e === 'Falta información' ? 'alerta' : 'ok', true); }).join('') +
         (p.referido_por ? U.badge('Referido por ' + p.referido_por, 'neutro', true) : '') + '</div>' : '';
-    return '<div class="pc2-ficha">' + revision + imgs + '<dl class="pc2-epi__datos">' + datos + '</dl>' +
+    var audio = p.audio_url ? '<h4>Audio de presentación</h4><audio class="pc2-tes__audio" src="' + esc(p.audio_url) + '" controls preload="metadata"></audio>' : '';
+    if (p.modo === 'audio') {
+      imgs = '';
+      audio += '<p class="pc2-ayuda">Solo mandó su audio: faltan sus temas, la foto y la autorización de imagen. Si sigue adelante, envíale el enlace para completar el formulario.</p>';
+    }
+    return '<div class="pc2-ficha">' + revision + audio + imgs + '<dl class="pc2-epi__datos">' + datos + '</dl>' +
       (redes ? '<h4>Redes</h4><ul class="pc2-ficha__redes">' + redes + '</ul>' : '') + textos +
       '<p class="pc2-ayuda">' + (p.autoriza_en ? 'Autorizó el uso de su imagen y voz el ' + esc(fechaTxt(diaLocal(p.autoriza_en))) + '. ' : '') +
       (p.envios > 1 ? 'Lo envió ' + p.envios + ' veces (vale la última). ' : '') +
@@ -607,7 +625,9 @@
   }
   function cajaEnlace(p) {
     var url = enlaceFormulario(p.token);
-    var wsp = 'Hola ' + primerNombre(p.nombre) + ', te invitamos a Vida de Contratistas, el podcast de los que construyen Chile. Para preparar tu capítulo, completa este formulario (toma unos 10 minutos): ' + url;
+    var wsp = p.modo === 'audio'
+      ? 'Hola ' + primerNombre(p.nombre) + ', escuchamos tu audio, ¡gracias! Para preparar tu capítulo en Vida de Contratistas, completa este formulario (toma unos 10 minutos): ' + url
+      : 'Hola ' + primerNombre(p.nombre) + ', te invitamos a Vida de Contratistas, el podcast de los que construyen Chile. Cuéntanos de ti con un audio de 1 a 2 minutos o completando el formulario: ' + url;
     var num = String(p.telefono || '').replace(/\D/g, '');
     if (num.length === 9 && num[0] === '9') num = '56' + num;
     var esperando = p.estado === 'ENVIADA' && p.dias_esperando > 0;
@@ -615,6 +635,7 @@
       (p.referido_por ? '<p class="pc2-ayuda">' + U.badge('Referido por ' + p.referido_por, 'neutro', true) + '</p>' : '') +
       (esperando ? '<p class="pc2-recordar">' + U.ico('reloj') + ' Enviada ' + haceDias(p.dias_esperando) + ' y aún no responde.' + (p.sin_respuesta ? ' Conviene un recordatorio.' : '') + '</p>' : '') +
       '<p class="pc2-ayuda">Envíale este enlace a <b>' + esc(p.nombre) + '</b>. Lo puede completar solo o con ayuda de alguien del podcast; al enviarlo llega a «Por revisar»' + (p.capitulo_id ? ' y el paso del recorrido se marca solo' : '') + '.</p>' +
+      (p.estado === 'ENVIADA' ? '<p class="pc2-ayuda"><b>' + esc(usoEnlace(p)) + '</b>' + (p.ultima_visita_en ? ' · última vez el ' + esc(fechaTxt(diaLocal(p.ultima_visita_en))) : '') + '</p>' : '') +
       '<code class="pc2-enlace-caja">' + esc(url) + '</code><div class="pc2-enlace-inv__acc">' +
       botonesCompartir({ url: url, correo: p.correo, asunto: esperando ? 'Recordatorio: tu formulario de Vida de Contratistas' : 'Te invitamos a Vida de Contratistas',
         wsp: esperando ? enlaceRecordatorio(p) : 'https://wa.me/' + (num.length >= 8 ? num : '') + '?text=' + encodeURIComponent(wsp), textoWsp: esperando ? 'Recordar por WhatsApp' : '',
@@ -640,7 +661,7 @@
     var d = U.drawer({
       titulo: p.nombre || 'Invitado',
       subtitulo: '<span class="pc2-inv__marcas">' + U.badge(p.estado_txt, TONO_INV[p.estado] || 'neutro') + (p.origen === 'ABIERTA' ? U.badge('Postulación abierta', 'neutro', true) : '') + '</span>',
-      cuerpo: p.estado === 'ENVIADA' ? cajaEnlace(p) : accionesFicha(p) + fichaInvitado(p) + (p.token && revisable ? '<details class="pc2-detalles"><summary>Enlace del formulario</summary>' + cajaEnlace(p) + '</details>' : ''),
+      cuerpo: p.estado === 'ENVIADA' ? cajaEnlace(p) : accionesFicha(p) + fichaInvitado(p) + (p.token && (revisable || p.modo === 'audio' && p.estado === 'APROBADA') ? '<details class="pc2-detalles"' + (p.modo === 'audio' ? ' open' : '') + '><summary>' + (p.modo === 'audio' ? 'Pedirle el formulario completo' : 'Enlace del formulario') + '</summary>' + cajaEnlace(p) + '</details>' : ''),
       pie: pie
     });
     d.el.classList.add('sx2-drawer--ancho');
@@ -727,6 +748,10 @@
     });
   }
   function tabInvitado(c) {
+    var a = c.pregunta_anterior;
+    return (a ? U.card({ titulo: 'Pregunta del invitado anterior', icono: 'comentario', cuerpo: '<p>«' + esc(a.pregunta) + '»</p><p class="pc2-ayuda">La dejó ' + esc(a.invitado) + ' (' + cap2(a.numero) + ') para que Felipe se la haga a ' + esc(c.invitado || 'este invitado') + '.</p>' }) : '') + fichaDelCapitulo(c);
+  }
+  function fichaDelCapitulo(c) {
     var p = c.invitacion;
     if (!p) {
       return U.card({ titulo: 'Ficha del invitado', icono: 'persona', cuerpo: '<p class="pc2-ayuda">Envíale a ' + esc(c.invitado) + ' el formulario del podcast: sus datos, de qué quiere conversar, una foto buena para la portada, su logo y sus redes. ' +
@@ -738,7 +763,8 @@
     }
     var revisar = (p.estado === 'RECIBIDA' || p.estado === 'EN_ESPERA') ? U.boton({ texto: 'Revisar', icono: 'check', variante: 'primario', sm: true, clase: 'js-pc-postulacion', datos: { id: p.postulacion_id } }) : '';
     return U.card({ titulo: 'Ficha del invitado', icono: 'persona', sub: p.estado_txt,
-      cuerpo: (revisar ? '<div class="pc2-epi__acciones" style="margin-bottom:12px">' + revisar + '</div>' : '') + accionesFicha(p) + fichaInvitado(p) });
+      cuerpo: (revisar ? '<div class="pc2-epi__acciones" style="margin-bottom:12px">' + revisar + '</div>' : '') + accionesFicha(p) + fichaInvitado(p) +
+        (p.modo === 'audio' && p.estado !== 'EN_ESPERA' ? cajaEnlace(p) : '') });
   }
 
   // --- Testimonios y agradecimientos de los invitados (07-12): para sacar contenido --------
@@ -771,7 +797,7 @@
       '<a class="sx2-boton sx2-boton--secundario sx2-boton--sm" href="' + esc(correoDe(o.correo, o.asunto, o.mensaje)) + '">' + U.ico('correo') + '<span>Enviar por correo</span></a>' +
       U.boton({ texto: 'Copiar mensaje', icono: 'copiar', variante: 'fantasma', sm: true, clase: 'js-pc-copiar-msj', datos: { msj: o.mensaje } }) +
       U.boton({ texto: 'Copiar enlace', icono: 'enlace', variante: 'fantasma', sm: true, clase: 'js-pc-copiar', datos: { url: o.url } }) +
-      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(o.url) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Ver como el invitado</span></a>';
+      '<a class="sx2-boton sx2-boton--fantasma sx2-boton--sm" href="' + esc(comoEquipo(o.url)) + '" target="_blank" rel="noopener">' + U.ico('ojo') + '<span>Ver como el invitado</span></a>';
   }
   function cargarTestimonios() {
     if (cargandoTes_) return;

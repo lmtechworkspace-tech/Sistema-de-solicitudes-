@@ -11,10 +11,10 @@
   <!-- Vista previa al compartir el enlace (WhatsApp, correo, redes). -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Vida de Contratistas" />
-  <meta property="og:title" content="Queremos contar tu historia · Vida de Contratistas" />
-  <meta property="og:description" content="Formulario del invitado del podcast Vida de Contratistas: tus datos, de qué quieres conversar, una foto y tus redes." />
+  <meta property="og:title" content="¿Quieres contar tu historia? · Vida de Contratistas" />
+  <meta property="og:description" content="Participa del podcast de los que construyen Chile. Cuéntanos de ti en un audio de 1 a 2 minutos o completa el formulario." />
   <meta property="og:url" content="https://sigso.ctrly.cl/podcast.html" />
-  <meta property="og:image" content="https://sigso.ctrly.cl/assets/podcast/compartir-formulario.jpg" />
+  <meta property="og:image" content="https://sigso.ctrly.cl/assets/podcast/compartir-podcast.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:locale" content="es_CL" />
@@ -27,14 +27,13 @@
 </head>
 <body>
   <header class="vp-hero">
-    <div class="vp-hero__foto" aria-hidden="true"></div>
+    <img class="vp-hero__foto" src="assets/podcast/set-panoramica.webp" width="1920" height="806" alt="El set de Vida de Contratistas: Felipe Álvarez conversa con un invitado frente al logo del podcast" />
     <div class="vp-hero__contenido">
-      <img class="vp-hero__logo" src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas Podcast" width="150" height="150" />
       <p class="vp-hero__lema">Historias de los que construyen Chile</p>
       <h1 class="vp-hero__titulo" id="vp-saludo">Queremos contar tu historia</h1>
       <p class="vp-hero__bajada" id="vp-bajada">Vida de Contratistas es el podcast donde la gente de la construcción cuenta, con sus palabras, cómo es el trabajo en obra.</p>
       <div class="vp-hero__acciones">
-        <a class="vp-boton" href="#vp-formulario" id="vp-ir">Completar mi formulario</a>
+        <a class="vp-boton" href="#vp-formulario" id="vp-ir">Quiero participar</a>
         <a class="vp-boton vp-boton--borde" href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">Ver capítulos</a>
       </div>
       <p class="vp-hero__anfitrion"><span class="vp-punto" aria-hidden="true"></span>Una conversación con <strong>Felipe Álvarez</strong>, entrevistador del podcast</p>
@@ -45,11 +44,21 @@
     <section class="vp-seccion" aria-labelledby="vp-como">
       <h2 id="vp-como">Así se hace un capítulo</h2>
       <ol class="vp-pasos">
-        <li><span class="vp-pasos__n">1</span><strong>Nos cuentas de ti</strong><p>Con este formulario: tu historia, de qué te gustaría conversar, una foto y tus redes.</p></li>
+        <li><span class="vp-pasos__n">1</span><strong>Nos cuentas de ti</strong><p>Con un audio de 1 a 2 minutos o con el formulario: tu historia y de qué te gustaría conversar.</p></li>
         <li><span class="vp-pasos__n">2</span><strong>Coordinamos la fecha</strong><p>El equipo del podcast te llama y acordamos juntos el día, la hora y los temas.</p></li>
         <li><span class="vp-pasos__n">3</span><strong>Grabamos</strong><p>Alrededor de una hora de conversación con Felipe en nuestro set de Av. Grecia 1938, con 3 cámaras y 2 micrófonos.</p></li>
         <li><span class="vp-pasos__n">4</span><strong>Se publica</strong><p>El capítulo sale en YouTube y en reels para Instagram y TikTok. Te lo enviamos para que lo compartas.</p></li>
       </ol>
+    </section>
+
+    <section class="vp-seccion" aria-labelledby="vp-promo-t">
+      <h2 id="vp-promo-t">Promociona lo que haces</h2>
+      <p class="vp-texto">El podcast también es para profesionales y proveedores de la construcción: prevención, ingeniería, arriendo, materiales, tecnología o servicios. Cuenta tu experiencia y deja que te conozcan.</p>
+      <ul class="vp-promo">
+        <li><strong>Tu nombre y tu empresa</strong><span>Van en el capítulo, y tu logo puede ir en la portada.</span></li>
+        <li><strong>Tu capítulo en YouTube</strong><span>Y en reels para Instagram y TikTok.</span></li>
+        <li><strong>Contenido para compartir</strong><span>Te lo enviamos para que lo publiques en tus redes.</span></li>
+      </ul>
     </section>
 
     <section class="vp-seccion" aria-labelledby="vp-caps-t" id="vp-caps-sec" hidden>
@@ -59,6 +68,44 @@
 
     <section class="vp-seccion vp-seccion--form" id="vp-formulario" aria-labelledby="vp-form-t">
       <div id="vp-estado" class="vp-estado" role="status">Cargando…</div>
+      <div id="vp-elegir" hidden>
+        <h2>¿Cómo prefieres contarnos?</h2>
+        <div class="vp-opciones">
+          <button type="button" class="vp-opcion" data-modo="audio"><span aria-hidden="true">🎙️</span><strong>Enviar un audio</strong><small>1 a 2 minutos. Solo tu nombre y un contacto.</small></button>
+          <button type="button" class="vp-opcion" data-modo="formulario"><span aria-hidden="true">📝</span><strong>Completar el formulario</strong><small>Unos 10 minutos. Tus datos, temas, foto y redes.</small></button>
+        </div>
+      </div>
+
+      <form id="vp-form-audio" novalidate hidden>
+        <h2>Tu audio</h2>
+        <p class="vp-texto">Preséntate como si estuvieras conversando: quién eres, en qué trabajas y qué historia te gustaría contar. Con 1 o 2 minutos basta; el máximo son 5.</p>
+        <div class="vp-campo" data-audio="audio">
+          <div class="vp-grabar">
+            <button type="button" class="vp-boton" id="vp-grabar">Grabar audio</button>
+            <span class="vp-grabar__tiempo" id="vp-tiempo" role="timer" hidden>0:00</span>
+            <label class="vp-enlace vp-grabar__archivo">o elegir un audio<input type="file" id="vp-audio-archivo" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav" /></label>
+          </div>
+          <div id="vp-audio-vista" hidden></div>
+          <p class="vp-ayuda" id="vp-audio-aviso" aria-live="polite"></p>
+        </div>
+        <div class="vp-fila">
+          <label class="vp-campo" data-audio="nombre">Nombre y apellido *<input name="nombre" autocomplete="name" maxlength="120" /></label>
+          <label class="vp-campo" data-audio="cargo">Cargo, oficio o empresa<input name="cargo" maxlength="120" /></label>
+        </div>
+        <div class="vp-fila">
+          <label class="vp-campo" data-audio="telefono">Teléfono o WhatsApp<input name="telefono" type="tel" autocomplete="tel" maxlength="40" placeholder="+56 9 …" /></label>
+          <label class="vp-campo" data-audio="correo">Correo<input name="correo" type="email" autocomplete="email" maxlength="160" /></label>
+        </div>
+        <p class="vp-ayuda">Déjanos al menos un teléfono o un correo. El audio lo escucha solo el equipo del podcast: no se publica.</p>
+        <label class="vp-trampa" aria-hidden="true">Sitio web de la empresa 2<input name="sitio_web_empresa_2" tabindex="-1" autocomplete="off" /></label>
+        <p class="vp-error" id="vp-audio-error" role="alert" hidden></p>
+        <div class="vp-nav">
+          <button type="button" class="vp-boton vp-boton--borde" data-volver>Atrás</button>
+          <span class="vp-nav__guardado" id="vp-audio-subida" aria-live="polite"></span>
+          <button type="submit" class="vp-boton" id="vp-audio-enviar">Enviar audio</button>
+        </div>
+      </form>
+
       <div id="vp-asistente" hidden>
         <h2 id="vp-form-t">Tu formulario</h2>
         <p class="vp-texto" id="vp-form-intro">Toma unos 10 minutos. Lo que escribas se guarda en este equipo mientras avanzas.</p>
@@ -168,6 +215,7 @@
               <div class="vp-referidos" id="vp-referidos"></div>
               <button type="button" class="vp-enlace" id="vp-mas-referido">+ Agregar otra persona</button>
             </div>
+            <label class="vp-campo">¿Qué le preguntarías al próximo invitado?<textarea name="pregunta_siguiente" rows="2" maxlength="400" placeholder="Felipe se la hace de tu parte en el capítulo siguiente."></textarea></label>
             <label class="vp-campo">¿Cómo conociste el podcast?
               <select name="como_supo"><option value="">Elige…</option><option>Instagram</option><option>TikTok</option><option>YouTube</option><option>Me invitó el equipo del podcast</option><option>Un colega o amigo</option><option>Mi empresa</option><option>Otro</option></select>
             </label>
