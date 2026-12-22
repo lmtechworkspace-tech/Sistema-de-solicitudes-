@@ -215,6 +215,11 @@ test('quitar una fila baja también el total esperado', () => {
   assert.equal(e.filas_planilla, 1); assert.equal(e.total, 1); assert.equal(e.falta.some((x) => /planilla trae/.test(x)), false);
 });
 
+test('menú: el equipo tiene entrada propia y quien solo está ahí no ve el departamento', () => {
+  const db = db_(), P = require('../logica/portal'), D2 = require('../logica/deptoPlataformas');
+  assert.equal(D2.veDeptoPropio_(db, ANA), false); assert.equal(M.ve_(db, ANA), true); assert.equal(D2.veDeptoPropio_(db, JEFA), true); assert.equal(M.ve_(db, JEFA), false); assert.equal(typeof P.sesion, 'function');
+});
+
 test('día a día y respaldo', () => {
   const db = db_(), id = conFilas(db, [linea(11111111)]), f = filas(db, id)[0];
   bien(guarda(db, f, { estado: 'CORRECTO', est_gde: 'ACTIVO', chk: OKS })); bien(M.guardarDia(db, { texto: 'Sin trabas' }, ANA)); bien(M.guardarDia(db, { texto: 'Falta una' }, ANA));

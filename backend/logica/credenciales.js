@@ -61,10 +61,14 @@ const CATEGORIAS_INICIALES = [
   ['correo', 'Correo y dominio', 'correo', 'Cuentas de correo, el dominio, el hosting y Cloudflare.'],
   ['software', 'Software y suscripciones', 'capas', 'Programas y servicios que paga la empresa.'],
   ['oficina', 'Oficina', 'empresa', 'WiFi, impresoras, cámaras.'],
+  ['gde', 'Plataforma GDE', 'equipo', 'La cuenta de GDE de cada empresa. Se cargan juntas desde Excel.'],
   ['clientes', 'Claves de clientes', 'casco', 'Mutual y SEREMI de cada empresa cliente (las usa Prevención).']
 ];
 /** Categoría con tabla propia (una fila por empresa y portal), no tarjetas. */
 const CAT_CLIENTES = 'clientes';
+/** Cuentas de GDE por empresa (22-12-2026): tarjetas normales que además se cargan en bloque. */
+const CAT_GDE = 'gde';
+const MAX_GDE = 500;
 
 // ---------------------------------------------------------------- configuración
 
@@ -116,9 +120,11 @@ function dbCred() {
     const ins = db_.prepare('INSERT INTO CRED_CATEGORIAS (id, nombre, icono, descripcion, orden, activa, creada_en) VALUES (?,?,?,?,?,1,?)');
     CATEGORIAS_INICIALES.forEach(([id, n, ic, d], i) => ins.run(id, n, ic, d, i + 1, new Date().toISOString()));
   } else {
-    // Bóvedas creadas antes del 2026-10-19 no tienen la categoría de clientes.
-    const [id, n, ic, d] = CATEGORIAS_INICIALES.find((c) => c[0] === CAT_CLIENTES);
-    db_.prepare('INSERT OR IGNORE INTO CRED_CATEGORIAS (id, nombre, icono, descripcion, orden, activa, creada_en) VALUES (?,?,?,?,?,1,?)').run(id, n, ic, d, CATEGORIAS_INICIALES.length, new Date().toISOString());
+    // Bóvedas creadas antes del 2026-10-19 no tienen la categoría de clientes; antes del 2026-12-22, la de GDE.
+    [CAT_GDE, CAT_CLIENTES].forEach((cat) => {
+      const i = CATEGORIAS_INICIALES.findIndex((c) => c[0] === cat), [id, n, ic, d] = CATEGORIAS_INICIALES[i];
+      db_.prepare('INSERT OR IGNORE INTO CRED_CATEGORIAS (id, nombre, icono, descripcion, orden, activa, creada_en) VALUES (?,?,?,?,?,1,?)').run(id, n, ic, d, i + 1, new Date().toISOString());
+    });
   }
   rutaAbierta_ = ruta;
   return db_;
@@ -289,7 +295,8 @@ function datos(db, data, contexto) {
   lista.filter((c) => c.estado === 'ACTIVA').forEach((c) => {
     if (c.vence === '') avisos.push({ tipo: 'SIN_FECHA', credencial_id: c.id, texto: 'No se sabe cuándo se cambió la clave' });
     else if (c.vence && c.vence < hoy) avisos.push({ tipo: 'VENCIDA', credencial_id: c.id, texto: 'Toca cambiar la clave (desde el ' + c.vence.split('-').reverse().join('-') + ')' });
-    if (!c.dos_pasos) avisos.push({ tipo: 'SIN_2FA', credencial_id: c.id, texto: 'Sin verificación en dos pasos' });
+    // GDE no ofrece dos pasos por empresa: avisarlo en cada una taparía los avisos útiles.
+    if (!c.dos_pasos && c.categoria_id !== CAT_GDE) avisos.push({ tipo: 'SIN_2FA', credencial_id: c.id, texto: 'Sin verificación en dos pasos' });
     c.personas.forEach((p) => { if (inactivos.has(p.nombre.toLowerCase()) && !activos.has(p.nombre.toLowerCase())) avisos.push({ tipo: 'PERSONA_INACTIVA', credencial_id: c.id, texto: p.nombre + ' ya no está activo en SIGSO y sigue con acceso' }); });
   });
   return {
@@ -447,6 +454,64 @@ const retirarCuenta = conBoveda(function (db, data, contexto, x) {
   return { cuenta: publica_(d.prepare('SELECT * FROM CRED_CUENTAS WHERE id = ?').get(c.id)) };
 });
 
+// Cuentas de GDE desde Excel (22-12-2026). Sin `confirmar` solo muestra qué haría. La respuesta nunca
+// lleva claves. Se reconoce la cuenta por empresa + usuario; una celda vacía no borra lo guardado.
+function norma_(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+const importarGde = conBoveda(function (db, data, contexto, x) {
+  if (!puedeCategoria_(contexto, CAT_GDE)) return errorForbidden('No tienes acceso a las claves de GDE.');
+  const entrada = Array.isArray(data.filas) ? data.filas : [];
+  if (!entrada.length) return errorValidacion('filas', 'No llegó ninguna fila.');
+  if (entrada.length > MAX_GDE) return errorValidacion('filas', 'Son más de ' + MAX_GDE + ' filas: divídelas en partes.');
+  const d = dbCred(), clave_ = (empresa, usuario) => norma_(empresa) + '|' + String(usuario || '').trim().toLowerCase();
+  const previas = new Map();
+  d.prepare("SELECT * FROM CRED_CUENTAS WHERE categoria_id = ? AND estado = 'ACTIVA'").all(CAT_GDE)
+    .forEach((c) => previas.set(clave_(c.titular || c.plataforma.replace(/^GDE\s*·\s*/i, ''), c.usuario), c));
+  const conteo = { nuevas: 0, actualizadas: 0, sin_cambios: 0, errores: 0 }, filas = [], plan = [], vistos = new Set();
+  entrada.forEach((e, i) => {
+    e = e || {};
+    const linea = i + 1, empresa = linea_(e.empresa, 120), rut = linea_(e.rut, 20), usuario = linea_(e.usuario, 160), clave = String(e.clave || '').trim(), url = url_(e.url), avisos = [];
+    const mal = (problema) => { conteo.errores++; filas.push({ linea, empresa, rut, problema }); };
+    if (!empresa) return mal('Falta el nombre de la empresa');
+    if (!usuario) return mal('Falta el usuario');
+    if (clave.length > 500) return mal('La clave es demasiado larga');
+    const k = clave_(empresa, usuario);
+    if (vistos.has(k)) return mal('Empresa y usuario repetidos (se usa la primera fila)');
+    vistos.add(k);
+    const previa = previas.get(k);
+    if (!clave && !previa) return mal('Falta la clave');
+    if (rut && !require('./credencialesClientes').rutValido_(rut)) avisos.push('Revisa el RUT: no es válido');
+    if (e.url && !url) avisos.push('La dirección web no es válida y no se guarda');
+    const secreto = previa && previa.secreto ? json_(descifrar(previa.secreto), {}) : {};
+    const cambiaClave = !!clave && clave !== (secreto.clave || ''), cambiaUrl = !!url && !!previa && url !== previa.url;
+    filas.push({ linea, empresa, rut, avisos });
+    if (previa && !cambiaClave && !cambiaUrl) { conteo.sin_cambios++; return; }
+    conteo[previa ? 'actualizadas' : 'nuevas']++;
+    plan.push({ previa, empresa, rut, usuario, url, cambiaClave, secreto: Object.assign({ notas_privadas: '' }, secreto, clave ? { clave } : {}) });
+  });
+  if (!data.confirmar) return { vista_previa: true, conteo, filas };
+  const ahora = new Date().toISOString();
+  d.exec('BEGIN');
+  try {
+    plan.forEach((p) => {
+      const cifrado = cifrar(JSON.stringify(p.secreto));
+      if (p.previa) {
+        d.prepare('UPDATE CRED_CUENTAS SET secreto = ?, url = ?, clave_cambiada_en = ?, actualizado_por = ?, actualizada_en = ? WHERE id = ?')
+          .run(cifrado, p.url || p.previa.url || '', p.cambiaClave ? hoy_() : p.previa.clave_cambiada_en, x.nombre, ahora, p.previa.id);
+        x.registrar(p.cambiaClave ? 'CAMBIAR_CLAVE' : 'EDITAR', { categoria_id: CAT_GDE, credencial_id: p.previa.id, detalle: p.previa.plataforma + ' · desde Excel' });
+        return;
+      }
+      const plataforma = linea_('GDE · ' + p.empresa, 80);
+      const n = { id: 'CR-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12), categoria_id: CAT_GDE, plataforma, usuario: p.usuario, url: p.url || '', secreto: cifrado, titular: p.empresa, notas: p.rut ? 'RUT ' + p.rut : '',
+        // Sin fecha de cambio conocida: no se inventa, y no se pide renovarla cada cierto tiempo.
+        personas: '[]', cambio_cada: 0, clave_cambiada_en: '', estado: 'ACTIVA', creado_por: x.nombre, creada_en: ahora, actualizado_por: x.nombre, actualizada_en: ahora };
+      d.prepare('INSERT INTO CRED_CUENTAS (' + Object.keys(n).join(', ') + ') VALUES (' + Object.keys(n).map(() => '?').join(', ') + ')').run(...Object.values(n));
+      x.registrar('CREAR', { categoria_id: CAT_GDE, credencial_id: n.id, detalle: plataforma + ' · desde Excel' });
+    });
+    d.exec('COMMIT');
+  } catch (err) { d.exec('ROLLBACK'); throw err; }
+  return { vista_previa: false, conteo, filas };
+});
+
 // Solo el super admin: categorías y accesos.
 function soloAdmin_(fn) {
   return conBoveda(function (db, data, contexto, x) {
@@ -507,7 +572,7 @@ const bitacora = conBoveda(function (db, data, contexto, x) {
 
 module.exports = {
   NO_ENCONTRADO, tieneAcceso, estado, datos, prepararAutenticador, activarAutenticador, entrar, salir,
-  verClave, guardarCuenta, retirarCuenta, guardarCategoria, darAcceso, quitarAcceso, bitacora,
+  verClave, guardarCuenta, retirarCuenta, importarGde, guardarCategoria, darAcceso, quitarAcceso, bitacora,
   // las usa credencialesClientes.js
   CAT_CLIENTES, conBoveda, puedeCategoria_, cifrar, descifrar, linea_, texto_, url_, hoy_, json_,
   // pruebas / herramientas

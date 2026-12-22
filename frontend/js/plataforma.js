@@ -61,6 +61,8 @@
     // 19-12-2026: Departamento de Plataformas (depto-plataformas-v2.js). Solo su equipo, las jefaturas
     // que le entregan plataformas y Gerencia (cuenta.depto_plataformas lo calcula el servidor).
     depto_plataformas: { icono: 'capas', nombre: 'Dpto. de Plataformas', descripcion: 'Traspaso de plataformas, rutas, equipo y migración GDE' },
+    // 22-12-2026: Control de trabajadores de la Migración GDE con entrada propia (cuenta.control_trabajadores).
+    control_trabajadores: { icono: 'gafete', nombre: 'Control de trabajadores', descripcion: 'Migración GDE: cada persona de la planilla contra su ficha' },
     // v7.0 (Fase 2, modulo de Gestion Operacional): compromisos con
     // check-in de 1 clic (documentacion/SIGSO-v7.0-propuesta-modulo-
     // gestion-operacional.md §4.4/§5.1). No es core como 'novedades' --
@@ -160,6 +162,7 @@
     oficina: { acento: '#E9A23B', suave: 'rgba(233,162,59,.14)' },
     biblioteca: { acento: '#0D6B86', suave: 'rgba(13,107,134,.12)' },
     depto_plataformas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
+    control_trabajadores: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
     podcast: { acento: '#C62E3A', suave: 'rgba(198,46,58,.12)' },
     respaldo_documental: { acento: '#DA8509', suave: 'rgba(218,133,9,.13)' },
     cumplimiento_jefaturas: { acento: '#0B6478', suave: 'rgba(11,100,120,.12)' },
@@ -711,6 +714,9 @@
         break;
       case 'depto_plataformas':
         if (window.SigsoDeptoPlataformas) window.SigsoDeptoPlataformas.refrescar();
+        break;
+      case 'control_trabajadores':
+        if (window.SigsoMigTrab) window.SigsoMigTrab.refrescar();
         break;
       default:
         break; // nueva_solicitud / administracion: sin auto-refresco
@@ -1452,6 +1458,7 @@
     if (cuenta.portal_clientes === true) propios.push('portal_clientes');
     if (cuenta.cumplimiento_jefaturas === true) propios.push('cumplimiento_jefaturas');
     if (cuenta.depto_plataformas === true) propios.push('depto_plataformas');
+    if (cuenta.control_trabajadores === true) propios.push('control_trabajadores');
     // Solicitudes, etapa 2: quien está en la lista de un departamento recibe
     // sus pedidos en la Bandeja (la cola del área), tenga o no el módulo.
     if ((cuenta.colas_solicitudes || []).length && propios.indexOf('bandeja') === -1) propios.push('bandeja');
@@ -1510,7 +1517,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: '', modulos: ['home'] },
     { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
-    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'depto_plataformas', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
+    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'depto_plataformas', 'control_trabajadores', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
     // E5 (17-12-2026): Finanzas y Credenciales no son configuración: van en «Bóvedas».
     { titulo: 'Bóvedas', modulos: ['finanzas', 'credenciales'] },
@@ -1723,7 +1730,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'cumplimiento_jefaturas', 'reuniones', 'depto_plataformas', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'cumplimiento_jefaturas', 'reuniones', 'depto_plataformas', 'control_trabajadores', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1948,6 +1955,7 @@
     if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
     if (id === 'reuniones' && window.SigsoReuniones) window.SigsoReuniones.cargar();
     if (id === 'depto_plataformas' && window.SigsoDeptoPlataformas) window.SigsoDeptoPlataformas.cargar();
+    if (id === 'control_trabajadores' && window.SigsoMigTrab) window.SigsoMigTrab.abrir();
     if (id === 'pausas' && moduloImpl_('pausas')) {
       moduloImpl_('pausas').cargar();
     }

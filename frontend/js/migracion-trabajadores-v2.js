@@ -540,5 +540,13 @@
     tb_ = setTimeout(function () { var pos = i.selectionStart; pintar(); var n = raiz_.querySelector('.js-mt-buscar[data-k=' + k + ']'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 200);
   });
 
-  window.SigsoMigTrab = { montar: montar };
+  // Entrada propia en el menú: la misma pantalla, sin pasar por el departamento.
+  function abrir() {
+    var c = document.getElementById('modulo-control_trabajadores');
+    if (!c) return;
+    if (!c.querySelector('.mt')) c.innerHTML = '<div class="sx2 dp"><div class="sx2-pagina"><div class="mt"></div></div></div>';
+    montar(c.querySelector('.mt'), { entra: true });
+  }
+  function refrescar() { if (raiz_ && p_ && !document.querySelector('.sx2-drawer') && !raiz_.contains(document.activeElement)) cargar(); }
+  window.SigsoMigTrab = { montar: montar, abrir: abrir, refrescar: refrescar };
 })();
