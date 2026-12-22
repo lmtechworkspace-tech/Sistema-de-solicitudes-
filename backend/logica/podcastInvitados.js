@@ -23,6 +23,8 @@
  *    o solo un AUDIO de presentación (1 a 2 minutos, máximo 5) con nombre y contacto. El audio
  *    es interno, no trae autorización de imagen: el formulario completo se pide después, con el
  *    mismo enlace, que sigue abierto aunque ya se haya aprobado.
+ *  - O pedir que lo LLAMEN (2026-12-22): solo nombre y teléfono, para quien no se maneja con
+ *    la tecnología. Se trata igual que el audio: el formulario completo se pide después.
  *  - Queda registro de quién abre el enlace, cuántas veces y si empezó a responder.
  *
  * Seguridad (formulario sin cuenta, como el de quejas): tope por IP y por
@@ -193,14 +195,14 @@ function formularioPublico(db, data, meta) {
   if (!p || p.estado === 'DESCARTADA') return Object.assign(base, { invalida: true, invitacion: null });
   if (!d.vista_equipo) registrarVisita_(db, p, meta);
   const cerrada = cerrada_(p);
-  const soloAudio = p.modo === 'audio';
+  const soloAudio = p.modo === 'audio', soloContacto = soloContacto_(p);
   return Object.assign(base, {
     invitacion: {
-      nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada, solo_audio: soloAudio,
+      nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada, solo_audio: soloAudio, solo_llamada: p.modo === 'llamada',
       // El teléfono que anotó el equipo al invitar es el suyo: se le muestra para que lo confirme.
-      telefono: p.enviado_en && !soloAudio ? '' : p.telefono || '', correo: soloAudio ? p.correo || '' : '',
+      telefono: p.enviado_en && !soloContacto ? '' : p.telefono || '', correo: soloContacto ? p.correo || '' : '',
       // Si ya lo envió y aún no se revisa, puede corregirlo: se le devuelve lo suyo (nunca las imágenes).
-      datos: p.enviado_en && !cerrada && !soloAudio ? {
+      datos: p.enviado_en && !cerrada && !soloContacto ? {
         rubro: p.rubro, comuna: p.comuna, telefono: p.telefono, correo: p.correo, anios: p.anios, trayectoria: p.trayectoria, temas: p.temas,
         anecdota: p.anecdota, no_tocar: p.no_tocar, disponibilidad: p.disponibilidad, redes: json_(p.redes, {}), referidos: p.referidos, como_supo: p.como_supo, pregunta_siguiente: p.pregunta_siguiente || '',
         tiene_foto: !!p.foto_id, tiene_logo: !!p.logo_id
@@ -209,8 +211,9 @@ function formularioPublico(db, data, meta) {
   });
 }
 
-// Quien solo mandó su audio puede completar después el formulario, incluso ya aprobado.
-function cerrada_(p) { return p.estado === 'EN_ESPERA' || (p.estado === 'APROBADA' && p.modo !== 'audio'); }
+// Quien solo mandó su audio o pidió que lo llamen puede completar después el formulario, incluso ya aprobado.
+function soloContacto_(p) { return p.modo === 'audio' || p.modo === 'llamada'; }
+function cerrada_(p) { return p.estado === 'EN_ESPERA' || (p.estado === 'APROBADA' && !soloContacto_(p)); }
 
 // --- PÚBLICO: enviar el formulario -------------------------------------------------------------
 async function enviarFormulario(db, data, meta) {
@@ -231,7 +234,7 @@ async function enviarFormulario(db, data, meta) {
   // Si deja el teléfono en blanco, se conserva el que anotó el equipo al invitar.
   const nombre = t_(d.nombre, 120), cargo = t_(d.cargo, 120), telefono = t_(d.telefono, 40) || (p && p.telefono) || '', correo = norm_(d.correo).slice(0, 160);
   if (!nombre) return errorValidacion_('nombre', 'Escribe tu nombre.');
-  if (d.modo === 'audio') return enviarAudio_(db, p, { nombre, cargo: cargo || (p && p.cargo) || '', empresa: t_(d.empresa, 160) || (p && p.empresa) || '', telefono, correo: correo || (p && p.correo) || '' }, d, ip);
+  if (d.modo === 'audio' || d.modo === 'llamada') return enviarAudio_(db, p, { nombre, cargo: cargo || (p && p.cargo) || '', empresa: t_(d.empresa, 160) || (p && p.empresa) || '', telefono, correo: correo || (p && p.correo) || '' }, d, ip);
   if (!cargo) return errorValidacion_('cargo', 'Cuéntanos tu cargo u oficio.');
   if (!telefono && !correo) return errorValidacion_('telefono', 'Déjanos un teléfono o un correo para coordinar.');
   if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return errorValidacion_('correo', 'Revisa el correo.');
@@ -284,27 +287,30 @@ async function enviarFormulario(db, data, meta) {
   return { recibido: true, nombre };
 }
 
-// Solo el audio de presentación. Sin autorización de imagen ni foto: eso va en el formulario completo.
+// Solo el audio de presentación, o solo el teléfono para que lo llamen. Sin autorización de imagen ni foto: eso va en el formulario completo.
 async function enviarAudio_(db, p, quien, d, ip) {
+  const llamada = d.modo === 'llamada';
+  if (llamada && quien.telefono.replace(/\D/g, '').length < 8) return errorValidacion_('telefono', 'Escribe tu teléfono completo para poder llamarte.');
   if (!quien.telefono && !quien.correo) return errorValidacion_('telefono', 'Déjanos un teléfono o un correo para contactarte.');
   if (quien.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(quien.correo)) return errorValidacion_('correo', 'Revisa el correo.');
-  if (p && p.estado === 'APROBADA') return errorValidacion_('audio', 'Ya escuchamos tu audio. Ahora completa el formulario.');
-  if (p && p.enviado_en && p.modo !== 'audio') return errorValidacion_('audio', 'Ya nos llegó tu formulario completo: no hace falta el audio.');
-  const audio = leerAudio_(d.audio);
-  if (audio.error) return audio.error;
-  if (audio.vacia) return errorValidacion_('audio', 'Graba o elige tu audio.');
+  if (p && p.estado === 'APROBADA') return errorValidacion_('audio', 'Ya revisamos lo que nos enviaste. Ahora completa el formulario.');
+  if (p && p.enviado_en && !soloContacto_(p)) return errorValidacion_('audio', 'Ya nos llegó tu formulario completo: no hace falta nada más.');
+  const audio = llamada ? null : leerAudio_(d.audio);
+  if (audio && audio.error) return audio.error;
+  if (audio && audio.vacia) return errorValidacion_('audio', 'Graba o elige tu audio.');
   const nueva = !p;
   // Con token propio también en la postulación abierta: es el enlace para pedirle después el formulario.
   if (nueva) p = { postulacion_id: crypto.randomUUID(), token: crypto.randomBytes(18).toString('base64url'), origen: 'ABIERTA', capitulo_id: '', envios: 0, creado_por: 'formulario', fecha_creacion: ahora_(), activa: true };
-  const g = await guardarImagen_(db, p.postulacion_id, audio);
+  const g = audio ? await guardarImagen_(db, p.postulacion_id, audio) : {};
   if (g.error) return g.error;
-  const campos = Object.assign({}, quien, {
-    modo: 'audio', audio_id: g.archivo_id, audio_url: g.url, audio_tipo: audio.mime, audio_bytes: audio.bytes.length,
+  const campos = Object.assign({}, quien, audio
+    ? { modo: 'audio', audio_id: g.archivo_id, audio_url: g.url, audio_tipo: audio.mime, audio_bytes: audio.bytes.length }
+    : { modo: p.modo === 'audio' ? 'audio' : 'llamada' }, {
     estado: 'RECIBIDA', enviado_en: ahora_(), envios: (Number(p.envios) || 0) + 1, ip: ip.slice(0, 60), actualizado_en: ahora_()
   });
   if (nueva) agregarFila_(db, 'PODCAST_POSTULACIONES', Object.assign({}, p, campos));
   else actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, campos);
-  return { recibido: true, nombre: quien.nombre, modo: 'audio' };
+  return { recibido: true, nombre: quien.nombre, modo: campos.modo };
 }
 
 // --- MÓDULO: invitaciones y revisión ----------------------------------------------------------
@@ -330,7 +336,7 @@ function vista_(p, capitulos, todas) {
     anios: p.anios || '', trayectoria: p.trayectoria || '', temas: p.temas || '', anecdota: p.anecdota || '', no_tocar: p.no_tocar || '', disponibilidad: p.disponibilidad || '',
     redes: json_(p.redes, {}), referidos: p.referidos || '', como_supo: p.como_supo || '', autoriza_en: p.autoriza_en || '',
     foto_url: p.foto_url || '', foto_dims: p.foto_dims || '', foto_baja: !!(p.foto_dims && Math.max(dims[0] || 0, dims[1] || 0) < FOTO_MINIMA), logo_url: p.logo_url || '',
-    modo: p.modo === 'audio' ? 'audio' : p.enviado_en ? 'completo' : '', audio_url: p.audio_url || '', audio_tipo: p.audio_tipo || '', pregunta_siguiente: p.pregunta_siguiente || '',
+    modo: soloContacto_(p) ? p.modo : p.enviado_en ? 'completo' : '', audio_url: p.audio_url || '', audio_tipo: p.audio_tipo || '', pregunta_siguiente: p.pregunta_siguiente || '',
     visitas: Number(p.visitas) || 0, ultima_visita_en: p.ultima_visita_en || '', iniciado_en: p.iniciado_en || '',
     enviado_en: p.enviado_en || '', envios: Number(p.envios) || 0, nota_revision: p.nota_revision || '', revisado_por: p.revisado_por || '', revisado_en: p.revisado_en || '',
     fecha_creacion: p.fecha_creacion || '', creado_por: p.creado_por || ''

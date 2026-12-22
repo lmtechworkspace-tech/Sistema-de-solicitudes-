@@ -234,7 +234,7 @@ function vista_(db, c, hoy, equipo, items) {
   const invitacion = require('./podcastInvitados').deCapitulo_(db, c.capitulo_id);
   const com = require('./podcastComercial').autoDe_(db, c.capitulo_id);
   const testimonio = require('./podcastTestimonios').deCapitulo_(db, c.capitulo_id);
-  const pasos = pasos_(db, c, equipo, hoy, { lista: lista.completa, derivacion: !!(dv && dv.envios.length), publicado: estado === 'PUBLICADO', formulario: !!(invitacion && invitacion.enviado_en && invitacion.modo !== 'audio'), gestion: com.gestion, cierre: com.cierre, testimonio: !!(testimonio && testimonio.enviado_en) });
+  const pasos = pasos_(db, c, equipo, hoy, { lista: lista.completa, derivacion: !!(dv && dv.envios.length), publicado: estado === 'PUBLICADO', formulario: !!(invitacion && invitacion.enviado_en && invitacion.modo === 'completo'), gestion: com.gestion, cierre: com.cierre, testimonio: !!(testimonio && testimonio.enviado_en) });
   return {
     capitulo_id: c.capitulo_id, numero: Number(c.numero) || 0, titulo: c.titulo || '', invitado: c.invitado || '', cargo: c.cargo || '', empresa: c.empresa || '',
     youtube_id: c.youtube_id || '', url: c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : '',

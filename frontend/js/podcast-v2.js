@@ -404,7 +404,7 @@
       (p.capitulo_numero ? U.badge(cap2(p.capitulo_numero), 'primario', true) : '') +
       (p.sin_respuesta ? U.badge('Sin respuesta ' + haceDias(p.dias_esperando), 'alerta', true) : '') +
       (p.referido_por ? U.badge('Referido por ' + p.referido_por, 'neutro', true) : '') +
-      (p.modo === 'audio' ? U.badge('Solo audio', 'primario', true) : '') +
+      (p.modo === 'audio' ? U.badge('Solo audio', 'primario', true) : p.modo === 'llamada' ? U.badge('Pide que lo llamen', 'alerta', true) : '') +
       (p.estado === 'ENVIADA' ? U.badge(usoEnlace(p), p.iniciado_en || p.visitas ? 'ok' : 'neutro', true) : '') +
       (p.foto_baja ? U.badge('Foto pequeña', 'alerta', true) : '') +
       (p.etiquetas || []).map(function (e) { return U.badge(e, e === 'Falta información' ? 'alerta' : 'ok', true); }).join('');
@@ -504,6 +504,10 @@
     if (p.modo === 'audio') {
       imgs = '';
       audio += '<p class="pc2-ayuda">Solo mandó su audio: faltan sus temas, la foto y la autorización de imagen. Si sigue adelante, envíale el enlace para completar el formulario.</p>';
+    }
+    if (p.modo === 'llamada') {
+      imgs = '';
+      audio = '<p class="pc2-ayuda"><b>Pidió que lo llamen' + (p.telefono ? ' al ' + esc(p.telefono) : '') + '.</b> Prefirió no grabar ni escribir: conversen por teléfono y, si sigue adelante, completen juntos el formulario con su enlace.</p>';
     }
     return '<div class="pc2-ficha">' + revision + audio + imgs + '<dl class="pc2-epi__datos">' + datos + '</dl>' +
       (redes ? '<h4>Redes</h4><ul class="pc2-ficha__redes">' + redes + '</ul>' : '') + textos +
@@ -624,10 +628,14 @@
       (p.enviado_en ? U.boton({ texto: 'Invitar a alguien que recomendó', icono: 'enlace', variante: 'fantasma', sm: true, clase: 'js-pc-invitar-de', datos: { id: p.postulacion_id } }) : '') +
       '</div>';
   }
+  // Mandó solo su audio o pidió que lo llamen: el formulario completo viene después.
+  function soloContacto(p) { return p.modo === 'audio' || p.modo === 'llamada'; }
   function cajaEnlace(p) {
     var url = enlaceFormulario(p.token);
     var wsp = p.modo === 'audio'
       ? 'Hola ' + primerNombre(p.nombre) + ', escuchamos tu audio, ¡gracias! Para preparar tu capítulo en Vida de Contratistas, completa este formulario (toma unos 10 minutos): ' + url
+      : p.modo === 'llamada'
+      ? 'Hola ' + primerNombre(p.nombre) + ', te escribimos de Vida de Contratistas, el podcast de los que construyen Chile. Nos pediste que te llamáramos: ¿a qué hora te acomoda? Si prefieres adelantar tus datos, aquí está el formulario: ' + url
       : 'Hola ' + primerNombre(p.nombre) + ', te invitamos a Vida de Contratistas, el podcast de los que construyen Chile. Cuéntanos de ti con un audio de 1 a 2 minutos o completando el formulario: ' + url;
     var num = String(p.telefono || '').replace(/\D/g, '');
     if (num.length === 9 && num[0] === '9') num = '56' + num;
@@ -662,7 +670,7 @@
     var d = U.drawer({
       titulo: p.nombre || 'Invitado',
       subtitulo: '<span class="pc2-inv__marcas">' + U.badge(p.estado_txt, TONO_INV[p.estado] || 'neutro') + (p.origen === 'ABIERTA' ? U.badge('Postulación abierta', 'neutro', true) : '') + '</span>',
-      cuerpo: p.estado === 'ENVIADA' ? cajaEnlace(p) : accionesFicha(p) + fichaInvitado(p) + (p.token && (revisable || p.modo === 'audio' && p.estado === 'APROBADA') ? '<details class="pc2-detalles"' + (p.modo === 'audio' ? ' open' : '') + '><summary>' + (p.modo === 'audio' ? 'Pedirle el formulario completo' : 'Enlace del formulario') + '</summary>' + cajaEnlace(p) + '</details>' : ''),
+      cuerpo: p.estado === 'ENVIADA' ? cajaEnlace(p) : accionesFicha(p) + fichaInvitado(p) + (p.token && (revisable || soloContacto(p) && p.estado === 'APROBADA') ? '<details class="pc2-detalles"' + (soloContacto(p) ? ' open' : '') + '><summary>' + (soloContacto(p) ? 'Pedirle el formulario completo' : 'Enlace del formulario') + '</summary>' + cajaEnlace(p) + '</details>' : ''),
       pie: pie
     });
     d.el.classList.add('sx2-drawer--ancho');
@@ -765,7 +773,7 @@
     var revisar = (p.estado === 'RECIBIDA' || p.estado === 'EN_ESPERA') ? U.boton({ texto: 'Revisar', icono: 'check', variante: 'primario', sm: true, clase: 'js-pc-postulacion', datos: { id: p.postulacion_id } }) : '';
     return U.card({ titulo: 'Ficha del invitado', icono: 'persona', sub: p.estado_txt,
       cuerpo: (revisar ? '<div class="pc2-epi__acciones" style="margin-bottom:12px">' + revisar + '</div>' : '') + accionesFicha(p) + fichaInvitado(p) +
-        (p.modo === 'audio' && p.estado !== 'EN_ESPERA' ? cajaEnlace(p) : '') });
+        (soloContacto(p) && p.estado !== 'EN_ESPERA' ? cajaEnlace(p) : '') });
   }
 
   // --- Testimonios y agradecimientos de los invitados (07-12): para sacar contenido --------

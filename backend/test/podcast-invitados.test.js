@@ -231,3 +231,30 @@ test('uso del enlace: aperturas por conexión, quién empezó y la vista del equ
   assert.deepEqual(L.uso_abierta, { visitas: 2, iniciados: 1, enviados: 0 });
   assert.equal(L.indicadores.abiertas_inv, 1);
 });
+
+test('pedir que lo llamen: basta nombre y teléfono, no pisa un audio y después completa el formulario', async () => {
+  const db = crearDb();
+  P.datos(db, {}, CAMILA);
+  I.configurar(db, { abierta: true }, CAMILA);
+  const L = { modo: 'llamada', nombre: 'Juan Rojas', cargo: 'Contratista', telefono: '+56 9 4444 5555' };
+  assert.equal((await I.enviarFormulario(db, Object.assign({}, L, { telefono: '', correo: 'juan@obra.cl' }), { ip: '3.3.3.3' })).campo, 'telefono');
+  assert.equal((await I.enviarFormulario(db, Object.assign({}, L, { telefono: '123' }), { ip: '3.3.3.3' })).campo, 'telefono');
+  assert.equal((await I.enviarFormulario(db, L, { ip: '3.3.3.3' })).modo, 'llamada');
+  const p = I.lista(db, {}, CAMILA).postulaciones[0];
+  assert.equal(p.modo, 'llamada');
+  assert.equal(p.estado, 'RECIBIDA');
+  assert.equal(p.audio_url, '');
+  assert.equal(p.autoriza_en, '');
+  const cap = I.revisar(db, { postulacion_id: p.postulacion_id, estado: 'APROBADA', crear_capitulo: true, numero: 7 }, CAMILA).capitulo_id;
+  const paso = () => P.datos(db, {}, CAMILA).capitulos.find((c) => c.capitulo_id === cap).pasos.find((x) => x.clave === 'pedir_datos').hecho;
+  assert.ok(!paso(), 'falta el formulario');
+  const pub = I.formularioPublico(db, { token: p.token }).invitacion;
+  assert.ok(pub.solo_llamada && !pub.solo_audio && !pub.cerrada);
+  assert.ok((await I.enviarFormulario(db, Object.assign({}, BASE, { token: p.token, foto: jpeg(1600, 1200) }), {})).recibido);
+  assert.ok(paso());
+  // Con un audio ya recibido, pedir la llamada no lo borra.
+  const inv = I.crearInvitacion(db, { nombre: 'Rosa Díaz' }, CAMILA);
+  await I.enviarFormulario(db, { modo: 'audio', token: inv.token, nombre: 'Rosa Díaz', telefono: '+56 9 2222 3333', audio: audio(WEBM) }, {});
+  assert.equal((await I.enviarFormulario(db, Object.assign({}, L, { token: inv.token }), {})).modo, 'audio');
+  assert.ok(I.lista(db, {}, CAMILA).postulaciones.find((x) => x.token === inv.token).audio_url);
+});

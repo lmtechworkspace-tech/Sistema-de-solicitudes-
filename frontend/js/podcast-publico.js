@@ -1,6 +1,10 @@
 /**
  * podcast-publico.js — formulario del invitado del podcast Vida de Contratistas.
  *
+ * Tres formas de participar: un audio de un minuto, pedir que lo llamen (nombre y
+ * teléfono, para quien no se maneja con la tecnología) o el formulario completo.
+ * Lo visual (video, voces, grúa y ondas) vive en podcast-vivo.js.
+ *
  * Dos entradas: con `?i=<token>` es la invitación personal (la manda el equipo
  * del podcast); sin token es la postulación abierta, que solo funciona si el
  * equipo la activó. Va por pasos (Sobre ti · Tu historia · Foto y redes ·
@@ -59,7 +63,7 @@
   function irA(i, sinScroll) {
     e.paso = i;
     [].forEach.call(form.querySelectorAll('.vp-paso'), function (f) { f.hidden = Number(f.getAttribute('data-paso')) !== i; });
-    $('vp-atras').hidden = i === 0 && !e.puedeElegir;
+    $('vp-atras').hidden = i === 0;
     $('vp-siguiente').hidden = i === PASOS.length - 1;
     $('vp-enviar').hidden = i !== PASOS.length - 1;
     $('vp-error').hidden = true;
@@ -146,8 +150,8 @@
       $('vp-caps-sec').hidden = false;
       $('vp-caps').innerHTML = caps.map(function (c) {
         return '<a class="vp-cap" href="https://www.youtube.com/watch?v=' + encodeURIComponent(c.youtube_id) + '" target="_blank" rel="noopener">' +
-          '<img loading="lazy" src="https://i.ytimg.com/vi/' + encodeURIComponent(c.youtube_id) + '/hqdefault.jpg" alt="" />' +
-          '<div><small>Capítulo ' + esc(c.numero) + '</small><strong>' + esc(c.invitado) + '</strong>' + (c.cargo ? '<span>' + esc(c.cargo) + '</span>' : '') + '</div></a>';
+          '<img loading="lazy" src="https://i.ytimg.com/vi/' + encodeURIComponent(c.youtube_id) + '/maxresdefault.jpg" alt="" width="1280" height="720" />' +
+          '<div><strong>' + esc(c.titulo || c.invitado) + '</strong><span>Capítulo ' + esc(c.numero) + ', con ' + esc(c.invitado) + '</span></div></a>';
       }).join('');
     }
     $('vp-redes').innerHTML = (r.redes || []).map(function (x) {
@@ -163,20 +167,20 @@
       pintarComun(r);
       var inv = r.invitacion;
       if (TOKEN && r.invalida) {
-        $('vp-ir').hidden = true;
-        return mostrarEstado('<div class="vp-estado__icono">🔗</div><h2>Este enlace ya no está activo</h2><p>Pídele uno nuevo al equipo del podcast. Mientras, mira los capítulos en nuestras redes.</p>');
+        sinInvitar();
+        return mostrarEstado('<h2>Este enlace ya no está activo</h2><p>Pídele uno nuevo al equipo del podcast. Mientras, mira los capítulos en nuestras redes.</p>');
       }
       if (!inv && !r.abierta) {
-        $('vp-ir').hidden = true;
-        return mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>Por ahora las invitaciones son personales</h2><p>Si quieres participar o recomendar a alguien, escríbenos por Instagram o TikTok a @vidadecontratistas.</p>');
+        sinInvitar();
+        return mostrarEstado('<h2>Por ahora las invitaciones son personales</h2><p>Si quieres participar o recomendar a alguien, escríbenos por Instagram o TikTok a @vidadecontratistas.</p>');
       }
       if (inv) {
         var nom = primerNombre(inv.nombre);
         $('vp-saludo').textContent = nom ? nom + ', queremos contar tu historia' : 'Queremos contar tu historia';
-        $('vp-bajada').textContent = 'Te invitamos a ser parte de Vida de Contratistas, el podcast donde la gente de la construcción cuenta, con sus palabras, cómo es el trabajo en obra.';
+        $('vp-bajada').textContent = 'Te invitamos a ser parte de Vida de Contratistas, el podcast donde la gente de la construcción cuenta, con sus palabras, cómo es el trabajo en obra. Mándanos un audio de un minuto y conversemos.';
         if (inv.cerrada) {
-          $('vp-ir').hidden = true;
-          return mostrarEstado('<div class="vp-estado__icono">✅</div><h2>Ya tenemos tu formulario</h2><p>Lo revisamos y el equipo del podcast te va a contactar. Si quieres cambiar algo, escríbeles directamente.</p>');
+          sinInvitar();
+          return mostrarEstado('<h2>Ya tenemos tu formulario</h2><p>Lo revisamos y el equipo del podcast te va a contactar. Si quieres cambiar algo, escríbeles directamente.</p>');
         }
       } else {
         $('vp-form-intro').textContent = 'Postula para ser invitado: el equipo del podcast revisa cada formulario y te contacta si calza con los próximos capítulos. Toma unos 10 minutos.';
@@ -193,7 +197,7 @@
         if (d.tiene_foto) $('vp-foto-caja').querySelector('.vp-archivo__texto').textContent = 'Ya nos llegó tu foto · toca para cambiarla';
         if (d.tiene_logo) $('vp-logo-caja').querySelector('.vp-archivo__texto').textContent = 'Ya nos llegó tu logo · toca para cambiarlo';
         $('vp-form-intro').textContent = 'Ya nos llegó tu formulario. Si quieres corregir algo, cámbialo y vuelve a enviarlo: guardamos la última versión.';
-        $('vp-ir').textContent = 'Revisar mi formulario';
+        textoIr('Revisar mi formulario');
       } else if (b) {
         aplicar(b);
         $('vp-guardado').textContent = 'Recuperamos lo que habías escrito';
@@ -210,9 +214,13 @@
       irA(0, true);
       // Con el formulario ya enviado, o con su audio ya recibido, se va directo al formulario.
       if (inv && inv.solo_audio) $('vp-form-intro').textContent = 'Ya nos llegó tu audio, ¡gracias! Ahora completa tus datos, los temas y una foto para preparar tu capítulo.';
-      e.puedeElegir = !(inv && (inv.datos || inv.solo_audio));
-      ['nombre', 'cargo', 'telefono', 'correo'].forEach(function (k) { fa.elements[k].value = v(k); });
-      verModo(e.puedeElegir ? '' : 'formulario', true);
+      if (inv && inv.solo_llamada) $('vp-form-intro').textContent = 'Completa tus datos, los temas y una foto para preparar tu capítulo. Si algo te complica, lo vemos por teléfono.';
+      if (inv && (inv.solo_audio || inv.solo_llamada)) textoIr('Completar mis datos');
+      e.puedeElegir = !(inv && (inv.datos || inv.solo_audio || inv.solo_llamada));
+      ['nombre', 'cargo', 'telefono', 'correo'].forEach(function (k) { fa.elements[k].value = v(k); if (fl.elements[k]) fl.elements[k].value = v(k); });
+      // Quien ya había empezado a escribir vuelve a su formulario; el resto parte por el audio.
+      verModo(e.puedeElegir && !(b && (b.temas || b.trayectoria)) ? 'audio' : 'formulario', true);
+      if (VIVO) VIVO.listo(!!e.puedeElegir);
     }).catch(function () {
       mostrarEstado('<h2>No pudimos cargar el formulario</h2><p>Revisa tu conexión y vuelve a abrir el enlace.</p>');
     });
@@ -237,20 +245,34 @@
   });
 
   // --- Audio o formulario ---
-  var fa = $('vp-form-audio');
+  var fa = $('vp-form-audio'), fl = $('vp-form-llamada'), VIVO = window.VdcVivo;
+  function textoIr(t) { $('vp-ir').querySelector('span').textContent = t; }
+  // Nada que enviar (enlace vencido, ya recibido o recién enviado): se quitan los botones que invitan a grabar.
+  function sinInvitar() { $('vp-ir').hidden = true; $('vp-elegir').hidden = true; if (VIVO) VIVO.listo(false); }
   function verModo(modo, sinScroll) {
-    $('vp-elegir').hidden = !!modo;
+    e.modo = modo;
+    $('vp-elegir').hidden = !e.puedeElegir;
+    [].forEach.call($('vp-elegir').querySelectorAll('[data-modo]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-modo') === modo)); });
     fa.hidden = modo !== 'audio';
+    fl.hidden = modo !== 'llamada';
     $('vp-asistente').hidden = modo !== 'formulario';
     if (modo !== 'audio' && grabadora) detener();
-    if (modo === 'formulario') irA(e.paso, true); // «Atrás» depende de si puede volver a elegir
+    if (modo === 'formulario') irA(e.paso, true);
     if (!sinScroll) $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   $('vp-elegir').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-modo]');
-    if (b) verModo(b.getAttribute('data-modo'));
+    if (b) verModo(b.getAttribute('data-modo'), true);
   });
-  fa.querySelector('[data-volver]').addEventListener('click', function () { verModo(''); });
+  // Contratista, profesional o proveedor: cambia las preguntas de ayuda y propone el rubro (se puede cambiar).
+  var RUBRO_DE = { contratista: 'Contratista / subcontratista', profesional: 'Servicios profesionales y tecnología', proveedor: 'Proveedor o arriendo' };
+  var CARGO_DE = { contratista: 'Contratista o maestro', profesional: 'Profesional', proveedor: 'Proveedor' };
+  document.addEventListener('vdc:perfil', function (ev) {
+    e.perfil = ev.detail;
+    if (!e.rubro) { e.rubro = RUBRO_DE[e.perfil] || ''; marcarChips($('vp-rubros'), [e.rubro], false); }
+  });
+  document.addEventListener('vdc:audio', function () { if (e.puedeElegir) verModo('audio', true); });
+  function cargoO(x) { return x || CARGO_DE[e.perfil] || ''; }
 
   // --- Audio de presentación: grabado aquí o elegido (por ejemplo, una nota de voz guardada) ---
   var grabadora = null, flujo = null, reloj = null, desde = 0, urlAudio = '';
@@ -259,13 +281,11 @@
   function ponerAudio(blob, nombre) {
     if (urlAudio) URL.revokeObjectURL(urlAudio);
     e.audio = blob ? { blob: blob, nombre: nombre } : null;
-    var caja = $('vp-audio-vista');
-    caja.innerHTML = ''; caja.hidden = !blob;
-    if (!blob) return;
+    $('vp-cabina').setAttribute('data-estado', blob ? 'grabado' : 'listo');
+    fa.classList.toggle('con-audio', !!blob);
+    if (!blob) { if (VIVO) VIVO.sinAudio(); return; }
     urlAudio = URL.createObjectURL(blob);
-    var a = document.createElement('audio');
-    a.controls = true; a.src = urlAudio;
-    caja.appendChild(a);
+    if (VIVO) VIVO.conAudio(urlAudio, blob);
     errorAudio('');
   }
   function detener() {
@@ -273,12 +293,17 @@
     if (grabadora && grabadora.state !== 'inactive') grabadora.stop();
     if (flujo) flujo.getTracks().forEach(function (t) { t.stop(); });
     flujo = null; grabadora = null;
-    var b = $('vp-grabar'); b.classList.remove('grabando'); b.textContent = 'Grabar de nuevo';
+    $('vp-grabar').classList.remove('grabando'); $('vp-grabar-txt').textContent = 'Grabar de nuevo';
+    if ($('vp-cabina').getAttribute('data-estado') === 'grabando') $('vp-cabina').setAttribute('data-estado', 'listo');
+    if (VIVO) VIVO.finGrabar();
     $('vp-tiempo').hidden = true;
   }
+  // Dentro de Instagram, Facebook o LinkedIn el micrófono suele venir bloqueado.
+  var EN_APP = /FBAN|FBAV|Instagram|LinkedInApp/i.test(navigator.userAgent);
+  var SIN_MICROFONO = EN_APP ? 'Esta aplicación no deja usar el micrófono. Abre esta página en Chrome o Safari, o toca «Que me llamen».' : 'No pudimos usar el micrófono. Permite el acceso cuando tu teléfono lo pregunte, elige un audio ya grabado o toca «Que me llamen».';
   $('vp-grabar').addEventListener('click', function () {
     if (grabadora) return detener();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return avisoAudio('Este navegador no permite grabar aquí. Graba con tu celular y elige el archivo.', 'alerta');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return avisoAudio(SIN_MICROFONO, 'alerta');
     var b = $('vp-grabar'); b.disabled = true;
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
       var partes = [], g = new MediaRecorder(s);
@@ -289,22 +314,25 @@
         var dur = (Date.now() - desde) / 1000;
         if (!partes.length || dur < 5) return avisoAudio('Quedó muy corto. Graba al menos unos segundos.', 'alerta');
         ponerAudio(new Blob(partes, { type: g.mimeType || 'audio/webm' }), 'presentacion');
-        avisoAudio('Listo: ' + mmss(dur) + '. Escúchalo y, si te gusta, envíalo.', 'ok');
+        avisoAudio('Listo, quedaron ' + mmss(dur) + '. Escúchate y, si te gusta, envíalo.', 'ok');
       };
       g.start(1000);
       desde = Date.now();
       avisarInicio();
       avisoAudio('');
-      b.disabled = false; b.classList.add('grabando'); b.textContent = 'Detener';
+      b.disabled = false; b.classList.add('grabando'); $('vp-grabar-txt').textContent = 'Terminar';
+      $('vp-cabina').setAttribute('data-estado', 'grabando');
+      if (VIVO) VIVO.grabar(s);
       $('vp-tiempo').hidden = false; $('vp-tiempo').textContent = '0:00';
       reloj = setInterval(function () {
         var seg = (Date.now() - desde) / 1000;
         $('vp-tiempo').textContent = mmss(seg);
+        if (seg >= 45 && !$('vp-audio-aviso').textContent) avisoAudio('Con esto ya basta. Termina cuando quieras.', 'ok');
         if (seg >= e.audioMax) detener();
       }, 250);
     }).catch(function () {
       b.disabled = false;
-      avisoAudio('No pudimos usar el micrófono. Permite el acceso en tu navegador o elige un audio ya grabado.', 'alerta');
+      avisoAudio(SIN_MICROFONO, 'alerta');
     });
   });
   $('vp-audio-archivo').addEventListener('change', function () {
@@ -345,6 +373,38 @@
       x.send(cuerpo);
     });
   }
+  // --- Que me llamen: solo nombre y teléfono ---
+  function errorLlamada(msg, campo) {
+    var x = $('vp-llamada-error'); x.textContent = msg; x.hidden = !msg;
+    [].forEach.call(fl.querySelectorAll('.vp-campo--error'), function (c) { c.classList.remove('vp-campo--error'); });
+    var c = campo && fl.querySelector('[data-llamada="' + campo + '"]');
+    if (c) { c.classList.add('vp-campo--error'); c.querySelector('input').focus(); }
+  }
+  fl.addEventListener('input', function (ev) { avisarInicio(); var c = ev.target.closest('.vp-campo'); if (c) c.classList.remove('vp-campo--error'); });
+  fl.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (e.enviando) return;
+    var val = function (k) { return fl.elements[k].value.trim(); };
+    if (!val('nombre')) return errorLlamada('Escribe tu nombre.', 'nombre');
+    if (val('telefono').replace(/\D/g, '').length < 8) return errorLlamada('Escribe tu teléfono completo.', 'telefono');
+    errorLlamada('');
+    var btn = $('vp-llamada-enviar'), d = { modo: 'llamada', nombre: val('nombre'), telefono: val('telefono'), cargo: cargoO(val('cargo')), sitio_web_empresa_2: val('sitio_web_empresa_2') };
+    if (TOKEN) d.token = TOKEN;
+    e.enviando = true; btn.disabled = true; btn.textContent = 'Enviando…';
+    llamarApi(URL_API, 'podcastEnviarFormulario', d).then(function (r) {
+      if (!r || !r.ok) return errorLlamada((r && r.message) || 'No se pudo enviar. Intenta de nuevo.', r && r.fields && r.fields[0]);
+      gracias(val('nombre'), 'Te vamos a llamar al ' + val('telefono') + '. Conversamos, resolvemos tus dudas y, si te acomoda, agendamos.');
+    }).catch(function () {
+      errorLlamada('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');
+    }).then(function () { e.enviando = false; btn.disabled = false; btn.textContent = 'Pedir que me llamen'; });
+  });
+  function gracias(nombre, texto) {
+    fa.hidden = true; fl.hidden = true; e.puedeElegir = false; sinInvitar();
+    mostrarEstado('<h2>¡Gracias, ' + esc(primerNombre(nombre)) + '!</h2><p>' + esc(texto) + '</p>');
+    $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (VIVO) VIVO.celebrar();
+  }
+
   fa.addEventListener('input', function (ev) { avisarInicio(); var c = ev.target.closest('.vp-campo'); if (c) c.classList.remove('vp-campo--error'); });
   fa.addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -358,17 +418,15 @@
     var btn = $('vp-audio-enviar'), prog = $('vp-audio-subida');
     e.enviando = true; btn.disabled = true; btn.textContent = 'Enviando…';
     aBase64(e.audio.blob).then(function (b64) {
-      var d = { modo: 'audio', nombre: val('nombre'), cargo: val('cargo'), telefono: val('telefono'), correo: val('correo'), sitio_web_empresa_2: val('sitio_web_empresa_2'), audio: { nombre: e.audio.nombre, contenido_base64: b64 } };
+      var d = { modo: 'audio', nombre: val('nombre'), cargo: cargoO(val('cargo')), telefono: val('telefono'), correo: val('correo'), sitio_web_empresa_2: val('sitio_web_empresa_2'), audio: { nombre: e.audio.nombre, contenido_base64: b64 } };
       if (TOKEN) d.token = TOKEN;
       return subir(JSON.stringify({ action: 'podcastEnviarFormulario', data: d }), function (f) { prog.textContent = f < 1 ? 'Subiendo ' + Math.round(f * 100) + '%' : 'Guardando…'; });
     }).then(function (r) {
       if (!r || !r.ok) return errorAudio((r && r.message) || 'No se pudo enviar. Intenta de nuevo.', r && r.fields && r.fields[0]);
-      fa.hidden = true; $('vp-ir').hidden = true;
-      mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>¡Gracias, ' + esc(primerNombre(val('nombre'))) + '!</h2><p>Nos llegó tu audio. El equipo del podcast lo escucha y, si tu historia calza con los próximos capítulos, te contacta para coordinar.</p>');
-      $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      gracias(val('nombre'), 'Nos llegó tu audio. El equipo del podcast lo escucha y, si tu historia calza con los próximos capítulos, te contacta para coordinar.');
     }).catch(function () {
       errorAudio('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');
-    }).then(function () { e.enviando = false; btn.disabled = false; btn.textContent = 'Enviar audio'; prog.textContent = ''; });
+    }).then(function () { e.enviando = false; btn.disabled = false; btn.textContent = 'Enviar mi audio'; prog.textContent = 'Lo escucha solo el equipo del podcast. No se publica.'; });
   });
 
   // --- Imágenes: vista previa, aviso de resolución y achicado ---
@@ -484,7 +542,7 @@
     irA(e.paso + 1);
     guardarBorrador();
   });
-  $('vp-atras').addEventListener('click', function () { if (e.paso === 0) return verModo(''); irA(Math.max(0, e.paso - 1)); });
+  $('vp-atras').addEventListener('click', function () { irA(Math.max(0, e.paso - 1)); });
   form.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-ir]');
     if (b && !b.disabled) irA(Number(b.getAttribute('data-ir')));
@@ -538,10 +596,11 @@
         return error((resp && resp.message) || 'No se pudo enviar. Intenta de nuevo.', campo);
       }
       borrarBorrador();
+      if (VIVO) VIVO.celebrar();
       $('vp-asistente').hidden = true;
-      $('vp-ir').hidden = true;
+      sinInvitar();
       var nom = primerNombre(d.nombre);
-      mostrarEstado('<div class="vp-estado__icono">🎙️</div><h2>¡Gracias' + (nom ? ', ' + esc(nom) : '') + '!</h2>' +
+      mostrarEstado('<h2>¡Gracias' + (nom ? ', ' + esc(nom) : '') + '!</h2>' +
         '<p>Nos llegó tu formulario. Esto es lo que sigue:</p>' +
         '<ol class="vp-siguen"><li><b>1</b><span>El equipo del podcast revisa tu formulario.</span></li><li><b>2</b><span>Te llamamos para coordinar el día, la hora y los temas.</span></li><li><b>3</b><span>Grabamos tu capítulo con Felipe y te lo enviamos al publicarlo.</span></li></ol>' +
         '<p>Mientras, mira los capítulos y síguenos: <a href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">YouTube</a> · <a href="https://www.instagram.com/vidadecontratistas/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@vidadecontratistas" target="_blank" rel="noopener">TikTok</a></p>');
