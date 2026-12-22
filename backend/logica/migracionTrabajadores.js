@@ -22,7 +22,7 @@ const { COLUMNAS } = require('../db/schema');
 const TABLAS = {
   MT_ACCESO: ['acceso_id', 'usuario_email', 'nombre', 'rol', 'activo', 'creado_en', 'creado_por'],
   MT_EMPRESAS: ['empresa_id', 'cliente_id', 'nombre', 'rut', 'responsable_email', 'asignada', 'limite', 'filas_planilla', 'listado', 'decision', 'decision_obs',
-    'cerrada_en', 'cerrada_por', 'nota', 'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por'],
+    'cerrada_en', 'cerrada_por', 'nota', 'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'contacto_nombre', 'contacto_email'],
   MT_FILAS: ['fila_id', 'empresa_id', 'orden', 'planilla', 'est_gde', 'chk', 'hallazgo', 'hacer', 'quien', 'prioridad', 'gestiones', 'aut', 'aut_por', 'aut_en',
     'estado', 'hecho', 'gestion_en', 'revisado_por', 'revisado_en', 'decision', 'decision_obs', 'decision_por', 'decision_en', 'version', 'activo', 'creado_en', 'actualizado_en'],
   MT_CONSULTAS: ['consulta_id', 'numero', 'empresa_id', 'prioridad', 'asunto', 'texto', 'filas', 'personas', 'interna', 'estado', 'enviada_por', 'enviada_en', 'insistida_en',
@@ -212,7 +212,7 @@ function armar_(db, filtro) {
     const estado = cerrada ? 'CERRADA' : !total ? 'SIN_PLANILLA' : !falta.length ? (aprobadas >= muestra ? 'POR_CERRAR' : 'EN_REVISION')
       : n.SIN_REVISAR === total ? 'SIN_EMPEZAR' : n.ESPERANDO && !n.SIN_REVISAR && !n.POR_HACER && !n.POR_CONSULTAR ? 'ESPERANDO' : 'EN_CURSO';
     const empresa = { empresa_id: e.empresa_id, cliente_id: e.cliente_id || '', nombre: e.nombre, rut: e.rut || '', responsable_email: correo_(e.responsable_email), asignada: e.asignada || '', limite: e.limite || '',
-      filas_planilla: planilla, listado: e.listado || '', decision: e.decision || '', decision_obs: e.decision_obs || '', cerrada_en: e.cerrada_en || '', cerrada_por: e.cerrada_por || '', nota: e.nota || '',
+      filas_planilla: planilla, listado: e.listado || '', decision: e.decision || '', decision_obs: e.decision_obs || '', cerrada_en: e.cerrada_en || '', cerrada_por: e.cerrada_por || '', nota: e.nota || '', contacto_nombre: e.contacto_nombre || '', contacto_email: e.contacto_email || '',
       total, n, listas, pct: total ? Math.floor(listas * 100 / total) : 0, incompletas, aprobadas, devueltas, muestra, falta, estado,
       atrasada: !cerrada && !!e.limite && e.limite < hoy && estado !== 'EN_REVISION' && estado !== 'POR_CERRAR',
       vencidos: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCIDO').length, por_vencer: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCE').length, fuera: fuera.length, consultas_abiertas: abiertas };
@@ -227,6 +227,64 @@ function resumenPublico_(db) {
   return { total: emps.length, cerradas: emps.filter((e) => e.estado === 'CERRADA').length,
     empresas: emps.map((e) => ({ cliente_id: e.cliente_id, nombre: e.nombre, estado: e.estado, pct: e.pct, listas: e.listas, total: e.total })) };
 }
+
+// --- La cola de trabajo (22-12-2026) ------------------------------------------------------------------
+// Preguntar → esperar → decidir → (autorizar) → hacer en GDE → cerrar. De lo guardado sale, para cada empresa,
+// qué toca ahora, qué se está esperando y qué le toca a la supervisión. `orden` es el orden en que conviene hacerlo:
+// primero lo que venció o devolvieron, y las preguntas antes que GDE, porque una respuesta tarda días.
+function delicadaPendiente_(f) { return delicadas_(f.gestiones).length > 0 && f.aut !== 'AUTORIZADA'; }
+function lista_(f) { return f.estado === 'HECHO' || f.estado === 'CORRECTO'; }
+function tareas_({ empresa: e, filas, consultas, fuera }) {
+  const ahora = [], espera = [], sup = [];
+  if (e.estado === 'CERRADA') return { ahora, espera, sup };
+  const base = { empresa_id: e.empresa_id, empresa: e.nombre, responsable_email: e.responsable_email, limite: e.limite };
+  const pon = (lista, tipo, fase, orden, d) => lista.push(Object.assign({ id: [tipo, d.fila_id || d.consulta_id || e.empresa_id].join(':'), tipo, fase, orden, n: 1, urgente: false }, base, d));
+  const deFila = (f) => ({ fila_id: f.fila_id, titulo: f.nombre, urgente: f.prioridad === 'URGENTE' || !!(f.plazo && f.plazo.tipo === 'VENCIDO') });
+  const gest = (f) => f.gestiones.map((g) => nombreDe_(GESTIONES, g)).join(' y ');
+  if (e.decision === 'DEVUELTA') pon(ahora, 'EMPRESA_DEVUELTA', 'gde', 0, { titulo: 'Corrige lo que devolvió la supervisión', detalle: e.decision_obs });
+  if (!e.total) { pon(ahora, 'PLANILLA', 'gde', 1, { titulo: 'Carga la planilla de la empresa', detalle: 'Se copia desde Excel y se pega.' }); return { ahora, espera, sup }; }
+  // Preguntas: una empresa, un correo.
+  const externas = consultas.filter((c) => !c.interna), porEnviar = externas.filter((c) => c.estado === 'POR_ENVIAR'), enviadas = externas.filter((c) => c.estado === 'ENVIADA');
+  const informar = fuera.filter((x) => x.estado === 'POR_INFORMAR'), informadas = fuera.filter((x) => x.estado === 'INFORMADA');
+  if (porEnviar.length || informar.length) {
+    const urg = porEnviar.filter((c) => c.prioridad === 'URGENTE');
+    pon(ahora, 'CORREO', 'preguntar', urg.length ? 1 : 3, { titulo: 'Escribe a ' + e.nombre, n: porEnviar.length, fuera: informar.length, urgente: urg.length > 0, detalle: urg.length ? urg.map((c) => c.asunto).join(' · ') : '' });
+  }
+  const insistir = enviadas.filter((c) => c.insistir);
+  if (insistir.length) pon(ahora, 'INSISTIR', 'preguntar', 4, { titulo: 'Insiste a ' + e.nombre, n: insistir.length, dias: Math.max(...insistir.map((c) => c.esperando)) });
+  if (!e.listado) pon(ahora, 'LISTADO', 'gde', 2.5, { titulo: '¿Sobra alguien en GDE?', detalle: 'Compara los activos de GDE con la planilla.' });
+  if (enviadas.length || informadas.length) pon(espera, 'RESPUESTA', 'espera', 1, { titulo: e.nombre, n: enviadas.length, fuera: informadas.length, dias: Math.max(0, ...enviadas.map((c) => c.esperando)) });
+  consultas.filter((c) => c.interna && (c.estado === 'POR_ENVIAR' || c.estado === 'ENVIADA')).forEach((c) => {
+    pon(espera, 'SUPERVISION', 'espera', 2, { titulo: c.asunto, consulta_id: c.consulta_id });
+    pon(sup, 'RESPONDER', 'decidir', 1, { titulo: c.asunto, consulta_id: c.consulta_id, detalle: c.texto, urgente: c.prioridad === 'URGENTE' });
+  });
+  let sinRevisar = 0;
+  filas.forEach((f) => {
+    const d = deFila(f);
+    if (f.estado === 'SIN_REVISAR') { sinRevisar += 1; return; }
+    if (f.decision === 'DEVUELTA') return pon(ahora, 'DEVUELTA', 'gde', 0, Object.assign(d, { detalle: f.decision_obs }));
+    if (f.estado === 'POR_HACER') {
+      if (!f.gestiones.length) return pon(ahora, 'DECIDIR', 'gde', 5, Object.assign(d, { detalle: consultas.some((c) => c.estado === 'RESPONDIDA' && c.filas.indexOf(f.fila_id) !== -1) ? 'Llegó la respuesta: decide qué corresponde.' : 'Falta decidir qué hacer en GDE.' }));
+      if (delicadas_(f.gestiones).length && f.aut === 'RECHAZADA') return pon(ahora, 'RECHAZADA', 'gde', 2, Object.assign(d, { detalle: f.decision_obs }));
+      if (delicadas_(f.gestiones).length && f.aut === 'PEDIDA') {
+        pon(espera, 'AUTORIZACION', 'espera', 3, Object.assign({}, d, { detalle: gest(f) }));
+        return pon(sup, 'AUTORIZAR', 'decidir', 2, Object.assign({}, d, { detalle: gest(f) }));
+      }
+      if (delicadaPendiente_(f)) return pon(ahora, 'COMPLETAR', 'gde', 5.5, Object.assign(d, { detalle: 'Falta: ' + f.falta.join(', ') }));
+      return pon(ahora, 'HACER', 'gde', f.aut === 'AUTORIZADA' ? 2 : 6, Object.assign(d, { detalle: gest(f), autorizada: f.aut === 'AUTORIZADA' && delicadas_(f.gestiones).length > 0 }));
+    }
+    if (f.estado === 'POR_CONSULTAR' && f.falta.indexOf('la consulta') !== -1) return pon(ahora, 'DECIDIR', 'gde', 5, Object.assign(d, { detalle: 'Quedó sin pregunta: escríbela o decide qué hacer.' }));
+    if (lista_(f) && f.falta.length) pon(ahora, 'COMPLETAR', 'gde', 7, Object.assign(d, { urgente: false, detalle: 'Falta: ' + f.falta.join(', ') }));
+  });
+  if (sinRevisar) { const f = filas.find((x) => x.estado === 'SIN_REVISAR'); pon(ahora, 'COMPARAR', 'gde', 8, { titulo: f.nombre, fila_id: f.fila_id, n: sinRevisar, detalle: 'Compara su ficha de GDE con la planilla.' }); }
+  // Respuesta que ya no mueve a nadie: hay que confirmarla a mano.
+  const pend = {}; filas.forEach((f) => { pend[f.fila_id] = !lista_(f); });
+  externas.concat(consultas.filter((c) => c.interna)).filter((c) => c.estado === 'RESPONDIDA' && !c.filas.some((x) => pend[x])).forEach((c) => pon(ahora, 'APLICAR', 'gde', 5, { titulo: c.asunto, consulta_id: c.consulta_id, detalle: 'Llegó la respuesta. Aplícala y márcala como terminada.' }));
+  if (e.estado === 'EN_REVISION') { pon(espera, 'CIERRE', 'espera', 4, { titulo: e.nombre }); pon(sup, 'REVISAR', 'decidir', 3, { titulo: 'Revisa una muestra', n: e.muestra - e.aprobadas, detalle: 'Aprobar ' + (e.muestra - e.aprobadas) + ' de ' + e.total }); }
+  if (e.estado === 'POR_CERRAR') { pon(espera, 'CIERRE', 'espera', 4, { titulo: e.nombre }); pon(sup, 'CERRAR', 'decidir', 4, { titulo: 'Cierra la empresa', detalle: 'Está todo listo.' }); }
+  return { ahora, espera, sup };
+}
+function ordenar_(l) { return l.sort((x, y) => (y.urgente - x.urgente) * (Math.min(x.orden, y.orden) >= 1 ? 1 : 0) || x.orden - y.orden || (x.limite || '9').localeCompare(y.limite || '9') || x.empresa.localeCompare(y.empresa, 'es')); }
 
 // --- Lectura ----------------------------------------------------------------------------------------
 function catalogos_() {
@@ -263,6 +321,8 @@ function getPanel(db, data, contexto) {
     });
   });
   venc.sort((x, y) => x.faltan - y.faltan);
+  const cola = todo.map(tareas_), junta = (k) => ordenar_([].concat(...cola.map((x) => x[k])));
+  const tareas = { ahora: junta('ahora'), espera: junta('espera'), sup: a.sup ? junta('sup') : [] };
   const personas = equipo.filter((x) => a.sup ? x.rol === 'REVISOR' || todo.some((t) => t.empresa.responsable_email === x.usuario_email) : a.mios.has(x.usuario_email));
   const dentro = (x, email) => x.empresa.responsable_email === email;
   const avance = personas.map((p) => {
@@ -288,7 +348,7 @@ function getPanel(db, data, contexto) {
   }
   const suma = (k) => todo.reduce((n, x) => n + x.empresa.n[k], 0);
   return { yo: { rol: a.rol, email: a.email, nombre: a.nombre, da_acceso: a.da_acceso }, hoy, cat, equipo, empresas: todo.map((x) => x.empresa).sort((x, y) => (x.asignada || '9').localeCompare(y.asignada || '9') || x.nombre.localeCompare(y.nombre, 'es')),
-    decidir, consultas, vencimientos: venc, avance, dias,
+    tareas, decidir, consultas, vencimientos: venc, avance, dias,
     total: { empresas: todo.length, cerradas: todo.length - vivas.length, atrasadas: vivas.filter((x) => x.empresa.atrasada).length, filas: todo.reduce((n, x) => n + x.empresa.total, 0),
       listas: suma('HECHO') + suma('CORRECTO'), por_hacer: suma('POR_HACER'), por_consultar: suma('POR_CONSULTAR'), esperando: suma('ESPERANDO'), sin_revisar: suma('SIN_REVISAR'), vencidos: venc.filter((x) => x.faltan < 0).length } };
 }
@@ -404,6 +464,8 @@ function guardarEmpresa(db, data, contexto) {
   for (const k of ['asignada', 'limite']) if (data[k] !== undefined) { if (data[k] && !esFecha_(data[k])) return invalido_('Revisa la fecha.'); c[k] = data[k]; }
   if (data.filas_planilla !== undefined) { const n = Number(data.filas_planilla); if (!Number.isInteger(n) || n < 0 || n > MAX_FILAS) return invalido_('Revisa la cantidad de filas.'); c.filas_planilla = n; }
   if (data.nota !== undefined) c.nota = texto_(data.nota, 1000);
+  if (data.contacto_nombre !== undefined) c.contacto_nombre = texto_(data.contacto_nombre, 120);
+  if (data.contacto_email !== undefined) { c.contacto_email = correo_(data.contacto_email); if (c.contacto_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.contacto_email)) return invalido_('Revisa el correo del contacto.'); }
   if (data.listado !== undefined) {
     if (!vale_(LISTADO, data.listado)) return invalido_('Esa opción no existe.');
     const hay = vivas_(db, 'MT_FUERA').some((x) => x.empresa_id === e.empresa_id);
@@ -618,6 +680,7 @@ function guardarFila(db, data, contexto) {
   if (c.hecho && c.hecho !== v.hecho) notas.push('Se hizo: ' + c.hecho);
   if (!notas.length) notas.push('Actualizó ' + cambiados.filter((k) => k !== 'decision').map((k) => ({ est_gde: 'estado en GDE', chk: 'los datos comparados', hallazgo: 'qué se encontró', hacer: 'qué hacer', quien: 'quién resuelve', prioridad: 'la prioridad', gestiones: 'las gestiones', gestion_en: 'la fecha' })[k] || k).join(', '));
   hist_(db, a, m.e.empresa_id, v.fila_id, 'FILA', notas.join(' · '));
+  if (lista_(f)) aplicarSolas_(db, a, m.e.empresa_id);
   return { ok: true, version: v.version + 1, falta: f.falta, aut: c.aut !== undefined ? c.aut : v.aut };
 }
 function decidirFila(db, data, contexto) {
@@ -676,7 +739,7 @@ function guardarConsulta(db, data, contexto) {
     return { ok: true, consulta_id: actual.consulta_id };
   }
   const numero = leer_(db, 'MT_CONSULTAS').reduce((n, x) => Math.max(n, Number(x.numero) || 0), 0) + 1;
-  const fila = Object.assign({ consulta_id: id_('mc'), numero, empresa_id: e.empresa_id, personas: '', interna: 'FALSE', estado: 'POR_ENVIAR', enviada_por: '', enviada_en: '', insistida_en: '', respuesta: '', respondida_en: '', cerrada_en: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }, c);
+  const fila = Object.assign({ consulta_id: id_('mc'), numero, empresa_id: e.empresa_id, personas: '', interna: v_(data.interna) ? 'TRUE' : 'FALSE', estado: 'POR_ENVIAR', enviada_por: '', enviada_en: '', insistida_en: '', respuesta: '', respondida_en: '', cerrada_en: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }, c);
   agregarFila_(db, 'MT_CONSULTAS', fila);
   hist_(db, a, e.empresa_id, '', 'CONSULTA', 'C-' + String(numero).padStart(3, '0') + ' · ' + c.asunto);
   return { ok: true, consulta_id: fila.consulta_id, numero };
@@ -715,11 +778,105 @@ function moverConsulta(db, data, contexto) {
       else if (f.estado === 'ESPERANDO' && !enviada) nuevo = porEnviar ? 'POR_CONSULTAR' : respondida ? 'POR_HACER' : 'POR_CONSULTAR';
       if (!nuevo) return;
       movidas += 1;
-      actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, { estado: nuevo, version: (Number(f.version) || 1) + 1, actualizado_en: ahora });
+      // Con la respuesta en la mano se decide de nuevo: lo elegido o autorizado antes ya no vale.
+      actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, Object.assign({ estado: nuevo, version: (Number(f.version) || 1) + 1, actualizado_en: ahora }, nuevo === 'POR_HACER' ? { gestiones: '[]', aut: '', aut_por: '', aut_en: '' } : {}));
       hist_(db, a, e.empresa_id, f.fila_id, 'FILA', nombreDe_(ESTADOS, f.estado) + ' → ' + nombreDe_(ESTADOS, nuevo) + ' (' + num + ' ' + txt + ')');
     });
   });
   return { ok: true, movidas };
+}
+
+// --- Los pasos del flujo: cada uno es una sola acción, completa o nada (22-12-2026) ------------------------------
+function todoONada_(db, fn) {
+  const ok = (r) => { if (r && (r._validationError || r._forbidden)) { const err = new Error('paso'); err.paso = r; throw err; } return r; };
+  try { return junto_(db, () => fn(ok)); } catch (err) { if (err.paso) return err.paso; throw err; }
+}
+/** Un correo por empresa: anota de una vez todas las preguntas y las personas fuera de planilla que iban en él. */
+function enviarCorreo(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const e = empresaDe_(db, a, data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  if (e.cerrada_en) return invalido_(CERRADA);
+  const insistir = data.accion === 'INSISTIR', ids = [...new Set([].concat(data.consultas || []))], us = insistir ? [] : [...new Set([].concat(data.fuera || []))];
+  if (!ids.length && !us.length) return invalido_('Elige al menos una pregunta.');
+  const cs = consultasDe_(db, e.empresa_id), fs = vivas_(db, 'MT_FUERA').filter((x) => x.empresa_id === e.empresa_id);
+  if (ids.some((i) => !cs.some((c) => c.consulta_id === i && !c.interna)) || us.some((i) => !fs.some((x) => x.fuera_id === i))) return invalido_('Hay una pregunta que no es de esta empresa.');
+  return todoONada_(db, (ok) => {
+    ids.forEach((i) => ok(moverConsulta(db, { consulta_id: i, accion: insistir ? 'INSISTIR' : 'ENVIAR' }, contexto)));
+    us.forEach((i) => ok(guardarFuera(db, { fuera_id: i, estado: 'INFORMADA' }, contexto)));
+    if (us.length && !e.listado) ok(guardarEmpresa(db, { empresa_id: e.empresa_id, listado: 'ENTREGADO' }, contexto));
+    return { ok: true, preguntas: ids.length, fuera: us.length };
+  });
+}
+/** Llegó la respuesta: se copia lo que contestaron a cada pregunta; lo que no contestaron sigue esperando. */
+function responderCorreo(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const e = empresaDe_(db, a, data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  const con = (l) => [].concat(l || []).filter((x) => x && texto_(x.texto, 4000)), cs = con(data.respuestas), fs = con(data.fuera);
+  if (!cs.length && !fs.length) return invalido_('Copia al menos una respuesta.');
+  const mias = consultasDe_(db, e.empresa_id), fuera = vivas_(db, 'MT_FUERA').filter((x) => x.empresa_id === e.empresa_id);
+  if (cs.some((x) => !mias.some((c) => c.consulta_id === x.id)) || fs.some((x) => !fuera.some((c) => c.fuera_id === x.id))) return invalido_('Hay una respuesta que no es de esta empresa.');
+  return todoONada_(db, (ok) => {
+    let movidas = 0;
+    cs.forEach((x) => { movidas += ok(moverConsulta(db, { consulta_id: x.id, accion: 'RESPONDER', respuesta: x.texto }, contexto)).movidas; });
+    fs.forEach((x) => ok(guardarFuera(db, { fuera_id: x.id, estado: 'RESUELTA', resultado: x.texto }, contexto)));
+    return { ok: true, respuestas: cs.length + fs.length, movidas };
+  });
+}
+/** Falta un dato: crea la pregunta (a la empresa o, si es interna, a la supervisión) y deja a la persona esperando. */
+function preguntarFila(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const m = filaMia_(db, a, data.fila_id);
+  if (!m) return prohibido_('Esa persona no está entre las tuyas.');
+  return todoONada_(db, (ok) => {
+    const q = ok(guardarConsulta(db, { empresa_id: m.e.empresa_id, asunto: data.asunto, texto: data.texto, prioridad: data.prioridad || 'MEDIA', interna: data.interna, filas: [m.x.fila_id] }, contexto));
+    const d = { fila_id: m.x.fila_id, version: data.version, estado: 'POR_CONSULTAR' };
+    ['est_gde', 'chk', 'hallazgo', 'hacer'].forEach((k) => { if (data[k] !== undefined) d[k] = data[k]; });
+    ok(guardarFila(db, d, contexto));
+    return { ok: true, consulta_id: q.consulta_id, numero: q.numero };
+  });
+}
+/** Ya se hizo en GDE. El estado que queda lo decide el sistema: si falta una respuesta, la persona no se da por lista. */
+function terminarFila(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const m = filaMia_(db, a, data.fila_id);
+  if (!m) return prohibido_('Esa persona no está entre las tuyas.');
+  const cs = consultasDe_(db, m.e.empresa_id), f = filaDe_(m.x, cs, {}, hoy_());
+  if (f.estado !== 'POR_HACER' || !f.gestiones.length) return invalido_('Primero decide qué hay que hacer en GDE.');
+  if (delicadaPendiente_(f)) return invalido_('Todavía no está autorizada: no la hagas en GDE.');
+  if (!v_(data.verificado)) return invalido_('Vuelve a abrir la ficha en GDE y confirma que quedó guardado.');
+  const hecho = texto_(data.hecho, 900);
+  if (!hecho) return invalido_('Escribe qué hiciste.');
+  if (!data.gestion_en) return invalido_('Indica qué día lo hiciste.');
+  const abiertas = cs.filter((c) => c.abierta && c.filas.indexOf(f.fila_id) !== -1), g = (k) => f.gestiones.indexOf(k) !== -1;
+  const espera = abiertas.some((c) => c.estado === 'POR_ENVIAR') ? 'POR_CONSULTAR' : abiertas.some((c) => c.estado === 'ENVIADA') ? 'ESPERANDO' : '';
+  const porAplicar = !espera && abiertas.length > 0 && !v_(data.respuesta_aplicada);
+  const d = { fila_id: f.fila_id, version: data.version, hecho: [f.hecho, hecho].filter(Boolean).join('\n'), gestion_en: data.gestion_en, est_gde: g('SIN_INGRESO') ? 'SIN_INGRESO' : g('FINIQUITAR') ? 'FINIQUITADO' : g('INGRESAR') || g('ACTIVAR') ? 'ACTIVO' : f.est_gde };
+  if (espera) d.estado = espera;
+  else if (porAplicar) { d.estado = 'POR_HACER'; d.gestiones = []; }
+  else {
+    d.estado = 'HECHO';
+    d.chk = {}; DATOS.forEach(([k]) => { const x = f.chk[k]; d.chk[k] = x === 'NA' && !g('INGRESAR') ? 'NA' : 'OK'; });
+  }
+  const r = guardarFila(db, d, contexto);
+  return r.ok ? { ok: true, estado: d.estado, por_aplicar: porAplicar } : r;
+}
+/** Una respuesta queda «Aplicada» sola cuando todas sus personas están listas. */
+function aplicarSolas_(db, a, empresaId) {
+  const listas = new Set(vivas_(db, 'MT_FILAS').filter((f) => f.empresa_id === empresaId && lista_(f)).map((f) => f.fila_id));
+  consultasDe_(db, empresaId).filter((c) => c.estado === 'RESPONDIDA' && c.filas.length && c.filas.every((x) => listas.has(x))).forEach((c) => {
+    actualizarFilaPorId_(db, 'MT_CONSULTAS', 'consulta_id', c.consulta_id, { estado: 'APLICADA', cerrada_en: ahora_() });
+    hist_(db, a, empresaId, '', 'CONSULTA', 'C-' + String(c.numero).padStart(3, '0') + ' aplicada en GDE');
+  });
 }
 
 // --- Fuera de planilla y cierre del día ---------------------------------------------------------------------------
@@ -824,7 +981,7 @@ function ve_(db, contexto) { try { const a = acceso_(db, contexto); return a.ve;
 
 module.exports = {
   getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, guardarFila, decidirFila,
-  guardarConsulta, moverConsulta, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
+  guardarConsulta, moverConsulta, enviarCorreo, responderCorreo, preguntarFila, terminarFila, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
   resumenPublico_, controlada_, ve_, acceso_, leerPlanilla_, rutOk_, dvDe_, TABLAS,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

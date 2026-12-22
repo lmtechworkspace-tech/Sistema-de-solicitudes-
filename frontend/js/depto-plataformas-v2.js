@@ -1129,7 +1129,7 @@
       irA(vista_);
       if (habia) cargar(true);
     },
-    refrescar: function () { if (!document.querySelector('.sx2-drawer')) cargar(true); },
+    refrescar: function () { if (!document.querySelector('.sx2-drawer, .mt-foco')) cargar(true); },
     irAItem: function (id) { irA(id); }
   };
   registrarArbol();
