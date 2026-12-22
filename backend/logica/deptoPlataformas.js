@@ -866,10 +866,13 @@ function guardarMigracion(db, data, contexto) {
 /** Para el menú: ¿esta cuenta ve el módulo? */
 function veDepto_(db, contexto) { try { return acceso_(db, contexto).ve || MT_().ve_(db, contexto); } catch (err) { return false; } }
 
+/** Sin contar a quien solo está en el control de trabajadores, que tiene su propia entrada en el menú. */
+function veDeptoPropio_(db, contexto) { try { return !!acceso_(db, contexto).ve; } catch (err) { return false; } }
+
 module.exports = {
   getDepto, guardarPlataforma, cambiarPaso, guardarEntrega, guardarModuloRuta, marcarModulo, habilitar,
   guardarProcedimiento, guardarTarea, guardarBitacora, guardarNota, guardarMiembro, guardarMigracion,
   guardarObservacion, getMiRuta,
-  veDepto_, acceso_, notaDePct_, sembrar_, PASOS, PARTES,
+  veDepto_, veDeptoPropio_, acceso_, notaDePct_, sembrar_, PASOS, PARTES,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

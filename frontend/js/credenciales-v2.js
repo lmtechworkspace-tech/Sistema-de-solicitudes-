@@ -41,6 +41,7 @@
     CLAVE_FUNCIONA: ['Probó una clave: funciona', 'ok'], CLAVE_NO_FUNCIONA: ['Probó una clave: no funciona', 'critico'],
     BORRAR_CLAVE: ['Borró una clave', 'alerta'], IMPORTAR_CLIENTES: ['Cargó claves desde Excel', 'info']
   };
+  var CAT_GDE = 'gde'; // cuentas de GDE por empresa: tarjetas normales con carga desde Excel
   var CAT_CLIENTES = 'clientes'; // categoría con tabla propia (credencialesClientes.js)
 
   var raiz_ = null, vista_ = 'cuentas', cat_ = '', d_ = null, turno_ = 0, reloj_ = null, ultimoUso_ = 0, inactividad_ = 15, verRetiradas_ = false;
@@ -90,6 +91,7 @@
   function categoria(id) { return ((d_ && d_.categorias) || []).filter(function (c) { return c.id === id; })[0] || { id: id, nombre: id, icono: 'llave' }; }
   /** Las categorías de tarjetas (todas menos «Claves de clientes», que es una tabla). */
   function catsGenerales() { return ((d_ && d_.categorias) || []).filter(function (c) { return c.id !== CAT_CLIENTES; }); }
+  function hayGde() { return ((d_ && d_.categorias) || []).some(function (c) { return c.id === CAT_GDE; }); }
   function hayClientes() { return ((d_ && d_.categorias) || []).some(function (c) { return c.id === CAT_CLIENTES; }); }
   function copiar(texto, que) {
     var listo = function () { aviso((que || 'Texto') + ' copiado. Se borrará del portapapeles en 30 segundos.', 'exito'); setTimeout(function () { try { navigator.clipboard.writeText(''); } catch (e) { /* nada */ } }, 30000); };
@@ -592,7 +594,7 @@
     ops.push({ id: 'bitacora', texto: 'Bitácora', icono: 'lista' });
     var accion = vista_ === 'clientes'
       ? U.boton({ texto: 'Cargar desde Excel', icono: 'subir', clase: 'js-cc-importar' }) + U.boton({ texto: 'Agregar empresa', icono: 'nueva', variante: 'primario', clase: 'js-cc-nueva' })
-      : catsGenerales().length ? U.boton({ texto: 'Nueva credencial', icono: 'nueva', variante: 'primario', clase: 'js-cr-nueva' }) : '';
+      : catsGenerales().length ? (vista_ === 'cuentas' && hayGde() ? U.boton({ texto: 'Cargar claves GDE', icono: 'subir', clase: 'js-cr-importar-gde' }) : '') + U.boton({ texto: 'Nueva credencial', icono: 'nueva', variante: 'primario', clase: 'js-cr-nueva' }) : '';
     var soloClientes = !catsGenerales().length;
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Credenciales</span>' +
       (soloClientes ? '<h1>Claves de clientes</h1><p>Mutual y SEREMI de cada empresa. Las claves se ven con el código del teléfono y queda registrado quién las vio.</p>'
@@ -616,7 +618,7 @@
     var activas = d_.cuentas.filter(function (c) { return c.estado === 'ACTIVA'; });
     var retiradas = d_.cuentas.filter(function (c) { return c.estado !== 'ACTIVA'; });
     var porCambiar = d_.avisos.filter(function (a) { return a.tipo === 'VENCIDA' || a.tipo === 'SIN_FECHA'; }).length;
-    var sin2 = activas.filter(function (c) { return !c.dos_pasos; }).length;
+    var sin2 = activas.filter(function (c) { return !c.dos_pasos && c.categoria_id !== CAT_GDE; }).length;
     var nombres = {}; activas.forEach(function (c) { c.personas.forEach(function (p) { nombres[p.nombre.toLowerCase()] = 1; }); });
     if (cat_ && !catsGenerales().some(function (c) { return c.id === cat_; })) cat_ = '';
     var chips = '<div class="cr2-chips">' + U.chip({ texto: 'Todas', n: activas.length, activo: !cat_, clase: 'js-cr-cat', datos: { cat: '' } }) +
@@ -1060,22 +1062,36 @@
     });
     return { mapa: mapa, faltan: ['rut'].filter(function (k) { return mapa[k] === undefined; }) };
   }
-  function plantilla() {
-    var csv = '﻿' + COLUMNAS_CC.map(function (c) { return c[1]; }).join(';') + '\r\n';
+  // Cuentas de GDE por empresa (22-12-2026).
+  var COLUMNAS_GDE = [['empresa', 'Empresa'], ['rut', 'RUT'], ['usuario', 'Usuario'], ['clave', 'Clave'], ['url', 'Dirección web']];
+  function mapearGde(enc) {
+    var mapa = {};
+    enc.forEach(function (h, i) {
+      var t = sinTildes(h).replace(/\s+/g, ' ').trim();
+      var k = /clave|contrasen|password|pass\b/.test(t) ? 'clave' : /usuario|user|correo|email/.test(t) ? 'usuario' : /url|web|link|direccion/.test(t) ? 'url' : /^rut/.test(t) ? 'rut' : /empresa|razon social|^nombre|cliente/.test(t) ? 'empresa' : '';
+      if (k && mapa[k] === undefined) mapa[k] = i;
+    });
+    return { mapa: mapa, faltan: ['empresa', 'usuario', 'clave'].filter(function (k) { return mapa[k] === undefined; }) };
+  }
+  var CARGA_CC = { titulo: 'Cargar claves desde Excel', columnas: COLUMNAS_CC, mapear: mapearColumnas, accion: 'credClientesImportar', archivo: 'plantilla-claves-clientes.csv', listo: function () { recargarClientes(); } };
+  var CARGA_GDE = { titulo: 'Cargar claves de GDE desde Excel', columnas: COLUMNAS_GDE, mapear: mapearGde, accion: 'credImportarGde', archivo: 'plantilla-claves-gde.csv',
+    listo: function () { cat_ = CAT_GDE; traer().then(pintar); } };
+  function plantilla(cfg) {
+    var csv = '﻿' + cfg.columnas.map(function (c) { return c[1]; }).join(';') + '\r\n';
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'plantilla-claves-clientes.csv';
+    a.download = cfg.archivo;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
-  function importarClientes() {
+  function cargarDesdeExcel(cfg) {
     abrirBoveda().then(function (ok) {
       if (!ok) return;
       var filas = null;
       var el = modal(U.boton({ variante: 'fantasma', soloIcono: true, icono: 'equis', titulo: 'Cerrar', clase: 'js-cr-cerrar cr2-modal__x' }) +
-        '<h2 class="sx2-dialogo__titulo">Cargar claves desde Excel</h2>' +
+        '<h2 class="sx2-dialogo__titulo">' + cfg.titulo + '</h2>' +
         '<p class="sx2-dialogo__texto">En Excel selecciona la tabla <b>con su fila de títulos</b>, cópiala y pégala aquí. Se reconocen las columnas ' +
-          COLUMNAS_CC.map(function (c) { return '<b>' + c[1] + '</b>'; }).join(', ') + '. También sirve un archivo .csv.</p>' +
+          cfg.columnas.map(function (c) { return '<b>' + c[1] + '</b>'; }).join(', ') + '. También sirve un archivo .csv.</p>' +
         '<textarea class="sx2-input cc-pegar js-cc-pegar" rows="7" spellcheck="false" autocomplete="off" placeholder="Pega aquí (Ctrl+V)"></textarea>' +
         '<div class="cc-importar-acc"><label class="sx2-boton sx2-boton--secundario sx2-boton--sm">' + U.ico('adjunto', 14) + 'Elegir .csv<input type="file" accept=".csv,.txt,text/csv" class="js-cc-archivo" hidden></label>' +
           U.boton({ texto: 'Bajar plantilla', icono: 'descargar', sm: true, variante: 'fantasma', clase: 'js-cc-plantilla' }) + '<span class="cr2-flex"></span>' +
@@ -1104,12 +1120,12 @@
       function revisar() {
         var tabla = leerTabla(area.value);
         if (tabla.length < 2) { res.innerHTML = '<p class="fin2-error">Pega la tabla con su fila de títulos y al menos una empresa.</p>'; return; }
-        var m = mapearColumnas(tabla[0]);
-        if (m.faltan.length) { res.innerHTML = '<p class="fin2-error">No encuentro la columna <b>RUT</b> en la primera fila. Revisa los títulos o baja la plantilla.</p>'; return; }
+        var m = cfg.mapear(tabla[0]);
+        if (m.faltan.length) { res.innerHTML = '<p class="fin2-error">No encuentro en la primera fila: <b>' + m.faltan.map(function (k) { return cfg.columnas.filter(function (c) { return c[0] === k; })[0][1]; }).join(', ') + '</b>. Revisa los títulos o baja la plantilla.</p>'; return; }
         filas = tabla.slice(1).map(function (f) { var o = {}; Object.keys(m.mapa).forEach(function (k) { o[k] = String(f[m.mapa[k]] || '').trim(); }); return o; });
         var b = el.querySelector('.js-cc-revisar'); b.disabled = true;
         res.innerHTML = '<p class="cr2-tenue">Revisando ' + filas.length + ' filas…</p>';
-        conBoveda('credClientesImportar', { filas: filas }).then(function (r) {
+        conBoveda(cfg.accion, { filas: filas }).then(function (r) {
           b.disabled = false;
           if (!r || !r.ok) { res.innerHTML = '<p class="fin2-error">' + txt((r && r.message) || 'No se pudo revisar.') + '</p>'; return; }
           mostrar(r.data, false);
@@ -1117,17 +1133,17 @@
       }
       el.addEventListener('click', function (ev) {
         if (ev.target.closest('.js-cr-cerrar')) return cerrar();
-        if (ev.target.closest('.js-cc-plantilla')) return plantilla();
+        if (ev.target.closest('.js-cc-plantilla')) return plantilla(cfg);
         if (ev.target.closest('.js-cc-revisar')) return revisar();
         var b = ev.target.closest('.js-cc-confirmar');
         if (b && filas) {
           b.disabled = true;
-          conBoveda('credClientesImportar', { filas: filas, confirmar: true }).then(function (r) {
+          conBoveda(cfg.accion, { filas: filas, confirmar: true }).then(function (r) {
             if (!r || !r.ok) { b.disabled = false; aviso((r && r.message) || 'No se pudo guardar.', 'alerta'); return; }
             area.value = ''; filas = null;
             mostrar(r.data, true);
             aviso('Claves cargadas: ' + r.data.conteo.nuevas + ' nuevas y ' + r.data.conteo.actualizadas + ' actualizadas.', 'exito');
-            recargarClientes();
+            cfg.listo();
           });
         }
       });
@@ -1162,7 +1178,8 @@
       else if (b.classList.contains('js-cc-copiar')) { var fc = filaPorId(b.dataset.id); if (fc) copiar(fc.usuario, 'Usuario'); }
       else if (b.classList.contains('js-cc-editar')) formCliente(b.dataset.cliente, b.dataset.tipo);
       else if (b.classList.contains('js-cc-nueva')) { if (cli_ && !cli_.error) formCliente(null); }
-      else if (b.classList.contains('js-cc-importar')) importarClientes();
+      else if (b.classList.contains('js-cc-importar')) cargarDesdeExcel(CARGA_CC);
+      else if (b.classList.contains('js-cr-importar-gde')) cargarDesdeExcel(CARGA_GDE);
       else if (b.classList.contains('js-cc-filtro')) { cliFiltro_ = b.dataset.f; cliTope_ = 60; pintarClientes(); }
       else if (b.classList.contains('js-cc-mutual')) { cliMutual_ = cliMutual_ === b.dataset.m ? '' : b.dataset.m; cliTope_ = 60; pintarClientes(); }
       else if (b.classList.contains('js-cc-mas')) { cliTope_ += 100; repintarTabla(); }

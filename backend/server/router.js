@@ -1127,6 +1127,7 @@ const ACCIONES = {
   credVerClave: (db, data, contexto) => Credenciales.verClave(db, data, contexto),
   credGuardarCuenta: (db, data, contexto) => Credenciales.guardarCuenta(db, data, contexto),
   credRetirarCuenta: (db, data, contexto) => Credenciales.retirarCuenta(db, data, contexto),
+  credImportarGde: (db, data, contexto) => Credenciales.importarGde(db, data, contexto),
   credGuardarCategoria: (db, data, contexto) => Credenciales.guardarCategoria(db, data, contexto),
   credDarAcceso: (db, data, contexto) => Credenciales.darAcceso(db, data, contexto),
   credQuitarAcceso: (db, data, contexto) => Credenciales.quitarAcceso(db, data, contexto),

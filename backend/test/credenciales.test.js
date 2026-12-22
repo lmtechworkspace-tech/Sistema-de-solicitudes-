@@ -74,7 +74,7 @@ test('sin categorías la bóveda «no existe»; el super admin la ve y el perfil
   const d = await llamar(db, 'credDatos', due.token);
   assert.equal(d.status, 200);
   assert.equal(d.body.data.es_admin, true);
-  assert.deepEqual(d.body.data.categorias.map((c) => c.id), ['redes', 'gobierno', 'bancos', 'correo', 'software', 'oficina', 'clientes']);
+  assert.deepEqual(d.body.data.categorias.map((c) => c.id), ['redes', 'gobierno', 'bancos', 'correo', 'software', 'oficina', 'gde', 'clientes']);
 });
 
 test('la clave va cifrada, la lista no la trae y verla exige la bóveda abierta y queda registrado', async (t) => {
@@ -164,6 +164,36 @@ test('sin llave de Finanzas ni propia, la bóveda avisa y no cifra', async (t) =
   const e = await llamar(db, 'credEstado', due.token);
   assert.equal(e.body.data.llave_configurada, false);
   assert.equal((await llamar(db, 'credPrepararAutenticador', due.token, { password: CLAVE })).status, 403);
+});
+
+// --- Cuentas de GDE desde Excel (2026-12-22) -------------------------------------------------------
+test('claves GDE: se cargan juntas, cifradas, sin duplicar y solo con acceso y bóveda abierta', async (t) => {
+  const db = preparar(t), due = await login(db, 'dueno');
+  const filas = [
+    { empresa: 'Empresa Uno SpA', rut: '76.100.200-7', usuario: 'uno@demo.cl', clave: 'Secreta-Uno', url: 'https://gde.demo.cl' },
+    { empresa: 'Empresa Dos', rut: '1-1', usuario: 'dos@demo.cl', clave: 'Secreta-Dos' },
+    { empresa: 'empresa uno spa', usuario: 'UNO@demo.cl', clave: 'otra' }, { empresa: 'Sin Clave', usuario: 'x' }, { empresa: 'Sin Usuario', clave: 'y' }];
+  assert.equal((await llamar(db, 'credImportarGde', due.token, { filas })).status, 403, 'sin bóveda abierta no');
+  const { boveda } = await activar(db, due.token), con = (extra) => Object.assign({ boveda_token: boveda }, extra);
+  const guardadas = async () => (await llamar(db, 'credDatos', due.token)).body.data.cuentas.filter((c) => c.categoria_id === 'gde');
+  const v = await llamar(db, 'credImportarGde', due.token, con({ filas }));
+  assert.deepEqual(v.body.data.conteo, { nuevas: 2, actualizadas: 0, sin_cambios: 0, errores: 3 });
+  assert.equal(JSON.stringify(v.body).includes('Secreta'), false); assert.equal((await guardadas()).length, 0, 'la vista previa no guarda');
+  const c = await llamar(db, 'credImportarGde', due.token, con({ filas, confirmar: true }));
+  assert.equal(c.status, 200); assert.equal(JSON.stringify(c.body).includes('Secreta'), false);
+  const l = await guardadas(); assert.deepEqual(l.map((x) => x.plataforma), ['GDE · Empresa Dos', 'GDE · Empresa Uno SpA']);
+  assert.equal((await llamar(db, 'credDatos', due.token)).body.data.avisos.length, 0);
+  assert.equal(JSON.stringify(C.dbCred().prepare('SELECT * FROM CRED_CUENTAS').all()).includes('Secreta'), false, 'queda cifrada');
+  // Otra vez: nada cambia. Con clave nueva: se actualiza la misma. Celda vacía: no borra.
+  assert.equal((await llamar(db, 'credImportarGde', due.token, con({ filas: filas.slice(0, 2), confirmar: true }))).body.data.conteo.sin_cambios, 2);
+  await llamar(db, 'credImportarGde', due.token, con({ filas: [{ empresa: 'EMPRESA UNO SPA', usuario: 'uno@demo.cl', clave: 'Nueva' }, { empresa: 'Empresa Dos', usuario: 'dos@demo.cl', clave: '' }], confirmar: true }));
+  assert.equal((await guardadas()).length, 2);
+  const ver = async (i) => (await llamar(db, 'credVerClave', due.token, con({ id: l[i].id }))).body.data.clave;
+  assert.equal(await ver(1), 'Nueva'); assert.equal(await ver(0), 'Secreta-Dos'); assert.equal(C.verificarCadena_().ok !== false, true);
+  // Con acceso a otra categoría no se cargan claves de GDE.
+  assert.equal((await llamar(db, 'credDarAcceso', due.token, con({ categoria_id: 'redes', cuenta_id: 'C-MKT' }))).status, 200);
+  const mkt = await login(db, 'marketing'), m = await activar(db, mkt.token);
+  assert.equal((await llamar(db, 'credImportarGde', mkt.token, { boveda_token: m.boveda, filas, confirmar: true })).status, 403);
 });
 
 // --- Claves de clientes (2026-10-19) -------------------------------------------------------------
