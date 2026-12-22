@@ -248,7 +248,7 @@ function tareas_({ empresa: e, filas, consultas, fuera }) {
   const informar = fuera.filter((x) => x.estado === 'POR_INFORMAR'), informadas = fuera.filter((x) => x.estado === 'INFORMADA');
   if (porEnviar.length || informar.length) {
     const urg = porEnviar.filter((c) => c.prioridad === 'URGENTE');
-    pon(ahora, 'CORREO', 'preguntar', urg.length ? 1 : 3, { titulo: 'Escribe a ' + e.nombre, n: porEnviar.length, fuera: informar.length, urgente: urg.length > 0, detalle: urg.length ? urg.map((c) => c.asunto).join(' · ') : '' });
+    pon(ahora, 'CORREO', 'preguntar', urg.length ? 1 : 3, { titulo: 'Escribe a ' + e.nombre, n: porEnviar.length, fuera: informar.length, urgente: urg.length > 0, vence: vence_(urg, filas), detalle: urg.length ? urg.map((c) => c.asunto).join(' · ') : '' });
   }
   const insistir = enviadas.filter((c) => c.insistir);
   if (insistir.length) pon(ahora, 'INSISTIR', 'preguntar', 4, { titulo: 'Insiste a ' + e.nombre, n: insistir.length, dias: Math.max(...insistir.map((c) => c.esperando)) });
@@ -284,7 +284,16 @@ function tareas_({ empresa: e, filas, consultas, fuera }) {
   if (e.estado === 'POR_CERRAR') { pon(espera, 'CIERRE', 'espera', 4, { titulo: e.nombre }); pon(sup, 'CERRAR', 'decidir', 4, { titulo: 'Cierra la empresa', detalle: 'Está todo listo.' }); }
   return { ahora, espera, sup };
 }
-function ordenar_(l) { return l.sort((x, y) => (y.urgente - x.urgente) * (Math.min(x.orden, y.orden) >= 1 ? 1 : 0) || x.orden - y.orden || (x.limite || '9').localeCompare(y.limite || '9') || x.empresa.localeCompare(y.empresa, 'es')); }
+/** El plazo más próximo de las preguntas urgentes: el término de contrato de sus filas o la fecha escrita en la pregunta. */
+function vence_(cs, filas) {
+  const l = [];
+  cs.forEach((c) => {
+    filas.forEach((f) => { const fin = String((f.planilla || {}).fin || ''); if (c.filas.includes(f.fila_id) && /^\d{4}-\d{2}-\d{2}$/.test(fin)) l.push(fin); });
+    (String(c.texto || '').match(/\b\d{2}-\d{2}-\d{4}\b/g) || []).forEach((d) => l.push(d.split('-').reverse().join('-')));
+  });
+  return l.sort()[0] || '';
+}
+function ordenar_(l) { return l.sort((x, y) => (y.urgente - x.urgente) * (Math.min(x.orden, y.orden) >= 1 ? 1 : 0) || x.orden - y.orden || (x.vence || '9').localeCompare(y.vence || '9') || (x.limite || '9').localeCompare(y.limite || '9') || x.empresa.localeCompare(y.empresa, 'es')); }
 
 // --- Lectura ----------------------------------------------------------------------------------------
 function catalogos_() {
@@ -982,6 +991,6 @@ function ve_(db, contexto) { try { const a = acceso_(db, contexto); return a.ve;
 module.exports = {
   getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, guardarFila, decidirFila,
   guardarConsulta, moverConsulta, enviarCorreo, responderCorreo, preguntarFila, terminarFila, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
-  resumenPublico_, controlada_, ve_, acceso_, leerPlanilla_, rutOk_, dvDe_, TABLAS,
+  resumenPublico_, controlada_, ve_, acceso_, leerPlanilla_, rutOk_, dvDe_, ordenar_, vence_, TABLAS,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

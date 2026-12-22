@@ -284,3 +284,13 @@ test('carga inicial: vista previa, todo o nada y nunca dos veces', () => {
   mal(M.importar(db, { paquete: q, responsables: { Ana: ANA.email }, confirmar: true }, SUP), /Ya están/); mal(M.importar(db, { paquete: { a: 1 } }, SUP));
   assert.equal(M.getEmpresa(db, { empresa_id: emp(db, 'Empresa Tres').empresa_id }, ANA).filas[0].falta.length, 0);
 });
+
+test('orden: entre dos correos urgentes va primero el contrato que vence antes', () => {
+  const { ordenar_, vence_ } = require('../logica/migracionTrabajadores.js');
+  const filas = [{ fila_id: 'a', planilla: { fin: '2026-12-24' } }, { fila_id: 'b', planilla: { fin: 'Indef' } }];
+  assert.equal(vence_([{ filas: ['a', 'b'], texto: '' }], filas), '2026-12-24');
+  assert.equal(vence_([{ filas: [], texto: '¿Se renueva? Vence el 22-12-2026.' }], filas), '2026-12-22');
+  assert.equal(vence_([{ filas: ['b'], texto: '' }], filas), '');
+  const t = (empresa, vence) => ({ empresa, vence, urgente: true, orden: 1, limite: '2026-12-30' });
+  assert.deepEqual(ordenar_([t('A', '2026-12-24'), t('J', '2026-12-22')]).map((x) => x.empresa), ['J', 'A']);
+});

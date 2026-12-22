@@ -286,11 +286,12 @@
   function textoCorreo(d, cs, fu, insiste) {
     var nom = {}; d.filas.forEach(function (f) { nom[f.fila_id] = f.nombre; });
     var L = ['Buenos días:', '', insiste ? 'Les escribimos otra vez por lo que quedó pendiente para terminar de cargar a sus trabajadores en GDE:' : 'Estamos revisando los trabajadores de ' + d.empresa.nombre + ' en la plataforma GDE. Para terminar necesitamos que nos confirmen lo siguiente:', ''];
+    var ya = false, gente = function (s) { fu.forEach(function (x) { L.push(s + '- ' + x.nombre + (x.centro ? ' (' + x.centro + ')' : '')); }); };
     cs.forEach(function (c, i) {
       var falta = c.filas.map(function (x) { return nom[x]; }).filter(function (n) { return n && c.texto.toLowerCase().indexOf(n.toLowerCase()) === -1; });
-      L.push((i + 1) + '. ' + c.asunto + '. ' + c.texto); if (falta.length) L.push('   Trabajadores: ' + falta.join(', ') + '.'); L.push('');
+      L.push((i + 1) + '. ' + c.asunto + '. ' + c.texto); if (falta.length) L.push('   Trabajadores: ' + falta.join(', ') + '.'); if (!ya && fu.length && /fuera de (la )?planilla/i.test(c.asunto)) { ya = true; gente('   '); } L.push('');
     });
-    if (fu.length) { L.push((cs.length ? 'Además, estas' : 'Estas') + ' personas figuran en GDE y no vienen en la planilla. ¿Siguen trabajando con ustedes? Si terminaron, ¿en qué fecha y con qué causal?'); fu.forEach(function (x) { L.push('- ' + x.nombre + (x.centro ? ' (' + x.centro + ')' : '')); }); L.push(''); }
+    if (fu.length && !ya) { L.push((cs.length ? 'Además, estas' : 'Estas') + ' personas figuran en GDE y no vienen en la planilla. ¿Siguen trabajando con ustedes? Si terminaron, ¿en qué fecha y con qué causal?'); gente(''); L.push(''); }
     return L.concat(['Pueden responder en este mismo correo, con el número de cada pregunta.', '', 'Muchas gracias.', p_.yo.nombre || '']).join('\n');
   }
   function elegidas(t, d) {
