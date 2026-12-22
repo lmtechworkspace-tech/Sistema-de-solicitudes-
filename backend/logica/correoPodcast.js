@@ -83,7 +83,7 @@ function htmlInvitacion(d) {
       '<tr><td class="pad" bgcolor="' + C.ambar + '" style="background-color:' + C.ambar + ';padding:36px 20px 28px;">' + titulo_('Elige cómo partir', C.tinta) + '<div style="height:20px;line-height:20px;">&nbsp;</div>' +
         tabla_(forma_('audio', 'Graba un audio', 'Un minuto, desde tu celular') + forma_('llamada', 'Pide que te llamemos', 'Déjanos solo tu teléfono') + forma_('formulario', 'Escríbelo', 'Un formulario de 10 minutos')) + '</td></tr>' +
       // El set
-      '<tr><td bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';"><img src="' + IMG + 'set-2.jpg" width="600" alt="Grabación de un capítulo en el set de Vida de Contratistas" style="display:block;width:100%;height:auto;border:0;" /></td></tr>' +
+      '<tr><td bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';"><img src="' + IMG + 'set-3.jpg" width="600" alt="Invitado y entrevistador conversando en el set de Vida de Contratistas" style="display:block;width:100%;height:auto;border:0;" /></td></tr>' +
       '<tr><td class="pad" style="padding:34px 20px 38px;">' + titulo_('Tú conversas.<br>Nosotros hacemos el resto.', C.tinta) +
         '<div style="padding:14px 0 24px;font:400 18px/1.5 ' + F + ';color:' + C.texto + ';">Es cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo, con el nombre de tu empresa.</div>' +
         boton_('Grabar mi audio', C.tinta, '#FFFFFF', 'audio') + '</td></tr>' +
