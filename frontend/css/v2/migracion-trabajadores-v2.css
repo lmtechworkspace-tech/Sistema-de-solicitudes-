@@ -149,7 +149,7 @@ td .mt-avisos { margin-top: 6px; }
 .mt-emp__sig { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--sx-borde-suave); font-size: .875rem; } .mt-emp__sig > span:first-child { display: flex; flex-direction: column; }
 .mt-foco { display: flex; flex-direction: column; gap: var(--sx-e-4); }
 .mt-foco__top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: .875rem; } .mt-foco__top .mt-crece { min-width: 0; }
-.mt-foco__cab { display: flex; gap: 16px; align-items: center; } .mt-foco__cab h1 { margin: 2px 0; font-size: 1.5rem; line-height: 1.25; outline: none; } .mt-foco__cab p { margin: 0; color: var(--sx-texto-2); line-height: 1.45; }
+.mt-foco__cab { display: flex; gap: 16px; align-items: center; } .mt-foco__cab h1 { margin: 2px 0; font-size: 1.5rem; line-height: 1.25; } .mt-foco__cab h1:focus, .mt-foco__cab h1:focus-visible { outline: none; box-shadow: none; } .mt-foco__cab p { margin: 0; color: var(--sx-texto-2); line-height: 1.45; }
 .mt-foco .mt-sigue__ico { background: var(--sx-primario-suave); }
 .mt-foco__g { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--sx-e-5); align-items: start; } .mt-foco__m:only-child { grid-column: 1 / -1; max-width: 820px; }
 .mt-foco__m { display: flex; flex-direction: column; gap: var(--sx-e-4); min-width: 0; } .mt-foco__m > .sx2-boton { align-self: flex-start; }
