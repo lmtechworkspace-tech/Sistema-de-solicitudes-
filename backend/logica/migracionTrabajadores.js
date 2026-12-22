@@ -1,0 +1,830 @@
+'use strict';
+
+/**
+ * migracionTrabajadores.js — Control de trabajadores de la Migración GDE (21-12-2026).
+ *
+ * Reemplaza la planilla con que RR.HH. compara a cada trabajador con su ficha de GDE. SIGSO no se
+ * conecta con GDE: la persona gestiona allá y anota aquí. Por empresa: la planilla (se pega una vez),
+ * los 8 datos comparados por trabajador, las consultas a la empresa, quienes están en GDE y no en la
+ * planilla, y el cierre, que solo da la supervisión.
+ *
+ * PRIVACIDAD. Hay RUT, sueldos y causales de término:
+ *   - Entra solo quien está en MT_ACCESO. El revisor ve únicamente las empresas que tiene asignadas.
+ *   - El resto del departamento y Dirección ven el avance por empresa, sin personas (resumenPublico_).
+ *   - Las tablas MT_* NO están en COLUMNAS (schema.js) a propósito: así no las lista el Panel de datos
+ *     de Administración ni nada que recorra ese esquema. Este módulo crea las suyas.
+ */
+
+const crypto = require('node:crypto');
+const { leerFilas_, agregarFila_, actualizarFilaPorId_, asegurarTabla_, asegurarColumnas_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+
+const TABLAS = {
+  MT_ACCESO: ['acceso_id', 'usuario_email', 'nombre', 'rol', 'activo', 'creado_en', 'creado_por'],
+  MT_EMPRESAS: ['empresa_id', 'cliente_id', 'nombre', 'rut', 'responsable_email', 'asignada', 'limite', 'filas_planilla', 'listado', 'decision', 'decision_obs',
+    'cerrada_en', 'cerrada_por', 'nota', 'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por'],
+  MT_FILAS: ['fila_id', 'empresa_id', 'orden', 'planilla', 'est_gde', 'chk', 'hallazgo', 'hacer', 'quien', 'prioridad', 'gestiones', 'aut', 'aut_por', 'aut_en',
+    'estado', 'hecho', 'gestion_en', 'revisado_por', 'revisado_en', 'decision', 'decision_obs', 'decision_por', 'decision_en', 'version', 'activo', 'creado_en', 'actualizado_en'],
+  MT_CONSULTAS: ['consulta_id', 'numero', 'empresa_id', 'prioridad', 'asunto', 'texto', 'filas', 'personas', 'interna', 'estado', 'enviada_por', 'enviada_en', 'insistida_en',
+    'respuesta', 'respondida_en', 'cerrada_en', 'activo', 'creado_en', 'creado_por'],
+  MT_FUERA: ['fuera_id', 'empresa_id', 'rut', 'nombre', 'centro', 'est_gde', 'observacion', 'estado', 'resultado', 'activo', 'creado_en', 'creado_por'],
+  MT_DIARIO: ['diario_id', 'usuario_email', 'fecha', 'texto', 'actualizado_en'],
+  MT_HIST: ['hist_id', 'fecha', 'usuario_email', 'empresa_id', 'fila_id', 'accion', 'texto']
+};
+
+const DATOS = [['nombre', 'Nombre, RUT y nacimiento'], ['centro', 'Centro de costo'], ['tipo', 'Tipo y término'], ['fecha', 'Fecha de contrato'],
+  ['sueldo', 'Sueldo base'], ['cargo', 'Cargo'], ['afp', 'AFP y salud'], ['cuenta', 'Cuenta bancaria']];
+const CHK = [['OK', 'Coincide'], ['DIFIERE', 'Difiere'], ['FALTA', 'Falta'], ['NA', 'No aplica']];
+const EST_GDE = [['ACTIVO', 'Activo'], ['FINIQUITADO', 'Finiquitado'], ['NO_ESTA', 'No está'], ['OTRO_CONTRATO', 'Otro contrato'], ['FALTA_CONTRATO', 'Falta este contrato'], ['SIN_INGRESO', 'Sin ingreso']];
+const ESTADOS = [['SIN_REVISAR', 'Sin revisar'], ['POR_HACER', 'Por hacer'], ['POR_CONSULTAR', 'Por consultar'], ['ESPERANDO', 'Esperando respuesta'], ['HECHO', 'Hecho'], ['CORRECTO', 'Correcto']];
+// El tercer dato dice si exige autorización previa de la supervisión.
+const GESTIONES = [['INGRESAR', 'Ingresar personal', false], ['CORREGIR', 'Corregir datos', false], ['FINIQUITAR', 'Finiquitar', true], ['SIN_INGRESO', 'Marcar «Sin ingreso»', true],
+  ['TRASLADAR', 'Trasladar de centro', true], ['ACTIVAR', 'Activar personal', true], ['CAMBIAR_RUT', 'Cambiar RUT', true]];
+const PRIORIDADES = [['URGENTE', 'Urgente'], ['ALTA', 'Alta'], ['MEDIA', 'Media'], ['BAJA', 'Baja']];
+const CONSULTA = [['POR_ENVIAR', 'Por enviar'], ['ENVIADA', 'Enviada'], ['RESPONDIDA', 'Respondida'], ['APLICADA', 'Aplicada en GDE'], ['ANULADA', 'Anulada']];
+const LISTADO = [['', 'Falta'], ['ENTREGADO', 'Entregado'], ['NO_HAY', 'No hay']];
+const FUERA = [['POR_INFORMAR', 'Por informar'], ['INFORMADA', 'Informada'], ['RESUELTA', 'Resuelta']];
+const CAMPOS = [['rut', 'RUT'], ['dv', 'DV'], ['a1', 'Primer apellido'], ['a2', 'Segundo apellido'], ['n', 'Nombres'], ['con', 'Fecha de contrato'], ['su', 'Sueldo base'],
+  ['cc', 'Centro de costo'], ['car', 'Cargo'], ['fin', 'Fin de plazo'], ['fq', 'Finiquito'], ['cau', 'Causal']];
+
+const DIAS_AVISO = 10;       // un contrato por vencer se avisa con esta anticipación
+const DIAS_INSISTIR = 2;     // días hábiles sin respuesta antes de insistir
+const DIAS_LIMITE = 3;       // días hábiles para dejar una empresa lista
+const MUESTRA_PCT = 0.2;     // filas que la supervisión revisa antes de cerrar
+const MUESTRA_MIN = 3;
+const SUELDO_MINIMO = 553553; // Ley 21.830, desde el 01-05-2026 (jornada completa)
+const MAX_FILAS = 1500;
+
+// --- Utilidades ---------------------------------------------------------------------------------
+let reloj_ = () => Date.now();
+function ahora_() { return new Date(reloj_()).toISOString(); }
+function hoy_() { return new Date(reloj_() - 3 * 3600 * 1000).toISOString().slice(0, 10); }
+function dia_(iso) { return iso ? (String(iso).length > 10 ? new Date(Date.parse(iso) - 3 * 3600 * 1000).toISOString().slice(0, 10) : String(iso)) : ''; }
+function v_(x) { return x === true || x === 'TRUE' || x === 1 || x === '1' || x === 'true'; }
+function correo_(x) { return String(x || '').trim().toLowerCase(); }
+function texto_(x, max) { return String(x === null || x === undefined ? '' : x).trim().slice(0, max || 300); }
+function id_(p) { return p + '-' + crypto.randomBytes(6).toString('hex'); }
+function json_(x, def) { if (x && typeof x === 'object') return x; try { const r = JSON.parse(x || ''); return r === null || r === undefined ? def : r; } catch (e) { return def; } }
+function invalido_(m) { return { _validationError: true, message: m }; }
+function prohibido_(m) { return { _forbidden: true, message: m || 'No tienes acceso al control de trabajadores.' }; }
+function nombreDe_(lista, k) { const x = lista.find((y) => y[0] === k); return x ? x[1] : ''; }
+function vale_(lista, k) { return lista.some((x) => x[0] === k); }
+function norm_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function esFecha_(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false;
+  const d = new Date(s + 'T12:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+}
+function sumar_(f, n) { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function dias_(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000); }
+function feriados_(db) { try { return new Set(leerFilas_(db, 'CONFIG_FERIADOS', COLUMNAS.CONFIG_FERIADOS).map((f) => String(f.fecha).slice(0, 10))); } catch (e) { return new Set(); } }
+function habil_(f, fer) { return ![0, 6].includes(new Date(f + 'T12:00:00Z').getUTCDay()) && !fer.has(f); }
+function enHabil_(f, fer) { while (!habil_(f, fer)) f = sumar_(f, 1); return f; }
+function sumarHabiles_(f, n, fer) { while (n > 0) { f = sumar_(f, 1); if (habil_(f, fer)) n -= 1; } return f; }
+function habilesEntre_(a, b, fer) { let n = 0; while (a < b) { a = sumar_(a, 1); if (habil_(a, fer)) n += 1; } return n; }
+
+const listas_ = new WeakSet();
+function tablas_(db) {
+  if (listas_.has(db)) return;
+  Object.keys(TABLAS).forEach((t) => { asegurarTabla_(db, t, TABLAS[t]); asegurarColumnas_(db, t, TABLAS[t]); });
+  listas_.add(db);
+}
+function leer_(db, t) { tablas_(db); return leerFilas_(db, t, TABLAS[t]); }
+function vivas_(db, t) { return leer_(db, t).filter((x) => v_(x.activo)); }
+function hist_(db, a, empresa, fila, accion, txt) {
+  agregarFila_(db, 'MT_HIST', { hist_id: id_('mh'), fecha: ahora_(), usuario_email: a.email, empresa_id: empresa || '', fila_id: fila || '', accion, texto: texto_(txt, 1000) });
+}
+/** Todo o nada: si algo falla a mitad de camino, no queda una empresa cargada por partes. */
+function junto_(db, fn) {
+  db.exec('SAVEPOINT mt');
+  try { const r = fn(); db.exec('RELEASE mt'); return r; } catch (err) { db.exec('ROLLBACK TO mt'); db.exec('RELEASE mt'); throw err; }
+}
+
+function dvDe_(num) {
+  let s = 0, m = 2;
+  String(num).split('').reverse().forEach((c) => { s += Number(c) * m; m = m === 7 ? 2 : m + 1; });
+  const r = 11 - (s % 11);
+  return r === 11 ? '0' : r === 10 ? 'K' : String(r);
+}
+function rutOk_(rut, dv) { return /^\d{6,9}$/.test(String(rut || '')) && dvDe_(rut) === String(dv || '').toUpperCase(); }
+function partirRut_(x) { const s = String(x || '').replace(/[^0-9kK]/g, '').toUpperCase(); return { rut: s.slice(0, -1), dv: s.slice(-1) }; }
+
+// --- Quién es -------------------------------------------------------------------------------------
+function acceso_(db, contexto) {
+  if (!contexto || !contexto.email) return { ve: false, rol: '' };
+  const mios = new Set([].concat(contexto.emails || [], contexto.email).map(correo_).filter(Boolean));
+  const yo = vivas_(db, 'MT_ACCESO').find((x) => mios.has(correo_(x.usuario_email)));
+  const rol = yo ? yo.rol : '';
+  return { ve: !!rol, rol, sup: rol === 'SUPERVISOR', email: yo ? correo_(yo.usuario_email) : correo_(contexto.email), nombre: (yo && yo.nombre) || contexto.nombre || contexto.email,
+    mios, da_acceso: rol === 'SUPERVISOR' || contexto.super_admin === true };
+}
+function esSuya_(a, e) { return a.sup || a.mios.has(correo_(e.responsable_email)); }
+function empresaDe_(db, a, id) { const e = vivas_(db, 'MT_EMPRESAS').find((x) => x.empresa_id === id); return e && esSuya_(a, e) ? e : null; }
+const NO_ES = 'Esa empresa no está entre las tuyas.';
+const CERRADA = 'La empresa está cerrada. La supervisión tiene que reabrirla.';
+
+// --- Reglas de una fila ---------------------------------------------------------------------------
+function plazo_(p, est, hoy) {
+  if (!esFecha_(p.fin) || esFecha_(p.fq) || /sin ingreso/i.test(p.fq || '') || est === 'FINIQUITADO' || est === 'SIN_INGRESO') return null;
+  const faltan = dias_(hoy, p.fin);
+  return faltan < 0 ? { tipo: 'VENCIDO', faltan } : faltan <= DIAS_AVISO ? { tipo: 'VENCE', faltan } : { tipo: '', faltan };
+}
+function delicadas_(gestiones) { return GESTIONES.filter((g) => g[2] && gestiones.indexOf(g[0]) !== -1); }
+/** Lo que le falta al registro para darlo por bueno. Vacío = completo. */
+function falta_(f, consultas) {
+  if (f.estado === 'SIN_REVISAR') return ['revisar'];
+  const r = [];
+  if (!f.est_gde) r.push('estado en GDE');
+  const sinVer = DATOS.filter(([k]) => !f.chk[k]).length;
+  if (sinVer) r.push('comparar ' + sinVer + (sinVer === 1 ? ' dato' : ' datos'));
+  const malos = DATOS.some(([k]) => f.chk[k] === 'DIFIERE' || f.chk[k] === 'FALTA');
+  if (f.estado !== 'CORRECTO' && !f.hallazgo) r.push('qué se encontró');
+  if (f.estado === 'CORRECTO' && malos) r.push('resolver las diferencias');
+  if (f.estado === 'POR_HACER' && !f.hacer) r.push('qué hacer');
+  if ((f.estado === 'POR_HACER' || f.estado === 'HECHO') && !f.gestiones.length) r.push('elegir la gestión');
+  // La planilla dice que terminó y en GDE sigue activo: no se cierra como una simple corrección.
+  else if (f.estado === 'HECHO' && f.est_gde === 'ACTIVO' && esFecha_((f.planilla || {}).fq) && f.gestiones.indexOf('FINIQUITAR') === -1) r.push('marcar «Finiquitar» como gestión');
+  if (f.estado === 'POR_CONSULTAR' && !consultas.some((c) => c.estado !== 'ANULADA')) r.push('la consulta');
+  if (f.estado === 'HECHO') {
+    if (!f.hecho) r.push('qué se hizo');
+    if (!f.gestion_en) r.push('fecha de la gestión');
+    if (delicadas_(f.gestiones).length && f.aut !== 'AUTORIZADA') r.push('la autorización');
+  }
+  return r;
+}
+function filaDe_(x, consultas, repetidos, hoy) {
+  const p = json_(x.planilla, {});
+  const f = { fila_id: x.fila_id, empresa_id: x.empresa_id, orden: Number(x.orden) || 0, planilla: p, est_gde: x.est_gde || '', chk: json_(x.chk, {}), hallazgo: x.hallazgo || '', hacer: x.hacer || '',
+    quien: x.quien || '', prioridad: x.prioridad || '', gestiones: json_(x.gestiones, []), aut: x.aut || '', aut_por: x.aut_por || '', estado: x.estado || 'SIN_REVISAR', hecho: x.hecho || '', gestion_en: x.gestion_en || '',
+    revisado_por: x.revisado_por || '', revisado_en: x.revisado_en || '', decision: x.decision || '', decision_obs: x.decision_obs || '', version: Number(x.version) || 1 };
+  const cs = consultas.filter((c) => c.filas.indexOf(x.fila_id) !== -1);
+  f.nombre = [p.n, p.a1, p.a2].filter(Boolean).join(' ');
+  f.consultas = cs.map((c) => ({ consulta_id: c.consulta_id, numero: c.numero, estado: c.estado }));
+  f.falta = falta_(f, cs);
+  f.plazo = plazo_(p, f.est_gde, hoy);
+  f.avisos = [];
+  if (!rutOk_(p.rut, p.dv)) f.avisos.push('RUT no válido');
+  if ((repetidos[p.rut] || 0) > 1) f.avisos.push('RUT repetido');
+  if (Number(p.su) > 0 && Number(p.su) < SUELDO_MINIMO && !esFecha_(p.fq) && !/sin ingreso/i.test(p.fq || '')) f.avisos.push('Sueldo bajo el mínimo');
+  return f;
+}
+function consultaDe_(x, hoy, fer) {
+  const c = { consulta_id: x.consulta_id, numero: x.numero, empresa_id: x.empresa_id, prioridad: x.prioridad || 'MEDIA', asunto: x.asunto || '', texto: x.texto || '', filas: json_(x.filas, []), personas: x.personas || '',
+    interna: v_(x.interna), estado: x.estado || 'POR_ENVIAR', enviada_por: x.enviada_por || '', enviada_en: x.enviada_en || '', insistida_en: x.insistida_en || '', respuesta: x.respuesta || '', respondida_en: x.respondida_en || '' };
+  const desde = dia_(c.insistida_en || c.enviada_en);
+  c.esperando = c.estado === 'ENVIADA' && desde ? habilesEntre_(desde, hoy, fer) : 0;
+  c.insistir = c.estado === 'ENVIADA' && c.esperando >= DIAS_INSISTIR;
+  c.abierta = c.estado !== 'APLICADA' && c.estado !== 'ANULADA';
+  return c;
+}
+function muestra_(n) { return Math.min(n, Math.max(MUESTRA_MIN, Math.ceil(n * MUESTRA_PCT))); }
+
+/** Lee todo una vez y arma cada empresa con sus filas, consultas, fuera de planilla y lo que impide cerrarla. */
+function armar_(db, filtro) {
+  const hoy = hoy_(), fer = feriados_(db);
+  const por = (lista) => lista.reduce((m, x) => { (m[x.empresa_id] = m[x.empresa_id] || []).push(x); return m; }, {});
+  const F = por(vivas_(db, 'MT_FILAS')), C = por(vivas_(db, 'MT_CONSULTAS')), U = por(vivas_(db, 'MT_FUERA'));
+  return vivas_(db, 'MT_EMPRESAS').filter(filtro || (() => true)).map((e) => {
+    const consultas = (C[e.empresa_id] || []).map((x) => consultaDe_(x, hoy, fer)).sort((x, y) => x.numero - y.numero);
+    const rep = {};
+    (F[e.empresa_id] || []).forEach((x) => { const r = json_(x.planilla, {}).rut; rep[r] = (rep[r] || 0) + 1; });
+    const filas = (F[e.empresa_id] || []).map((x) => filaDe_(x, consultas, rep, hoy)).sort((x, y) => x.orden - y.orden);
+    const fuera = (U[e.empresa_id] || []).map((x) => ({ fuera_id: x.fuera_id, rut: x.rut || '', nombre: x.nombre || '', centro: x.centro || '', est_gde: x.est_gde || '', observacion: x.observacion || '', estado: x.estado || 'POR_INFORMAR', resultado: x.resultado || '' }));
+    const n = {}; ESTADOS.forEach(([k]) => { n[k] = filas.filter((f) => f.estado === k).length; });
+    const total = filas.length, planilla = Number(e.filas_planilla) || 0, listas = n.HECHO + n.CORRECTO;
+    const incompletas = filas.filter((f) => f.estado !== 'SIN_REVISAR' && f.falta.length).length;
+    const aprobadas = filas.filter((f) => f.decision === 'APROBADA').length, devueltas = filas.filter((f) => f.decision === 'DEVUELTA').length;
+    // Lo que tiene que resolver quien revisa; la muestra es de la supervisión.
+    const falta = [];
+    if (!total) falta.push('Cargar la planilla');
+    if (total && planilla !== total) falta.push('Hay ' + total + ' filas y la planilla trae ' + planilla);
+    if (total - listas) falta.push((total - listas) + (total - listas === 1 ? ' fila por terminar' : ' filas por terminar'));
+    const incListas = filas.filter((f) => (f.estado === 'HECHO' || f.estado === 'CORRECTO') && f.falta.length).length;
+    if (incListas) falta.push(incListas + ' con el registro incompleto');
+    const abiertas = consultas.filter((c) => c.abierta).length;
+    if (abiertas) falta.push(abiertas + (abiertas === 1 ? ' consulta abierta' : ' consultas abiertas'));
+    if (!e.listado) falta.push('Decir si hay personas en GDE fuera de la planilla');
+    const porInformar = fuera.filter((f) => f.estado !== 'RESUELTA').length;
+    if (porInformar) falta.push(porInformar + ' fuera de planilla sin resolver');
+    if (devueltas) falta.push(devueltas + (devueltas === 1 ? ' fila devuelta' : ' filas devueltas'));
+    if (e.decision === 'DEVUELTA') falta.push('Corregir lo que devolvió la supervisión');
+    const cerrada = !!e.cerrada_en, muestra = muestra_(total);
+    const estado = cerrada ? 'CERRADA' : !total ? 'SIN_PLANILLA' : !falta.length ? (aprobadas >= muestra ? 'POR_CERRAR' : 'EN_REVISION')
+      : n.SIN_REVISAR === total ? 'SIN_EMPEZAR' : n.ESPERANDO && !n.SIN_REVISAR && !n.POR_HACER && !n.POR_CONSULTAR ? 'ESPERANDO' : 'EN_CURSO';
+    const empresa = { empresa_id: e.empresa_id, cliente_id: e.cliente_id || '', nombre: e.nombre, rut: e.rut || '', responsable_email: correo_(e.responsable_email), asignada: e.asignada || '', limite: e.limite || '',
+      filas_planilla: planilla, listado: e.listado || '', decision: e.decision || '', decision_obs: e.decision_obs || '', cerrada_en: e.cerrada_en || '', cerrada_por: e.cerrada_por || '', nota: e.nota || '',
+      total, n, listas, pct: total ? Math.floor(listas * 100 / total) : 0, incompletas, aprobadas, devueltas, muestra, falta, estado,
+      atrasada: !cerrada && !!e.limite && e.limite < hoy && estado !== 'EN_REVISION' && estado !== 'POR_CERRAR',
+      vencidos: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCIDO').length, por_vencer: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCE').length, fuera: fuera.length, consultas_abiertas: abiertas };
+    return { empresa, filas, consultas, fuera };
+  });
+}
+const ESTADO_EMPRESA = [['SIN_PLANILLA', 'Falta la planilla'], ['SIN_EMPEZAR', 'Sin empezar'], ['EN_CURSO', 'En curso'], ['ESPERANDO', 'Esperando respuesta'], ['EN_REVISION', 'Lista para revisar'], ['POR_CERRAR', 'Lista para cerrar'], ['CERRADA', 'Cerrada']];
+
+/** Para el resto del departamento y Dirección: avance por empresa, sin personas. */
+function resumenPublico_(db) {
+  const emps = armar_(db).map((x) => x.empresa);
+  return { total: emps.length, cerradas: emps.filter((e) => e.estado === 'CERRADA').length,
+    empresas: emps.map((e) => ({ cliente_id: e.cliente_id, nombre: e.nombre, estado: e.estado, pct: e.pct, listas: e.listas, total: e.total })) };
+}
+
+// --- Lectura ----------------------------------------------------------------------------------------
+function catalogos_() {
+  const o = (l) => l.map((x) => ({ id: x[0], nombre: x[1], autoriza: x[2] === true }));
+  return { datos: o(DATOS), chk: o(CHK), est_gde: o(EST_GDE), estados: o(ESTADOS), gestiones: o(GESTIONES), prioridades: o(PRIORIDADES), consulta: o(CONSULTA), listado: o(LISTADO), fuera: o(FUERA),
+    campos: o(CAMPOS), estado_empresa: o(ESTADO_EMPRESA), dias_limite: DIAS_LIMITE, dias_insistir: DIAS_INSISTIR, sueldo_minimo: SUELDO_MINIMO };
+}
+function corta_(f, e) { return { fila_id: f.fila_id, empresa_id: e.empresa_id, empresa: e.nombre, nombre: f.nombre, estado: f.estado }; }
+
+function getPanel(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  const cat = catalogos_();
+  const equipo = vivas_(db, 'MT_ACCESO').map((x) => ({ usuario_email: correo_(x.usuario_email), nombre: x.nombre || x.usuario_email, rol: x.rol }));
+  // Quien administra SIGSO puede armar el equipo, pero no ve personas hasta que figure en él.
+  if (!a.ve) return a.da_acceso ? { yo: { rol: '', da_acceso: true, email: a.email }, cat, equipo } : prohibido_();
+  const hoy = hoy_();
+  const todo = armar_(db, (e) => esSuya_(a, e));
+  const vivas = todo.filter((x) => x.empresa.estado !== 'CERRADA');
+  const venc = [], decidir = [], consultas = [];
+  vivas.forEach(({ empresa: e, filas, consultas: cs }) => {
+    filas.forEach((f) => {
+      if (f.plazo && f.plazo.tipo) venc.push(Object.assign(corta_(f, e), { fin: f.planilla.fin, faltan: f.plazo.faltan }));
+      if (a.sup && f.aut === 'PEDIDA') decidir.push(Object.assign(corta_(f, e), { tipo: 'AUTORIZAR', texto: delicadas_(f.gestiones).map((g) => g[1]).join(', ') }));
+      if (!a.sup && f.decision === 'DEVUELTA') decidir.push(Object.assign(corta_(f, e), { tipo: 'DEVUELTA', texto: f.decision_obs }));
+      if (!a.sup && f.aut === 'AUTORIZADA' && f.estado === 'POR_HACER') decidir.push(Object.assign(corta_(f, e), { tipo: 'AUTORIZADA', texto: delicadas_(f.gestiones).map((g) => g[1]).join(', ') }));
+      if (!a.sup && f.aut === 'RECHAZADA') decidir.push(Object.assign(corta_(f, e), { tipo: 'RECHAZADA', texto: f.decision_obs }));
+    });
+    if (a.sup && e.estado === 'EN_REVISION') decidir.push({ tipo: 'REVISAR', empresa_id: e.empresa_id, empresa: e.nombre, texto: 'Aprobar ' + (e.muestra - e.aprobadas) + ' filas de muestra' });
+    if (a.sup && e.estado === 'POR_CERRAR') decidir.push({ tipo: 'CERRAR', empresa_id: e.empresa_id, empresa: e.nombre, texto: 'Todo listo para cerrar' });
+    if (!a.sup && e.decision === 'DEVUELTA') decidir.push({ tipo: 'EMPRESA_DEVUELTA', empresa_id: e.empresa_id, empresa: e.nombre, texto: e.decision_obs });
+    cs.forEach((c) => {
+      const tipo = c.insistir ? 'INSISTIR' : c.estado === 'RESPONDIDA' ? 'APLICAR' : c.estado === 'POR_ENVIAR' && c.prioridad === 'URGENTE' ? 'ENVIAR' : '';
+      if (tipo) consultas.push({ tipo, consulta_id: c.consulta_id, numero: c.numero, asunto: c.asunto, empresa_id: e.empresa_id, empresa: e.nombre, esperando: c.esperando });
+    });
+  });
+  venc.sort((x, y) => x.faltan - y.faltan);
+  const personas = equipo.filter((x) => a.sup ? x.rol === 'REVISOR' || todo.some((t) => t.empresa.responsable_email === x.usuario_email) : a.mios.has(x.usuario_email));
+  const dentro = (x, email) => x.empresa.responsable_email === email;
+  const avance = personas.map((p) => {
+    const suyas = todo.filter((x) => dentro(x, p.usuario_email)), fs = [].concat(...suyas.map((x) => x.filas));
+    return { usuario_email: p.usuario_email, nombre: p.nombre, empresas: suyas.length, cerradas: suyas.filter((x) => x.empresa.estado === 'CERRADA').length, atrasadas: suyas.filter((x) => x.empresa.atrasada).length,
+      filas: fs.length, listas: fs.filter((f) => f.estado === 'HECHO' || f.estado === 'CORRECTO').length, por_hacer: fs.filter((f) => f.estado === 'POR_HACER').length,
+      por_consultar: fs.filter((f) => f.estado === 'POR_CONSULTAR').length, sin_revisar: fs.filter((f) => f.estado === 'SIN_REVISAR').length, incompletas: suyas.reduce((n, x) => n + x.empresa.incompletas, 0) };
+  });
+  // Día a día (dos semanas): lo asignado contra lo hecho, y la nota de cierre.
+  const diario = leer_(db, 'MT_DIARIO');
+  const desde = sumar_(hoy, -13), dias = [];
+  for (let d = hoy; d >= desde; d = sumar_(d, -1)) {
+    personas.forEach((p) => {
+      const suyas = todo.filter((x) => dentro(x, p.usuario_email));
+      const fs = [].concat(...todo.map((x) => x.filas)), cs = [].concat(...todo.map((x) => x.consultas));
+      const nota = diario.find((x) => x.fecha === d && correo_(x.usuario_email) === p.usuario_email);
+      const r = { fecha: d, usuario_email: p.usuario_email, nombre: p.nombre, asignadas: suyas.filter((x) => x.empresa.asignada === d).length,
+        revisadas: fs.filter((f) => correo_(f.revisado_por) === p.usuario_email && dia_(f.revisado_en) === d).length,
+        gestiones: fs.filter((f) => f.estado === 'HECHO' && correo_(f.revisado_por) === p.usuario_email && f.gestion_en === d).length,
+        consultas: cs.filter((c) => correo_(c.enviada_por) === p.usuario_email && dia_(c.enviada_en) === d).length, nota: nota ? nota.texto : '' };
+      if (r.asignadas || r.revisadas || r.gestiones || r.consultas || r.nota || (d === hoy && !a.sup)) dias.push(r);
+    });
+  }
+  const suma = (k) => todo.reduce((n, x) => n + x.empresa.n[k], 0);
+  return { yo: { rol: a.rol, email: a.email, nombre: a.nombre, da_acceso: a.da_acceso }, hoy, cat, equipo, empresas: todo.map((x) => x.empresa).sort((x, y) => (x.asignada || '9').localeCompare(y.asignada || '9') || x.nombre.localeCompare(y.nombre, 'es')),
+    decidir, consultas, vencimientos: venc, avance, dias,
+    total: { empresas: todo.length, cerradas: todo.length - vivas.length, atrasadas: vivas.filter((x) => x.empresa.atrasada).length, filas: todo.reduce((n, x) => n + x.empresa.total, 0),
+      listas: suma('HECHO') + suma('CORRECTO'), por_hacer: suma('POR_HACER'), por_consultar: suma('POR_CONSULTAR'), esperando: suma('ESPERANDO'), sin_revisar: suma('SIN_REVISAR'), vencidos: venc.filter((x) => x.faltan < 0).length } };
+}
+
+function getEmpresa(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  const e = empresaDe_(db, a, (data || {}).empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  const x = armar_(db, (y) => y.empresa_id === e.empresa_id)[0];
+  const nombres = {}; leer_(db, 'MT_ACCESO').forEach((p) => { nombres[correo_(p.usuario_email)] = p.nombre || p.usuario_email; });
+  const fn = {}; x.filas.forEach((f) => { fn[f.fila_id] = f.nombre; });
+  x.historial = leer_(db, 'MT_HIST').filter((h) => h.empresa_id === e.empresa_id).slice(-300).reverse()
+    .map((h) => ({ fecha: h.fecha, quien: nombres[correo_(h.usuario_email)] || h.usuario_email, fila_id: h.fila_id, persona: fn[h.fila_id] || '', accion: h.accion, texto: h.texto }));
+  return x;
+}
+
+// --- Equipo ------------------------------------------------------------------------------------------
+function guardarAcceso(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.da_acceso) return prohibido_('El acceso lo da la supervisión.');
+  data = data || {};
+  const email = correo_(data.usuario_email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return invalido_('Escribe el correo de su cuenta de SIGSO.');
+  const rol = data.rol === 'SUPERVISOR' ? 'SUPERVISOR' : 'REVISOR';
+  const activo = data.activo === undefined ? true : v_(data.activo);
+  const actual = leer_(db, 'MT_ACCESO').find((x) => correo_(x.usuario_email) === email);
+  if (activo) {
+    const cuentas = (() => { try { return leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL); } catch (e) { return []; } })();
+    if (!cuentas.some((c) => require('./portal').parsearListaPortal(c.emails).map(correo_).indexOf(email) !== -1)) return invalido_('Ese correo no tiene cuenta en SIGSO. Primero hay que crearla en Administración.');
+  } else {
+    if (!actual) return { ok: true };
+    if (actual.rol === 'SUPERVISOR' && vivas_(db, 'MT_ACCESO').filter((x) => x.rol === 'SUPERVISOR').length <= 1) return invalido_('Tiene que quedar al menos una persona en la supervisión.');
+    const suyas = vivas_(db, 'MT_EMPRESAS').filter((e) => !e.cerrada_en && correo_(e.responsable_email) === email).length;
+    if (suyas) return invalido_('Tiene ' + suyas + (suyas === 1 ? ' empresa abierta.' : ' empresas abiertas.') + ' Asígnalas a otra persona primero.');
+  }
+  if (actual && activo && v_(actual.activo) && actual.rol === 'SUPERVISOR' && rol !== 'SUPERVISOR' && vivas_(db, 'MT_ACCESO').filter((x) => x.rol === 'SUPERVISOR').length <= 1) return invalido_('Tiene que quedar al menos una persona en la supervisión.');
+  if (actual) actualizarFilaPorId_(db, 'MT_ACCESO', 'acceso_id', actual.acceso_id, { nombre: texto_(data.nombre, 120) || actual.nombre, rol, activo: activo ? 'TRUE' : 'FALSE' });
+  else agregarFila_(db, 'MT_ACCESO', { acceso_id: id_('ma'), usuario_email: email, nombre: texto_(data.nombre, 120) || email, rol, activo: 'TRUE', creado_en: ahora_(), creado_por: a.email });
+  hist_(db, a, '', '', activo ? 'ACCESO' : 'SIN_ACCESO', email + ' · ' + rol);
+  return { ok: true };
+}
+function esDelEquipo_(db, email) { return vivas_(db, 'MT_ACCESO').some((x) => correo_(x.usuario_email) === email); }
+
+// --- Empresas ------------------------------------------------------------------------------------------
+function clientes_(db) { try { return require('./plataformas').clientesPublicos_(db).filter((c) => c.estado !== 'NO_APLICA'); } catch (e) { return []; } }
+function soloRut_(x) { return String(x || '').replace(/[^0-9kK]/g, '').toUpperCase(); }
+function clienteDe_(lista, nombre, rut) { return (rut && lista.find((c) => soloRut_(c.rut) === soloRut_(rut))) || lista.find((c) => norm_(c.nombre) === norm_(nombre)) || null; }
+function nuevaEmpresa_(db, a, d) {
+  const e = { empresa_id: id_('me'), cliente_id: d.cliente_id || '', nombre: d.nombre, rut: d.rut || '', responsable_email: d.responsable_email, asignada: d.asignada || '', limite: d.limite || '', filas_planilla: 0, listado: '',
+    decision: '', decision_obs: '', cerrada_en: '', cerrada_por: '', nota: texto_(d.nota, 1000), activo: 'TRUE', creado_en: ahora_(), creado_por: a.email, actualizado_en: ahora_(), actualizado_por: a.email };
+  agregarFila_(db, 'MT_EMPRESAS', e);
+  hist_(db, a, e.empresa_id, '', 'ASIGNADA', d.responsable_email + (d.asignada ? ' · ' + d.asignada : ''));
+  return e;
+}
+/** Empresas que faltan: los clientes de Migración GDE sin control de trabajadores. */
+function getPorAsignar(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('Las empresas las reparte la supervisión.');
+  const ya = vivas_(db, 'MT_EMPRESAS');
+  return { clientes: clientes_(db).filter((c) => !ya.some((e) => e.cliente_id === c.cliente_id || norm_(e.nombre) === norm_(c.nombre) || (e.rut && soloRut_(e.rut) === soloRut_(c.rut)))).map((c) => ({ cliente_id: c.cliente_id, nombre: c.nombre, rut: c.rut || '' })) };
+}
+/** Reparte una lista: tantas empresas al día por persona, en días hábiles y por turnos. */
+function repartir(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('Las empresas las reparte la supervisión.');
+  data = data || {};
+  const personas = [...new Set([].concat(data.personas || []).map(correo_))].filter(Boolean);
+  if (!personas.length) return invalido_('Elige quién las va a revisar.');
+  if (personas.some((p) => !esDelEquipo_(db, p))) return invalido_('Hay una persona que no está en el equipo.');
+  const porDia = Number(data.por_dia), plazo = Number(data.dias_limite || DIAS_LIMITE);
+  if (!Number.isInteger(porDia) || porDia < 1 || porDia > 20) return invalido_('Las empresas por día van de 1 a 20.');
+  if (!Number.isInteger(plazo) || plazo < 1 || plazo > 30) return invalido_('El plazo va de 1 a 30 días hábiles.');
+  if (!esFecha_(data.desde)) return invalido_('Indica desde qué día.');
+  const lineas = String(data.lista || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lineas.length) return invalido_('Escribe o trae las empresas, una por línea.');
+  if (lineas.length > 300) return invalido_('Son muchas empresas de una vez (máximo 300).');
+  const cli = clientes_(db), ya = vivas_(db, 'MT_EMPRESAS'), vistas = new Set(), nuevas = [], repetidas = [], malas = [];
+  lineas.forEach((l) => {
+    const m = l.match(/^(.*?)[\t;,\s]+([\d.]{7,12}-?[\dkK])$/);
+    const nombre = texto_(m ? m[1] : l, 160), rut = m ? partirRut_(m[2]) : null;
+    if (rut && !rutOk_(rut.rut, rut.dv)) { malas.push(nombre); return; }
+    const c = clienteDe_(cli, nombre, rut ? rut.rut + rut.dv : '');
+    const r = rut ? rut.rut + '-' + rut.dv : (c && c.rut) || '';
+    const k = norm_(nombre);
+    if (vistas.has(k) || ya.some((e) => norm_(e.nombre) === k || (r && soloRut_(e.rut) === soloRut_(r)) || (c && e.cliente_id === c.cliente_id))) { repetidas.push(nombre); return; }
+    vistas.add(k); nuevas.push({ nombre, rut: r, cliente_id: c ? c.cliente_id : '' });
+  });
+  if (malas.length) return invalido_('Revisa el RUT de: ' + malas.slice(0, 5).join(', ') + '.');
+  const fer = feriados_(db);
+  let dia = enHabil_(data.desde, fer);
+  const plan = nuevas.map((e, i) => {
+    if (i && i % (porDia * personas.length) === 0) dia = sumarHabiles_(dia, 1, fer);
+    return Object.assign(e, { responsable_email: personas[i % personas.length], asignada: dia, limite: sumarHabiles_(dia, plazo, fer) });
+  });
+  if (!v_(data.confirmar)) return { vista_previa: true, plan, repetidas, sin_cliente: plan.filter((e) => !e.cliente_id).length };
+  junto_(db, () => plan.forEach((e) => nuevaEmpresa_(db, a, e)));
+  return { ok: true, creadas: plan.length, repetidas };
+}
+function guardarEmpresa(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const e = empresaDe_(db, a, data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  const c = {};
+  const deSup = ['nombre', 'rut', 'responsable_email', 'asignada', 'limite', 'filas_planilla'].filter((k) => data[k] !== undefined);
+  if (deSup.length && !a.sup) return prohibido_('Eso lo cambia la supervisión.');
+  if (e.cerrada_en) return invalido_(CERRADA);
+  if (data.nombre !== undefined) { c.nombre = texto_(data.nombre, 160); if (!c.nombre) return invalido_('Falta el nombre.'); }
+  if (data.rut !== undefined) { const r = partirRut_(data.rut); if (data.rut && !rutOk_(r.rut, r.dv)) return invalido_('Ese RUT no es válido.'); c.rut = data.rut ? r.rut + '-' + r.dv : ''; }
+  if (data.responsable_email !== undefined) { c.responsable_email = correo_(data.responsable_email); if (!esDelEquipo_(db, c.responsable_email)) return invalido_('Esa persona no está en el equipo.'); }
+  for (const k of ['asignada', 'limite']) if (data[k] !== undefined) { if (data[k] && !esFecha_(data[k])) return invalido_('Revisa la fecha.'); c[k] = data[k]; }
+  if (data.filas_planilla !== undefined) { const n = Number(data.filas_planilla); if (!Number.isInteger(n) || n < 0 || n > MAX_FILAS) return invalido_('Revisa la cantidad de filas.'); c.filas_planilla = n; }
+  if (data.nota !== undefined) c.nota = texto_(data.nota, 1000);
+  if (data.listado !== undefined) {
+    if (!vale_(LISTADO, data.listado)) return invalido_('Esa opción no existe.');
+    const hay = vivas_(db, 'MT_FUERA').some((x) => x.empresa_id === e.empresa_id);
+    if (data.listado === 'NO_HAY' && hay) return invalido_('Hay personas anotadas fuera de la planilla.');
+    if (data.listado === 'ENTREGADO' && !hay) return invalido_('Agrega a las personas o marca «No hay».');
+    c.listado = data.listado;
+  }
+  const cambios = Object.keys(c).filter((k) => String(c[k]) !== String(e[k] === undefined ? '' : e[k]));
+  if (!cambios.length) return { ok: true };
+  actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, Object.assign({}, c, { actualizado_en: ahora_(), actualizado_por: a.email }));
+  hist_(db, a, e.empresa_id, '', 'EMPRESA', cambios.map((k) => k + ': ' + (e[k] || '—') + ' → ' + (c[k] || '—')).join(' · '));
+  return { ok: true };
+}
+/** La supervisión cierra, devuelve o reabre. Cerrar marca «Trabajadores» en Migración GDE. */
+function decidirEmpresa(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('Las empresas las cierra la supervisión.');
+  data = data || {};
+  const x = armar_(db, (e) => e.empresa_id === data.empresa_id)[0];
+  if (!x) return invalido_('Esa empresa ya no está.');
+  const e = x.empresa, obs = texto_(data.observacion, 1000);
+  let c;
+  if (data.accion === 'CERRAR') {
+    if (e.estado === 'CERRADA') return invalido_('Ya está cerrada.');
+    if (e.falta.length) return invalido_('Todavía no se puede cerrar: ' + e.falta.join('; ') + '.');
+    if (e.aprobadas < e.muestra) return invalido_('Primero aprueba ' + e.muestra + ' filas de muestra. Van ' + e.aprobadas + '.');
+    c = { cerrada_en: ahora_(), cerrada_por: a.email, decision: 'APROBADA', decision_obs: obs };
+  } else if (data.accion === 'DEVOLVER') {
+    if (e.estado === 'CERRADA') return invalido_('Está cerrada: reábrela primero.');
+    if (!obs) return invalido_('Escribe qué hay que corregir.');
+    c = { decision: 'DEVUELTA', decision_obs: obs };
+  } else if (data.accion === 'REABRIR') {
+    if (e.estado !== 'CERRADA') return invalido_('No está cerrada.');
+    if (!obs) return invalido_('Escribe por qué se reabre.');
+    c = { cerrada_en: '', cerrada_por: '', decision: 'DEVUELTA', decision_obs: obs };
+  } else return invalido_('Esa acción no existe.');
+  return junto_(db, () => {
+    actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, Object.assign(c, { actualizado_en: ahora_(), actualizado_por: a.email }));
+    hist_(db, a, e.empresa_id, '', { CERRAR: 'CERRADA', DEVOLVER: 'EMPRESA_DEVUELTA', REABRIR: 'REABIERTA' }[data.accion], obs);
+    if (data.accion !== 'DEVOLVER') marcarParte_(db, a, e.cliente_id, data.accion === 'CERRAR');
+    return { ok: true };
+  });
+}
+/** Quien revisa avisa que ya corrigió lo que devolvió la supervisión. */
+function avisarCorregida(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  const e = empresaDe_(db, a, (data || {}).empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  if (e.decision !== 'DEVUELTA' || e.cerrada_en) return invalido_('No hay nada devuelto en esta empresa.');
+  actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { decision: '', actualizado_en: ahora_(), actualizado_por: a.email });
+  hist_(db, a, e.empresa_id, '', 'CORREGIDA', '');
+  return { ok: true };
+}
+function marcarParte_(db, a, clienteId, lista) {
+  if (!clienteId) return;
+  const cols = COLUMNAS.DP_MIGRACION;
+  const m = leerFilas_(db, 'DP_MIGRACION', cols).find((x) => x.cliente_id === clienteId);
+  const partes = json_(m && m.partes, {}); partes.trabajadores = lista;
+  const c = { partes: JSON.stringify(partes), actualizado_en: ahora_(), actualizado_por: a.email };
+  if (m) actualizarFilaPorId_(db, 'DP_MIGRACION', 'mig_id', m.mig_id, c);
+  else agregarFila_(db, 'DP_MIGRACION', Object.assign({ mig_id: id_('dm'), cliente_id: clienteId, encargado_email: '', nota: '' }, c));
+}
+/** Si el cliente se controla aquí, «Trabajadores» no se marca a mano (deptoPlataformas.guardarMigracion). */
+function controlada_(db, clienteId) { try { return vivas_(db, 'MT_EMPRESAS').some((e) => e.cliente_id && e.cliente_id === clienteId); } catch (e) { return false; } }
+
+// --- Planilla --------------------------------------------------------------------------------------------
+const CABECERAS = [['rut', /^(rut|rut trabajador|r u t)$/], ['dv', /^(dv|d v|digito|digito verificador)$/], ['a1', /^(a|ap|apellido|1er|1|primer) ?(apellido )?(paterno)?$|^paterno$|^1er apellido$|^primer apellido$/],
+  ['a2', /materno|^2do apellido$|^2 apellido$|^segundo apellido$/], ['n', /^nombres?$/], ['con', /fecha.*contrato|^contrato$|fecha.*ingreso|^inicio/], ['su', /sueldo/], ['cc', /centro|obra|^c ?costos?$/],
+  ['car', /^cargo/], ['fin', /plazo|vencimiento|termino.*contrato|fecha.*termino/], ['fq', /finiquito/], ['cau', /causal/]];
+function fechaChile_(x) {
+  const s = texto_(x, 40);
+  if (!s) return { v: '' };
+  let m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/);
+  let iso = m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : (m = s.match(/^(\d{4}-\d{2}-\d{2})/)) ? m[1] : '';
+  return esFecha_(iso) ? { v: iso } : { v: s, mala: /\d/.test(s) };
+}
+/** Texto pegado desde Excel (con tabulaciones) → filas de la planilla. */
+function leerPlanilla_(txt) {
+  const filas = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.split('\t').map((c) => c.trim().replace(/^"(.*)"$/, '$1').replace(/\s+/g, ' ')));
+  let mapa = null, desde = 0;
+  for (let i = 0; i < Math.min(filas.length, 15); i++) {
+    const m = {};
+    filas[i].forEach((c, j) => { const k = CABECERAS.find(([id, re]) => m[id] === undefined && re.test(norm_(c))); if (k) m[k[0]] = j; });
+    if (m.rut !== undefined && Object.keys(m).length >= 4) { mapa = m; desde = i + 1; break; }
+  }
+  const conCab = !!mapa;
+  if (!mapa) { mapa = {}; CAMPOS.forEach(([k], j) => { mapa[k] = j; }); }
+  const out = [], problemas = [];
+  filas.slice(desde).forEach((c) => {
+    if (!c.some(Boolean)) return;
+    const g = (k) => (mapa[k] === undefined ? '' : texto_(c[mapa[k]], 160));
+    const p = { rut: g('rut').replace(/[.\s]/g, ''), dv: g('dv').toUpperCase(), a1: g('a1'), a2: g('a2'), n: g('n'), cc: g('cc'), car: g('car'), cau: g('cau') };
+    if (/-/.test(p.rut) || (!p.dv && /^\d{7,9}[\dkK]?$/.test(p.rut) && mapa.dv === undefined)) { const r = partirRut_(p.rut); p.rut = r.rut; p.dv = r.dv; }
+    p.rut = p.rut.replace(/^0+/, '');
+    const quien = [p.n, p.a1].filter(Boolean).join(' ') || 'fila ' + (out.length + 1);
+    if (!/^\d+$/.test(p.rut)) { problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); return; }
+    for (const [k, et] of [['con', 'contrato'], ['fin', 'fin de plazo'], ['fq', 'finiquito']]) { const f = fechaChile_(g(k)); p[k] = f.v; if (f.mala) problemas.push({ fila: quien, texto: 'Fecha de ' + et + ' que no se entiende: ' + f.v }); }
+    p.su = g('su').replace(/[^\d,]/g, '').split(',')[0];
+    if (!rutOk_(p.rut, p.dv)) problemas.push({ fila: quien, texto: 'RUT no válido: ' + p.rut + '-' + p.dv });
+    if (!p.fin && !p.con && !p.cc) problemas.push({ fila: quien, texto: 'Viene casi vacía' });
+    out.push(p);
+  });
+  return { filas: out, problemas, cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined).map((x) => x[1]) };
+}
+function clave_(p) { return [p.rut, p.con, norm_(p.cc)].join('|'); }
+function nuevaFila_(empresaId, orden, p, extra) {
+  return Object.assign({ fila_id: id_('mf'), empresa_id: empresaId, orden, planilla: JSON.stringify(p), est_gde: '', chk: '{}', hallazgo: '', hacer: '', quien: '', prioridad: '', gestiones: '[]', aut: '', aut_por: '', aut_en: '',
+    estado: 'SIN_REVISAR', hecho: '', gestion_en: '', revisado_por: '', revisado_en: '', decision: '', decision_obs: '', decision_por: '', decision_en: '', version: 1, activo: 'TRUE', creado_en: ahora_(), actualizado_en: ahora_() }, extra || {});
+}
+function cargarPlanilla(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const e = empresaDe_(db, a, data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  if (e.cerrada_en) return invalido_(CERRADA);
+  const l = leerPlanilla_(data.texto);
+  if (!l.filas.length) return invalido_('No se encontró ninguna fila con RUT. Copia desde Excel, con los títulos.');
+  const actuales = vivas_(db, 'MT_FILAS').filter((x) => x.empresa_id === e.empresa_id);
+  if (actuales.length + l.filas.length > MAX_FILAS) return invalido_('Son demasiadas filas.');
+  const claves = new Set(actuales.map((x) => clave_(json_(x.planilla, {}))));
+  const nuevas = [], repetidas = [];
+  l.filas.forEach((p) => { const k = clave_(p); if (claves.has(k)) repetidas.push([p.n, p.a1].join(' ')); else { claves.add(k); nuevas.push(p); } });
+  const esperadas = Number(data.esperadas);
+  if (!v_(data.confirmar)) {
+    return { vista_previa: true, leidas: l.filas.length, nuevas: nuevas.length, repetidas, problemas: l.problemas, cabecera: l.cabecera, faltan: l.faltan, muestra: nuevas.slice(0, 5) };
+  }
+  if (!Number.isInteger(esperadas) || esperadas < 1) return invalido_('Escribe cuántas filas trae la planilla.');
+  if (actuales.length + nuevas.length !== esperadas) return invalido_('La planilla trae ' + esperadas + ' filas y quedarían ' + (actuales.length + nuevas.length) + '. Revisa que se haya copiado completa.');
+  junto_(db, () => {
+    const base = actuales.reduce((n, x) => Math.max(n, Number(x.orden) || 0), 0);
+    nuevas.forEach((p, i) => agregarFila_(db, 'MT_FILAS', nuevaFila_(e.empresa_id, base + i + 1, p)));
+    actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { filas_planilla: esperadas, actualizado_en: ahora_(), actualizado_por: a.email });
+    hist_(db, a, e.empresa_id, '', 'PLANILLA', nuevas.length + ' filas cargadas');
+  });
+  return { ok: true, cargadas: nuevas.length };
+}
+
+// --- Trabajadores ------------------------------------------------------------------------------------------
+function filaMia_(db, a, id) {
+  const x = vivas_(db, 'MT_FILAS').find((y) => y.fila_id === id);
+  const e = x && empresaDe_(db, a, x.empresa_id);
+  return e ? { x, e } : null;
+}
+function consultasDe_(db, empresaId) { const hoy = hoy_(), fer = feriados_(db); return vivas_(db, 'MT_CONSULTAS').filter((c) => c.empresa_id === empresaId).map((c) => consultaDe_(c, hoy, fer)); }
+
+function guardarFila(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const m = filaMia_(db, a, data.fila_id);
+  if (!m) return prohibido_('Esa persona no está entre las tuyas.');
+  if (m.e.cerrada_en) return invalido_(CERRADA);
+  const cs = consultasDe_(db, m.e.empresa_id);
+  const v = filaDe_(m.x, cs, {}, hoy_());
+  if (Number(data.version) !== v.version) return invalido_('Otra persona guardó cambios en esta ficha. Ciérrala y vuelve a abrirla para no perder nada.');
+  const c = {}, notas = [];
+  if (data.est_gde !== undefined) { if (data.est_gde && !vale_(EST_GDE, data.est_gde)) return invalido_('Ese estado en GDE no existe.'); c.est_gde = data.est_gde; }
+  const est = c.est_gde !== undefined ? c.est_gde : v.est_gde;
+  if (data.chk !== undefined) {
+    const chk = {};
+    for (const [k] of DATOS) { const y = (data.chk || {})[k]; if (y && !vale_(CHK, y)) return invalido_('Esa marca no existe.'); if (y) chk[k] = y; }
+    c.chk = chk;
+  }
+  // No hay ficha que comparar: los 8 datos no aplican.
+  if (est === 'NO_ESTA' || est === 'FALTA_CONTRATO') c.chk = DATOS.reduce((o, [k]) => { o[k] = 'NA'; return o; }, {});
+  for (const [k, max] of [['hallazgo', 2000], ['hacer', 2000], ['hecho', 2000], ['quien', 60]]) if (data[k] !== undefined) c[k] = texto_(data[k], max);
+  if (data.prioridad !== undefined) { if (data.prioridad && !vale_(PRIORIDADES, data.prioridad)) return invalido_('Esa prioridad no existe.'); c.prioridad = data.prioridad; }
+  if (data.gestion_en !== undefined) { if (data.gestion_en && (!esFecha_(data.gestion_en) || data.gestion_en > hoy_())) return invalido_('La fecha de la gestión no puede ser futura.'); c.gestion_en = data.gestion_en; }
+  if (data.gestiones !== undefined) {
+    const g = [...new Set([].concat(data.gestiones || []))];
+    if (g.some((x) => !vale_(GESTIONES, x))) return invalido_('Esa gestión no existe.');
+    c.gestiones = g;
+    // Si aparece una gestión delicada que no estaba autorizada, hay que pedir permiso otra vez.
+    const antes = delicadas_(v.gestiones).map((x) => x[0]), ahora = delicadas_(g).map((x) => x[0]);
+    if (ahora.some((x) => antes.indexOf(x) === -1) || !ahora.length) { c.aut = ''; c.aut_por = ''; c.aut_en = ''; }
+  }
+  if (data.planilla !== undefined) {
+    const p = Object.assign({}, v.planilla), n = data.planilla || {};
+    for (const [k, et] of CAMPOS) {
+      if (n[k] === undefined) continue;
+      let y = texto_(n[k], 160);
+      if (k === 'con' || k === 'fin' || k === 'fq') { const f = fechaChile_(y); if (f.mala) return invalido_('Revisa ' + et.toLowerCase() + ': dd-mm-aaaa.'); y = f.v; }
+      if (k === 'su') y = y.replace(/\D/g, '');
+      if (k === 'rut') y = y.replace(/\D/g, '');
+      if (k === 'dv') y = y.toUpperCase();
+      if (y !== (p[k] || '')) { notas.push(et + ' de la planilla: ' + (p[k] || '—') + ' → ' + (y || '—')); p[k] = y; }
+    }
+    if (notas.length) { if (!rutOk_(p.rut, p.dv) && (n.rut !== undefined || n.dv !== undefined) && (p.rut !== v.planilla.rut || p.dv !== v.planilla.dv)) return invalido_('Ese RUT no es válido.'); c.planilla = p; }
+  }
+  if (data.estado !== undefined) { if (!vale_(ESTADOS, data.estado)) return invalido_('Ese estado no existe.'); c.estado = data.estado; }
+  const f = Object.assign({}, v, c);
+  const suyas = cs.filter((x) => x.filas.indexOf(v.fila_id) !== -1);
+  f.falta = falta_(f, suyas);
+  if ((f.estado === 'HECHO' || f.estado === 'CORRECTO') && f.falta.length) return invalido_('Para marcar «' + nombreDe_(ESTADOS, f.estado) + '» falta: ' + f.falta.join(', ') + '.');
+  if (f.estado === 'ESPERANDO' && !suyas.some((x) => x.estado === 'ENVIADA')) return invalido_('«Esperando respuesta» se marca solo al enviar la consulta.');
+  // Pide autorización apenas la gestión delicada queda clara.
+  if (f.estado === 'POR_HACER' && !f.falta.length && delicadas_(f.gestiones).length && !f.aut) { c.aut = 'PEDIDA'; notas.push('Pide autorización: ' + delicadas_(f.gestiones).map((x) => x[1]).join(', ')); }
+  if (v.aut === 'RECHAZADA' && c.aut === undefined && f.estado === 'POR_HACER' && delicadas_(f.gestiones).length && ['hallazgo', 'hacer'].some((k) => c[k] !== undefined && c[k] !== v[k])) { c.aut = 'PEDIDA'; notas.push('Vuelve a pedir autorización'); }
+  const iguales = (k) => JSON.stringify(c[k]) === JSON.stringify(v[k]);
+  const cambiados = Object.keys(c).filter((k) => !iguales(k));
+  if (!cambiados.length) return { ok: true, version: v.version };
+  // Lo aprobado o devuelto vale para lo que se vio: si cambia, se vuelve a mirar.
+  if (v.decision && !a.sup) { c.decision = ''; if (v.decision === 'APROBADA') notas.push('Cambió después de aprobada'); }
+  const guardar = Object.assign({}, c, { version: v.version + 1, actualizado_en: ahora_() });
+  if (c.estado !== 'SIN_REVISAR' && f.estado !== 'SIN_REVISAR' && !a.sup) { guardar.revisado_por = a.email; guardar.revisado_en = ahora_(); }
+  else if (a.sup && !v.revisado_por) { guardar.revisado_por = a.email; guardar.revisado_en = ahora_(); }
+  for (const k of ['chk', 'gestiones', 'planilla']) if (guardar[k] !== undefined) guardar[k] = JSON.stringify(guardar[k]);
+  actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', v.fila_id, guardar);
+  if (f.estado !== v.estado) notas.unshift(nombreDe_(ESTADOS, v.estado) + ' → ' + nombreDe_(ESTADOS, f.estado));
+  if (c.hecho && c.hecho !== v.hecho) notas.push('Se hizo: ' + c.hecho);
+  if (!notas.length) notas.push('Actualizó ' + cambiados.filter((k) => k !== 'decision').map((k) => ({ est_gde: 'estado en GDE', chk: 'los datos comparados', hallazgo: 'qué se encontró', hacer: 'qué hacer', quien: 'quién resuelve', prioridad: 'la prioridad', gestiones: 'las gestiones', gestion_en: 'la fecha' })[k] || k).join(', '));
+  hist_(db, a, m.e.empresa_id, v.fila_id, 'FILA', notas.join(' · '));
+  return { ok: true, version: v.version + 1, falta: f.falta, aut: c.aut !== undefined ? c.aut : v.aut };
+}
+function decidirFila(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('Eso lo decide la supervisión.');
+  data = data || {};
+  const m = filaMia_(db, a, data.fila_id);
+  if (!m) return invalido_('Esa persona ya no está.');
+  if (m.e.cerrada_en) return invalido_(CERRADA);
+  const f = filaDe_(m.x, consultasDe_(db, m.e.empresa_id), {}, hoy_()), obs = texto_(data.observacion, 1000), ahora = ahora_();
+  if (data.version !== undefined && Number(data.version) !== f.version) return invalido_('La ficha cambió mientras la mirabas. Vuelve a abrirla.');
+  let c;
+  if (data.accion === 'AUTORIZAR' || data.accion === 'RECHAZAR') {
+    if (!delicadas_(f.gestiones).length) return invalido_('Esta gestión no necesita autorización.');
+    if (data.accion === 'RECHAZAR' && !obs) return invalido_('Escribe por qué no se autoriza.');
+    c = { aut: data.accion === 'AUTORIZAR' ? 'AUTORIZADA' : 'RECHAZADA', aut_por: a.email, aut_en: ahora, decision_obs: obs };
+  } else if (data.accion === 'APROBAR') {
+    if (f.estado !== 'HECHO' && f.estado !== 'CORRECTO') return invalido_('Se aprueba cuando está «Hecho» o «Correcto».');
+    if (f.falta.length) return invalido_('El registro está incompleto: ' + f.falta.join(', ') + '.');
+    c = { decision: 'APROBADA', decision_obs: obs, decision_por: a.email, decision_en: ahora };
+  } else if (data.accion === 'DEVOLVER') {
+    if (!obs) return invalido_('Escribe qué hay que corregir.');
+    c = { decision: 'DEVUELTA', decision_obs: obs, decision_por: a.email, decision_en: ahora };
+  } else if (data.accion === 'QUITAR') {
+    if (!obs) return invalido_('Escribe por qué se quita.');
+    c = { activo: 'FALSE' };
+    // La supervisión decidió que esa fila no va: el total esperado baja con ella.
+    const esperadas = Number(m.e.filas_planilla) || 0;
+    if (esperadas) actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', m.e.empresa_id, { filas_planilla: esperadas - 1 });
+  } else return invalido_('Esa acción no existe.');
+  actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, Object.assign(c, { version: f.version + 1, actualizado_en: ahora }));
+  hist_(db, a, m.e.empresa_id, f.fila_id, { AUTORIZAR: 'AUTORIZADA', RECHAZAR: 'RECHAZADA', APROBAR: 'APROBADA', DEVOLVER: 'DEVUELTA', QUITAR: 'QUITADA' }[data.accion], (data.accion === 'QUITAR' ? f.nombre + ' · ' : '') + obs);
+  return { ok: true };
+}
+
+// --- Consultas ------------------------------------------------------------------------------------------------
+function guardarConsulta(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const actual = data.consulta_id ? vivas_(db, 'MT_CONSULTAS').find((x) => x.consulta_id === data.consulta_id) : null;
+  if (data.consulta_id && !actual) return invalido_('Esa consulta ya no está.');
+  const e = empresaDe_(db, a, actual ? actual.empresa_id : data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  if (e.cerrada_en) return invalido_(CERRADA);
+  const c = {};
+  if (data.asunto !== undefined || !actual) { c.asunto = texto_(data.asunto, 160); if (!c.asunto) return invalido_('Escribe el asunto.'); }
+  if (data.texto !== undefined || !actual) { c.texto = texto_(data.texto, 4000); if (!c.texto) return invalido_('Escribe la pregunta.'); }
+  if (data.prioridad !== undefined || !actual) c.prioridad = vale_(PRIORIDADES, data.prioridad) ? data.prioridad : 'MEDIA';
+  const deEmpresa = new Set(vivas_(db, 'MT_FILAS').filter((f) => f.empresa_id === e.empresa_id).map((f) => f.fila_id));
+  if (data.filas !== undefined || !actual) { const fs = [...new Set([].concat(data.filas || []))]; if (fs.some((x) => !deEmpresa.has(x))) return invalido_('Hay una persona que no es de esta empresa.'); c.filas = JSON.stringify(fs); }
+  if (actual) {
+    if (actual.estado !== 'POR_ENVIAR') return invalido_('Ya se envió: no se puede cambiar. Anúlala y crea otra.');
+    actualizarFilaPorId_(db, 'MT_CONSULTAS', 'consulta_id', actual.consulta_id, c);
+    hist_(db, a, e.empresa_id, '', 'CONSULTA', 'C-' + String(actual.numero).padStart(3, '0') + ' editada');
+    return { ok: true, consulta_id: actual.consulta_id };
+  }
+  const numero = leer_(db, 'MT_CONSULTAS').reduce((n, x) => Math.max(n, Number(x.numero) || 0), 0) + 1;
+  const fila = Object.assign({ consulta_id: id_('mc'), numero, empresa_id: e.empresa_id, personas: '', interna: 'FALSE', estado: 'POR_ENVIAR', enviada_por: '', enviada_en: '', insistida_en: '', respuesta: '', respondida_en: '', cerrada_en: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }, c);
+  agregarFila_(db, 'MT_CONSULTAS', fila);
+  hist_(db, a, e.empresa_id, '', 'CONSULTA', 'C-' + String(numero).padStart(3, '0') + ' · ' + c.asunto);
+  return { ok: true, consulta_id: fila.consulta_id, numero };
+}
+/** Enviar, insistir, responder, aplicar o anular. Mueve solas las filas que dependen de la respuesta. */
+function moverConsulta(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const x = vivas_(db, 'MT_CONSULTAS').find((y) => y.consulta_id === data.consulta_id);
+  const e = x && empresaDe_(db, a, x.empresa_id);
+  if (!e) return prohibido_('Esa consulta no está entre las tuyas.');
+  if (e.cerrada_en) return invalido_(CERRADA);
+  const est = x.estado || 'POR_ENVIAR', ahora = ahora_(), num = 'C-' + String(x.numero).padStart(3, '0');
+  let c, txt;
+  if (data.accion === 'ENVIAR') { if (est !== 'POR_ENVIAR') return invalido_('Ya se había enviado.'); c = { estado: 'ENVIADA', enviada_por: a.email, enviada_en: ahora }; txt = 'enviada'; }
+  else if (data.accion === 'INSISTIR') { if (est !== 'ENVIADA') return invalido_('No está esperando respuesta.'); c = { insistida_en: ahora }; txt = 'se insistió'; }
+  else if (data.accion === 'RESPONDER') {
+    if (est !== 'ENVIADA' && est !== 'POR_ENVIAR') return invalido_('Ya tiene respuesta.');
+    const r = texto_(data.respuesta, 4000); if (!r) return invalido_('Copia la respuesta de la empresa.');
+    c = { estado: 'RESPONDIDA', respuesta: r, respondida_en: ahora }; txt = 'respondida';
+  } else if (data.accion === 'APLICAR') { if (est !== 'RESPONDIDA') return invalido_('Primero registra la respuesta.'); c = { estado: 'APLICADA', cerrada_en: ahora }; txt = 'aplicada en GDE'; }
+  else if (data.accion === 'ANULAR') { if (est === 'APLICADA' || est === 'ANULADA') return invalido_('Ya está terminada.'); c = { estado: 'ANULADA', cerrada_en: ahora }; txt = 'anulada'; }
+  else return invalido_('Esa acción no existe.');
+  let movidas = 0;
+  junto_(db, () => {
+    actualizarFilaPorId_(db, 'MT_CONSULTAS', 'consulta_id', x.consulta_id, c);
+    hist_(db, a, e.empresa_id, '', 'CONSULTA', num + ' ' + txt);
+    const ids = new Set(json_(x.filas, []));
+    const otras = consultasDe_(db, e.empresa_id);
+    vivas_(db, 'MT_FILAS').filter((f) => ids.has(f.fila_id)).forEach((f) => {
+      const suyas = otras.filter((q) => q.filas.indexOf(f.fila_id) !== -1);
+      const porEnviar = suyas.some((q) => q.estado === 'POR_ENVIAR'), enviada = suyas.some((q) => q.estado === 'ENVIADA'), respondida = suyas.some((q) => q.estado === 'RESPONDIDA');
+      let nuevo = '';
+      if (f.estado === 'POR_CONSULTAR' && !porEnviar) nuevo = enviada ? 'ESPERANDO' : respondida ? 'POR_HACER' : '';
+      else if (f.estado === 'ESPERANDO' && !enviada) nuevo = porEnviar ? 'POR_CONSULTAR' : respondida ? 'POR_HACER' : 'POR_CONSULTAR';
+      if (!nuevo) return;
+      movidas += 1;
+      actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, { estado: nuevo, version: (Number(f.version) || 1) + 1, actualizado_en: ahora });
+      hist_(db, a, e.empresa_id, f.fila_id, 'FILA', nombreDe_(ESTADOS, f.estado) + ' → ' + nombreDe_(ESTADOS, nuevo) + ' (' + num + ' ' + txt + ')');
+    });
+  });
+  return { ok: true, movidas };
+}
+
+// --- Fuera de planilla y cierre del día ---------------------------------------------------------------------------
+function guardarFuera(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const actual = data.fuera_id ? vivas_(db, 'MT_FUERA').find((x) => x.fuera_id === data.fuera_id) : null;
+  if (data.fuera_id && !actual) return invalido_('Ya no está en la lista.');
+  const e = empresaDe_(db, a, actual ? actual.empresa_id : data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  if (e.cerrada_en) return invalido_(CERRADA);
+  if (actual && v_(data.borrar)) { actualizarFilaPorId_(db, 'MT_FUERA', 'fuera_id', actual.fuera_id, { activo: 'FALSE' }); hist_(db, a, e.empresa_id, '', 'FUERA', actual.nombre + ' · quitada'); return { ok: true }; }
+  const c = {};
+  for (const [k, max] of [['nombre', 160], ['centro', 160], ['est_gde', 60], ['observacion', 1000], ['resultado', 1000]]) if (data[k] !== undefined) c[k] = texto_(data[k], max);
+  if (data.rut !== undefined) { const r = partirRut_(data.rut); if (!rutOk_(r.rut, r.dv)) return invalido_('Ese RUT no es válido.'); c.rut = r.rut + '-' + r.dv; }
+  if (data.estado !== undefined) { if (!vale_(FUERA, data.estado)) return invalido_('Ese estado no existe.'); c.estado = data.estado; }
+  const f = Object.assign({ nombre: '', rut: '', resultado: '', estado: 'POR_INFORMAR' }, actual || {}, c);
+  if (!f.nombre || !f.rut) return invalido_('Faltan el nombre y el RUT.');
+  if (f.estado === 'RESUELTA' && !f.resultado) return invalido_('Escribe en qué quedó.');
+  if (actual) actualizarFilaPorId_(db, 'MT_FUERA', 'fuera_id', actual.fuera_id, c);
+  else {
+    if (vivas_(db, 'MT_FUERA').some((x) => x.empresa_id === e.empresa_id && x.rut === f.rut)) return invalido_('Esa persona ya está en la lista.');
+    agregarFila_(db, 'MT_FUERA', Object.assign({ fuera_id: id_('mu'), empresa_id: e.empresa_id, centro: '', est_gde: '', observacion: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }, f));
+    if (e.listado === 'NO_HAY') actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { listado: '' });
+  }
+  hist_(db, a, e.empresa_id, '', 'FUERA', f.nombre + ' · ' + nombreDe_(FUERA, f.estado));
+  return { ok: true };
+}
+function guardarDia(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  const t = texto_((data || {}).texto, 2000), hoy = hoy_();
+  const x = leer_(db, 'MT_DIARIO').find((y) => y.fecha === hoy && correo_(y.usuario_email) === a.email);
+  if (x) actualizarFilaPorId_(db, 'MT_DIARIO', 'diario_id', x.diario_id, { texto: t, actualizado_en: ahora_() });
+  else if (t) agregarFila_(db, 'MT_DIARIO', { diario_id: id_('mi'), usuario_email: a.email, fecha: hoy, texto: t, actualizado_en: ahora_() });
+  return { ok: true };
+}
+
+// --- Respaldo y carga inicial -----------------------------------------------------------------------------------------
+/** Una empresa o todas, para descargar en CSV. Solo la supervisión, y queda registrado. */
+function exportar(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('El respaldo lo descarga la supervisión.');
+  const id = (data || {}).empresa_id || '';
+  const nombres = {}; leer_(db, 'MT_ACCESO').forEach((p) => { nombres[correo_(p.usuario_email)] = p.nombre; });
+  const cab = ['Empresa', 'Responsable'].concat(CAMPOS.map((x) => x[1]), ['Estado en GDE'], DATOS.map((x) => x[1]), ['Qué se encontró', 'Qué hacer', 'Quién resuelve', 'Prioridad', 'Estado', 'Falta', 'Consultas', 'Qué se hizo', 'Fecha gestión', 'Revisado por', 'Supervisión', 'Observación']);
+  const filas = [];
+  armar_(db, (e) => !id || e.empresa_id === id).forEach(({ empresa: e, filas: fs }) => fs.forEach((f) => filas.push([e.nombre, nombres[e.responsable_email] || e.responsable_email].concat(
+    CAMPOS.map(([k]) => f.planilla[k] || ''), [nombreDe_(EST_GDE, f.est_gde)], DATOS.map(([k]) => nombreDe_(CHK, f.chk[k])),
+    [f.hallazgo, f.hacer, f.quien, nombreDe_(PRIORIDADES, f.prioridad), nombreDe_(ESTADOS, f.estado), f.falta.join(', '), f.consultas.map((c) => 'C-' + String(c.numero).padStart(3, '0')).join(', '), f.hecho, f.gestion_en, nombres[correo_(f.revisado_por)] || f.revisado_por, f.decision, f.decision_obs]))));
+  hist_(db, a, id, '', 'RESPALDO', filas.length + ' filas');
+  return { cabecera: cab, filas };
+}
+/** Carga inicial: lo ya revisado fuera de SIGSO, desde un archivo. Todo o nada, y nunca pisa una empresa existente. */
+function importar(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('La carga la hace la supervisión.');
+  data = data || {};
+  const q = json_(data.paquete, null);
+  if (!q || q.formato !== 'migracion-trabajadores/1' || !Array.isArray(q.empresas)) return invalido_('Ese archivo no es una carga de este módulo.');
+  const quienes = [...new Set(q.empresas.map((e) => e.responsable))], mapa = data.responsables || {};
+  const ya = vivas_(db, 'MT_EMPRESAS');
+  const repetidas = q.empresas.filter((e) => ya.some((x) => norm_(x.nombre) === norm_(e.nombre) || (e.rut && soloRut_(x.rut) === soloRut_(e.rut)))).map((e) => e.nombre);
+  const resumen = { responsables: quienes, repetidas, empresas: q.empresas.map((e) => ({ nombre: e.nombre, responsable: e.responsable, filas: (e.filas || []).length, consultas: (e.consultas || []).length, fuera: (e.fuera || []).length })) };
+  if (!v_(data.confirmar)) return Object.assign({ vista_previa: true }, resumen);
+  if (repetidas.length) return invalido_('Ya están cargadas: ' + repetidas.join(', ') + '.');
+  if (quienes.some((x) => !esDelEquipo_(db, correo_(mapa[x])))) return invalido_('Indica quién es cada responsable.');
+  const cli = clientes_(db);
+  const malo = (m) => { const err = new Error(m); err.carga = true; throw err; };
+  try {
+    return junto_(db, () => {
+      let nf = 0, nc = 0, nu = 0;
+      const base = leer_(db, 'MT_CONSULTAS').reduce((n, x) => Math.max(n, Number(x.numero) || 0), 0);
+      q.empresas.forEach((e) => {
+        const c = clienteDe_(cli, e.nombre, e.rut);
+        const nueva = nuevaEmpresa_(db, a, { nombre: texto_(e.nombre, 160), rut: e.rut || (c && c.rut) || '', cliente_id: c ? c.cliente_id : '', responsable_email: correo_(mapa[e.responsable]), asignada: e.asignada, limite: e.limite, nota: e.nota });
+        const ids = {};
+        (e.filas || []).forEach((f, i) => {
+          if (!vale_(ESTADOS, f.estado) || (f.est_gde && !vale_(EST_GDE, f.est_gde)) || Object.keys(f.chk || {}).some((k) => !vale_(DATOS, k) || !vale_(CHK, f.chk[k])) || (f.gestiones || []).some((g) => !vale_(GESTIONES, g))) malo('Hay datos que no se entienden en ' + e.nombre + ', fila ' + (i + 1) + '.');
+          const x = nuevaFila_(nueva.empresa_id, i + 1, f.planilla, { est_gde: f.est_gde || '', chk: JSON.stringify(f.chk || {}), hallazgo: texto_(f.hallazgo, 2000), hacer: texto_(f.hacer, 2000), quien: texto_(f.quien, 60), prioridad: vale_(PRIORIDADES, f.prioridad) ? f.prioridad : '',
+            gestiones: JSON.stringify(f.gestiones || []), estado: f.estado, revisado_por: texto_(q.revisado_por, 60) || a.email, revisado_en: q.revisado_en || ahora_() });
+          if (delicadas_(f.gestiones || []).length && f.estado === 'POR_HACER') x.aut = 'PEDIDA';
+          ids[f.ref] = x.fila_id; agregarFila_(db, 'MT_FILAS', x); nf += 1;
+        });
+        (e.consultas || []).forEach((k) => {
+          const fs = (k.filas || []).map((r) => ids[r] || malo('Una consulta de ' + e.nombre + ' apunta a una fila que no existe.'));
+          agregarFila_(db, 'MT_CONSULTAS', { consulta_id: id_('mc'), numero: base + Number(k.numero), empresa_id: nueva.empresa_id, prioridad: vale_(PRIORIDADES, k.prioridad) ? k.prioridad : 'MEDIA', asunto: texto_(k.asunto, 160), texto: texto_(k.texto, 4000), filas: JSON.stringify(fs), personas: texto_(k.personas, 1000),
+            interna: k.interna ? 'TRUE' : 'FALSE', estado: 'POR_ENVIAR', enviada_por: '', enviada_en: '', insistida_en: '', respuesta: '', respondida_en: '', cerrada_en: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }); nc += 1;
+        });
+        (e.fuera || []).forEach((k) => { agregarFila_(db, 'MT_FUERA', { fuera_id: id_('mu'), empresa_id: nueva.empresa_id, rut: texto_(k.rut, 14), nombre: texto_(k.nombre, 160), centro: texto_(k.centro, 160), est_gde: texto_(k.est_gde, 60), observacion: texto_(k.observacion, 1000), estado: 'POR_INFORMAR', resultado: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }); nu += 1; });
+        actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', nueva.empresa_id, { filas_planilla: (e.filas || []).length, listado: (e.fuera || []).length ? 'ENTREGADO' : vale_(LISTADO, e.listado) ? e.listado : '' });
+        hist_(db, a, nueva.empresa_id, '', 'CARGA', (e.filas || []).length + ' filas ya revisadas');
+      });
+      return { ok: true, empresas: q.empresas.length, filas: nf, consultas: nc, fuera: nu };
+    });
+  } catch (err) { if (err.carga) return invalido_(err.message); throw err; }
+}
+
+/** Para el menú. */
+function ve_(db, contexto) { try { const a = acceso_(db, contexto); return a.ve; } catch (e) { return false; } }
+
+module.exports = {
+  getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, guardarFila, decidirFila,
+  guardarConsulta, moverConsulta, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
+  resumenPublico_, controlada_, ve_, acceso_, leerPlanilla_, rutOk_, dvDe_, TABLAS,
+  _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
+};
