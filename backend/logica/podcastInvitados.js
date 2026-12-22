@@ -45,7 +45,8 @@ const URL_PUBLICA = (process.env.SIGSO_URL_PUBLICA || 'https://api.ctrly.cl').re
 const REDES = [
   { red: 'YouTube', usuario: '@VidadeContratistas', url: 'https://www.youtube.com/@VidadeContratistas' },
   { red: 'Instagram', usuario: '@vidadecontratistas', url: 'https://www.instagram.com/vidadecontratistas/' },
-  { red: 'TikTok', usuario: '@vidadecontratistas', url: 'https://www.tiktok.com/@vidadecontratistas' }
+  { red: 'TikTok', usuario: '@vidadecontratista', url: 'https://www.tiktok.com/@vidadecontratista' },
+  { red: 'WhatsApp', usuario: '+56 9 3423 8639', url: 'https://wa.me/56934238639?text=Hola%2C%20les%20escribo%20por%20el%20podcast%20Vida%20de%20Contratistas.' }
 ];
 const RUBROS = ['Obra gruesa', 'Terminaciones', 'Instalaciones (eléctricas, sanitarias, gas)', 'Bodega y logística', 'Prevención de riesgos', 'Inspección técnica (ITO)',
   'Topografía y trazado', 'Maquinaria', 'Contratista / subcontratista', 'Proveedor o arriendo', 'Servicios profesionales y tecnología', 'Formación y educación', 'Otro'];

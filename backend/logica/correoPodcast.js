@@ -20,11 +20,13 @@ const IMG = 'https://sigso.ctrly.cl/assets/podcast/correo/';
 const CORREO = 'podcast@ctrly.cl';
 const ASUNTO = 'Tu historia merece un micrófono';
 const ASUNTO_RECORDATORIO = 'Tu micrófono sigue disponible';
+const WHATSAPP = '+56 9 3423 8639';
 const REDES = [
   ['youtube', 'YouTube', 'https://www.youtube.com/@VidadeContratistas'],
   ['tiktok', 'TikTok', 'https://www.tiktok.com/@vidadecontratista'],
   ['facebook', 'Facebook', 'https://www.facebook.com/profile.php?id=61594160575720'],
-  ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/vidadecontratistas-podscast/']
+  ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/vidadecontratistas-podscast/'],
+  ['whatsapp', 'WhatsApp', 'https://wa.me/56934238639?text=Hola%2C%20les%20escribo%20por%20el%20podcast%20Vida%20de%20Contratistas.']
 ];
 
 const F = "Archivo,'Helvetica Neue',Helvetica,Arial,sans-serif";
@@ -63,9 +65,9 @@ function forma_(d, modo, titulo, texto) {
     ' bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:18px;"') + '</td></tr>';
 }
 function red_(r) {
-  return '<td width="25%" align="center" valign="top" style="width:25%;"><a href="' + esc(r[2]) + '" target="_blank" style="display:block;padding:4px 0;text-decoration:none;">' +
+  return '<td width="20%" align="center" valign="top" style="width:20%;"><a href="' + esc(r[2]) + '" target="_blank" style="display:block;padding:4px 0;text-decoration:none;">' +
     '<img src="' + IMG + 'red-' + r[0] + '.png" width="56" height="56" alt="" style="display:block;margin:0 auto;width:56px;height:56px;border:0;" />' +
-    '<span style="display:block;padding-top:8px;font:700 15px/1.2 ' + F + ';color:' + C.tinta + ';">' + r[1] + '</span></a></td>';
+    '<span style="display:block;padding-top:8px;font:700 13px/1.2 ' + F + ';color:' + C.tinta + ';">' + r[1] + '</span></a></td>';
 }
 
 // Una sola columna fluida: se ve igual en cualquier celular aunque la app de correo ignore el <style>.
@@ -100,12 +102,12 @@ function htmlInvitacion(d) {
         '<div style="padding:14px 0 24px;font:400 18px/1.5 ' + F + ';color:' + C.texto + ';">Es cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo, con el nombre de tu empresa.</div>' +
         boton_('Grabar mi audio', C.tinta, '#FFFFFF', enlace_(d, 'audio')) + '</td></tr>' +
       // Redes
-      '<tr><td class="pad" bgcolor="' + C.gris + '" style="background-color:' + C.gris + ';padding:34px 14px 32px;">' + '<div style="text-align:center;">' + titulo_('Conócenos primero', C.tinta) + '</div>' + '<div style="height:22px;line-height:22px;">&nbsp;</div>' +
+      '<tr><td class="pad" bgcolor="' + C.gris + '" style="background-color:' + C.gris + ';padding:34px 6px 32px;">' + '<div style="text-align:center;">' + titulo_('Conócenos primero', C.tinta) + '</div>' + '<div style="height:22px;line-height:22px;">&nbsp;</div>' +
         tabla_('<tr>' + REDES.map(red_).join('') + '</tr>') + '</td></tr>' +
       // Pie
       '<tr><td class="pad" align="center" bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';padding:32px 20px 34px;font:400 16px/1.6 ' + F + ';color:' + C.claro + ';">' +
         '<img src="' + IMG + 'logo.png" width="120" alt="Vida de Contratistas" style="display:block;margin:0 auto 16px;width:120px;height:auto;border:0;" />' +
-        '¿Dudas? Responde este correo o escríbenos a <a href="mailto:' + CORREO + '" style="color:' + C.ambar + ';">' + CORREO + '</a><br>' +
+        '¿Dudas? Responde este correo, escríbenos por WhatsApp al <a href="' + esc(REDES[4][2]) + '" target="_blank" style="color:' + C.ambar + ';white-space:nowrap;">' + WHATSAPP + '</a> o a <a href="mailto:' + CORREO + '" style="color:' + C.ambar + ';">' + CORREO + '</a><br>' +
         'Si no quieres más invitaciones, respóndenos «No, gracias» y no te escribimos de nuevo.</td></tr>' +
       '</table></td></tr>', ' style="background-color:' + C.gris + ';"') + '</body></html>';
 }
@@ -117,7 +119,7 @@ function textoInvitacion(d) {
     'QUIERO PARTICIPAR: ' + enlace_(d) + '\n\n' +
     'Puedes partir como te acomode:\n- Graba un audio de un minuto.\n- Pide que te llamemos.\n- Escríbelo en un formulario de 10 minutos.\n\n' +
     'Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo.\n\n' +
-    'Conócenos:\n' + REDES.map((r) => r[1] + ': ' + r[2]).join('\n') + '\n\n' +
+    'Conócenos:\n' + REDES.map((r) => r[1] + ': ' + (r[0] === 'whatsapp' ? WHATSAPP + ' ' : '') + r[2]).join('\n') + '\n\n' +
     '¿Dudas? Responde este correo.\nSi no quieres más invitaciones, respóndenos «No, gracias».';
 }
 

@@ -173,7 +173,7 @@
       }
       if (!inv && !r.abierta) {
         sinInvitar();
-        return mostrarEstado('<h2>Por ahora las invitaciones son personales</h2><p>Si quieres participar o recomendar a alguien, escríbenos por Instagram o TikTok a @vidadecontratistas.</p>');
+        return mostrarEstado('<h2>Por ahora las invitaciones son personales</h2><p>Si quieres participar o recomendar a alguien, escríbenos por <a href="https://wa.me/56934238639?text=Hola%2C%20les%20escribo%20por%20el%20podcast%20Vida%20de%20Contratistas." target="_blank" rel="noopener">WhatsApp al +56 9 3423 8639</a>.</p>');
       }
       if (inv) {
         var nom = primerNombre(inv.nombre);
@@ -606,7 +606,7 @@
       mostrarEstado('<h2>¡Gracias' + (nom ? ', ' + esc(nom) : '') + '!</h2>' +
         '<p>Nos llegó tu formulario. Esto es lo que sigue:</p>' +
         '<ol class="vp-siguen"><li><b>1</b><span>El equipo del podcast revisa tu formulario.</span></li><li><b>2</b><span>Te llamamos para coordinar el día, la hora y los temas.</span></li><li><b>3</b><span>Grabamos tu capítulo con Felipe y te lo enviamos al publicarlo.</span></li></ol>' +
-        '<p>Mientras, mira los capítulos y síguenos: <a href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">YouTube</a> · <a href="https://www.instagram.com/vidadecontratistas/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@vidadecontratistas" target="_blank" rel="noopener">TikTok</a></p>');
+        '<p>Mientras, mira los capítulos y síguenos: <a href="https://www.youtube.com/@VidadeContratistas" target="_blank" rel="noopener">YouTube</a> · <a href="https://www.instagram.com/vidadecontratistas/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@vidadecontratista" target="_blank" rel="noopener">TikTok</a> · <a href="https://wa.me/56934238639?text=Hola%2C%20les%20escribo%20por%20el%20podcast%20Vida%20de%20Contratistas." target="_blank" rel="noopener">WhatsApp</a></p>');
       $('vp-formulario').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(function () {
       error('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');
