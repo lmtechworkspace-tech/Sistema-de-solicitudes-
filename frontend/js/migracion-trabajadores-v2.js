@@ -2,15 +2,15 @@
  * migracion-trabajadores-v2.js — Control de trabajadores de la Migración GDE (21-12-2026).
  *
  * Vive dentro del Dpto. de Plataformas (depto-plataformas-v2.js llama a SigsoMigTrab.montar).
- *   Panel · Empresas (ficha: Trabajadores, Consultas, Fuera de planilla, Historial) · Día a día ·
- *   Qué hago si… · Equipo. Supervisión ve todo; quien revisa, solo sus empresas; el resto del
+ *   Hoy (la cola de tareas y una tarea a la vez) · Empresas (ficha: Trabajadores, Consultas, Fuera de
+ *   planilla, Historial) · Día a día · Ayuda · Equipo. Supervisión ve todo; quien revisa, solo sus empresas; el resto del
  *   departamento, el avance sin personas. Los permisos los decide backend/logica/migracionTrabajadores.js.
  */
 (function () {
   'use strict';
 
   var U = UIv2;
-  var raiz_ = null, ctx_ = {}, p_ = null, emp_ = null, vista_ = 'panel', tab_ = 'filas', filtro_ = '', busca_ = '', filtroEmp_ = '', buscaEmp_ = '', buscaGuia_ = '', turno_ = 0, tb_ = null;
+  var raiz_ = null, ctx_ = {}, p_ = null, emp_ = null, vista_ = 'panel', foco_ = null, luego_ = [], fase_ = '', verComo_ = '', verTodo_ = false, borrador_ = {}, tab_ = 'filas', filtro_ = '', busca_ = '', filtroEmp_ = '', buscaEmp_ = '', buscaGuia_ = '', turno_ = 0, tb_ = null;
   var TONO = { SIN_REVISAR: 'neutro', POR_HACER: 'alerta', POR_CONSULTAR: 'critico', ESPERANDO: 'info', HECHO: 'ok', CORRECTO: 'ok' };
   var TONO_E = { SIN_PLANILLA: 'neutro', SIN_EMPEZAR: 'neutro', EN_CURSO: 'alerta', ESPERANDO: 'info', EN_REVISION: 'primario', POR_CERRAR: 'primario', CERRADA: 'ok' };
   var TONO_C = { POR_ENVIAR: 'alerta', ENVIADA: 'info', RESPONDIDA: 'primario', APLICADA: 'ok', ANULADA: 'neutro' };
@@ -68,7 +68,7 @@
   function montar(el, ctx) {
     raiz_ = el; ctx_ = ctx || {};
     if (!ctx_.entra) { el.innerHTML = vAvance(); U.animar(el); return; }
-    if (p_) pintar(); else el.innerHTML = cab() + U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6);
+    if (p_) { pintar(); if (foco_) return; } else el.innerHTML = cab() + U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6);
     cargar();
   }
   function cargar() {
@@ -92,6 +92,12 @@
   }
   function filaDe(id) { return emp_.filas.filter(function (f) { return f.fila_id === id; })[0]; }
   function hacer(accion, d, msg) { return api(accion, d).then(function (r) { if (r && r.ok) { if (msg) aviso(msg); return cargar().then(function () { return r; }); } aviso((r && r.message) || 'No se pudo guardar.', 'error'); return r; }); }
+  /** Al guardar un formulario abierto desde una tarea: si quedó resuelta sigue la próxima; si no, se vuelve a ella. */
+  function trasForm() {
+    if (!foco_) return cargar();
+    var id = foco_.t.id; emp_ = null; foco_ = null;
+    return cargar().then(function () { var x = tareaDe(id) || pendientes()[0]; if (x) abrirFoco(x); });
+  }
   function cerrarDrawer() { var x = document.querySelector('.sx2-drawer .js-sx2-drawer-cerrar'); if (x) x.click(); }
 
   // --- Marco -------------------------------------------------------------------------------------
@@ -103,13 +109,14 @@
     if (!raiz_) return;
     var h;
     if (!p_.yo.rol) h = cab() + vEquipo();
+    else if (foco_) h = vFoco();
     else if (emp_) h = vEmpresa();
     else {
       var acc = sup() ? U.boton({ texto: 'Cargar archivo', icono: 'subir', clase: 'js-mt-importar' }) + U.boton({ texto: 'Asignar empresas', icono: 'nueva', variante: 'primario', clase: 'js-mt-repartir' })
-        : U.boton({ texto: 'Cierre del día', icono: 'documento', variante: 'primario', clase: 'js-mt-dia' });
-      var vs = [{ id: 'panel', texto: sup() ? 'Panel' : 'Mi día' }, { id: 'empresas', texto: sup() ? 'Empresas' : 'Mis empresas' }, { id: 'dias', texto: 'Día a día' }, { id: 'guia', texto: 'Qué hago si…' }].concat(p_.yo.da_acceso ? [{ id: 'equipo', texto: 'Equipo' }] : []);
-      h = cab('', '', acc) + '<div class="mt-nav">' + U.segmento(vs, vista_, 'js-mt-vista') + '</div>' +
-        (vista_ === 'empresas' ? vEmpresas() : vista_ === 'dias' ? vDias() : vista_ === 'guia' ? vGuia() : vista_ === 'equipo' ? vEquipo() : vPanel());
+        : '';
+      var vs = [{ id: 'panel', texto: 'Hoy' }, { id: 'empresas', texto: sup() ? 'Empresas' : 'Mis empresas' }, { id: 'dias', texto: 'Día a día' }, { id: 'guia', texto: 'Ayuda' }].concat(p_.yo.da_acceso ? [{ id: 'equipo', texto: 'Equipo' }] : []);
+      h = cab(vista_ === 'panel' && !sup() ? 'Hola, ' + String(p_.yo.nombre).split(' ')[0] : '', vista_ === 'panel' ? (sup() ? 'Lo que espera tu decisión y cómo avanza el equipo.' : 'Sigue la lista en orden. SIGSO te muestra siempre lo que toca.') : '', acc) + '<div class="mt-nav">' + U.segmento(vs, vista_, 'js-mt-vista') + '</div>' +
+        (vista_ === 'empresas' ? vEmpresas() : vista_ === 'dias' ? vDias() : vista_ === 'guia' ? vGuia() : vista_ === 'equipo' ? vEquipo() : vHoy());
     }
     raiz_.innerHTML = h;
     U.animar(raiz_);
@@ -125,32 +132,326 @@
       }).join(''), 'Todavía no hay empresas asignadas.') });
   }
 
-  // --- Panel / Mi día -------------------------------------------------------------------------------
-  function vPanel() {
-    var t = p_.total;
-    if (!t.empresas) return U.card({ cuerpo: U.vacio({ icono: 'empresa', titulo: sup() ? 'Todavía no hay empresas' : 'No tienes empresas asignadas', texto: sup() ? 'Asigna las empresas o carga el archivo con lo ya revisado.' : 'Cuando te asignen una, aparece aquí.' }) });
-    var k = '<div class="sx2-fila-kpis">' +
-      U.kpi({ i: 1, icono: 'empresa', etiqueta: 'Empresas cerradas', valor: t.cerradas, unidad: 'de ' + t.empresas, tono: 'ok', progreso: t.empresas ? t.cerradas * 100 / t.empresas : 0, filtro: 'emp:' }) +
-      U.kpi({ i: 2, icono: 'equipo', etiqueta: 'Trabajadores listos', valor: t.listas, unidad: 'de ' + t.filas, tono: 'info', progreso: t.filas ? t.listas * 100 / t.filas : 0, filtro: 'emp:' }) +
-      U.kpi({ i: 3, icono: 'alerta', etiqueta: 'Contratos vencidos', valor: t.vencidos, tono: t.vencidos ? 'critico' : 'neutro' }) +
-      U.kpi({ i: 4, icono: 'reloj', etiqueta: 'Empresas atrasadas', valor: t.atrasadas, tono: t.atrasadas ? 'critico' : 'neutro', filtro: 'emp:ATRASADA' }) + '</div>';
-    var TIPO = { AUTORIZAR: ['Autorizar', 'alerta'], REVISAR: ['Revisar', 'primario'], CERRAR: ['Cerrar', 'ok'], DEVUELTA: ['Devuelta', 'critico'], AUTORIZADA: ['Autorizada', 'ok'], RECHAZADA: ['No autorizada', 'critico'], EMPRESA_DEVUELTA: ['Empresa devuelta', 'critico'] };
-    var dec = p_.decidir.map(function (d) {
-      return item(U.badge(TIPO[d.tipo][0], TIPO[d.tipo][1]), d.nombre || d.empresa, (d.nombre ? d.empresa + ' · ' : '') + (d.texto || ''), { emp: d.empresa_id, fila: d.fila_id || '' });
-    }).join('');
-    var TC = { ENVIAR: ['Enviar hoy', 'critico'], INSISTIR: ['Insistir', 'alerta'], APLICAR: ['Aplicar en GDE', 'primario'] };
-    var cons = p_.consultas.map(function (c) { return item(U.badge(TC[c.tipo][0], TC[c.tipo][1]), num(c.numero) + ' · ' + c.asunto, c.empresa + (c.tipo === 'INSISTIR' ? ' · ' + cuantas(c.esperando, 'día hábil', 'días hábiles') + ' sin respuesta' : ''), { emp: c.empresa_id, tab: 'consultas' }); }).join('');
-    var venc = p_.vencimientos.slice(0, 40).map(function (v) { return item(U.badge(plazoTxt(v.faltan), v.faltan < 0 ? 'critico' : 'alerta'), v.nombre, v.empresa + ' · ' + f_(v.fin) + ' · ' + cat('estados', v.estado), { emp: v.empresa_id, fila: v.fila_id }); }).join('');
-    var av = p_.avance.map(function (a) {
-      return '<tr><td><b>' + U.esc(a.nombre) + '</b></td><td>' + a.cerradas + ' de ' + a.empresas + (a.atrasadas ? ' ' + U.badge(cuantas(a.atrasadas, 'atrasada', 'atrasadas'), 'critico') : '') + '</td><td class="mt-avance">' + U.barra(a.filas ? a.listas * 100 / a.filas : 0) + '<span>' + a.listas + ' de ' + a.filas + '</span></td>' +
-        '<td>' + a.sin_revisar + '</td><td>' + a.por_hacer + '</td><td>' + a.por_consultar + '</td><td>' + (a.incompletas ? U.badge(a.incompletas, 'alerta') : '0') + '</td></tr>';
-    }).join('');
-    return k + '<div class="mt-dos">' +
-      U.card({ i: 5, titulo: sup() ? 'Espera tu decisión' : 'Para resolver', icono: 'campana', sub: String(p_.decidir.length), sinRelleno: true, cuerpo: lista(dec, sup() ? 'Nada espera tu decisión.' : 'No tienes nada devuelto ni autorizado por hacer.') }) +
-      U.card({ i: 6, titulo: 'Consultas a las empresas', icono: 'correo', sub: String(p_.consultas.length), sinRelleno: true, cuerpo: lista(cons, 'Ninguna urgente, por insistir ni por aplicar.') }) + '</div>' +
-      U.card({ i: 7, titulo: 'Contratos vencidos o por vencer', icono: 'reloj', sub: String(p_.vencimientos.length), sinRelleno: true, cuerpo: lista(venc, 'Ninguno vence en los próximos 10 días.') }) +
-      U.card({ i: 8, titulo: sup() ? 'Por persona' : 'Mi avance', icono: 'equipo', sinRelleno: true, cuerpo: tabla(['Persona', 'Empresas cerradas', 'Trabajadores listos', 'Sin revisar', 'Por hacer', 'Por consultar', 'Incompletos'], av, 'Agrega a quienes revisan en «Equipo».') });
+  // --- El flujo (22-12-2026) ------------------------------------------------------------------------------------
+  // Preguntar → esperar → decidir → hacer en GDE → cerrar. El servidor arma la cola (tareas_); aquí se muestra de a una.
+  var GDE = 'https://clientes.gd-e.cl/';
+  var T_ = {
+    CORREO: ['correo', 'Escribir a la empresa', 'Las preguntas van primero: la respuesta puede tardar días.'],
+    INSISTIR: ['campana', 'Insistir', 'Pasaron 2 días hábiles sin respuesta.'],
+    LISTADO: ['lista', 'Revisar el listado de GDE', 'Una persona activa que no está en la planilla se informa a la empresa.'],
+    PLANILLA: ['subir', 'Cargar la planilla', 'Sin la planilla no hay con qué comparar.'],
+    HACER: ['editar', 'Hacer en GDE', 'Ya está claro qué hay que hacer.'],
+    DECIDIR: ['bombilla', 'Decidir qué hacer', 'Ya tienes la información: falta decidir qué corresponde.'],
+    APLICAR: ['check', 'Aplicar la respuesta', 'La empresa contestó.'],
+    COMPARAR: ['ojo', 'Comparar con GDE', 'Todavía nadie revisa a estas personas.'],
+    COMPLETAR: ['portapapeles', 'Completar el registro', 'Falta un dato para darla por lista.'],
+    DEVUELTA: ['alerta', 'Corregir', 'La supervisión la devolvió.'],
+    EMPRESA_DEVUELTA: ['alerta', 'Corregir', 'La supervisión devolvió la empresa.'],
+    RECHAZADA: ['alerta', 'No se autorizó', 'La supervisión no autorizó lo que pediste: lee el motivo y decide otra cosa.'],
+    RESPUESTA: ['reloj', 'Esperando a la empresa', ''],
+    AUTORIZACION: ['candado', 'Espera autorización', ''],
+    SUPERVISION: ['comentario', 'Pregunta a la supervisión', ''],
+    CIERRE: ['escudo', 'La supervisión la está revisando', ''],
+    AUTORIZAR: ['candado', 'Autorizar', 'Sin tu permiso no se puede hacer en GDE.'],
+    RESPONDER: ['comentario', 'Responder una duda', 'Alguien del equipo está detenido en esto.'],
+    REVISAR: ['ojo', 'Revisar una muestra', 'La empresa está lista: mira algunas fichas antes de cerrarla.'],
+    CERRAR: ['escudo', 'Cerrar la empresa', 'Está todo aprobado.']
+  };
+  function per_() { return verComo_ || (sup() ? '' : p_.yo.email); }
+  function mias(l) { var p = per_(); return (p_.tareas[l] || []).filter(function (t) { return !p || t.responsable_email === p; }); }
+  function pendientes() { return sup() && !verComo_ ? p_.tareas.sup : mias('ahora'); }
+  function tituloT(t) {
+    if (t.tipo === 'CORREO') return t.n ? 'Escribe a ' + t.empresa + ': ' + cuantas(t.n, 'pregunta', 'preguntas') + (t.fuera ? ' y ' + cuantas(t.fuera, 'persona por confirmar', 'personas por confirmar') : '') : 'Pregunta a ' + t.empresa + ' por ' + cuantas(t.fuera, 'persona que no está en la planilla', 'personas que no están en la planilla');
+    if (t.tipo === 'INSISTIR') return 'Insiste a ' + t.empresa + ': ' + cuantas(t.n, 'pregunta', 'preguntas') + ' sin respuesta';
+    if (t.tipo === 'COMPARAR') return 'Compara a ' + cuantas(t.n, 'trabajador', 'trabajadores') + ' de ' + t.empresa;
+    if (t.tipo === 'REVISAR') return 'Revisa ' + cuantas(t.n, 'ficha', 'fichas') + ' de ' + t.empresa;
+    return t.titulo;
   }
+  function subT(t) { return [tituloT(t).indexOf(t.empresa) === -1 ? t.empresa : '', t.detalle].filter(Boolean).join(' · ') || T_[t.tipo][2]; }
+  function filaT(t, i) {
+    var x = T_[t.tipo];
+    return '<li><button type="button" class="mt-tarea js-mt-foco' + (t.urgente ? ' mt-tarea--urgente' : '') + '" data-id="' + U.esc(t.id) + '"><span class="mt-tarea__n">' + (i + 1) + '</span><span class="mt-tarea__ico">' + U.ico(x[0], 18) + '</span><span class="mt-tarea__t"><b>' + U.esc(tituloT(t)) + '</b><span>' + U.esc(x[1] + ' · ' + subT(t)) + '</span></span>' +
+      (t.urgente ? U.badge('Urgente', 'critico', true) : '') + (t.autorizada ? U.badge('Autorizada', 'ok', true) : '') + U.ico('derecha', 16) + '</button></li>';
+  }
+  function comoFunciona(cierre) {
+    var P = [['correo', 'Pregunta', 'Un solo correo por empresa, con todo lo que falta saber.'], ['reloj', 'Espera', 'Mientras contestan, sigues con otra tarea. SIGSO te avisa cuándo insistir.'], ['editar', 'Haz en GDE', 'Con la respuesta, sigues los pasos en pantalla. Lo delicado pide permiso antes.'], ['escudo', 'Cierra', 'Con todos listos, la supervisión revisa una muestra y cierra la empresa.']];
+    return '<section class="mt-como"><h2>Así avanza cada empresa</h2><ol>' + P.map(function (x, i) { return '<li><span class="mt-como__ico">' + U.ico(x[0], 20) + '</span><b>' + (i + 1) + '. ' + x[1] + '</b><p>' + x[2] + '</p></li>'; }).join('') + '</ol>' +
+      (cierre ? '<p class="mt-como__pie">No tienes que decidir el orden: SIGSO te muestra siempre la tarea que sigue. Si te trabas, usa «Necesito ayuda».</p>' + U.boton({ texto: 'Entendido, empezar', variante: 'primario', icono: 'derecha', clase: 'js-mt-entendido' }) : '') + '</section>';
+  }
+  function llaveVisto() { return 'sigso_mt_flujo_' + p_.yo.email; }
+  function visto() { try { return localStorage.getItem(llaveVisto()) === '1'; } catch (e) { return true; } }
+
+  function vHoy() {
+    var t = p_.total, s = sup() && !verComo_;
+    if (!t.empresas) return U.card({ cuerpo: U.vacio({ icono: 'empresa', titulo: s ? 'Todavía no hay empresas' : 'No tienes empresas asignadas', texto: s ? 'Asigna las empresas o carga el archivo con lo ya revisado.' : 'Cuando te asignen una, aparece aquí.' }) });
+    var todas = pendientes(), esp = s ? [] : mias('espera'), h = '';
+    if (verComo_) h += '<div class="mt-nota mt-vercomo"><span>Estás viendo el día de <b>' + U.esc(quien(verComo_)) + '</b>.</span>' + U.boton({ texto: 'Volver al mío', sm: true, clase: 'js-mt-vercomo', datos: { email: '' } }) + '</div>';
+    if (!s && !verComo_ && !visto()) return comoFunciona(true);
+    if (!s) h += vRuta(todas, esp);
+    var ver = fase_ && !s ? (fase_ === 'espera' ? [] : todas.filter(function (x) { return x.fase === fase_; })) : todas;
+    if (fase_ !== 'espera' || s) h += ver.length ? vSigue(ver[0], ver.length) : '<section class="mt-sigue mt-sigue--libre"><span class="mt-sigue__ico">' + U.ico('check', 26) + '</span><div><h2>' + (s ? 'Nada espera tu decisión' : fase_ ? 'Nada pendiente en este paso' : 'No te queda nada por hacer ahora') + '</h2><p>' + (s ? 'Abajo está el avance de cada persona.' : esp.length ? 'Lo que falta depende de una respuesta. Si te contestaron, regístrala abajo.' : 'Avísale a la supervisión para que te asigne más empresas.') + '</p></div></section>';
+    var resto = ver.slice(1), max = verTodo_ ? 999 : 6;
+    if (resto.length) h += U.card({ i: 2, titulo: 'Después sigue', icono: 'lista', sub: String(resto.length), sinRelleno: true, cuerpo: '<ol class="mt-cola">' + resto.slice(0, max).map(function (x, i) { return filaT(x, i + 1); }).join('') + '</ol>' + (resto.length > max ? '<p class="mt-mas">' + U.boton({ texto: 'Ver las ' + resto.length, sm: true, variante: 'fantasma', clase: 'js-mt-vertodo' }) + '</p>' : '') });
+    if (s) return h + vPersonas() + vVence();
+    if (!fase_ || fase_ === 'espera') h += vEspera(esp);
+    return h + vHoyHecho() + vVence();
+  }
+  function vRuta(todas, esp) {
+    var a = p_.avance.filter(function (x) { return x.usuario_email === per_(); })[0] || { filas: 0, listas: 0 };
+    var n = function (f) { return todas.filter(function (x) { return x.fase === f; }).reduce(function (s, x) { return s + (x.tipo === 'COMPARAR' ? x.n : 1); }, 0); };
+    var P = [['preguntar', 'correo', 'Preguntar', n('preguntar'), n('preguntar') === 1 ? 'correo por enviar' : 'correos por enviar'], ['espera', 'reloj', 'Esperar', esp.length, esp.length === 1 ? 'asunto en espera' : 'asuntos en espera'], ['gde', 'editar', 'Hacer en GDE', n('gde'), n('gde') === 1 ? 'tarea lista para hacer' : 'tareas listas para hacer'], ['', 'check', 'Trabajadores listos', a.listas, 'de ' + a.filas]];
+    return '<div class="mt-ruta">' + P.map(function (x, i) {
+      return '<button type="button" class="mt-ruta__p js-mt-fase' + (fase_ && fase_ === x[0] ? ' es-activa' : '') + (i === 3 ? ' mt-ruta__p--fin' : '') + '" data-id="' + (fase_ === x[0] ? '' : x[0]) + '" aria-pressed="' + (!!fase_ && fase_ === x[0]) + '"><span class="mt-ruta__ico">' + U.ico(x[1], 18) + '</span><span class="mt-ruta__t">' + x[2] + '</span><span class="mt-ruta__c"><b>' + x[3] + '</b> ' + x[4] + '</span>' + (i === 3 ? U.barra(a.filas ? a.listas * 100 / a.filas : 0, 'ok') : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  function vSigue(t, n) {
+    var x = T_[t.tipo];
+    return '<section class="mt-sigue' + (t.urgente ? ' mt-sigue--urgente' : '') + '"><span class="mt-sigue__ico">' + U.ico(x[0], 26) + '</span><div class="mt-sigue__t"><span class="mt-sigue__et">' + (t.urgente ? 'Urgente: empieza por aquí' : 'Lo que sigue') + '</span><h2>' + U.esc(tituloT(t)) + '</h2><p>' + U.esc([x[1], subT(t)].join(' · ')) + '</p>' + (x[2] && subT(t) !== x[2] ? '<p class="mt-sigue__por">' + U.esc(x[2]) + '</p>' : '') + '</div>' +
+      U.boton({ texto: 'Empezar', variante: 'primario', icono: 'derecha', clase: 'js-mt-foco mt-grande', datos: { id: t.id } }) + '</section>';
+  }
+  function vEspera(esp) {
+    if (!esp.length) return fase_ === 'espera' ? U.card({ cuerpo: U.vacio({ icono: 'reloj', titulo: 'No estás esperando nada', texto: 'Cuando envíes un correo o pidas permiso, aparece aquí.' }) }) : '';
+    return U.card({ i: 3, titulo: 'En espera', icono: 'reloj', sub: String(esp.length), sinRelleno: true, cuerpo: '<ul class="mt-lista">' + esp.map(function (t) {
+      var x = T_[t.tipo], r = t.tipo === 'RESPUESTA';
+      return '<li class="mt-esp"><span class="mt-tarea__ico">' + U.ico(x[0], 18) + '</span><span class="mt-tarea__t"><b>' + U.esc(r ? t.empresa : t.titulo) + '</b><span>' + U.esc(r ? [t.n ? cuantas(t.n, 'pregunta enviada', 'preguntas enviadas') : '', t.fuera ? cuantas(t.fuera, 'persona informada', 'personas informadas') : '', t.n ? (t.dias ? cuantas(t.dias, 'día hábil', 'días hábiles') + ' sin respuesta' : 'enviado hoy') : ''].filter(Boolean).join(' · ') : [x[1], t.titulo === t.empresa ? '' : t.empresa, t.detalle].filter(Boolean).join(' · ')) + '</span></span>' +
+        (r ? U.boton({ texto: 'Llegó la respuesta', sm: true, variante: 'primario', clase: 'js-mt-foco', datos: { id: t.id } }) : '') + '</li>';
+    }).join('') + '</ul>' });
+  }
+  function vHoyHecho() {
+    var d = p_.dias.filter(function (x) { return x.fecha === p_.hoy && x.usuario_email === per_(); })[0] || { revisadas: 0, gestiones: 0, consultas: 0, nota: '' };
+    return U.card({ i: 4, titulo: 'Tu día', icono: 'calendario', cuerpo: '<div class="mt-dia"><span><b>' + d.consultas + '</b> preguntas enviadas</span><span><b>' + d.gestiones + '</b> gestiones en GDE</span><span><b>' + d.revisadas + '</b> trabajadores revisados</span>' +
+      (verComo_ ? '' : U.boton({ texto: d.nota ? 'Editar el cierre del día' : 'Cerrar el día', icono: 'documento', sm: true, clase: 'js-mt-dia' })) + '</div>' + (d.nota ? '<div class="mt-nota"><b>Tu nota de hoy:</b> ' + U.esc(d.nota) + '</div>' : '<p class="sx2-tenue mt-dia__p">Antes de irte, anota en dos líneas qué te trabó y qué queda para mañana.</p>') });
+  }
+  function vPersonas() {
+    return '<h2 class="mt-tit">Cómo va cada persona</h2><div class="mt-dos">' + p_.avance.filter(function (a) { return a.empresas; }).map(function (a) {
+      var mio = function (l) { return p_.tareas[l].filter(function (t) { return t.responsable_email === a.usuario_email; }); }, ah = mio('ahora'), es = mio('espera'), hoy = p_.dias.filter(function (d) { return d.fecha === p_.hoy && d.usuario_email === a.usuario_email; })[0];
+      return U.card({ titulo: a.nombre, icono: 'persona', sub: cuantas(a.empresas, 'empresa', 'empresas'), cuerpo: '<div class="mt-per">' + U.barra(a.filas ? a.listas * 100 / a.filas : 0, 'ok') + '<p><b>' + a.listas + ' de ' + a.filas + '</b> trabajadores listos</p><p class="mt-per__s">' + (ah[0] ? '<span class="sx2-tenue">Le toca ahora</span><b>' + U.esc(tituloT(ah[0])) + '</b>' : '<span class="sx2-tenue">No tiene tareas: ' + (es.length ? 'espera respuestas o tu revisión.' : 'puedes asignarle más empresas.') + '</span>') + '</p>' +
+        '<p class="mt-linea">' + U.badge(cuantas(ah.length, 'tarea', 'tareas'), ah.length ? 'primario' : 'neutro', true) + U.badge(es.length + ' en espera', 'info', true) + (hoy && (hoy.consultas || hoy.gestiones || hoy.revisadas) ? U.badge('Avanzó hoy', 'ok', true) : U.badge('Sin movimientos hoy', 'neutro', true)) + '</p>' + (hoy && hoy.nota ? '<div class="mt-nota">' + U.esc(hoy.nota) + '</div>' : '') +
+        U.boton({ texto: 'Ver su día', sm: true, icono: 'ojo', clase: 'js-mt-vercomo', datos: { email: a.usuario_email } }) + '</div>' });
+    }).join('') + '</div>';
+  }
+  function vVence() {
+    var p = per_(), mis = {}; p_.empresas.forEach(function (e) { mis[e.empresa_id] = !p || e.responsable_email === p; });
+    var l = p_.vencimientos.filter(function (v) { return mis[v.empresa_id]; });
+    if (!l.length) return '';
+    return '<details class="mt-plazos"><summary>' + U.ico('reloj', 16) + ' <b>' + cuantas(l.length, 'contrato vencido o por vencer', 'contratos vencidos o por vencer') + '</b></summary><ul class="mt-lista">' + l.map(function (v) { return item(U.badge(plazoTxt(v.faltan), v.faltan < 0 ? 'critico' : 'alerta'), v.nombre, v.empresa + ' · ' + f_(v.fin) + ' · ' + cat('estados', v.estado), { emp: v.empresa_id, fila: v.fila_id }); }).join('') + '</ul></details>';
+  }
+
+  // --- Una tarea a la vez ---------------------------------------------------------------------------------------
+  function tareaDe(id) { return [].concat(p_.tareas.ahora, p_.tareas.espera, p_.tareas.sup).filter(function (t) { return t.id === id; })[0]; }
+  function abrirFoco(t) {
+    if (!t) return;
+    if (t.tipo === 'EMPRESA_DEVUELTA' || t.tipo === 'CERRAR') return abrirEmpresa(t.empresa_id);
+    api('getMigTrabEmpresa', { empresa_id: t.empresa_id }).then(function (r) {
+      if (!r || !r.ok) return aviso((r && r.message) || 'No se pudo abrir.', 'error');
+      emp_ = null; foco_ = { t: t, d: r.data, f: r.data.filas.filter(function (x) { return x.fila_id === t.fila_id; })[0] };
+      if (t.tipo === 'REVISAR') foco_.f = r.data.filas.filter(function (x) { return !x.decision; }).sort(function (x, y) { return (y.estado === 'HECHO') - (x.estado === 'HECHO'); })[0];
+      pintar(); window.scrollTo(0, 0);
+      var h = raiz_.querySelector('.mt-foco h1'); if (h) h.focus();
+    });
+  }
+  function siguiente(msg, primero) {
+    var antes = foco_ && foco_.t.id; foco_ = null; aviso(msg);
+    return cargar().then(function () {
+      var l = pendientes().filter(function (t) { return t.id !== antes && luego_.indexOf(t.id) === -1; });
+      if (fase_) l = l.filter(function (t) { return t.fase === fase_; });
+      var t = primero && tareaDe(primero) || l[0];
+      if (t) abrirFoco(t); else window.scrollTo(0, 0);
+    });
+  }
+  function cop(v, et) { return v ? '<button type="button" class="mt-cop js-mt-copiar" data-v="' + U.esc(v) + '" title="Copiar">' + (et ? '<span>' + U.esc(et) + '</span>' : '') + '<b>' + U.esc(v) + '</b>' + U.ico('copiar', 14) + '</button>' : (et ? '<span class="mt-cop mt-cop--no"><span>' + U.esc(et) + '</span><b>no viene</b></span>' : ''); }
+  function borr() { return borrador_[foco_.t.id] || (borrador_[foco_.t.id] = {}); }
+  function val(n, def) { var b = borr(); return b[n] !== undefined ? b[n] : (def || ''); }
+  function marca(k) { return val('ok_' + k) === '1'; }
+  function paso(k, t, cuerpo) { return '<li class="mt-paso' + (marca(k) ? ' es-ok' : '') + '"><label><input type="checkbox" class="js-mt-ok" data-k="' + k + '"' + (marca(k) ? ' checked' : '') + ' /><span class="mt-paso__c"></span><b>' + t + '</b></label>' + (cuerpo ? '<div class="mt-paso__d"><div>' + cuerpo + '</div></div>' : '') + '</li>'; }
+
+  function vFoco() {
+    var t = foco_.t, l = pendientes(), i = l.map(function (x) { return x.id; }).indexOf(t.id), x = T_[t.tipo], c = { CORREO: kCorreo, INSISTIR: kCorreo, RESPUESTA: kRespuesta, HACER: kHacer, LISTADO: kListado, PLANILLA: kPlanilla, APLICAR: kAplicar, RESPONDER: kDuda, AUTORIZAR: kAutorizar, REVISAR: kMuestra, COMPLETAR: kCompletar }[t.tipo] || kDecidir;
+    var r = c(t, foco_.d, foco_.f);
+    return '<div class="mt-foco"><div class="mt-foco__top"><button type="button" class="sx2-enlace js-mt-salir">' + U.ico('izquierda', 14) + 'Volver a hoy</button>' + (i !== -1 ? '<span class="sx2-tenue">Tarea ' + (i + 1) + ' de ' + l.length + '</span>' : '') + '<span class="mt-crece"></span>' +
+      (i !== -1 && l.length > 1 ? U.boton({ texto: 'Dejar para después', sm: true, variante: 'fantasma', clase: 'js-mt-luego' }) : '') + (foco_.f && !sup() ? U.boton({ texto: 'Necesito ayuda', sm: true, icono: 'comentario', clase: 'js-mt-ayuda' }) : '') + '</div>' +
+      '<header class="mt-foco__cab"><span class="mt-sigue__ico">' + U.ico(x[0], 24) + '</span><div><span class="mt-sigue__et">' + U.esc(x[1] + ' · ' + t.empresa) + '</span><h1 tabindex="-1">' + U.esc(r.titulo) + '</h1><p>' + U.esc(r.sub || '') + '</p></div></header>' +
+      '<div class="mt-foco__g"><div class="mt-foco__m">' + r.cuerpo + '</div>' + (r.lado ? '<aside class="mt-foco__l">' + r.lado + '</aside>' : '') + '</div></div>';
+  }
+  function empresaGde(e) { return 'Entra a <a href="' + GDE + '" target="_blank" rel="noopener">GDE ' + U.ico('enlace', 13) + '</a> con la cuenta de <b>' + U.esc(e.nombre) + '</b> y mira arriba que sea esa empresa. Si no tienes el usuario y la clave, pídelos a la supervisión.'; }
+  function buscar(p, n) { return '<div>Menú <b>Ingresos → Personal → Ingreso Personal</b>. Busca por RUT y después por nombre.<div class="mt-cops">' + cop(p.rut, 'RUT') + cop(n, 'Nombre') + '</div></div>'; }
+  function ladoFila(f, d, sinResp) {
+    var p = f.planilla, cs = d.consultas.filter(function (c) { return c.filas.indexOf(f.fila_id) !== -1 && c.estado !== 'ANULADA' && !(sinResp && c.estado === 'RESPONDIDA'); });
+    return (cs.length ? '<section class="mt-caja"><h2>Preguntas de esta persona</h2>' + cs.map(function (c) { return '<div class="mt-qa"><p>' + U.badge(c.interna ? 'Supervisión' : cat('consulta', c.estado), TONO_C[c.estado], true) + '</p><p>' + U.esc(c.texto) + '</p>' + (c.respuesta ? '<div class="mt-nota mt-nota--ok"><b>Respondieron:</b> ' + U.esc(c.respuesta) + '</div>' : '') + '</div>'; }).join('') + '</section>' : '') +
+      '<section class="mt-caja"><h2>Lo que dice la planilla</h2><p class="sx2-tenue">Haz clic en un dato para copiarlo.</p><div class="mt-cops mt-cops--col">' + [['Nombre', f.nombre], ['RUT', p.rut + '-' + p.dv], ['Centro', p.cc], ['Cargo', p.car], ['Contrato', f_(p.con)], ['Término', f_(p.fin)], ['Sueldo', plata(p.su)], ['Finiquito', p.fq && p.fq !== 'Activo' ? f_(p.fq) : ''], ['Causal', p.cau]].map(function (x) { return x[1] ? cop(x[1], x[0]) : ''; }).join('') + '</div></section>' +
+      (f.hallazgo ? '<section class="mt-caja"><h2>Lo que se encontró</h2><p>' + U.esc(f.hallazgo) + '</p></section>' : '') + '<p>' + U.boton({ texto: 'Abrir la ficha completa', sm: true, variante: 'fantasma', clase: 'js-mt-completa' }) + '</p>';
+  }
+
+  // Un correo por empresa, listo para copiar.
+  function textoCorreo(d, cs, fu, insiste) {
+    var nom = {}; d.filas.forEach(function (f) { nom[f.fila_id] = f.nombre; });
+    var L = ['Buenos días:', '', insiste ? 'Les escribimos otra vez por lo que quedó pendiente para terminar de cargar a sus trabajadores en GDE:' : 'Estamos revisando los trabajadores de ' + d.empresa.nombre + ' en la plataforma GDE. Para terminar necesitamos que nos confirmen lo siguiente:', ''];
+    cs.forEach(function (c, i) {
+      var falta = c.filas.map(function (x) { return nom[x]; }).filter(function (n) { return n && c.texto.toLowerCase().indexOf(n.toLowerCase()) === -1; });
+      L.push((i + 1) + '. ' + c.asunto + '. ' + c.texto); if (falta.length) L.push('   Trabajadores: ' + falta.join(', ') + '.'); L.push('');
+    });
+    if (fu.length) { L.push((cs.length ? 'Además, estas' : 'Estas') + ' personas figuran en GDE y no vienen en la planilla. ¿Siguen trabajando con ustedes? Si terminaron, ¿en qué fecha y con qué causal?'); fu.forEach(function (x) { L.push('- ' + x.nombre + (x.centro ? ' (' + x.centro + ')' : '')); }); L.push(''); }
+    return L.concat(['Pueden responder en este mismo correo, con el número de cada pregunta.', '', 'Muchas gracias.', p_.yo.nombre || '']).join('\n');
+  }
+  function elegidas(t, d) {
+    var ins = t.tipo === 'INSISTIR', no = function (id) { return val('no_' + id) === '1'; }, O = { URGENTE: 0, ALTA: 1, MEDIA: 2, BAJA: 3 };
+    var cs = d.consultas.filter(function (c) { return !c.interna && (ins ? c.insistir : c.estado === 'POR_ENVIAR'); }).sort(function (x, y) { return O[x.prioridad] - O[y.prioridad]; }), fu = ins ? [] : d.fuera.filter(function (x) { return x.estado === 'POR_INFORMAR'; });
+    return { cs: cs, fu: fu, csi: cs.filter(function (c) { return !no(c.consulta_id); }), fui: fu.filter(function (c) { return !no(c.fuera_id); }) };
+  }
+  function kCorreo(t, d) {
+    var ins = t.tipo === 'INSISTIR', x = elegidas(t, d), e = d.empresa, asunto = (ins ? 'Pendiente: ' : '') + 'Trabajadores en GDE - ' + e.nombre, txt = val('texto', textoCorreo(d, x.csi, x.fui, ins));
+    var op = function (id, et, s, u) { return '<label class="mt-incl"><input type="checkbox" class="js-mt-incl" data-k="' + U.esc(id) + '"' + (val('no_' + id) === '1' ? '' : ' checked') + ' /><span><b>' + U.esc(et) + '</b>' + (u ? ' ' + U.badge('Urgente', 'critico', true) : '') + '<span class="sx2-tenue">' + U.esc(s) + '</span></span></label>'; };
+    return { titulo: tituloT(t), sub: 'El mensaje ya está escrito. Léelo, cópialo y envíalo desde tu correo.', cuerpo:
+      '<ol class="mt-pasos"><li class="mt-paso"><span class="mt-paso__h"><i>1</i><b>Revisa qué vas a preguntar</b></span><div class="mt-paso__d">' + x.cs.map(function (c) { return op(c.consulta_id, num(c.numero) + ' · ' + c.asunto, c.texto, c.prioridad === 'URGENTE'); }).join('') + x.fu.map(function (f) { return op(f.fuera_id, f.nombre, 'Está en GDE y no en la planilla' + (f.centro ? ' · ' + f.centro : '')); }).join('') + '</div></li>' +
+      '<li class="mt-paso"><span class="mt-paso__h"><i>2</i><b>Copia el mensaje y envíalo</b></span><div class="mt-paso__d"><div class="mt-cops">' + (e.contacto_email ? cop(e.contacto_email, 'Para') : '') + cop(asunto, 'Asunto') + '</div>' + (e.contacto_email ? '' : '<p class="mt-nota mt-nota--alerta">No está anotado el correo de esta empresa. Responde el correo con el que llegó la planilla o pídeselo a la supervisión. ' + U.boton({ texto: 'Anotar el correo', sm: true, clase: 'js-mt-contacto' }) + '</p>') +
+      '<textarea class="sx2-input mt-mensaje" name="texto" rows="14" aria-label="Mensaje para la empresa">' + U.esc(txt) + '</textarea>' + U.boton({ texto: 'Copiar el mensaje', icono: 'copiar', variante: 'primario', clase: 'js-mt-copiar-msj' }) + '</div></li>' +
+      '<li class="mt-paso"><span class="mt-paso__h"><i>3</i><b>Cuando lo hayas enviado, avísalo aquí</b></span><div class="mt-paso__d"><p class="sx2-tenue">SIGSO no envía el correo: solo lo anota y te recuerda insistir si no contestan.</p>' + U.boton({ texto: 'Ya lo envié', icono: 'check', variante: 'primario', clase: 'js-mt-enviado mt-grande', deshabilitado: !x.csi.length && !x.fui.length }) + '</div></li></ol>' };
+  }
+  function kRespuesta(t, d) {
+    var cs = d.consultas.filter(function (c) { return !c.interna && c.estado === 'ENVIADA'; }), fu = d.fuera.filter(function (x) { return x.estado === 'INFORMADA'; });
+    var q = function (id, et, tx, cl, ph) { return '<li class="mt-paso"><span class="mt-paso__h"><b>' + U.esc(et) + '</b></span><div class="mt-paso__d"><p>' + U.esc(tx) + '</p><textarea class="sx2-input ' + cl + '" name="r_' + id + '" data-id="' + id + '" rows="2" maxlength="4000" placeholder="' + ph + '" aria-label="Respuesta">' + U.esc(val('r_' + id)) + '</textarea></div></li>'; };
+    return { titulo: '¿Qué respondió ' + d.empresa.nombre + '?', sub: 'Copia la respuesta debajo de cada pregunta, tal como llegó. Lo que no contestaron déjalo en blanco: seguirá esperando.', cuerpo: '<ul class="mt-pasos">' + cs.map(function (c) { return q(c.consulta_id, num(c.numero) + ' · ' + c.asunto, c.texto, 'js-mt-r', 'Copia aquí la respuesta'); }).join('') +
+      fu.map(function (x) { return q(x.fuera_id, x.nombre + ' (fuera de planilla)', 'Está en GDE y no en la planilla. Complétalo solo cuando el caso esté resuelto.', 'js-mt-rf', 'En qué quedó'); }).join('') + '</ul>' + U.boton({ texto: 'Guardar respuestas', icono: 'check', variante: 'primario', clase: 'js-mt-guardar-resp mt-grande' }) };
+  }
+  // Los pasos del manual; lo que el manual no trae se dice, no se inventa.
+  function pasosDe(g, f) {
+    var p = f.planilla, fijo = /^\d{4}/.test(p.fin || ''), nm = '<p class="mt-nota mt-nota--alerta">El manual no explica este paso. La primera vez, hazlo junto a la supervisión.</p>';
+    if (g === 'INGRESAR') return [['a', 'Confirma que no exista', 'Si aparece, aunque sea finiquitada o en otro centro, no la crees: usa «Necesito ayuda».'],
+      ['b', '«+ Nuevo Personal»: datos personales', '<div class="mt-cops">' + cop(f.nombre, 'Nombre') + cop(p.rut + p.dv, 'RUT sin puntos ni guion') + '</div><p>El resto está en el Excel de la empresa. Si falta algo, usa el relleno del manual:</p><div class="mt-cops">' + cop('09/09/1999', 'Nacimiento') + cop('PENDIENTE', 'Dirección') + cop('pendiente@gmail.com', 'Email') + cop('9999999', 'Teléfono') + '</div><p>Nacionalidad Chilena, estado civil Soltero.</p>'],
+      ['c', 'Asignación familiar: no se completa', 'Presiona «Siguiente».'],
+      ['d', 'Salud y banco', 'AFP y salud: las que informó la empresa. No las inventes. Si no hay cuenta bancaria: Transferencia, Banco Estado, Cuenta Vista y el RUT sin dígito verificador.<div class="mt-cops">' + cop(p.rut, 'N° de cuenta') + '</div>'],
+      ['e', 'Contrato y haberes', '<div class="mt-cops">' + cop(fijo ? 'Plazo fijo' : 'Indefinido', 'Tipo') + cop(f_(p.con), 'Fecha contrato e inicio') + (fijo ? cop(f_(p.fin), 'Término') : '') + cop(p.car, 'Cargo') + cop(p.su, 'Sueldo base') + '</div><p>Gratificación Mensual; gratificación anticipada No aplica. Completa hasta «Jornada laboral».</p>'],
+      ['g', 'Documentos y firma', 'Modo de firma: <b>Solo asignar en sistema (Personal activo)</b>. Presiona «Crear».'],
+      ['h', 'Revisa el centro de costo en la alerta', '<div class="mt-cops">' + cop(p.cc, 'Centro') + '</div>Si está bien, «Ingresar personal». Si no, «Volver a revisar».']];
+    if (g === 'FINIQUITAR') return [['a', 'Confirma que la fecha sea posterior al inicio del contrato', 'Si es anterior, no sigas: usa «Necesito ayuda».'], ['b', 'Acciones → Finiquitar', 'Completa artículo y fecha de término.<div class="mt-cops">' + cop(p.cau, 'Causal en la planilla') + cop(/^\d{4}/.test(p.fq || '') ? f_(p.fq) : '', 'Fecha en la planilla') + '</div><p>Si la empresa respondió otra fecha o causal, manda la respuesta.</p>'], ['c', 'Presiona «Finiquitar»', 'No se puede deshacer. Mira el nombre una vez más antes de confirmar.']];
+    if (g === 'SIN_INGRESO') return [['a', 'Acciones → Sin ingreso', 'Mira el nombre una vez más.'], ['b', 'Confirma con «Sí, realizar acción»', 'Debe aparecer «Completado».']];
+    if (g === 'CORREGIR') return [['a', 'Abre la ficha y cambia solo lo indicado arriba', 'No aproveches de cambiar otros datos.'], ['b', 'Guarda los cambios', '']];
+    if (g === 'TRASLADAR') return [['a', 'Traslada al centro correcto', nm + '<div class="mt-cops">' + cop(p.cc, 'Centro') + '</div>']];
+    if (g === 'ACTIVAR') return [['a', 'Usa «Activar personal» y carga el contrato nuevo', nm + '<p>No crees una ficha nueva.</p>']];
+    return [['a', 'Cambia el RUT de la ficha', nm + '<div class="mt-cops">' + cop(p.rut + '-' + p.dv, 'RUT') + '</div>']];
+  }
+  var HECHO = { INGRESAR: 'Ingresada en GDE', CORREGIR: 'Datos corregidos', FINIQUITAR: 'Finiquitada', SIN_INGRESO: 'Marcada «Sin ingreso»', TRASLADAR: 'Trasladada de centro', ACTIVAR: 'Activada con el contrato nuevo', CAMBIAR_RUT: 'RUT cambiado' };
+  function clavesHacer(f) { var l = ['gde', 'bus']; f.gestiones.forEach(function (g) { pasosDe(g, f).forEach(function (x) { l.push(g + x[0]); }); }); return l.concat('ver'); }
+  function kHacer(t, d, f) {
+    var N = 2, cs = d.consultas.filter(function (c) { return c.filas.indexOf(f.fila_id) !== -1 && c.abierta; }), resp = cs.filter(function (c) { return c.estado === 'RESPONDIDA'; }), falta = cs.filter(function (c) { return c.estado === 'ENVIADA' || c.estado === 'POR_ENVIAR'; });
+    var lista = clavesHacer(f), listo = lista.every(marca), n = lista.filter(marca).length;
+    var h = '<section class="mt-hay"><h2>Lo que hay que hacer</h2><p>' + U.esc(f.hacer || t.detalle) + '</p><p class="mt-linea">' + f.gestiones.map(function (g) { return U.badge(cat('gestiones', g), 'primario', true); }).join('') + (t.autorizada ? U.badge('Autorizada por ' + quien(f.aut_por), 'ok', true) : '') + '</p>' + (f.aut === 'AUTORIZADA' && f.decision_obs ? '<div class="mt-nota"><b>Nota de la supervisión:</b> ' + U.esc(f.decision_obs) + '</div>' : '') +
+      (falta.length ? '<div class="mt-nota mt-nota--alerta">Haz solo lo que está claro. Queda ' + cuantas(falta.length, 'pregunta', 'preguntas') + ' sin responder: ' + U.esc(falta.map(function (c) { return c.asunto; }).join(', ')) + '. Esos datos no los toques todavía.</div>' : '') + '</section>' +
+      '<div class="mt-prog">' + U.barra(n * 100 / lista.length, 'ok') + '<span>' + n + ' de ' + lista.length + ' pasos</span></div><ol class="mt-pasos">' + paso('gde', 'Entra a la empresa correcta', empresaGde(d.empresa)) + paso('bus', 'Busca a la persona', buscar(f.planilla, f.nombre)) +
+      f.gestiones.map(function (g) { return (f.gestiones.length > 1 ? '<li class="mt-paso__sep">' + U.esc(cat('gestiones', g)) + '</li>' : '') + pasosDe(g, f).map(function (x) { return paso(g + x[0], x[1], x[2]); }).join(''); }).join('') +
+      paso('ver', 'Vuelve a abrir la ficha y confirma que quedó guardado', f.gestiones.indexOf('INGRESAR') !== -1 ? 'Compara nombre, RUT, centro, tipo de contrato, fechas, sueldo, cargo, AFP, salud y cuenta.' : 'Mira que el cambio esté y que lo demás siga igual.') + '</ol>' +
+      '<section class="mt-fin"' + (listo ? '' : ' data-falta="1"') + '><h2>Déjalo registrado</h2>' + (listo ? '' : '<p class="sx2-tenue">Marca todos los pasos para poder terminar.</p>') + U.campo('Qué hiciste', area('hecho', val('hecho', f.gestiones.map(function (g) { return HECHO[g]; }).join('. ') + '. Volví a abrir la ficha y quedó guardado.'), 2)) + U.campo('Qué día', '<input class="sx2-input" type="date" name="gestion_en" max="' + p_.hoy + '" value="' + U.esc(val('gestion_en', p_.hoy)) + '" />') +
+      (resp.length && !falta.length ? '<label class="mt-incl"><input type="checkbox" class="js-mt-ok" data-k="apl"' + (marca('apl') ? ' checked' : '') + ' /><span><b>También quedó aplicado lo que respondieron</b><span class="sx2-tenue">Si no, déjalo sin marcar y te lo volveré a mostrar.</span></span></label>' : '') +
+      '<div class="dp-acciones">' + U.boton({ texto: 'No era esto: decidir de nuevo', sm: true, variante: 'fantasma', clase: 'js-mt-redecidir' }) + U.boton({ texto: 'Terminé, seguir', icono: 'check', variante: 'primario', clase: 'js-mt-terminar mt-grande', deshabilitado: !listo }) + '</div></section>';
+    return { titulo: f.nombre, sub: f.gestiones.map(function (g) { return cat('gestiones', g); }).join(' y ') + ' en GDE, paso a paso.', cuerpo: h, lado: ladoFila(f, d) };
+  }
+  // Comparar y decidir son la misma pantalla: si ya se comparó, parte directo en la decisión.
+  function kDecidir(t, d, f) {
+    var comparar = foco_.t.tipo === 'COMPARAR' || !f.est_gde || Object.keys(f.chk).length < p_.cat.datos.length, p = f.planilla, est = val('est_gde', f.est_gde), nf = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', k = 0, h = '';
+    var dato = { nombre: f.nombre + ' · ' + p.rut + '-' + p.dv, centro: p.cc, tipo: /^\d{4}/.test(p.fin || '') ? 'Hasta ' + f_(p.fin) : p.fin, fecha: f_(p.con), sueldo: plata(p.su), cargo: p.car };
+    var H = function (x) { k += 1; return '<span class="mt-paso__h"><i>' + k + '</i><b>' + x + '</b></span>'; };
+    var resp = d.consultas.filter(function (c) { return c.estado === 'RESPONDIDA' && c.filas.indexOf(f.fila_id) !== -1; });
+    if (t.detalle && t.tipo !== 'COMPARAR' && !resp.length) h += '<div class="mt-nota ' + (t.tipo === 'RECHAZADA' || t.tipo === 'DEVUELTA' ? 'mt-nota--critico' : '') + '"><b>' + U.esc(t.tipo === 'RECHAZADA' ? 'Motivo de la supervisión: ' : t.tipo === 'DEVUELTA' ? 'Hay que corregir: ' : '') + '</b>' + U.esc(t.detalle) + '</div>';
+    if (resp.length) h += '<section class="mt-hay"><h2>Llegó la respuesta</h2>' + resp.map(function (c) { return '<div class="mt-qa"><p>' + U.esc(c.texto) + '</p><div class="mt-nota mt-nota--ok"><b>Respondieron:</b> ' + U.esc(c.respuesta) + '</div></div>'; }).join('') + (f.hacer ? '<p class="sx2-tenue">Se había anotado: ' + U.esc(f.hacer) + '</p>' : '') + '</section>';
+    h += '<ol class="mt-pasos">';
+    if (comparar) {
+      h += '<li class="mt-paso">' + H('Búscala en GDE por RUT y por nombre') + '<div class="mt-paso__d"><p>' + empresaGde(d.empresa) + '</p>' + buscar(p, f.nombre) + '<div class="mt-ests">' + p_.cat.est_gde.map(function (x) { return '<label class="mt-est"><input type="radio" name="est_gde" class="js-mt-re" value="' + x.id + '"' + (est === x.id ? ' checked' : '') + ' /><span>' + U.esc({ ACTIVO: 'Está activa', FINIQUITADO: 'Está finiquitada', NO_ESTA: 'No está', OTRO_CONTRATO: 'Está con otro contrato', FALTA_CONTRATO: 'Está, pero falta este contrato', SIN_INGRESO: 'Dice «Sin ingreso»' }[x.id]) + '</span></label>'; }).join('') + '</div></div></li>';
+      if (est && !nf) h += '<li class="mt-paso">' + H('Compara los 8 datos con la planilla') + '<div class="mt-paso__d"><p>' + U.boton({ texto: 'Todo coincide', sm: true, icono: 'check', clase: 'js-mt-todook' }) + ' <span class="sx2-tenue">Úsalo solo si ya miraste los ocho.</span></p>' + p_.cat.datos.map(function (x) {
+        var v = val('chk_' + x.id, f.chk[x.id]);
+        return '<fieldset class="mt-chk"><legend><b>' + U.esc(x.nombre) + '</b><span class="sx2-tenue">' + (dato[x.id] === undefined ? '' : 'Planilla: <strong>' + U.esc(dato[x.id] || 'no viene') + '</strong> · ') + U.esc(FIJARSE[x.id]) + '</span></legend><span class="mt-ops">' + p_.cat.chk.map(function (c) { return '<label class="mt-op mt-op--' + c.id + '"><input type="radio" class="js-mt-re" name="chk_' + x.id + '" value="' + c.id + '"' + (v === c.id ? ' checked' : '') + ' /><span>' + U.esc(c.nombre) + '</span></label>'; }).join('') + '</span></fieldset>' +
+          (v === 'DIFIERE' ? '<input class="sx2-input mt-dice" name="dice_' + x.id + '" maxlength="200" placeholder="¿Qué dice GDE?" aria-label="' + U.esc(x.nombre + ': qué dice GDE') + '" value="' + U.esc(val('dice_' + x.id)) + '" />' : '');
+      }).join('') + '</div></li>';
+    }
+    if (est) {
+      var pis = resp.length ? '' : pistas(p, est, f), s = val('salida'), op = function (id, et, x) { return '<label class="mt-salida"><input type="radio" class="js-mt-re" name="salida" value="' + id + '"' + (s === id ? ' checked' : '') + ' /><span><b>' + et + '</b><span class="sx2-tenue">' + x + '</span></span></label>'; };
+      h += '<li class="mt-paso">' + H('¿Qué corresponde?') + '<div class="mt-paso__d">' + (pis ? '<div class="mt-pista">' + pis + '</div>' : '') + '<div class="mt-salidas">' + op('NADA', 'Nada: está bien', 'GDE ya tiene lo correcto.') + op('GDE', 'Hay que cambiar algo en GDE', 'Tengo todos los datos para hacerlo.') + op('PREGUNTA', 'Falta un dato', 'Le pregunto a la empresa.') + (sup() ? '' : op('AYUDA', 'No estoy seguro', 'Se lo pregunto a la supervisión.')) + '</div>';
+      if (s === 'GDE') h += '<span class="sx2-campo__et">¿Qué vas a hacer?</span><div class="mt-gestiones">' + p_.cat.gestiones.map(function (g) { return '<label class="dp-jef"><input type="checkbox" class="js-mt-g" data-k="' + g.id + '"' + (val('g_' + g.id, f.gestiones.indexOf(g.id) !== -1 ? '1' : '') === '1' ? ' checked' : '') + ' /><span><b>' + U.esc(g.nombre) + '</b>' + (g.autoriza ? '<span class="sx2-tenue">Pide permiso</span>' : '') + '</span></label>'; }).join('') + '</div>' + U.campo('Escríbelo como instrucción', area('hacer', val('hacer', resp.length ? '' : f.hacer), 2, 'Corregir el sueldo a $553.553.'));
+      if (s === 'NADA') h += U.campo('¿Por qué está bien?', area('porque', val('porque'), 2, 'Coinciden los ocho datos.'));
+      if (s === 'PREGUNTA' || s === 'AYUDA') h += (s === 'PREGUNTA' ? U.campo('Tema', entrada('asunto', val('asunto'), 'maxlength="160" placeholder="AFP y salud"')) : '') + U.campo(s === 'AYUDA' ? '¿Qué duda tienes?' : 'Pregunta', area('pregunta', val('pregunta'), 3, s === 'AYUDA' ? 'Cuenta qué viste en GDE y qué te hace dudar.' : '¿Cuál es la AFP y el sistema de salud de…?'), s === 'PREGUNTA' ? 'Se junta con las demás preguntas de la empresa en un solo correo.' : '');
+      h += (s ? U.boton({ texto: s === 'GDE' ? 'Guardar y hacerlo' : 'Guardar y seguir', icono: 'check', variante: 'primario', clase: 'js-mt-decidir mt-grande' }) : '') + '</div></li>';
+    }
+    return { titulo: f.nombre, sub: t.tipo === 'COMPARAR' ? 'Quedan ' + cuantas(t.n, 'trabajador', 'trabajadores') + ' por comparar en esta empresa.' : 'Lee lo que hay y elige qué corresponde.', cuerpo: h + '</ol>', lado: ladoFila(f, d, true) };
+  }
+  function kListado(t, d) {
+    return { titulo: '¿Hay alguien activo en GDE que no venga en la planilla?', sub: 'Es lo que pide el manual al terminar cada empresa.', cuerpo: '<ol class="mt-pasos">' + paso('gde', 'Entra a la empresa correcta', empresaGde(d.empresa)) + paso('l', 'Abre Ingresos → Personal → Ingreso Personal', 'Mira solo a las personas activas.') + paso('c', 'Compáralas con la planilla', 'La planilla trae ' + cuantas(d.empresa.total, 'fila', 'filas') + '. <button type="button" class="sx2-enlace js-mt-ir" data-emp="' + U.esc(d.empresa.empresa_id) + '">Ver los nombres</button>') + '</ol>' +
+      '<section class="mt-fin"><h2>¿Qué encontraste?</h2>' + (d.fuera.length ? '<p>Anotadas: ' + U.esc(d.fuera.map(function (x) { return x.nombre; }).join(', ')) + '.</p>' : '') + '<div class="dp-acciones">' + U.boton({ texto: 'Agregar una persona', icono: 'nueva', clase: 'js-mt-fuera-nueva' }) + (d.fuera.length ? U.boton({ texto: 'La lista está completa', icono: 'check', variante: 'primario', clase: 'js-mt-lst', datos: { v: 'ENTREGADO' } }) : U.boton({ texto: 'No sobra nadie', icono: 'check', variante: 'primario', clase: 'js-mt-lst', datos: { v: 'NO_HAY' } })) + '</div></section>' };
+  }
+  function kPlanilla(t, d) { return { titulo: 'Carga la planilla de ' + d.empresa.nombre, sub: 'Viene en el correo de la empresa, en Excel.', cuerpo: '<ol class="mt-pasos">' + paso('a', 'Abre el Excel de la empresa', 'Cuenta cuántas filas de trabajadores trae.') + paso('b', 'Selecciona desde los títulos hasta la última fila y copia', 'De RUT a CAUSAL.') + '</ol>' + U.boton({ texto: 'Pegar la planilla', icono: 'subir', variante: 'primario', clase: 'js-mt-planilla mt-grande' }) }; }
+  function consT(t, d) { return d.consultas.filter(function (c) { return c.consulta_id === t.consulta_id; })[0]; }
+  function kAplicar(t, d) { var c = consT(t, d); return { titulo: c.asunto, sub: 'Esta respuesta no cambia el estado de nadie: aplícala y confírmalo.', cuerpo: '<section class="mt-hay"><p>' + U.esc(c.texto) + '</p><div class="mt-nota mt-nota--ok"><b>Respondieron:</b> ' + U.esc(c.respuesta) + '</div></section><ol class="mt-pasos">' + paso('gde', 'Entra a la empresa correcta', empresaGde(d.empresa)) + paso('a', 'Aplica en GDE lo que respondieron, si corresponde', '') + '</ol>' + U.boton({ texto: 'Ya está aplicada', icono: 'check', variante: 'primario', clase: 'js-mt-aplicada mt-grande' }) }; }
+  function kCompletar(t, d, f) { return { titulo: f.nombre, sub: 'Falta: ' + f.falta.join(', ') + '.', cuerpo: '<section class="mt-hay"><h2>Qué hacer</h2><p>Abre la ficha, completa lo que falta y guarda.</p>' + U.boton({ texto: 'Abrir la ficha', icono: 'editar', variante: 'primario', clase: 'js-mt-completa' }) + '</section>', lado: ladoFila(f, d) }; }
+  // Supervisión
+  function kDuda(t, d) {
+    var c = consT(t, d), f = d.filas.filter(function (x) { return c.filas.indexOf(x.fila_id) !== -1; })[0]; foco_.f = f;
+    return { titulo: c.asunto, sub: 'Pregunta de ' + quien(d.empresa.responsable_email) + '.', cuerpo: '<section class="mt-hay"><p class="mt-texto">' + U.esc(c.texto) + '</p></section>' + U.campo('Tu respuesta', area('resp', val('resp'), 4, 'Di qué hacer, con los datos exactos.')) + U.boton({ texto: 'Responder', icono: 'check', variante: 'primario', clase: 'js-mt-duda mt-grande' }), lado: f ? ladoFila(f, d) : '' };
+  }
+  function kAutorizar(t, d, f) {
+    return { titulo: f.nombre, sub: t.detalle + '. En GDE no se puede deshacer: revisa los datos antes de autorizar.', cuerpo: '<section class="mt-hay"><h2>Qué se va a hacer</h2><p>' + U.esc(f.hacer) + '</p><p class="mt-linea">' + f.gestiones.map(function (g) { return U.badge(cat('gestiones', g), 'primario', true); }).join('') + '</p></section><section class="mt-hay"><h2>Por qué</h2><p>' + U.esc(f.hallazgo) + '</p></section>' + (pistas(f.planilla, f.est_gde, f) ? '<div class="mt-pista">' + pistas(f.planilla, f.est_gde, f) + '</div>' : '') +
+      U.campo('Nota (obligatoria si no autorizas)', area('obs', val('obs'), 2)) + '<div class="dp-acciones">' + U.boton({ texto: 'No autorizar', clase: 'js-mt-sup', datos: { accion: 'RECHAZAR' } }) + U.boton({ texto: 'Autorizar y seguir', icono: 'check', variante: 'primario', clase: 'js-mt-sup mt-grande', datos: { accion: 'AUTORIZAR' } }) + '</div>', lado: ladoFila(f, d) };
+  }
+  function kMuestra(t, d, f) {
+    if (!f) return { titulo: 'No quedan fichas por mirar', cuerpo: '' };
+    return { titulo: f.nombre, sub: 'Abre su ficha en GDE y confirma que coincide. Faltan ' + t.n + ' de la muestra.', cuerpo: '<section class="mt-hay"><h2>Qué quedó registrado</h2><p>' + U.badge(cat('estados', f.estado), TONO[f.estado]) + '</p><p class="mt-texto">' + U.esc(f.hecho || f.hallazgo || 'Coinciden los datos.') + '</p></section>' + U.campo('Nota (obligatoria si la devuelves)', area('obs', val('obs'), 2)) + '<div class="dp-acciones">' + U.boton({ texto: 'Devolver', clase: 'js-mt-sup', datos: { accion: 'DEVOLVER' } }) + U.boton({ texto: 'Está bien, seguir', icono: 'check', variante: 'primario', clase: 'js-mt-sup mt-grande', datos: { accion: 'APROBAR' } }) + '</div>', lado: ladoFila(f, d) };
+  }
+
+  function enviarFoco(btn, accion, d, msg, primero) {
+    btn.disabled = true;
+    return api(accion, d).then(function (r) { btn.disabled = false; if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return r; } delete borrador_[foco_.t.id]; return siguiente(typeof msg === 'function' ? msg(r.data) : msg, primero); });
+  }
+  function guardarDecision(btn) {
+    var f = foco_.f, s = val('salida'), est = val('est_gde', f.est_gde), nf = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', chk = {}, dif = [], sinDecir = '';
+    p_.cat.datos.forEach(function (x) { var v = val('chk_' + x.id, f.chk[x.id]); if (v) chk[x.id] = v; var dc = val('dice_' + x.id).trim(); if (v === 'DIFIERE' && val('chk_' + x.id) === 'DIFIERE' && !dc) sinDecir = x.nombre; if (dc && v === 'DIFIERE') dif.push(x.nombre + ': GDE dice ' + dc + ({ centro: f.planilla.cc, fecha: f_(f.planilla.con), sueldo: plata(f.planilla.su), cargo: f.planilla.car, tipo: f_(f.planilla.fin) }[x.id] ? '; la planilla, ' + { centro: f.planilla.cc, fecha: f_(f.planilla.con), sueldo: plata(f.planilla.su), cargo: f.planilla.car, tipo: f_(f.planilla.fin) }[x.id] : '') + '.'); else if (v === 'FALTA' && !f.chk[x.id]) dif.push('Falta en GDE: ' + x.nombre + '.'); });
+    var faltan = p_.cat.datos.filter(function (x) { return !chk[x.id]; }).length;
+    if (!nf && faltan && s !== 'AYUDA') return aviso('Te ' + (faltan === 1 ? 'falta 1 dato' : 'faltan ' + faltan + ' datos') + ' por comparar.', 'error');
+    if (sinDecir) return aviso('Escribe qué dice GDE en «' + sinDecir + '».', 'error');
+    var malos = Object.keys(chk).some(function (k) { return chk[k] === 'DIFIERE' || chk[k] === 'FALTA'; });
+    var d = { fila_id: f.fila_id, version: f.version, est_gde: est, chk: chk, hallazgo: [f.hallazgo, dif.join(' ')].filter(Boolean).join('\n') || (nf ? 'No está en GDE.' : '') };
+    if (s === 'NADA') {
+      if (!val('porque').trim()) return aviso('Escribe por qué está bien.', 'error');
+      if (malos && !f.consultas.some(function (c) { return c.estado === 'RESPONDIDA'; })) return aviso('Marcaste datos que no coinciden. Elige «Hay que cambiar algo en GDE» o «Falta un dato».', 'error');
+      Object.keys(chk).forEach(function (k) { if (chk[k] !== 'NA') chk[k] = 'OK'; });
+      d.estado = 'CORRECTO'; d.gestiones = []; d.hallazgo = [d.hallazgo, val('porque').trim()].filter(Boolean).join('\n');
+      return enviarFoco(btn, 'guardarMigTrabFila', d, 'Lista. Una menos.');
+    }
+    if (s === 'GDE') {
+      d.gestiones = p_.cat.gestiones.filter(function (g) { return val('g_' + g.id, f.gestiones.indexOf(g.id) !== -1 ? '1' : '') === '1'; }).map(function (g) { return g.id; }); d.hacer = val('hacer', f.consultas.some(function (c) { return c.estado === 'RESPONDIDA'; }) ? '' : f.hacer).trim();
+      if (!d.gestiones.length) return aviso('Elige qué vas a hacer en GDE.', 'error');
+      if (!d.hacer) return aviso('Escribe la instrucción, con los datos exactos.', 'error');
+      if (!d.hallazgo) d.hallazgo = d.hacer;
+      d.estado = 'POR_HACER';
+      return enviarFoco(btn, 'guardarMigTrabFila', d, function (r) { return r.aut === 'PEDIDA' ? 'Guardado. La supervisión tiene que autorizarlo: sigue con otra tarea.' : r.falta && r.falta.length ? 'Guardado. Falta: ' + r.falta.join(', ') + '.' : 'Guardado. Ahora hazlo en GDE.'; }, 'HACER:' + f.fila_id);
+    }
+    var ay = s === 'AYUDA', q = val('pregunta').trim();
+    if (!q || (!ay && !val('asunto').trim())) return aviso(ay ? 'Cuenta cuál es tu duda.' : 'Completa el tema y la pregunta.', 'error');
+    return enviarFoco(btn, 'preguntarMigTrabFila', Object.assign(d, { asunto: ay ? 'Duda: ' + f.nombre : val('asunto'), texto: q, interna: ay }), ay ? 'La supervisión recibió tu duda. Sigue con otra tarea.' : 'Pregunta guardada. Irá en el correo de la empresa.');
+  }
+  function guardarNombres() {
+    // Lo escrito en la tarea se recuerda aunque la pantalla se vuelva a dibujar.
+    if (!foco_ || !raiz_) return; var b = borr();
+    [].forEach.call(raiz_.querySelectorAll('.mt-foco input[name], .mt-foco textarea[name]'), function (x) { if (x.type === 'radio') { if (x.checked) b[x.name] = x.value; } else if (x.value !== x.defaultValue || b[x.name] !== undefined) b[x.name] = x.value; });
+  }
+  function clicFoco(es, at, el) {
+    var b, t = foco_.t, d = foco_.d, f = foco_.f;
+    if (es('js-mt-salir')) { guardarNombres(); foco_ = null; pintar(); window.scrollTo(0, 0); return cargar(); }
+    if (es('js-mt-luego')) { guardarNombres(); luego_.push(t.id); return siguiente('Queda para después: sigue en tu lista.'); }
+    if (es('js-mt-completa')) { emp_ = d; return fFila(f); }
+    if ((b = es('js-mt-copiar-msj'))) return copiar(raiz_.querySelector('.mt-mensaje').value, 'Mensaje copiado. Pégalo en tu correo.');
+    if (es('js-mt-contacto')) return U.formulario({ titulo: 'Contacto de ' + d.empresa.nombre, campos: '<p class="mt-nota">Confírmalo con la supervisión: el correo lleva datos de trabajadores.</p>' + U.campo('Nombre', entrada('contacto_nombre', d.empresa.contacto_nombre, 'maxlength="120"')) + U.campo('Correo', entrada('contacto_email', d.empresa.contacto_email, 'type="email"')), aviso: 'Guardado.', enviar: function (v) { v.empresa_id = t.empresa_id; return api('guardarMigTrabEmpresa', v); }, listo: function () { guardarNombres(); abrirFoco(t); } });
+    if ((b = es('js-mt-enviado'))) { var x = elegidas(t, d), ins = t.tipo === 'INSISTIR'; return enviarFoco(b, 'enviarMigTrabCorreo', { empresa_id: t.empresa_id, accion: ins ? 'INSISTIR' : 'ENVIAR', consultas: x.csi.map(function (c) { return c.consulta_id; }), fuera: x.fui.map(function (c) { return c.fuera_id; }) }, 'Anotado. Cuando respondan, regístralo en «En espera».'); }
+    if ((b = es('js-mt-guardar-resp'))) { var junta = function (c) { return [].map.call(raiz_.querySelectorAll('.' + c), function (i) { return { id: i.getAttribute('data-id'), texto: i.value }; }); }; return enviarFoco(b, 'responderMigTrabCorreo', { empresa_id: t.empresa_id, respuestas: junta('js-mt-r'), fuera: junta('js-mt-rf') }, function (r) { return r.movidas ? cuantas(r.movidas, 'trabajador ya se puede resolver.', 'trabajadores ya se pueden resolver.') : 'Respuesta guardada.'; }); }
+    if ((b = es('js-mt-terminar'))) { guardarNombres(); return enviarFoco(b, 'terminarMigTrabFila', { fila_id: f.fila_id, version: f.version, verificado: marca('ver'), respuesta_aplicada: marca('apl'), hecho: raiz_.querySelector('[name=hecho]').value, gestion_en: raiz_.querySelector('[name=gestion_en]').value }, function (r) { return r.estado === 'HECHO' ? 'Lista. Una menos.' : r.por_aplicar ? 'Guardado. Falta decidir qué hacer con la respuesta.' : 'Guardado. Queda esperando la respuesta que falta.'; }); }
+    if (es('js-mt-redecidir') || es('js-mt-ayuda')) { guardarNombres(); foco_.t = Object.assign({}, t, { tipo: 'DECIDIR', id: 'DECIDIR:' + f.fila_id, detalle: '' }); if (es('js-mt-ayuda')) borr().salida = 'AYUDA'; if (es('js-mt-ayuda') && !f.est_gde && !val('est_gde')) return U.formulario({ titulo: 'Pedir ayuda', campos: U.campo('¿Qué duda tienes?', area('q', '', 4, 'Cuenta qué viste en GDE y qué te hace dudar.')), boton: 'Enviar', aviso: 'La supervisión recibió tu duda.', enviar: function (v) { return api('preguntarMigTrabFila', { fila_id: f.fila_id, version: f.version, asunto: 'Duda: ' + f.nombre, texto: v.q, interna: true }); }, listo: function () { siguiente('Sigue con otra tarea mientras te responden.'); } }); pintar(); return window.scrollTo(0, 0); }
+    if (es('js-mt-todook')) { guardarNombres(); p_.cat.datos.forEach(function (q) { borr()['chk_' + q.id] = 'OK'; }); return repintarFoco(); }
+    if ((b = es('js-mt-decidir'))) { guardarNombres(); return guardarDecision(b); }
+    if ((b = es('js-mt-lst'))) return enviarFoco(b, 'guardarMigTrabEmpresa', { empresa_id: t.empresa_id, listado: at('v') }, 'Listo.');
+    if ((b = es('js-mt-aplicada'))) return enviarFoco(b, 'moverMigTrabConsulta', { consulta_id: t.consulta_id, accion: 'APLICAR' }, 'Listo.');
+    if ((b = es('js-mt-duda'))) return enviarFoco(b, 'moverMigTrabConsulta', { consulta_id: t.consulta_id, accion: 'RESPONDER', respuesta: raiz_.querySelector('[name=resp]').value }, 'Respondido. Ya puede seguir.');
+    if ((b = es('js-mt-sup'))) { var ac = at('accion'), o = raiz_.querySelector('[name=obs]'); if (!o.value.trim() && (ac === 'RECHAZAR' || ac === 'DEVOLVER')) { o.focus(); return aviso('Escribe el motivo.', 'error'); } return enviarFoco(b, 'decidirMigTrabFila', { fila_id: f.fila_id, version: f.version, accion: ac, observacion: o.value }, { AUTORIZAR: 'Autorizada.', RECHAZAR: 'No autorizada: verá tu motivo.', APROBAR: 'Aprobada.', DEVOLVER: 'Devuelta.' }[ac], ac === 'APROBAR' ? t.id : ''); }
+    return false;
+  }
+  function repintarFoco() { var y = window.scrollY; pintar(); window.scrollTo(0, y); }
+  function copiar(v, msg) { return navigator.clipboard.writeText(v).then(function () { aviso(msg || 'Copiado.'); }, function () { aviso('No se pudo copiar. Selecciónalo a mano.', 'error'); }); }
+
   function item(b, t, s, d) {
     return '<li><button type="button" class="mt-item js-mt-ir"' + U.datos(d) + '><span class="mt-item__b">' + b + '</span><span class="mt-item__t"><b>' + U.esc(t) + '</b><span class="sx2-tenue">' + U.esc(s) + '</span></span>' + U.ico('derecha', 14) + '</button></li>';
   }
@@ -167,14 +468,14 @@
       var n = p_.empresas.filter(function (e) { return !x.id || (x.id === 'ATRASADA' ? e.atrasada : e.estado === x.id); }).length;
       return n || !x.id || filtroEmp_ === x.id ? U.chip({ texto: x.nombre, n: n, activo: filtroEmp_ === x.id, clase: 'js-mt-femp', datos: { id: x.id } }) : '';
     }).join('');
-    var filas = es.map(function (e) {
-      return '<tr class="mt-clic js-mt-empresa" tabindex="0" data-id="' + U.esc(e.empresa_id) + '"><td><b>' + U.esc(e.nombre) + '</b><span class="sx2-tenue dp-nota">' + U.esc(e.rut || 'sin RUT') + '</span></td>' + (sup() ? '<td>' + U.esc(quien(e.responsable_email)) + '</td>' : '') +
-        '<td class="mt-nowrap">' + U.esc(f_(e.limite) || '—') + (e.atrasada ? ' ' + U.badge('Atrasada', 'critico') : '') + '</td><td class="mt-avance">' + U.barra(e.pct) + '<span>' + e.listas + ' de ' + e.total + '</span></td>' +
-        '<td>' + (e.vencidos ? U.badge(e.vencidos, 'critico') : '0') + '</td><td>' + e.consultas_abiertas + '</td><td>' + U.badge(cat('estado_empresa', e.estado), TONO_E[e.estado]) + '</td></tr>';
+    var tarj = es.map(function (e) {
+      var ah = p_.tareas.ahora.filter(function (x) { return x.empresa_id === e.empresa_id; }), mia = (sup() ? p_.tareas.sup : p_.tareas.ahora).filter(function (x) { return x.empresa_id === e.empresa_id; })[0], sig = mia || ah[0], n = e.n, seg = [['ok', n.HECHO + n.CORRECTO, 'listos'], ['primario', n.POR_HACER, 'por hacer en GDE'], ['info', n.ESPERANDO, 'esperando respuesta'], ['alerta', n.POR_CONSULTAR, 'por preguntar'], ['neutro', n.SIN_REVISAR, 'sin comparar']];
+      return '<article class="mt-emp"><button type="button" class="mt-emp__cab js-mt-empresa" data-id="' + U.esc(e.empresa_id) + '"><b>' + U.esc(e.nombre) + '</b><span class="sx2-tenue">' + U.esc((sup() ? quien(e.responsable_email) + ' · ' : '') + (e.limite ? 'límite ' + f_(e.limite) : 'sin fecha límite')) + '</span></button><p class="mt-linea">' + U.badge(cat('estado_empresa', e.estado), TONO_E[e.estado]) + (e.atrasada ? U.badge('Atrasada', 'critico') : '') + (e.vencidos ? U.badge(cuantas(e.vencidos, 'contrato vencido', 'contratos vencidos'), 'critico', true) : '') + '</p>' +
+        '<div class="mt-seg" role="img" aria-label="' + e.listas + ' de ' + e.total + ' trabajadores listos">' + seg.map(function (s) { return s[1] ? '<i class="sx2-tono-' + s[0] + '" style="flex-grow:' + s[1] + '"></i>' : ''; }).join('') + '</div><ul class="mt-ley">' + seg.map(function (s) { return s[1] ? '<li><i class="sx2-tono-' + s[0] + '"></i><b>' + s[1] + '</b> ' + s[2] + '</li>' : ''; }).join('') + '</ul>' +
+        '<div class="mt-emp__sig">' + (sig ? '<span><span class="sx2-tenue">' + (mia ? 'Sigue' : 'Le toca a ' + U.esc(quien(e.responsable_email))) + '</span><b>' + U.esc(T_[sig.tipo][1]) + '</b></span>' + (mia ? U.boton({ texto: 'Continuar', sm: true, variante: 'primario', icono: 'derecha', clase: 'js-mt-foco', datos: { id: sig.id } }) : '') : '<span class="sx2-tenue">' + (e.estado === 'CERRADA' ? 'Terminada.' : 'Nada por hacer ahora: se espera una respuesta.') + '</span>') + '</div></article>';
     }).join('');
-    return '<div class="mt-barra"><input type="search" class="sx2-input js-mt-buscar" data-k="emp" placeholder="Buscar empresa…" aria-label="Buscar empresa" value="' + U.esc(buscaEmp_) + '" /><div class="sx2-chips">' + chips + '</div>' +
-      (sup() && p_.empresas.length ? U.boton({ texto: 'Descargar respaldo', icono: 'descargar', sm: true, clase: 'js-mt-exportar', datos: { id: '' } }) : '') + '</div>' +
-      U.card({ sinRelleno: true, cuerpo: tabla(['Empresa'].concat(sup() ? ['Responsable'] : [], ['Fecha límite', 'Trabajadores listos', 'Vencidos', 'Consultas', 'Estado']), filas, 'Ninguna empresa con ese filtro.') });
+    return '<div class="mt-barra">' + (p_.empresas.length > 6 ? '<input type="search" class="sx2-input js-mt-buscar" data-k="emp" placeholder="Buscar empresa…" aria-label="Buscar empresa" value="' + U.esc(buscaEmp_) + '" />' : '') + '<div class="sx2-chips">' + chips + '</div>' +
+      (sup() && p_.empresas.length ? U.boton({ texto: 'Descargar respaldo', icono: 'descargar', sm: true, clase: 'js-mt-exportar', datos: { id: '' } }) : '') + '</div>' + (tarj ? '<div class="mt-emps">' + tarj + '</div>' : U.card({ cuerpo: U.vacio({ icono: 'empresa', titulo: 'Ninguna empresa con ese filtro', texto: '' }) }));
   }
   function vEmpresa() {
     var e = emp_.empresa, cerrada = e.estado === 'CERRADA', acc = '';
@@ -184,6 +485,7 @@
       else if (e.total) acc += U.boton({ texto: 'Devolver', icono: 'izquierda', clase: 'js-mt-emp-dec', datos: { accion: 'DEVOLVER' } }) + U.boton({ texto: 'Cerrar empresa', icono: 'candado', variante: 'primario', clase: 'js-mt-emp-dec', datos: { accion: 'CERRAR' }, deshabilitado: e.estado !== 'POR_CERRAR' });
     }
     if (!cerrada && !e.total) acc += U.boton({ texto: 'Cargar planilla', icono: 'subir', variante: 'primario', clase: 'js-mt-planilla' });
+    var sig = p_.tareas.ahora.filter(function (x) { return x.empresa_id === e.empresa_id; })[0]; if (sig && !cerrada && !sup()) acc = U.boton({ texto: 'Continuar: ' + T_[sig.tipo][1].toLowerCase(), icono: 'derecha', variante: 'primario', clase: 'js-mt-foco', datos: { id: sig.id } });
     var h = '<button type="button" class="sx2-enlace js-mt-volver">' + U.ico('izquierda', 14) + (sup() ? 'Empresas' : 'Mis empresas') + '</button>' +
       cab(e.nombre, [e.rut || 'Sin RUT', quien(e.responsable_email), e.limite ? 'límite ' + f_(e.limite) : ''].filter(Boolean).join(' · '), acc);
     var muestra = !e.falta.length && !cerrada ? (e.aprobadas < e.muestra ? 'La supervisión tiene que aprobar ' + cuantas(e.muestra - e.aprobadas, 'fila', 'filas') + ' de muestra.' : 'Solo falta que la supervisión la cierre.') : '';
@@ -266,7 +568,7 @@
     return g.length ? '<dl class="mt-guia">' + g.map(function (x) { return '<div><dt>' + U.esc(x[0]) + ' ' + U.badge(x[2] ? 'Manual' : 'Regla nueva', x[2] ? 'info' : 'neutro', true) + '</dt><dd>' + U.esc(x[1]) + '</dd></div>'; }).join('') + '</dl>' : '<p class="sx2-tenue">No hay una regla para eso. Pregunta a la supervisión antes de hacerlo.</p>';
   }
   function vGuia() {
-    return U.card({ titulo: 'Lo más importante', icono: 'escudo', cuerpo: '<ul class="mt-reglas"><li><b>Buscar siempre dos veces:</b> por RUT y por nombre.</li><li><b>No crear una ficha si la persona ya existe,</b> aunque figure finiquitada o en otro centro.</li><li><b>No inventar.</b> AFP, salud, sueldo, cargo y fechas de contrato se preguntan.</li>' +
+    return comoFunciona() + U.card({ titulo: 'Palabras que vas a ver', icono: 'libro', cuerpo: '<dl class="mt-guia">' + [['Planilla', 'El Excel que mandó la empresa. Es la versión con la que se compara.'], ['Ficha', 'La página de una persona en GDE.'], ['Finiquitar', 'Registrar en GDE que el contrato terminó, con fecha y causal. No se puede deshacer y pide permiso.'], ['Sin ingreso', 'La persona nunca empezó a trabajar.'], ['Centro de costo', 'La obra u oficina donde trabaja.'], ['Causal', 'El artículo por el que terminó el contrato, por ejemplo 159-1, mutuo acuerdo.'], ['Fuera de planilla', 'Está en GDE, pero la empresa no la mandó en el Excel.']].map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') + '</dl>' }) + U.card({ titulo: 'Lo más importante', icono: 'escudo', cuerpo: '<ul class="mt-reglas"><li><b>Buscar siempre dos veces:</b> por RUT y por nombre.</li><li><b>No crear una ficha si la persona ya existe,</b> aunque figure finiquitada o en otro centro.</li><li><b>No inventar.</b> AFP, salud, sueldo, cargo y fechas de contrato se preguntan.</li>' +
       '<li><b>Pedir autorización antes de</b> finiquitar, marcar «Sin ingreso», trasladar, activar personal o cambiar un RUT.</li><li><b>Volver a abrir la ficha en GDE</b> después de cada gestión y confirmar que quedó guardada.</li><li><b>Nunca enviar usuarios ni contraseñas.</b></li></ul>' }) +
       '<div class="mt-barra"><input type="search" class="sx2-input js-mt-buscar" data-k="guia" placeholder="Busca tu caso: finiquito, sueldo, otro centro…" aria-label="Buscar un caso" value="' + U.esc(buscaGuia_) + '" /></div>' + U.card({ titulo: 'Qué hago si…', icono: 'bombilla', cuerpo: guiaHtml(buscaGuia_) });
   }
@@ -336,7 +638,7 @@
         return o;
       },
       enviar: function (o) { return cerrada ? Promise.resolve({ ok: true }) : api('guardarMigTrabFila', o); },
-      listo: function () { cargar(); },
+      listo: function () { trasForm(); },
       alMontar: function (form) {
         function ajustar() {
           var est = form.querySelector('.js-mt-est').value, no = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', pis = pistas(p, est, f), c = form.querySelector('.js-mt-pista');
@@ -370,7 +672,7 @@
           return { ok: false, message: x.nuevas ? 'Revisa el ejemplo. Si está bien, presiona «Cargar».' : 'No hay filas nuevas para cargar.', previa: true };
         }).then(function (r) { if (r && r.previa) setTimeout(function () { var b = document.querySelector('.sx2-drawer .js-sx2-form-ok'); if (b) b.textContent = 'Cargar'; }, 0); return r; });
       },
-      listo: function () { cargar(); }
+      listo: function () { trasForm(); }
     });
   }
   function fRepartir() {
@@ -410,10 +712,10 @@
     var e = emp_.empresa;
     U.formulario({ titulo: 'Editar ' + e.nombre,
       campos: U.campo('Nombre', entrada('nombre', e.nombre, 'maxlength="160"')) + U.campo('RUT', entrada('rut', e.rut, 'maxlength="14"')) + U.campo('Responsable', '<select class="sx2-input" name="responsable_email">' + personasOps(e.responsable_email) + '</select>') +
-        '<div class="sx2-form__fila">' + U.campo('Asignada', '<input class="sx2-input" type="date" name="asignada" value="' + U.esc(e.asignada) + '" />') + U.campo('Fecha límite', '<input class="sx2-input" type="date" name="limite" value="' + U.esc(e.limite) + '" />') + '</div>' + U.campo('Filas que trae la planilla', entrada('filas_planilla', e.filas_planilla, 'inputmode="numeric" maxlength="4"')) + U.campo('Nota', area('nota', e.nota, 3)),
-      aviso: 'Guardado.', enviar: function (v) { v.empresa_id = e.empresa_id; return api('guardarMigTrabEmpresa', v); }, listo: function () { cargar(); } });
+        '<div class="sx2-form__fila">' + U.campo('Asignada', '<input class="sx2-input" type="date" name="asignada" value="' + U.esc(e.asignada) + '" />') + U.campo('Fecha límite', '<input class="sx2-input" type="date" name="limite" value="' + U.esc(e.limite) + '" />') + '</div>' + U.campo('Filas que trae la planilla', entrada('filas_planilla', e.filas_planilla, 'inputmode="numeric" maxlength="4"')) + U.campo('Contacto en la empresa', entrada('contacto_nombre', e.contacto_nombre, 'maxlength="120"')) + U.campo('Correo del contacto', entrada('contacto_email', e.contacto_email, 'type="email"'), 'A este correo se envían las preguntas.') + U.campo('Nota', area('nota', e.nota, 3)),
+      aviso: 'Guardado.', enviar: function (v) { v.empresa_id = e.empresa_id; return api('guardarMigTrabEmpresa', v); }, listo: function () { trasForm(); } });
   }
-  function fTexto(o) { U.formulario({ titulo: o.titulo, campos: (o.intro ? '<p class="mt-nota">' + U.esc(o.intro) + '</p>' : '') + U.campo(o.campo, area('t', o.valor, 5, o.ph)), boton: o.boton, aviso: o.aviso, enviar: function (v) { return o.enviar(v.t); }, listo: function () { cargar(); } }); }
+  function fTexto(o) { U.formulario({ titulo: o.titulo, campos: (o.intro ? '<p class="mt-nota">' + U.esc(o.intro) + '</p>' : '') + U.campo(o.campo, area('t', o.valor, 5, o.ph)), boton: o.boton, aviso: o.aviso, enviar: function (v) { return o.enviar(v.t); }, listo: function () { trasForm(); } }); }
   function decidirEmpresa(accion) {
     var id = emp_.empresa.empresa_id;
     if (accion === 'CERRAR') return U.confirmar({ titulo: '¿Cerrar ' + emp_.empresa.nombre + '?', texto: 'Queda solo para consulta y se marca «Trabajadores» en Migración GDE. Se puede reabrir.', boton: 'Cerrar empresa' }).then(function (si) { if (si) hacer('decidirMigTrabEmpresa', { empresa_id: id, accion: accion }, 'Empresa cerrada.'); });
@@ -425,7 +727,7 @@
       campos: U.campo('Asunto', entrada('asunto', c.asunto, 'maxlength="160" placeholder="AFP y salud para ingresar"')) + U.campo('Pregunta para la empresa', '<textarea class="sx2-input" name="texto" rows="5" maxlength="4000">' + U.esc(c.texto) + '</textarea>') + U.campo('Prioridad', '<select class="sx2-input" name="prioridad">' + ops(p_.cat.prioridades, c.prioridad) + '</select>') +
         '<span class="sx2-campo__et">¿Sobre quiénes?</span><div class="mt-elegir">' + emp_.filas.map(function (f) { return '<label><input type="checkbox" class="js-mt-cf" value="' + U.esc(f.fila_id) + '"' + (c.filas.indexOf(f.fila_id) !== -1 ? ' checked' : '') + ' /> ' + U.esc(f.nombre) + ' <span class="sx2-tenue">' + U.esc(cat('estados', f.estado)) + '</span></label>'; }).join('') + '</div>',
       aviso: 'Consulta guardada.', preparar: function (v, form) { v.filas = [].slice.call(form.querySelectorAll('.js-mt-cf:checked')).map(function (x) { return x.value; }); if (c.consulta_id) v.consulta_id = c.consulta_id; else v.empresa_id = emp_.empresa.empresa_id; return v; },
-      enviar: function (v) { return api('guardarMigTrabConsulta', v); }, listo: function () { cargar(); } });
+      enviar: function (v) { return api('guardarMigTrabConsulta', v); }, listo: function () { trasForm(); } });
   }
   function moverConsulta(id, accion) {
     var c = emp_.consultas.filter(function (x) { return x.consulta_id === id; })[0];
@@ -443,7 +745,7 @@
     U.formulario({ titulo: n ? 'Persona fuera de planilla' : x.nombre,
       campos: U.campo('Nombre', entrada('nombre', x.nombre, 'maxlength="160"')) + U.campo('RUT', entrada('rut', x.rut, 'maxlength="14"')) + U.campo('Centro de costo en GDE', entrada('centro', x.centro, 'maxlength="160"')) + U.campo('Estado en GDE', entrada('est_gde', x.est_gde, 'maxlength="60"')) + U.campo('Observación', area('observacion', x.observacion, 2)) +
         (n ? '' : U.campo('Estado', '<select class="sx2-input" name="estado">' + ops(p_.cat.fuera, x.estado) + '</select>') + U.campo('En qué quedó', area('resultado', x.resultado, 2)) + '<p><button type="button" class="pf-eliminar js-mt-fuera-quitar" data-id="' + U.esc(x.fuera_id) + '">Quitar de la lista</button></p>'),
-      aviso: 'Guardado.', enviar: function (v) { if (n) v.empresa_id = emp_.empresa.empresa_id; else v.fuera_id = x.fuera_id; return api('guardarMigTrabFuera', v); }, listo: function () { cargar(); } });
+      aviso: 'Guardado.', enviar: function (v) { if (n) v.empresa_id = emp_.empresa.empresa_id; else v.fuera_id = x.fuera_id; return api('guardarMigTrabFuera', v); }, listo: function () { trasForm(); } });
   }
   function fAcceso(e) {
     var n = !e; e = e || { usuario_email: '', nombre: '', rol: p_.equipo.length ? 'REVISOR' : 'SUPERVISOR' };
@@ -471,7 +773,7 @@
           return { ok: false, message: 'Confirma quién es cada responsable y presiona «Cargar».' };
         });
       },
-      listo: function () { cargar(); } });
+      listo: function () { trasForm(); } });
   }
   function exportar(id) {
     api('exportarMigTrab', { empresa_id: id }).then(function (r) {
@@ -491,10 +793,17 @@
     if (!raiz_ || !p_ || !t.closest || (!raiz_.contains(t) && !t.closest('.sx2-drawer'))) return;
     function es(c) { b = t.closest('.' + c); return b; }
     function at(n) { return b.getAttribute('data-' + n) || ''; }
+    if (es('js-mt-copiar')) return copiar(at('v'));
+    if (es('js-mt-foco')) { emp_ = null; return abrirFoco(tareaDe(at('id'))); }
+    if (es('js-mt-fase')) { fase_ = at('id'); return pintar(); }
+    if (es('js-mt-vertodo')) { verTodo_ = true; return pintar(); }
+    if (es('js-mt-vercomo')) { verComo_ = at('email'); fase_ = ''; pintar(); return window.scrollTo(0, 0); }
+    if (es('js-mt-entendido')) { try { localStorage.setItem(llaveVisto(), '1'); } catch (e) { /* sin guardar */ } return pintar(); }
+    if (foco_ && raiz_.contains(t)) { var r = clicFoco(es, at, t); if (r !== false) return r; }
     if (es('js-mt-vista')) { vista_ = at('id'); return pintar(); }
     if (es('js-mt-tab')) { tab_ = at('id'); return pintar(); }
     if (es('js-mt-volver')) { emp_ = null; vista_ = 'empresas'; pintar(); return cargar(); }
-    if (es('js-mt-ir')) return abrirEmpresa(at('emp'), at('tab'), at('fila'));
+    if (es('js-mt-ir')) { foco_ = null; return abrirEmpresa(at('emp'), at('tab'), at('fila')); }
     if (es('js-mt-empresa')) return abrirEmpresa(at('id'));
     if (es('js-mt-fila')) return fFila(filaDe(at('id')));
     if (es('js-mt-femp')) { filtroEmp_ = at('id'); return pintar(); }
@@ -503,7 +812,7 @@
     if (es('js-mt-repartir')) return fRepartir();
     if (es('js-mt-importar')) return fImportar();
     if (es('js-mt-exportar')) return exportar(at('id'));
-    if (es('js-mt-planilla')) return fPlanilla();
+    if (es('js-mt-planilla')) { if (foco_) emp_ = foco_.d; return fPlanilla(); }
     if (es('js-mt-emp-editar')) return fEmpresa();
     if (es('js-mt-emp-dec')) return decidirEmpresa(at('accion'));
     if (es('js-mt-corregida')) return hacer('avisarMigTrabCorregida', { empresa_id: emp_.empresa.empresa_id }, 'La supervisión puede volver a revisarla.');
@@ -511,7 +820,7 @@
     if (es('js-mt-cons-editar')) return fConsulta(emp_.consultas.filter(function (x) { return x.consulta_id === at('id'); })[0]);
     if (es('js-mt-cons')) return moverConsulta(at('id'), at('accion'));
     if (es('js-mt-listado')) return hacer('guardarMigTrabEmpresa', { empresa_id: emp_.empresa.empresa_id, listado: at('v') }, 'Guardado.');
-    if (es('js-mt-fuera-nueva')) return fFuera(null);
+    if (es('js-mt-fuera-nueva')) { if (foco_) emp_ = foco_.d; return fFuera(null); }
     if (es('js-mt-fuera-quitar')) { cerrarDrawer(); return hacer('guardarMigTrabFuera', { fuera_id: at('id'), borrar: true }, 'Quitada de la lista.'); }
     if (es('js-mt-fuera')) return fFuera(emp_.fuera.filter(function (x) { return x.fuera_id === at('id'); })[0]);
     if (es('js-mt-dia')) { var hoy = p_.dias.filter(function (d) { return d.fecha === p_.hoy && d.usuario_email === p_.yo.email; })[0]; return fTexto({ titulo: 'Cierre del día', campo: '¿Qué trabas hubo y qué queda para mañana?', valor: hoy ? hoy.nota : '', boton: 'Guardar', aviso: 'Guardado.', enviar: function (x) { return api('guardarMigTrabDia', { texto: x }); } }); }
@@ -531,6 +840,18 @@
   document.addEventListener('keydown', function (ev) {
     if ((ev.key === 'Enter' || ev.key === ' ') && raiz_ && ev.target.matches && raiz_.contains(ev.target) && ev.target.matches('tr.mt-clic')) { ev.preventDefault(); ev.target.click(); }
   });
+  document.addEventListener('change', function (ev) {
+    var i = ev.target;
+    if (!foco_ || !raiz_ || !i.closest || !raiz_.contains(i) || !i.closest('.mt-foco')) return;
+    var k = i.getAttribute('data-k'), b = borr();
+    if (i.classList.contains('js-mt-ok')) { guardarNombres(); b['ok_' + k] = i.checked ? '1' : ''; }
+    else if (i.classList.contains('js-mt-g')) { b['g_' + k] = i.checked ? '1' : ''; return; }
+    else if (i.classList.contains('js-mt-incl')) { b['no_' + k] = i.checked ? '' : '1'; delete b.texto; }
+    else if (i.classList.contains('js-mt-re')) guardarNombres();
+    else return guardarNombres();
+    var sel = i.name ? '[name="' + i.name + '"][value="' + i.value + '"]' : '[data-k="' + k + '"]';
+    repintarFoco(); var n = raiz_.querySelector('.mt-foco ' + sel); if (n) n.focus({ preventScroll: true });
+  });
   document.addEventListener('input', function (ev) {
     var i = ev.target;
     if (!raiz_ || !i.classList || !i.classList.contains('js-mt-buscar')) return;
@@ -547,6 +868,6 @@
     if (!c.querySelector('.mt')) c.innerHTML = '<div class="sx2 dp"><div class="sx2-pagina"><div class="mt"></div></div></div>';
     montar(c.querySelector('.mt'), { entra: true });
   }
-  function refrescar() { if (raiz_ && p_ && !document.querySelector('.sx2-drawer') && !raiz_.contains(document.activeElement)) cargar(); }
+  function refrescar() { if (raiz_ && p_ && !foco_ && !document.querySelector('.sx2-drawer') && !raiz_.contains(document.activeElement)) cargar(); }
   window.SigsoMigTrab = { montar: montar, abrir: abrir, refrescar: refrescar };
 })();
