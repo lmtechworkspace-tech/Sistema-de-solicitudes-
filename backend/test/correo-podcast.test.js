@@ -18,7 +18,8 @@ function crearDb() {
 test('la plantilla lleva el botón, las redes y escapa el nombre', () => {
   const h = C.htmlInvitacion({ nombre: '<b>Juan Pérez' });
   assert.ok(h.includes('href="https://podcast.ctrly.cl"') && h.includes('Quiero participar'));
-  C.REDES.forEach((r) => assert.ok(h.includes(r[3]), r[1]));
+  C.REDES.forEach((r) => assert.ok(h.includes(r[2]), r[1]));
+  ['audio', 'llamada', 'formulario'].forEach((m) => assert.ok(h.includes('podcast.ctrly.cl/?modo=' + m), m));
   assert.ok(!h.includes('Hola, <b>Juan'));
   assert.ok(!/youtube\.com\/watch/.test(h), 'sin videos sueltos');
   assert.ok(C.htmlInvitacion({}).includes('Hola:'));

@@ -6,8 +6,8 @@
  * podcast.ctrly.cl, las tres formas de participar y las redes.
  *
  * Tablas y estilos en línea; las imágenes viven en frontend/assets/podcast/correo.
- * En celular las columnas se apilan (media query en <head>); donde no se respeta,
- * se sigue leyendo bien. Con las imágenes apagadas quedan los textos y el botón.
+ * Una columna pensada para el celular, sin depender de media queries. Con las
+ * imágenes apagadas quedan los textos y los botones.
  */
 
 const crypto = require('crypto');
@@ -19,10 +19,10 @@ const IMG = 'https://sigso.ctrly.cl/assets/podcast/correo/';
 const CORREO = 'podcast@ctrly.cl';
 const ASUNTO = 'Tu historia merece un micrófono';
 const REDES = [
-  ['youtube', 'YouTube', 'Los capítulos completos', 'https://www.youtube.com/@VidadeContratistas'],
-  ['tiktok', 'TikTok', 'Los mejores momentos', 'https://www.tiktok.com/@vidadecontratista'],
-  ['facebook', 'Facebook', 'Novedades y videos', 'https://www.facebook.com/profile.php?id=61594160575720'],
-  ['linkedin', 'LinkedIn', 'La red de profesionales', 'https://www.linkedin.com/company/vidadecontratistas-podscast/']
+  ['youtube', 'YouTube', 'https://www.youtube.com/@VidadeContratistas'],
+  ['tiktok', 'TikTok', 'https://www.tiktok.com/@vidadecontratista'],
+  ['facebook', 'Facebook', 'https://www.facebook.com/profile.php?id=61594160575720'],
+  ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/vidadecontratistas-podscast/']
 ];
 
 const F = "Archivo,'Helvetica Neue',Helvetica,Arial,sans-serif";
@@ -33,26 +33,31 @@ const esc = (v) => String(v === undefined || v === null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const tabla_ = (dentro, extra) => '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"' + (extra || '') + '>' + dentro + '</table>';
 
-function boton_(texto, fondo, color) {
+function boton_(texto, fondo, color, modo) {
   return tabla_('<tr><td align="center" bgcolor="' + fondo + '" style="background-color:' + fondo + ';border-radius:40px;">' +
-    '<a href="' + PAGINA + '" target="_blank" style="display:block;padding:24px 14px;font:800 23px/1.15 ' + F + ';color:' + color + ';text-decoration:none;border-radius:40px;">' +
+    '<a href="' + PAGINA + (modo ? '/?modo=' + modo : '') + '" target="_blank" style="display:block;padding:24px 14px;font:800 23px/1.15 ' + F + ';color:' + color + ';text-decoration:none;border-radius:40px;">' +
     '<span style="color:' + color + ';">' + texto + '</span></a></td></tr>');
 }
 function titulo_(texto, color) {
-  return '<div class="tit" style="font:900 30px/1.06 ' + T + ';font-stretch:125%;letter-spacing:-1px;color:' + color + ';">' + texto + '</div>';
+  return '<div class="tit" style="font:900 32px/1.06 ' + T + ';font-stretch:125%;letter-spacing:-1px;color:' + color + ';">' + texto + '</div>';
 }
-function forma_(titulo, texto) {
-  return '<tr><td style="padding:0 0 20px;"><a href="' + PAGINA + '" target="_blank" style="text-decoration:none;">' +
-    '<span style="display:block;font:800 20px/1.25 ' + F + ';color:' + C.tinta + ';">' + titulo + '</span>' +
-    '<span style="display:block;padding-top:3px;font:400 17px/1.4 ' + F + ';color:' + C.texto + ';">' + texto + '</span></a></td></tr>';
+// Cada forma es una fila grande para tocar con el dedo y abre directo esa opción en la página.
+function forma_(modo, titulo, texto) {
+  const url = PAGINA + '/?modo=' + modo;
+  return '<tr><td style="padding:0 0 10px;">' + tabla_('<tr>' +
+    '<td width="68" valign="middle" style="width:68px;padding:14px 0 14px 14px;"><a href="' + url + '" target="_blank"><img src="' + IMG + 'ico-' + modo + '.png" width="54" height="54" alt="" style="display:block;width:54px;height:54px;border:0;" /></a></td>' +
+    '<td valign="middle"><a href="' + url + '" target="_blank" style="display:block;padding:16px 14px 16px 2px;text-decoration:none;">' +
+    '<span style="display:block;font:800 21px/1.2 ' + F + ';color:' + C.tinta + ';">' + titulo + '</span>' +
+    '<span style="display:block;padding-top:3px;font:400 17px/1.35 ' + F + ';color:' + C.texto + ';">' + texto + '</span></a></td></tr>',
+    ' bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:18px;"') + '</td></tr>';
 }
 function red_(r) {
-  return '<td class="col" width="50%" valign="top" style="width:50%;padding:0 0 18px;"><a href="' + esc(r[3]) + '" target="_blank" style="text-decoration:none;">' +
-    tabla_('<tr><td width="48" valign="middle" style="width:48px;"><img src="' + IMG + 'red-' + r[0] + '.png" width="48" height="48" alt="' + r[1] + '" style="display:block;width:48px;height:48px;border:0;" /></td>' +
-      '<td valign="middle" style="padding-left:12px;"><span style="display:block;font:800 18px/1.2 ' + F + ';color:' + C.tinta + ';">' + r[1] + '</span>' +
-      '<span style="display:block;font:400 15px/1.35 ' + F + ';color:' + C.texto + ';">' + r[2] + '</span></td></tr>') + '</a></td>';
+  return '<td width="25%" align="center" valign="top" style="width:25%;"><a href="' + esc(r[2]) + '" target="_blank" style="display:block;padding:4px 0;text-decoration:none;">' +
+    '<img src="' + IMG + 'red-' + r[0] + '.png" width="56" height="56" alt="" style="display:block;margin:0 auto;width:56px;height:56px;border:0;" />' +
+    '<span style="display:block;padding-top:8px;font:700 15px/1.2 ' + F + ';color:' + C.tinta + ';">' + r[1] + '</span></a></td>';
 }
 
+// Una sola columna fluida: se ve igual en cualquier celular aunque la app de correo ignore el <style>.
 function htmlInvitacion(d) {
   const nombre = String((d && d.nombre) || '').trim().split(/\s+/)[0];
   const saludo = nombre ? 'Hola, ' + esc(nombre) + ':' : 'Hola:';
@@ -60,35 +65,33 @@ function htmlInvitacion(d) {
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>' + ASUNTO + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">' +
-    '<style>:root{color-scheme:light}@media(max-width:540px){.col{display:block!important;width:100%!important;box-sizing:border-box}.pad{padding-left:22px!important;padding-right:22px!important}.tit{font-size:28px!important}.tel img{width:100%!important;height:auto!important}.lado{padding:28px 22px 14px!important}.fuera{padding:0!important}}</style></head>' +
+    '<style>:root{color-scheme:light}@media(max-width:620px){.fuera{padding:0!important}}@media(min-width:621px){.pad{padding-left:44px!important;padding-right:44px!important}.tit{font-size:36px!important}}</style></head>' +
     '<body style="margin:0;padding:0;background-color:' + C.gris + ';">' +
     '<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;color:' + C.gris + ';">Mándanos un audio de un minuto y conversemos en el podcast de los que construyen Chile.' + '&#8199;&#847; '.repeat(40) + '</div>' +
     tabla_('<tr><td class="fuera" align="center" style="padding:24px 0;">' +
       '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#FFFFFF;">' +
       // Portada + botón
-      '<tr><td bgcolor="' + C.naranja + '" style="background-color:' + C.naranja + ';"><a href="' + PAGINA + '" target="_blank" style="color:' + C.tinta + ';font:900 40px/1.1 ' + T + ';text-decoration:none;"><img src="' + IMG + 'portada.jpg" width="600" alt="Tu historia merece un micrófono. Vida de Contratistas, el podcast" style="display:block;width:100%;height:auto;border:0;" /></a></td></tr>' +
-      '<tr><td class="pad" bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';padding:26px 36px 36px;">' +
+      '<tr><td bgcolor="' + C.naranja + '" style="background-color:' + C.naranja + ';"><a href="' + PAGINA + '" target="_blank" style="color:' + C.tinta + ';font:900 40px/1.1 ' + T + ';text-decoration:none;"><img src="' + IMG + 'portada-2.jpg" width="600" alt="Tu historia merece un micrófono. Vida de Contratistas, el podcast" style="display:block;width:100%;height:auto;border:0;" /></a></td></tr>' +
+      '<tr><td class="pad" bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';padding:24px 20px 36px;">' +
         boton_('Quiero participar', C.naranja, C.tinta) +
         '<div style="padding:14px 0 0;text-align:center;font:400 17px/1.4 ' + F + ';color:' + C.claro + ';">o entra a <a href="' + PAGINA + '" target="_blank" style="color:' + C.ambar + ';font-weight:800;text-decoration:underline;">podcast.ctrly.cl</a></div>' +
         '<div style="' + p + 'padding:30px 0 0;">' + saludo + '</div>' +
         '<div style="' + p + 'padding:12px 0 0;">Queremos invitarte a <b>Vida de Contratistas</b>, el podcast donde conversamos con contratistas, profesionales y proveedores sobre cómo es de verdad la vida en obra.</div>' +
         '<div style="' + p + 'padding:12px 0 0;">Cuéntanos quién eres en un audio de un minuto. Con eso partimos.</div>' +
       '</td></tr>' +
-      // Tres formas, con la pantalla real
-      '<tr><td bgcolor="' + C.ambar + '" style="background-color:' + C.ambar + ';">' + tabla_('<tr>' +
-        '<td class="col tel" width="43%" valign="bottom" style="width:43%;"><a href="' + PAGINA + '" target="_blank"><img src="' + IMG + 'tel.jpg" width="260" alt="La página en el celular: grabar un audio, que te llamen o escribirlo" style="display:block;width:100%;max-width:390px;height:auto;border:0;margin:0 auto;" /></a></td>' +
-        '<td class="col lado" valign="middle" style="padding:30px 30px 14px 14px;">' + titulo_('Parte desde tu celular', C.tinta) + '<div style="height:20px;line-height:20px;">&nbsp;</div>' +
-        tabla_(forma_('Graba un audio', 'Un minuto, con las preguntas en pantalla.') + forma_('Pide que te llamemos', 'Déjanos solo tu teléfono.') + forma_('Escríbelo', 'Un formulario de 10 minutos.')) + '</td></tr>') + '</td></tr>' +
+      // Tres formas
+      '<tr><td class="pad" bgcolor="' + C.ambar + '" style="background-color:' + C.ambar + ';padding:36px 20px 28px;">' + titulo_('Elige cómo partir', C.tinta) + '<div style="height:20px;line-height:20px;">&nbsp;</div>' +
+        tabla_(forma_('audio', 'Graba un audio', 'Un minuto, desde tu celular') + forma_('llamada', 'Pide que te llamemos', 'Déjanos solo tu teléfono') + forma_('formulario', 'Escríbelo', 'Un formulario de 10 minutos')) + '</td></tr>' +
       // El set
-      '<tr><td bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';"><img src="' + IMG + 'set.jpg" width="600" alt="Grabación de un capítulo en el set de Vida de Contratistas" style="display:block;width:100%;height:auto;border:0;" /></td></tr>' +
-      '<tr><td class="pad" style="padding:34px 36px 34px;">' + titulo_('Tú conversas.<br>Nosotros hacemos el resto.', C.tinta) +
+      '<tr><td bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';"><img src="' + IMG + 'set-2.jpg" width="600" alt="Grabación de un capítulo en el set de Vida de Contratistas" style="display:block;width:100%;height:auto;border:0;" /></td></tr>' +
+      '<tr><td class="pad" style="padding:34px 20px 38px;">' + titulo_('Tú conversas.<br>Nosotros hacemos el resto.', C.tinta) +
         '<div style="padding:14px 0 24px;font:400 18px/1.5 ' + F + ';color:' + C.texto + ';">Es cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo, con el nombre de tu empresa.</div>' +
-        boton_('Grabar mi audio', C.tinta, '#FFFFFF') + '</td></tr>' +
+        boton_('Grabar mi audio', C.tinta, '#FFFFFF', 'audio') + '</td></tr>' +
       // Redes
-      '<tr><td class="pad" bgcolor="' + C.gris + '" style="background-color:' + C.gris + ';padding:34px 36px 18px;">' + titulo_('Conócenos primero', C.tinta) + '<div style="height:22px;line-height:22px;">&nbsp;</div>' +
-        tabla_('<tr>' + red_(REDES[0]) + red_(REDES[1]) + '</tr><tr>' + red_(REDES[2]) + red_(REDES[3]) + '</tr>') + '</td></tr>' +
+      '<tr><td class="pad" bgcolor="' + C.gris + '" style="background-color:' + C.gris + ';padding:34px 14px 32px;">' + '<div style="text-align:center;">' + titulo_('Conócenos primero', C.tinta) + '</div>' + '<div style="height:22px;line-height:22px;">&nbsp;</div>' +
+        tabla_('<tr>' + REDES.map(red_).join('') + '</tr>') + '</td></tr>' +
       // Pie
-      '<tr><td class="pad" align="center" bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';padding:30px 36px 32px;font:400 15px/1.6 ' + F + ';color:' + C.claro + ';">' +
+      '<tr><td class="pad" align="center" bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';padding:32px 20px 34px;font:400 16px/1.6 ' + F + ';color:' + C.claro + ';">' +
         '<img src="' + IMG + 'logo.png" width="120" alt="Vida de Contratistas" style="display:block;margin:0 auto 16px;width:120px;height:auto;border:0;" />' +
         '¿Dudas? Responde este correo o escríbenos a <a href="mailto:' + CORREO + '" style="color:' + C.ambar + ';">' + CORREO + '</a><br>' +
         'Si no quieres más invitaciones, respóndenos «No, gracias» y no te escribimos de nuevo.</td></tr>' +
@@ -102,7 +105,7 @@ function textoInvitacion(d) {
     'QUIERO PARTICIPAR: ' + PAGINA + '\n\n' +
     'Puedes partir como te acomode:\n- Graba un audio de un minuto.\n- Pide que te llamemos.\n- Escríbelo en un formulario de 10 minutos.\n\n' +
     'Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo.\n\n' +
-    'Conócenos:\n' + REDES.map((r) => r[1] + ': ' + r[3]).join('\n') + '\n\n' +
+    'Conócenos:\n' + REDES.map((r) => r[1] + ': ' + r[2]).join('\n') + '\n\n' +
     '¿Dudas? Responde este correo.\nSi no quieres más invitaciones, respóndenos «No, gracias».';
 }
 

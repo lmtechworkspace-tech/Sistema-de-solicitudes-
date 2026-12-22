@@ -19,6 +19,7 @@
   var TOKEN = (new URLSearchParams(location.search).get('i') || '').trim();
   var LLAVE_BORRADOR = 'vdc-formulario-' + (TOKEN || 'abierta');
   var VISTA_EQUIPO = new URLSearchParams(location.search).get('ver') === 'equipo'; // «Ver como el invitado»: no cuenta como apertura
+  var MODO_PEDIDO = (/[?&]modo=(audio|llamada|formulario)(&|$)/.exec(location.search) || [])[1]; // desde el correo: abre directo esa opción
   var LADO_MAX = 2400;
   var PASOS = ['Sobre ti', 'Tu historia', 'Foto y redes', 'Coordinar', 'Revisar'];
   var DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -219,7 +220,9 @@
       e.puedeElegir = !(inv && (inv.datos || inv.solo_audio || inv.solo_llamada));
       ['nombre', 'cargo', 'telefono', 'correo'].forEach(function (k) { fa.elements[k].value = v(k); if (fl.elements[k]) fl.elements[k].value = v(k); });
       // Quien ya había empezado a escribir vuelve a su formulario; el resto parte por el audio.
-      verModo(e.puedeElegir && !(b && (b.temas || b.trayectoria)) ? 'audio' : 'formulario', true);
+      var pedido = e.puedeElegir && MODO_PEDIDO;
+      verModo(pedido || (e.puedeElegir && !(b && (b.temas || b.trayectoria)) ? 'audio' : 'formulario'), true);
+      if (pedido) setTimeout(function () { $('vp-elegir').scrollIntoView({ block: 'start' }); }, 350);
       if (VIVO) VIVO.listo(!!e.puedeElegir);
     }).catch(function () {
       mostrarEstado('<h2>No pudimos cargar el formulario</h2><p>Revisa tu conexión y vuelve a abrir el enlace.</p>');
