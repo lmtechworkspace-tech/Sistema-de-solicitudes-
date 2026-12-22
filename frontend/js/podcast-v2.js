@@ -468,6 +468,8 @@
       accion: { texto: 'Invitar a alguien', clase: 'js-pc-invitar' },
       cuerpo: '<p class="pc2-ayuda">El invitado responde desde su enlace: con un audio de presentación de 1 a 2 minutos, o con el formulario completo (datos, temas, foto para la portada, logo y redes). Aquí se revisa y se filtra.</p>' +
         '<nav class="pc2-tabs' + (buscaInv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroInv_, 'js-pc-filtro-inv') + '</nav>' + lista }) +
+      U.card({ titulo: 'Invitación por correo', icono: 'correo', accion: { texto: 'Enviar invitaciones', clase: 'js-pc-correo' },
+        cuerpo: '<p class="pc2-ayuda">Manda el correo de «Vida de Contratistas» desde <b>podcast@ctrly.cl</b>, con el botón a podcast.ctrly.cl. Cada persona recibe el suyo, con su nombre, y a quien ya lo recibió no se le repite.</p>' }) +
       U.card({ cuerpo: publica });
   }
   // La ficha que mandó el invitado: se usa en el panel de revisión y en el capítulo.
@@ -797,6 +799,46 @@
   }
   function wspTestimonio(t) { return 'https://wa.me/' + numeroWsp(t.telefono) + '?text=' + encodeURIComponent(mensajeTestimonio(t)); }
   // Correo con el mismo mensaje, firmado por el podcast (se abre en el correo de quien lo manda).
+  // Una persona por línea: «Nombre, correo», «Nombre <correo>» o solo el correo.
+  function leerListaCorreos(txt) {
+    var vistos = {}, malas = [], lista = [];
+    String(txt || '').split(/\r?\n/).forEach(function (l) {
+      l = l.trim(); if (!l) return;
+      var m = l.match(/[^\s@<>",;]+@[^\s@<>",;]+\.[A-Za-z]{2,}/);
+      if (!m) { malas.push(l); return; }
+      var c = m[0].toLowerCase(); if (vistos[c]) return; vistos[c] = 1;
+      lista.push({ correo: c, nombre: l.replace(m[0], '').replace(/[<>",;\t]+/g, ' ').trim() });
+    });
+    return { lista: lista, malas: malas };
+  }
+  function formCorreo() {
+    U.formulario({
+      titulo: 'Enviar invitaciones por correo', boton: 'Enviar invitaciones',
+      campos: '<p class="pc2-ayuda">Una persona por línea: nombre, correo. Se envían apenas aprietes el botón.</p>' +
+        U.campo('Invitados', '<textarea class="sx2-input" name="lista" rows="8" required placeholder="Juan Pérez, juan@empresa.cl"></textarea>', 'Hasta 60 por vez.') +
+        '<label class="pc2-ayuda"><input type="checkbox" name="reenviar" value="si"> Enviar también a quienes ya la recibieron</label>',
+      enviar: function (x) {
+        var L = leerListaCorreos(x.lista), res = [];
+        if (L.malas.length) return Promise.resolve({ ok: false, message: 'Revisa estas líneas, no tienen un correo válido: ' + L.malas.slice(0, 3).join(' · ') });
+        if (!L.lista.length) return Promise.resolve({ ok: false, message: 'Escribe al menos un correo.' });
+        if (L.lista.length > 60) return Promise.resolve({ ok: false, message: 'Son ' + L.lista.length + ' personas. Envía hasta 60 por vez.' });
+        var tanda = function (i) {
+          if (i >= L.lista.length) return Promise.resolve({ ok: true, data: { resultados: res } });
+          return api('podcastEnviarInvitaciones', { lista: L.lista.slice(i, i + 5), reenviar: !!x.reenviar }).then(function (r) {
+            if (!r || !r.ok) return { ok: false, message: ((r && r.message) || 'No se pudo enviar.') + (i ? ' Se alcanzaron a procesar ' + i + '; si reintentas, no se repiten.' : '') };
+            res = res.concat(r.data.resultados); return tanda(i + 5);
+          });
+        };
+        return tanda(0);
+      },
+      listo: function (r) {
+        var n = function (e) { return r.data.resultados.filter(function (z) { return z.estado === e; }).length; };
+        var mal = r.data.resultados.filter(function (z) { return z.estado === 'FALLIDO' || z.estado === 'INVALIDO'; });
+        aviso(plural(n('ENVIADO'), 'invitación enviada', 'invitaciones enviadas') + (n('YA_ENVIADO') ? ' · ' + n('YA_ENVIADO') + ' ya la tenían' : '') +
+          (mal.length ? ' · sin enviar: ' + mal.map(function (z) { return z.correo; }).join(', ') : ''), mal.length ? 'error' : 'exito');
+      }
+    });
+  }
   function correoDe(destino, asunto, cuerpo) {
     return 'mailto:' + encodeURIComponent(destino || '') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo + '\n\nUn abrazo,\nEquipo de Vida de Contratistas\nyoutube.com/@VidadeContratistas · @vidadecontratistas');
   }
@@ -1497,6 +1539,7 @@
       if (cq && cq.testimonio) guardarTes({ testimonio_id: cq.testimonio.testimonio_id, quitar_uso: b.getAttribute('data-u') }, 'Uso quitado.');
     }
     else if (cl.contains('js-pc-invitar')) formInvitar();
+    else if (cl.contains('js-pc-correo')) formCorreo();
     else if (cl.contains('js-pc-invitar-cap')) { var ci = porId(id); if (ci) enviarFormularioCapitulo(ci, b); }
     else if (cl.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
     else if (cl.contains('js-pc-copiar-msj')) copiarTexto(b.getAttribute('data-msj'), 'Mensaje copiado: pégalo donde quieras.');

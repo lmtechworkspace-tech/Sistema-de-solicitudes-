@@ -1,0 +1,45 @@
+'use strict';
+
+/** Invitación por correo del podcast: remitente propio, redes, sin repetir y solo para el equipo. Resend va simulado. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { abrirDb_, sembrarTabla_, leerFilas_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+const Resend = require('../logica/resend');
+const C = require('../logica/correoPodcast');
+
+const EQUIPO = { email: 'camila@homepymes.cl', rol: 'DEV', modulos: ['podcast'] };
+function crearDb() {
+  const db = abrirDb_();
+  Object.keys(COLUMNAS).forEach((h) => { try { sembrarTabla_(db, h, COLUMNAS[h], []); } catch (e) { /* */ } });
+  return db;
+}
+
+test('la plantilla lleva el botón, las redes y escapa el nombre', () => {
+  const h = C.htmlInvitacion({ nombre: '<b>Juan Pérez' });
+  assert.ok(h.includes('href="https://podcast.ctrly.cl"') && h.includes('Quiero participar'));
+  C.REDES.forEach((r) => assert.ok(h.includes(r[3]), r[1]));
+  assert.ok(!h.includes('Hola, <b>Juan'));
+  assert.ok(!/youtube\.com\/watch/.test(h), 'sin videos sueltos');
+  assert.ok(C.htmlInvitacion({}).includes('Hola:'));
+  assert.ok(h.length < 90000, 'Gmail corta sobre 102 KB');
+});
+
+test('envía desde podcast@ctrly.cl, no repite, valida y solo lo hace el equipo', async () => {
+  const db = crearDb(), salidas = [], real = Resend.enviarCorreoResend_;
+  Resend.enviarCorreoResend_ = async (p) => { if (p.to[0].startsWith('falla')) throw new Error('x'); salidas.push(p); return { id: '1' }; };
+  try {
+    assert.ok((await C.enviarInvitaciones(db, { lista: [{ correo: 'a@b.cl' }] }, { email: 'x@x.cl', rol: 'DEV', modulos: [] }))._forbidden);
+    assert.ok((await C.enviarInvitaciones(db, { lista: [] }, EQUIPO))._validationError);
+    assert.ok((await C.enviarInvitaciones(db, { lista: Array(6).fill({ correo: 'a@b.cl' }) }, EQUIPO))._validationError);
+    const r = await C.enviarInvitaciones(db, { lista: [{ nombre: 'Juan Pérez', correo: 'Juan@Obra.cl' }, { correo: 'juan@obra.cl' }, { correo: 'malo' }, { correo: 'falla@obra.cl' }] }, EQUIPO);
+    assert.deepEqual(r.resultados.map((x) => x.estado), ['ENVIADO', 'YA_ENVIADO', 'INVALIDO', 'FALLIDO']);
+    assert.equal(salidas[0].from, 'Vida de Contratistas <podcast@ctrly.cl>');
+    assert.equal(salidas[0].reply_to, 'podcast@ctrly.cl');
+    assert.ok(salidas[0].html.includes('Hola, Juan:'));
+    assert.equal((await C.enviarInvitaciones(db, { lista: [{ correo: 'juan@obra.cl' }] }, EQUIPO)).enviados, 0);
+    assert.equal((await C.enviarInvitaciones(db, { lista: [{ correo: 'juan@obra.cl' }], reenviar: true }, EQUIPO)).enviados, 1);
+    assert.equal((await C.enviarInvitaciones(db, { lista: [{ correo: 'falla@obra.cl' }] }, EQUIPO)).resultados[0].estado, 'FALLIDO', 'lo fallido se puede reintentar');
+    assert.equal(leerFilas_(db, 'LOG_NOTIFICACIONES').length, 4);
+  } finally { Resend.enviarCorreoResend_ = real; }
+});
