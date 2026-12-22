@@ -845,7 +845,7 @@
     var vis = enviosVisibles();
     if (!vis.length) {
       return (Object.keys(selEnv_).length || enviando_ ? barraEnvios() : '') + U.vacio(buscaEnv_.trim() ? { icono: 'lupa', titulo: 'Sin resultados', texto: 'Nadie coincide con «' + buscaEnv_.trim() + '».' }
-        : { icono: 'correo', titulo: 'Nadie en este grupo', texto: env_.envios.length ? 'Cambia el filtro para ver a las demás personas.' : 'Agrega a las personas que quieres invitar: pégalas desde Excel o sube el archivo.',
+        : { icono: 'correo', titulo: 'Nadie en este grupo', texto: env_.envios.length ? 'Cambia el filtro para ver a las demás personas.' : 'Pega los correos de quienes quieres invitar o sube un Excel. No hace falta saber sus nombres.',
           accion: env_.envios.length ? '' : U.boton({ texto: 'Agregar personas', icono: 'nueva', variante: 'primario', clase: 'js-env-agregar' }) });
     }
     return barraEnvios() + '<ul class="pc2-envs">' + vis.map(filaEnvio).join('') + '</ul>';
@@ -872,7 +872,7 @@
           '<div class="pc2-inv-busca"><input class="sx2-input js-env-busca" type="search" placeholder="Buscar por nombre, empresa o correo…" value="' + esc(buscaEnv_) + '" aria-label="Buscar en los envíos"></div>' +
           '<nav class="pc2-tabs pc2-env-filtros' + (buscaEnv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroEnv_, 'js-env-filtro') + '</nav><div id="pc2-env-lista">' + listaEnvios() + '</div>' });
   }
-  // Una persona por línea o una planilla pegada: el correo se reconoce solo; con encabezados se usan sus columnas.
+  // Basta con los correos: uno por línea o todos seguidos. También una planilla pegada: el correo se reconoce solo; con encabezados se usan sus columnas.
   function leerListaCorreos(txt) {
     var vistos = {}, malas = 0, repetidas = 0, lista = [], col = null;
     var RE = /[^\s@<>",;]+@[^\s@<>",;]+\.[A-Za-z]{2,}/;
@@ -887,13 +887,25 @@
         } else malas++;
         return;
       }
-      var c = m[0].toLowerCase();
-      if (vistos[c]) { repetidas++; return; }
-      vistos[c] = 1;
-      var resto = cs.map(function (x) { return x.replace(m[0], '').replace(/[<>"]/g, '').trim(); });
+      var suma = function (correo, nombre, empresa) {
+        var c = correo.toLowerCase();
+        if (vistos[c]) { repetidas++; return; }
+        vistos[c] = 1;
+        lista.push({ correo: c, nombre: nombre || '', empresa: empresa || '' });
+      };
+      var todos = l.match(new RegExp(RE.source, 'g'));
+      // Varios correos seguidos, como se copian del campo «Para»: a@x.cl, Ana <b@x.cl>; c@x.cl
+      if (todos.length > 1 && l.indexOf('\t') === -1) {
+        l.split(/[,;]/).forEach(function (t) {
+          var cs2 = t.match(new RegExp(RE.source, 'g')) || [];
+          cs2.forEach(function (c) { suma(c, cs2.length === 1 ? t.replace(c, '').replace(/[<>"]/g, '').trim() : ''); });
+        });
+        return;
+      }
+      var resto = cs.map(function (x) { return todos.reduce(function (y, c) { return y.replace(c, ''); }, x).replace(/[<>"]/g, '').trim(); });
       var libres = resto.filter(function (x) { return /[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}/.test(x) && !RE.test(x); });
       var con = col && (col.nombre !== -1 || col.empresa !== -1);
-      lista.push({ correo: c, nombre: (con ? resto[col.nombre] : libres[0]) || '', empresa: (con ? resto[col.empresa] : libres[1]) || '' });
+      todos.forEach(function (c) { suma(c, con ? resto[col.nombre] : libres[0], con ? resto[col.empresa] : libres[1]); });
     });
     return { lista: lista, malas: malas, repetidas: repetidas };
   }
@@ -916,7 +928,7 @@
     U.formulario({
       titulo: 'Agregar personas', boton: 'Agregar a la lista', ancho: true,
       campos: '<p class="pc2-ayuda">Agregarlas no les envía nada: después eliges a quiénes y confirmas el envío.</p>' +
-        U.campo('Personas', '<textarea class="sx2-input" name="lista" rows="8" placeholder="Juan Pérez, Constructora Sur, juan@empresa.cl"></textarea>', 'Una por línea: nombre, empresa y correo. También puedes copiar y pegar las columnas desde Excel.') +
+        U.campo('Correos', '<textarea class="sx2-input" name="lista" rows="8" placeholder="contacto@empresa.cl&#10;ventas@constructora.cl&#10;juan@obra.cl"></textarea>', 'Basta con el correo: uno por línea o todos seguidos, separados por coma. Si sabes el nombre o la empresa, agrégalos en la misma línea y el saludo saldrá con su nombre.') +
         '<p class="pc2-env-archivo"><label class="sx2-boton sx2-boton--secundario sx2-boton--sm">' + U.ico('subir', 14) + '<span>Subir Excel o CSV</span><input type="file" class="js-env-archivo" accept=".xlsx,.csv,.txt,.tsv"></label></p>' +
         '<div class="js-env-previa" aria-live="polite"></div>',
       alMontar: function (form) {
@@ -924,10 +936,11 @@
         var ver = function () {
           var L = leerListaCorreos(ta.value), hay = L.lista.length;
           if (!ta.value.trim()) { previa.innerHTML = ''; return; }
-          var notas = [L.repetidas ? plural(L.repetidas, 'repetida', 'repetidas') : '', L.malas ? plural(L.malas, 'línea sin correo válido, se omite', 'líneas sin correo válido, se omiten') : ''].filter(Boolean).join(', ');
-          previa.innerHTML = '<p class="pc2-ayuda"><b>' + plural(hay, 'persona reconocida', 'personas reconocidas') + '</b>' + (notas ? ' (' + notas + ')' : '') + '</p>' +
-            (hay ? '<div class="pc2-env-previa"><table><thead><tr><th>Nombre</th><th>Empresa</th><th>Correo</th></tr></thead><tbody>' + L.lista.slice(0, 6).map(function (x) {
-              return '<tr><td>' + esc(x.nombre || '—') + '</td><td>' + esc(x.empresa || '—') + '</td><td>' + esc(x.correo) + '</td></tr>';
+          var conNombre = L.lista.some(function (x) { return x.nombre; }), conEmpresa = L.lista.some(function (x) { return x.empresa; });
+          var notas = [L.repetidas ? plural(L.repetidas, 'repetido', 'repetidos') : '', L.malas ? plural(L.malas, 'línea sin correo válido, se omite', 'líneas sin correo válido, se omiten') : ''].filter(Boolean).join(', ');
+          previa.innerHTML = '<p class="pc2-ayuda"><b>' + plural(hay, 'correo reconocido', 'correos reconocidos') + '</b>' + (notas ? ' (' + notas + ')' : '') + '</p>' +
+            (hay ? '<div class="pc2-env-previa"><table><thead><tr><th>Correo</th>' + (conNombre ? '<th>Nombre</th>' : '') + (conEmpresa ? '<th>Empresa</th>' : '') + '</tr></thead><tbody>' + L.lista.slice(0, 6).map(function (x) {
+              return '<tr><td>' + esc(x.correo) + '</td>' + (conNombre ? '<td>' + esc(x.nombre || '—') + '</td>' : '') + (conEmpresa ? '<td>' + esc(x.empresa || '—') + '</td>' : '') + '</tr>';
             }).join('') + '</tbody></table></div>' + (hay > 6 ? '<p class="pc2-ayuda">Y ' + (hay - 6) + ' más.</p>' : '') : '');
         };
         ta.addEventListener('input', ver);
