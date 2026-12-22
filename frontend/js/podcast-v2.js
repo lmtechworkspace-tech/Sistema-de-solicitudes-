@@ -347,11 +347,12 @@
 
   // --- Invitados: formulario del invitado, revisión y filtro ------------------------------
   function enlaceFormulario(token) {
-    var base = location.origin + location.pathname.replace(/[^/]*$/, '') + 'podcast.html';
+    // En producción se comparte el dominio corto (Cloudflare lo redirige a podcast.html y conserva ?i=).
+    var base = location.hostname === 'sigso.ctrly.cl' ? 'https://podcast.ctrly.cl/' : location.origin + location.pathname.replace(/[^/]*$/, '') + 'podcast.html';
     return token ? base + '?i=' + encodeURIComponent(token) : base;
   }
   // «Ver como el invitado» no suma a las aperturas del enlace.
-  function comoEquipo(url) { return /podcast\.html/.test(url) ? url + (url.indexOf('?') === -1 ? '?' : '&') + 'ver=equipo' : url; }
+  function comoEquipo(url) { return /podcast\.(html|ctrly\.cl)/.test(url) ? url + (url.indexOf('?') === -1 ? '?' : '&') + 'ver=equipo' : url; }
   var MENSAJE_ABIERTO = '¿Trabajas en la construcción y tienes una historia que contar? Participa en Vida de Contratistas, el podcast de los que construyen Chile. Envíanos un audio de 1 a 2 minutos o completa el formulario: ';
   function usoEnlace(p) {
     if (p.enviado_en) return '';
