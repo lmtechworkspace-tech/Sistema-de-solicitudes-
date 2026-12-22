@@ -23,6 +23,7 @@
     { id: 'informe', nombre: 'Informe semanal', icono: 'grafico', descripcion: 'Para Dirección: se copia o se imprime' },
     { id: 'bitacora', nombre: 'Bitácora', icono: 'documento', descripcion: 'Lo aprendido, paso a paso' },
     { id: 'migracion', nombre: 'Migración GDE', icono: 'empresa', descripcion: 'Los clientes al GDE nuevo' },
+    { id: 'trabajadores', nombre: 'Control de trabajadores', icono: 'gafete', descripcion: 'Migración GDE: cada persona de la planilla contra su ficha' },
     { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes', descripcion: 'Acceso y plataformas' }
   ];
   var NIVEL = { FORMACION: ['En formación', 'alerta'], HABILITADA: ['Habilitada', 'ok'], FORMADORA: ['Formadora', 'primario'] };
@@ -80,7 +81,13 @@
   };
   function menu() {
     if (!datos_) return MENU.depto;
-    return jefaDepto() ? MENU.depto : rol() === 'JEFATURA' ? MENU.plat : practicante() ? MENU.prac : MENU.dir;
+    // Control de trabajadores (21-12): quien solo está en él no ve el resto del departamento.
+    var ct = ['trabajadores', 'Control de trabajadores'], tr = datos_.trabajadores || {};
+    if (datos_.solo_trabajadores) return [ct];
+    var m = jefaDepto() ? MENU.depto : rol() === 'JEFATURA' ? MENU.plat : practicante() ? MENU.prac : MENU.dir;
+    if (!tr.entra && (practicante() || rol() === 'JEFATURA')) return m;
+    var i = m.map(function (x) { return x[0]; }).indexOf('migracion');
+    return i === -1 ? m.concat([ct]) : m.slice(0, i + 1).concat([ct], m.slice(i + 1));
   }
   function nombreVista(id) { var m = menu().filter(function (x) { return x[0] === id; })[0]; return m ? m[1] : ''; }
   function visible(id) { return menu().some(function (x) { return x[0] === id; }); }
@@ -127,6 +134,7 @@
       }
       datos_ = r.data;
       registrarArbol();
+      if (datos_.solo_trabajadores) vista_ = 'trabajadores';
       if (vista_ !== 'plataforma' && vista_ !== 'persona' && !visible(vista_)) vista_ = 'inicio';
       if (vista_ === 'persona' && !visible('equipo')) vista_ = 'inicio';
       pintar();
@@ -139,6 +147,7 @@
     vista_ = ficha || VISTAS.some(function (x) { return x.id === v; }) ? v : 'inicio';
     if (datos_ && !ficha && !visible(vista_)) vista_ = 'inicio';
     if (datos_ && vista_ === 'persona' && !visible('equipo')) vista_ = 'inicio';
+    if (datos_ && datos_.solo_trabajadores) vista_ = 'trabajadores';
     if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'plataforma' ? 'plataformas' : vista_ === 'persona' ? 'equipo' : vista_);
     window.scrollTo(0, 0);
     if (datos_) pintar(); else cargar();
@@ -147,6 +156,12 @@
     var c = contenedor();
     if (!c || !datos_) return;
     var html;
+    if (vista_ === 'trabajadores') {
+      var mt = c.querySelector('.mt');
+      if (!mt) { c.innerHTML = '<div class="sx2-pagina"><div class="mt"></div></div>'; mt = c.querySelector('.mt'); }
+      window.SigsoMigTrab.montar(mt, datos_.trabajadores || {});
+      return;
+    }
     if (vista_ === 'plataformas') html = vPlataformas();
     else if (vista_ === 'plataforma') html = vFicha();
     else if (vista_ === 'equipo') html = vEquipo();

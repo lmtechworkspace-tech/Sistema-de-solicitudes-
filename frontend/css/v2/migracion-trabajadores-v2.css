@@ -1,0 +1,92 @@
+/* Control de trabajadores de la Migración GDE (21-12-2026, migracion-trabajadores-v2.js). */
+.mt { display: flex; flex-direction: column; gap: var(--sx-e-4); }
+.mt-nav { max-width: 100%; overflow-x: auto; }
+.mt-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sx-e-4); align-items: start; }
+.mt-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sx-e-3); }
+.mt-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mt-barra > .sx2-input { flex: 1 1 260px; max-width: 380px; }
+.mt-barra > .sx2-chips { flex: 1 1 auto; }
+.mt-crece { flex: 1; min-width: 220px; }
+.mt-lista { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; }
+.mt-lista li + li { border-top: 1px solid var(--sx-borde-suave); }
+.mt-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 16px; border: 0; background: none; color: var(--sx-texto); font: inherit; text-align: left; cursor: pointer; }
+.mt-item:hover { background: var(--sx-superficie-hover); }
+.mt-item:focus-visible, .mt-clic:focus-visible { outline: none; box-shadow: inset var(--sx-anillo-foco); }
+.mt-item__b { flex: 0 0 auto; min-width: 128px; }
+.mt-item__t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .875rem; }
+.mt-item__t .sx2-tenue { font-size: .8125rem; }
+.mt-nada { margin: 0; padding: 14px 16px; }
+.mt-tabla td { vertical-align: top; }
+.mt-clic { cursor: pointer; }
+.mt-clic:hover { background: var(--sx-superficie-hover); }
+.mt-nowrap { white-space: nowrap; }
+.mt-persona { min-width: 170px; }
+.mt-largo { min-width: 180px; max-width: 380px; line-height: 1.45; }
+.mt-avance { min-width: 130px; }
+.mt-avance > span:last-child { display: block; margin-top: 4px; font-size: .75rem; color: var(--sx-texto-2); }
+.mt-falta { display: block; margin-top: 5px; max-width: 190px; font-size: .75rem; color: var(--sx-alerta); }
+.mt-avisos { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+td .mt-avisos { margin-top: 6px; }
+.mt-estado { padding: 16px 18px; border: 1px solid var(--sx-borde); border-radius: var(--sx-radio); background: var(--sx-superficie); }
+.mt-estado > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.mt-estado p { margin: 10px 0 0; }
+.mt-estado ul { margin: 4px 0 0; padding-left: 20px; line-height: 1.6; }
+.mt-nota { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--sx-superficie-2); font-size: .875rem; line-height: 1.5; }
+.mt-estado .mt-nota { margin-top: 12px; }
+.mt-nota p { margin: 6px 0 0; }
+.mt-nota ul { margin: 6px 0 0; padding-left: 18px; }
+.mt-nota--critico { background: var(--sx-critico-suave); }
+.mt-nota--alerta { background: var(--sx-alerta-suave); }
+.mt-nota--ok { background: var(--sx-ok-suave); }
+.mt-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: .8125rem; }
+.mt-cons { display: flex; flex-direction: column; gap: 10px; }
+.mt-cons p { margin: 0; }
+.mt-texto { white-space: pre-wrap; line-height: 1.55; }
+.mt-reglas { margin: 0; padding-left: 20px; line-height: 1.8; }
+.mt-guia { margin: 0; }
+.mt-guia > div { padding: 12px 0; border-bottom: 1px solid var(--sx-borde-suave); }
+.mt-guia > div:last-child { border-bottom: 0; }
+.mt-guia dt { font-weight: 600; }
+.mt-guia dd { margin: 4px 0 0; line-height: 1.5; color: var(--sx-texto-2); }
+/* Ficha */
+.mt-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mt-form h3 { margin: 10px 0 0; font: 600 .9375rem var(--fuente); }
+.mt-pista { padding: 10px 14px; border-radius: 10px; background: var(--sx-info-suave); font-size: .875rem; line-height: 1.5; }
+.mt-pista ul { margin: 4px 0 0; padding-left: 18px; }
+.mt-pista[hidden], .mt-form [hidden] { display: none; }
+.mt-chk { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin: 0; padding: 10px 0; border: 0; border-bottom: 1px solid var(--sx-borde-suave); }
+.mt-chk legend { float: left; flex: 1; min-width: 0; padding: 0; font-size: .875rem; }
+.mt-chk legend .sx2-tenue { display: block; margin-top: 2px; font-size: .8125rem; line-height: 1.4; }
+.mt-chk legend strong { color: var(--sx-texto); font-weight: 600; }
+.mt-ops { display: flex; flex: none; border: 1px solid var(--sx-borde); border-radius: 9px; overflow: hidden; }
+.mt-op { position: relative; cursor: pointer; }
+.mt-op + .mt-op { border-left: 1px solid var(--sx-borde); }
+.mt-op input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.mt-op span { display: block; padding: 7px 9px; font-size: .75rem; white-space: nowrap; color: var(--sx-texto-2); }
+.mt-op input:focus-visible + span { box-shadow: inset var(--sx-anillo-foco); }
+.mt-op input:checked + span { background: var(--sx-neutro-suave); color: var(--sx-texto); font-weight: 600; }
+.mt-op--OK input:checked + span { background: var(--sx-ok-suave); color: var(--sx-ok); }
+.mt-op--DIFIERE input:checked + span { background: var(--sx-critico-suave); color: var(--sx-critico); }
+.mt-op--FALTA input:checked + span { background: var(--sx-alerta-suave); color: var(--sx-alerta); }
+.mt-gestiones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mt-gestiones .dp-jef .sx2-tenue { font-size: .75rem; }
+.mt-sup { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--sx-primario); border-radius: 10px; background: var(--sx-primario-suave); }
+.mt-sup textarea.sx2-input { height: auto; min-height: 58px; padding-top: 8px; }
+.mt-det summary { cursor: pointer; font-weight: 600; font-size: .875rem; }
+.mt-elegir { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--sx-borde); border-radius: 10px; }
+.mt-elegir label { padding: 8px 12px; font-size: .875rem; cursor: pointer; }
+.mt-elegir label + label { border-top: 1px solid var(--sx-borde-suave); }
+.mt-pegar { font-family: ui-monospace, Consolas, monospace; font-size: .75rem; white-space: pre; overflow-x: auto; }
+@media (max-width: 900px) { .mt-dos { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .mt-tres, .mt-gestiones { grid-template-columns: minmax(0, 1fr); }
+  .mt-chk { flex-direction: column; align-items: stretch; }
+  .mt-chk legend { float: none; }
+  .mt-ops { align-self: stretch; margin-top: 8px; } .mt-op { flex: 1; text-align: center; }
+  .mt-item__b { min-width: 0; }
+  .mt-barra > .sx2-input { max-width: none; }
+}
+/* Vista previa: el paso siguiente no es un error, y RUT y fechas no se parten. */
+.js-mt-previa:not(:empty) ~ .js-sx2-form-error { color: var(--sx-texto); font-weight: 600; }
+.js-mt-previa td:first-child, .js-mt-previa td:nth-child(n+3) { white-space: nowrap; }
+.mt-persona .dp-nota { white-space: nowrap; }

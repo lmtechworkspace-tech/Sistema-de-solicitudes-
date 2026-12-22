@@ -77,6 +77,7 @@ function prohibido_(m) { return { _forbidden: true, message: m || 'Este módulo 
 function enlace_(v) { const s = texto_(v, 500); return !s || /^https?:\/\//i.test(s) ? s : ''; }
 function P_() { return require('./plataformas'); }
 function C_() { return require('./plataformasCursos'); }
+function MT_() { return require('./migracionTrabajadores'); }
 
 // --- Quién es ---------------------------------------------------------------------------------
 function equipo_(db) {
@@ -296,6 +297,9 @@ function semanaDe_(hoy) {
 // --- Lectura: todo el módulo en una llamada ------------------------------------------------------
 function getDepto(db, data, contexto) {
   const a = acceso_(db, contexto);
+  const mt = MT_().ve_(db, contexto) || (contexto && contexto.super_admin === true);
+  // Quien solo está en el control de trabajadores entra directo a él: nada más del departamento viaja.
+  if (!a.ve && mt) return { solo_trabajadores: true, trabajadores: { entra: true }, yo: { email: correo_(contexto.email), nombre: contexto.nombre || contexto.email, rol: '', puede: {} } };
   if (!a.ve) return prohibido_('Este módulo es del Departamento de Plataformas. Los videos están en la Biblioteca.');
   sembrar_(db);
   try { C_().sembrar_(db); } catch (err) { /* sin cursos base: la ruta parte vacía */ }
@@ -373,6 +377,7 @@ function getDepto(db, data, contexto) {
   const hoyData = hoyDe_(a, plats, tareas, team, bitacora, actividad, hoy);
   return {
     hoy: hoyData,
+    trabajadores: { entra: !!mt, avance: MT_().resumenPublico_(db) },
     yo: { email: a.email, nombre: a.nombre, rol: a.rol, puede: a.puede },
     pasos: PASOS.map(([n, titulo, sub]) => ({ n, titulo, sub })), roles: ROLES.map(([id, nombre]) => ({ id, nombre })), partes: PARTES.map(([id, nombre]) => ({ id, nombre })),
     plataformas: plats, tareas, equipo: team, bitacora, migracion: mig, nombres,
@@ -847,6 +852,7 @@ function guardarMigracion(db, data, contexto) {
   const partes = json_(actual && actual.partes, {});
   if (data.parte !== undefined) {
     if (!PARTES.some(([k]) => k === data.parte)) return invalido_('Esa parte no existe.');
+    if (data.parte === 'trabajadores' && MT_().controlada_(db, c.cliente_id)) return invalido_('«Trabajadores» se marca solo al cerrar la empresa en el control de trabajadores.');
     partes[data.parte] = esVerdadero_(data.lista);
   }
   const cambios = { partes: JSON.stringify(partes), actualizado_en: ahora_(), actualizado_por: a.email };
@@ -858,7 +864,7 @@ function guardarMigracion(db, data, contexto) {
 }
 
 /** Para el menú: ¿esta cuenta ve el módulo? */
-function veDepto_(db, contexto) { try { return acceso_(db, contexto).ve; } catch (err) { return false; } }
+function veDepto_(db, contexto) { try { return acceso_(db, contexto).ve || MT_().ve_(db, contexto); } catch (err) { return false; } }
 
 module.exports = {
   getDepto, guardarPlataforma, cambiarPaso, guardarEntrega, guardarModuloRuta, marcarModulo, habilitar,
