@@ -29,6 +29,7 @@
   var VISTAS = [
     { id: 'capitulos', texto: 'Capítulos', icono: 'megafono' },
     { id: 'invitados', texto: 'Invitados', icono: 'persona' },
+    { id: 'envios', texto: 'Envíos', icono: 'correo' },
     { id: 'testimonios', texto: 'Testimonios', icono: 'corazon' },
     { id: 'comercial', texto: 'Comercial', icono: 'maletin' },
     { id: 'mio', texto: 'Lo mío', icono: 'check' },
@@ -104,7 +105,7 @@
     if (!c || !datos_) return;
     if (abierto_ && porId(abierto_)) { pintarCapitulo(); return; }
     abierto_ = '';
-    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'testimonios' ? vistaTestimonios() : vista_ === 'comercial' ? vistaComercial() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
+    var cuerpo = vista_ === 'mio' ? vistaMio() : vista_ === 'invitados' ? vistaInvitados() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'testimonios' ? vistaTestimonios() : vista_ === 'comercial' ? vistaComercial() : vista_ === 'equipo' ? vistaEquipo() : vista_ === 'procedimiento' ? vistaProcedimiento() : vistaCapitulos();
     c.innerHTML = '<div class="sx2-pagina pc2">' + cabecera(accionesPortada()) + pestanas() + cuerpo + '</div>';
     U.animar(c);
   }
@@ -468,8 +469,8 @@
       accion: { texto: 'Invitar a alguien', clase: 'js-pc-invitar' },
       cuerpo: '<p class="pc2-ayuda">El invitado responde desde su enlace: con un audio de presentación de 1 a 2 minutos, o con el formulario completo (datos, temas, foto para la portada, logo y redes). Aquí se revisa y se filtra.</p>' +
         '<nav class="pc2-tabs' + (buscaInv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroInv_, 'js-pc-filtro-inv') + '</nav>' + lista }) +
-      U.card({ titulo: 'Invitación por correo', icono: 'correo', accion: { texto: 'Enviar invitaciones', clase: 'js-pc-correo' },
-        cuerpo: '<p class="pc2-ayuda">Manda el correo de «Vida de Contratistas» desde <b>podcast@ctrly.cl</b>, con el botón a podcast.ctrly.cl. Cada persona recibe el suyo, con su nombre, y a quien ya lo recibió no se le repite.</p>' }) +
+      U.card({ titulo: 'Invitación por correo', icono: 'correo', accion: { texto: 'Ir a Envíos', clase: 'js-pc-correo' },
+        cuerpo: '<p class="pc2-ayuda">Manda el correo de «Vida de Contratistas» desde <b>podcast@ctrly.cl</b>, con el botón a podcast.ctrly.cl. Desde «Envíos» se manda a muchas personas a la vez y se ve quién abrió su enlace y quién respondió.</p>' }) +
       U.card({ cuerpo: publica });
   }
   // La ficha que mandó el invitado: se usa en el panel de revisión y en el capítulo.
@@ -778,6 +779,284 @@
         (soloContacto(p) && p.estado !== 'EN_ESPERA' ? cajaEnlace(p) : '') });
   }
 
+  // --- Envíos: a quién se le escribe, en masa, y quién abrió, empezó o respondió (22-12) -----
+  var env_ = null, cargandoEnv_ = false, filtroEnv_ = 'TODOS', buscaEnv_ = '', selEnv_ = {}, enviando_ = null;
+  var ESTADO_ENV = { POR_ENVIAR: ['Por enviar', 'primario'], ENVIADO: ['Sin abrir', 'neutro'], ABRIO: ['Abrió el enlace', 'alerta'], EMPEZO: ['Empezó a responder', 'alerta'],
+    RESPONDIO: ['Respondió', 'ok'], FALLO: ['No se pudo enviar', 'critico'], NO_CONTACTAR: ['No contactar', 'neutro'], ANULADA: ['Anulada', 'neutro'] };
+  var FILTROS_ENV = [['TODOS', 'Todos'], ['POR_ENVIAR', 'Por enviar'], ['ENVIADO', 'Sin abrir'], ['ABRIERON', 'Abrieron, sin responder'], ['RESPONDIO', 'Respondieron'], ['FALLO', 'No se pudo enviar'], ['NO_CONTACTAR', 'No contactar']];
+  var FORMA_RESP = { audio: 'con un audio', llamada: 'pidiendo que lo llamen', completo: 'con el formulario' };
+  function enFiltroEnv(e, f) { return f === 'TODOS' || (f === 'ABRIERON' ? e.estado === 'ABRIO' || e.estado === 'EMPEZO' : e.estado === f); }
+  function escribible(e) { return ['RESPONDIO', 'NO_CONTACTAR', 'ANULADA'].indexOf(e.estado) === -1; }
+  function envio(correo) { return ((env_ && env_.envios) || []).filter(function (e) { return e.correo === correo; })[0]; }
+  function momento(iso) {
+    if (!iso) return '';
+    var d = new Date(iso), dia = diaLocal(iso), hoy = diaLocal(new Date().toISOString());
+    return (dia === hoy ? 'hoy' : 'el ' + fechaCorta(dia)) + ' a las ' + d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Santiago' });
+  }
+  function cargarEnvios() {
+    if (cargandoEnv_) return;
+    cargandoEnv_ = true;
+    return api('podcastEnvios', {}).then(function (r) {
+      cargandoEnv_ = false;
+      if (!r || !r.ok) { aviso((r && r.message) || 'No se pudieron cargar los envíos.', 'error'); return; }
+      env_ = r.data;
+      Object.keys(selEnv_).forEach(function (c) { var e = envio(c); if (!e || !escribible(e)) delete selEnv_[c]; });
+      if (vista_ === 'envios' && !abierto_) conservarScroll(pintar);
+    });
+  }
+  function enviosVisibles() {
+    var q = normaliza(buscaEnv_).trim();
+    return ((env_ && env_.envios) || []).filter(function (e) {
+      return q ? normaliza([e.nombre, e.empresa, e.correo].join(' ')).indexOf(q) !== -1 : enFiltroEnv(e, filtroEnv_);
+    });
+  }
+  function detalleEnvio(e) {
+    if (e.estado === 'NO_CONTACTAR') return 'No se le escribe más';
+    if (e.respondio_en) return 'Respondió ' + (FORMA_RESP[e.modo] || '') + ' ' + momento(e.respondio_en);
+    if (e.visitas) return e.visitas > 1 ? 'Abrió ' + e.visitas + ' veces, la última ' + momento(e.ultima_visita_en) : 'Abrió 1 vez, ' + momento(e.ultima_visita_en);
+    if (!e.envios) return e.fallo ? 'Revisa el correo o vuelve a intentar' : 'Aún no se le escribe';
+    return 'Enviado ' + momento(e.ultimo_envio_en) + (e.envios > 1 ? ', ' + e.envios + ' correos' : '') + (e.sin_seguimiento ? ' (sin seguimiento)' : '');
+  }
+  function insigniaEnvio(e) {
+    return e.sin_seguimiento && e.estado === 'ENVIADO' ? U.badge('Enviado', 'neutro', true) : U.badge(ESTADO_ENV[e.estado][0], ESTADO_ENV[e.estado][1], true);
+  }
+  function filaEnvio(e) {
+    return '<li class="pc2-env' + (selEnv_[e.correo] ? ' pc2-env--sel' : '') + '">' +
+      '<label class="pc2-env__check"><input type="checkbox" class="js-env-sel" value="' + esc(e.correo) + '"' + (selEnv_[e.correo] ? ' checked' : '') + (escribible(e) && !enviando_ ? '' : ' disabled') + ' aria-label="Elegir a ' + esc(e.nombre || e.correo) + '"></label>' +
+      '<button type="button" class="pc2-env__fila js-env-abrir" data-id="' + esc(e.correo) + '">' +
+      '<span class="pc2-env__quien"><strong>' + esc(e.nombre || e.correo) + '</strong><span class="sx2-tenue">' + esc([e.empresa, e.nombre ? e.correo : ''].filter(Boolean).join(' · ')) + '</span></span>' +
+      '<span class="pc2-env__estado">' + insigniaEnvio(e) + '</span><span class="pc2-env__detalle sx2-tenue">' + esc(detalleEnvio(e)) + '</span></button></li>';
+  }
+  function barraEnvios() {
+    if (enviando_) {
+      var pct = Math.round(100 * enviando_.hechos / enviando_.total);
+      return '<div class="pc2-env-barra" role="status"><span class="pc2-env-barra__txt"><b>Enviando ' + enviando_.hechos + ' de ' + enviando_.total + '</b> Deja esta página abierta hasta que termine.</span>' +
+        '<span class="pc2-env-barra__avance"><i style="width:' + pct + '%"></i></span></div>';
+    }
+    var elegibles = enviosVisibles().filter(escribible);
+    var sel = Object.keys(selEnv_).map(envio).filter(Boolean), n = sel.length;
+    var todos = elegibles.length > 0 && elegibles.every(function (e) { return selEnv_[e.correo]; });
+    var ningunoEscrito = sel.every(function (e) { return !e.envios; }), yaEscritos = n && sel.every(function (e) { return e.envios > 0; });
+    return '<div class="pc2-env-barra"><label class="pc2-env-barra__todos"><input type="checkbox" class="js-env-todos"' + (todos ? ' checked' : '') + (elegibles.length ? '' : ' disabled') + '> ' +
+      (n ? '<b>' + plural(n, 'persona elegida', 'personas elegidas') + '</b>' : 'Elegir ' + (elegibles.length === 1 ? 'a 1 persona' : 'a las ' + elegibles.length)) + '</label>' +
+      U.boton({ texto: !n ? 'Enviar invitación' : (yaEscritos ? 'Enviar recordatorio a ' : ningunoEscrito ? 'Enviar invitación a ' : 'Enviar a ') + n, icono: 'correo', variante: 'primario', clase: 'js-env-enviar', deshabilitado: !n }) + '</div>';
+  }
+  function listaEnvios() {
+    var vis = enviosVisibles();
+    if (!vis.length) {
+      return (Object.keys(selEnv_).length || enviando_ ? barraEnvios() : '') + U.vacio(buscaEnv_.trim() ? { icono: 'lupa', titulo: 'Sin resultados', texto: 'Nadie coincide con «' + buscaEnv_.trim() + '».' }
+        : { icono: 'correo', titulo: 'Nadie en este grupo', texto: env_.envios.length ? 'Cambia el filtro para ver a las demás personas.' : 'Agrega a las personas que quieres invitar: pégalas desde Excel o sube el archivo.',
+          accion: env_.envios.length ? '' : U.boton({ texto: 'Agregar personas', icono: 'nueva', variante: 'primario', clase: 'js-env-agregar' }) });
+    }
+    return barraEnvios() + '<ul class="pc2-envs">' + vis.map(filaEnvio).join('') + '</ul>';
+  }
+  function repintarListaEnvios() { var c = document.getElementById('pc2-env-lista'); if (c) c.innerHTML = listaEnvios(); }
+  function vistaEnvios() {
+    if (!env_) { cargarEnvios(); return U.esqueleto('tarjetas', 3); }
+    var k = env_.indicadores, cu = env_.cupo;
+    var ops = FILTROS_ENV.map(function (f) {
+      var n = env_.envios.filter(function (e) { return enFiltroEnv(e, f[0]); }).length;
+      return { id: f[0], texto: f[1] + (n ? ' (' + n + ')' : ''), n: n };
+    }).filter(function (o) { return o.n || o.id === 'TODOS' || o.id === filtroEnv_; });
+    var pct = function (n, de) { return de ? Math.round(100 * n / de) + '%' : ''; };
+    return '<div class="sx2-fila-kpis">' +
+      U.kpi({ i: 0, icono: 'correo', tono: 'primario', etiqueta: 'Personas invitadas', valor: k.invitadas }) +
+      U.kpi({ i: 1, icono: 'ojo', tono: 'neutro', etiqueta: 'Abrieron el enlace', valor: k.abrieron, unidad: k.con_seguimiento ? 'de ' + k.con_seguimiento + ' (' + pct(k.abrieron, k.con_seguimiento) + ')' : '' }) +
+      U.kpi({ i: 2, icono: 'check', tono: 'ok', etiqueta: 'Con respuesta', valor: k.respondieron, unidad: k.invitadas ? 'de ' + k.invitadas + ' (' + pct(k.respondieron, k.invitadas) + ')' : '' }) +
+      U.kpi({ i: 3, icono: 'reloj', tono: 'neutro', etiqueta: 'Sin abrir', valor: k.sin_abrir }) + '</div>' +
+      U.card({ titulo: 'Invitaciones por correo', icono: 'correo',
+        cuerpo: '<div class="pc2-env-cab"><p class="pc2-ayuda">Salen desde <b>podcast@ctrly.cl</b> y cada persona recibe su propio enlace: así se sabe quién lo abrió, aunque no si solo leyó el correo. ' + (cu.disponibles ? 'Ahora puedes enviar hasta <b>' + plural(cu.disponibles, 'correo', 'correos') + '</b>.' : '<b>Por hoy no quedan correos disponibles.</b>') + '</p><div class="pc2-env-cab__acc">' +
+          U.boton({ texto: 'Actualizar', icono: 'reloj', variante: 'fantasma', sm: true, clase: 'js-env-actualizar' }) +
+          (env_.envios.length ? U.boton({ texto: 'Descargar', icono: 'descargar', variante: 'fantasma', sm: true, clase: 'js-env-descargar' }) : '') +
+          U.boton({ texto: 'Agregar personas', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-env-agregar' }) + '</div></div>' +
+          '<div class="pc2-inv-busca"><input class="sx2-input js-env-busca" type="search" placeholder="Buscar por nombre, empresa o correo…" value="' + esc(buscaEnv_) + '" aria-label="Buscar en los envíos"></div>' +
+          '<nav class="pc2-tabs pc2-env-filtros' + (buscaEnv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroEnv_, 'js-env-filtro') + '</nav><div id="pc2-env-lista">' + listaEnvios() + '</div>' });
+  }
+  // Una persona por línea o una planilla pegada: el correo se reconoce solo; con encabezados se usan sus columnas.
+  function leerListaCorreos(txt) {
+    var vistos = {}, malas = 0, repetidas = 0, lista = [], col = null;
+    var RE = /[^\s@<>",;]+@[^\s@<>",;]+\.[A-Za-z]{2,}/;
+    var celdas = function (l) { return l.split(l.indexOf('\t') !== -1 ? '\t' : l.indexOf(';') !== -1 ? ';' : ',').map(function (c) { return c.replace(/^\s*"|"\s*$/g, '').trim(); }); };
+    String(txt || '').split(/\r?\n/).forEach(function (l) {
+      if (!l.replace(/[\s,;]/g, '')) return;
+      var cs = celdas(l), m = l.match(RE);
+      if (!m) {
+        if (!lista.length && !col && /correo|mail/i.test(l)) {
+          var busca = function (re) { for (var i = 0; i < cs.length; i++) if (re.test(cs[i])) return i; return -1; };
+          col = { nombre: busca(/nombre|contacto|invitad/i), empresa: busca(/empresa|raz[oó]n|constructora/i) };
+        } else malas++;
+        return;
+      }
+      var c = m[0].toLowerCase();
+      if (vistos[c]) { repetidas++; return; }
+      vistos[c] = 1;
+      var resto = cs.map(function (x) { return x.replace(m[0], '').replace(/[<>"]/g, '').trim(); });
+      var libres = resto.filter(function (x) { return /[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}/.test(x) && !RE.test(x); });
+      var con = col && (col.nombre !== -1 || col.empresa !== -1);
+      lista.push({ correo: c, nombre: (con ? resto[col.nombre] : libres[0]) || '', empresa: (con ? resto[col.empresa] : libres[1]) || '' });
+    });
+    return { lista: lista, malas: malas, repetidas: repetidas };
+  }
+  function leerArchivoLista(archivo) {
+    if (/\.xlsx$/i.test(archivo.name)) {
+      if (!window.SigsoLectorXlsx) return Promise.reject(new Error('No se pudo cargar el lector de Excel. Recarga la página.'));
+      return SigsoLectorXlsx.leer(archivo).then(function (hojas) {
+        return [].concat.apply([], (hojas || []).map(function (h) { return h.filas || []; })).map(function (f) {
+          return [].map.call(f || [], function (c) { return String(c == null ? '' : c).replace(/\s+/g, ' ').trim(); }).join('\t');
+        }).filter(function (l) { return l.trim(); }).join('\n');
+      });
+    }
+    if (!/\.(csv|txt|tsv)$/i.test(archivo.name)) return Promise.reject(new Error('Sube un Excel (.xlsx) o un .csv.'));
+    return archivo.arrayBuffer().then(function (b) {
+      var t = new TextDecoder('utf-8').decode(b);
+      return (t.indexOf('�') !== -1 ? new TextDecoder('windows-1252').decode(b) : t).replace(/^﻿/, '');
+    });
+  }
+  function formAgregarEnvios() {
+    U.formulario({
+      titulo: 'Agregar personas', boton: 'Agregar a la lista', ancho: true,
+      campos: '<p class="pc2-ayuda">Agregarlas no les envía nada: después eliges a quiénes y confirmas el envío.</p>' +
+        U.campo('Personas', '<textarea class="sx2-input" name="lista" rows="8" placeholder="Juan Pérez, Constructora Sur, juan@empresa.cl"></textarea>', 'Una por línea: nombre, empresa y correo. También puedes copiar y pegar las columnas desde Excel.') +
+        '<p class="pc2-env-archivo"><label class="sx2-boton sx2-boton--secundario sx2-boton--sm">' + U.ico('subir', 14) + '<span>Subir Excel o CSV</span><input type="file" class="js-env-archivo" accept=".xlsx,.csv,.txt,.tsv"></label></p>' +
+        '<div class="js-env-previa" aria-live="polite"></div>',
+      alMontar: function (form) {
+        var ta = form.querySelector('textarea'), previa = form.querySelector('.js-env-previa'), arch = form.querySelector('.js-env-archivo');
+        var ver = function () {
+          var L = leerListaCorreos(ta.value), hay = L.lista.length;
+          if (!ta.value.trim()) { previa.innerHTML = ''; return; }
+          var notas = [L.repetidas ? plural(L.repetidas, 'repetida', 'repetidas') : '', L.malas ? plural(L.malas, 'línea sin correo válido, se omite', 'líneas sin correo válido, se omiten') : ''].filter(Boolean).join(', ');
+          previa.innerHTML = '<p class="pc2-ayuda"><b>' + plural(hay, 'persona reconocida', 'personas reconocidas') + '</b>' + (notas ? ' (' + notas + ')' : '') + '</p>' +
+            (hay ? '<div class="pc2-env-previa"><table><thead><tr><th>Nombre</th><th>Empresa</th><th>Correo</th></tr></thead><tbody>' + L.lista.slice(0, 6).map(function (x) {
+              return '<tr><td>' + esc(x.nombre || '—') + '</td><td>' + esc(x.empresa || '—') + '</td><td>' + esc(x.correo) + '</td></tr>';
+            }).join('') + '</tbody></table></div>' + (hay > 6 ? '<p class="pc2-ayuda">Y ' + (hay - 6) + ' más.</p>' : '') : '');
+        };
+        ta.addEventListener('input', ver);
+        arch.addEventListener('change', function () {
+          var f = arch.files && arch.files[0];
+          if (!f) return;
+          leerArchivoLista(f).then(function (t) { ta.value = t; ver(); }, function (e) { aviso((e && e.message) || 'No se pudo leer el archivo.', 'error'); });
+          arch.value = '';
+        });
+      },
+      enviar: function (x) {
+        var L = leerListaCorreos(x.lista).lista;
+        if (!L.length) return Promise.resolve({ ok: false, message: 'No hay ningún correo válido. Revisa la lista.' });
+        if (L.length > 500) return Promise.resolve({ ok: false, message: 'Son ' + L.length + ' personas. Agrega hasta 500 por vez.' });
+        return api('podcastGuardarEnvios', { lista: L });
+      },
+      listo: function (r) {
+        var a = r.data.agregados, ya = r.data.ya_estaban;
+        aviso((a.length ? plural(a.length, 'persona agregada', 'personas agregadas') : 'No se agregó a nadie nuevo') + (ya.length ? '. ' + plural(ya.length, 'ya estaba', 'ya estaban') + ' en la lista' : '') + '.', a.length ? 'exito' : 'alerta');
+        if (a.length) { selEnv_ = {}; a.forEach(function (c) { selEnv_[c] = 1; }); filtroEnv_ = 'POR_ENVIAR'; buscaEnv_ = ''; }
+        cargarEnvios();
+      }
+    });
+  }
+  function enviarElegidos(correos) {
+    if (enviando_) return;
+    var L = correos.map(envio).filter(function (e) { return e && escribible(e); });
+    if (!L.length) return;
+    var rec = L.filter(function (e) { return e.envios > 0; }).length, nuevas = L.length - rec, cupo = env_.cupo.disponibles;
+    if (!cupo) { aviso('Por hoy no quedan correos disponibles. Vuelve a intentarlo mañana: la lista queda guardada.', 'error'); return; }
+    var partes = [nuevas ? plural(nuevas, 'persona recibe la invitación', 'personas reciben la invitación') : '', rec ? plural(rec, 'persona recibe un recordatorio', 'personas reciben un recordatorio') : ''].filter(Boolean).join(' y ') + '.';
+    U.confirmar({ titulo: '¿Enviar ' + plural(L.length, 'correo', 'correos') + '?', boton: 'Enviar', texto: partes +
+      (L.length > cupo ? ' Ahora se pueden enviar ' + cupo + ': las demás quedan en la lista para mañana.' : '') + (L.length === 1 ? ' Va a ' + L[0].correo + '.' : '') }).then(function (si) {
+      if (!si || enviando_) return;
+      var res = [], antes = {};
+      L.forEach(function (e) { antes[e.correo] = e.envios; });
+      enviando_ = { hechos: 0, total: L.length };
+      repintarListaEnvios();
+      // Primero las nuevas y después los recordatorios, sin mezclarlas en una tanda.
+      var nuevasL = L.filter(function (e) { return !e.envios; }), recL = L.filter(function (e) { return e.envios > 0; }), hechasAntes = 0;
+      var correr = function (grupo) {
+        var base = hechasAntes, total = nuevas + rec;
+        var paso = function (i) {
+          if (i >= grupo.length || res.some(function (z) { return z.estado === 'SIN_CUPO'; })) { hechasAntes = base + grupo.length; return Promise.resolve(''); }
+          return api('podcastEnviarInvitaciones', { lista: grupo.slice(i, i + 5).map(function (e) { return { correo: e.correo }; }), reenviar: grupo === recL }).then(function (r) {
+            if (!r || !r.ok) return (r && r.message) || 'No se pudo enviar.';
+            res = res.concat(r.data.resultados);
+            enviando_ = { hechos: Math.min(total, base + i + 5), total: total };
+            if (vista_ === 'envios' && !abierto_) repintarListaEnvios();
+            return paso(i + 5);
+          });
+        };
+        return paso(0);
+      };
+      correr(nuevasL).then(function (error) { return error || correr(recL); }).then(function (error) {
+        enviando_ = null;
+        // Quedan elegidas solo las que faltan: apretar otra vez no le repite a nadie.
+        res.forEach(function (z) { if (z.estado !== 'SIN_CUPO') delete selEnv_[z.correo]; });
+        var n = function (e) { return res.filter(function (z) { return z.estado === e; }).length; };
+        var mal = n('FALLIDO') + n('INVALIDO'), faltan = nuevas + rec - res.length + n('SIN_CUPO');
+        aviso(plural(n('ENVIADO'), 'correo enviado', 'correos enviados') + (mal ? '. ' + plural(mal, 'no se pudo enviar', 'no se pudieron enviar') : '') +
+          (faltan ? '. ' + plural(faltan, 'quedó pendiente', 'quedaron pendientes') + (error ? ': ' + error : ' por el tope diario') : '') + (/\.$/.test(error) && faltan ? '' : '.'), mal || faltan ? 'error' : 'exito');
+        // Si se cortó la conexión después de enviar, el correo sí salió: se desmarca para no repetirlo.
+        Promise.resolve(cargarEnvios()).then(function () {
+          Object.keys(selEnv_).forEach(function (c) { var e = envio(c); if (antes[c] !== undefined && e && e.envios > antes[c]) delete selEnv_[c]; });
+          if (vista_ === 'envios' && !abierto_) repintarListaEnvios();
+        });
+      });
+    });
+  }
+  function abrirEnvio(e) {
+    var pasos = [
+      ['Correo enviado', e.envios ? (e.envios > 1 ? 'El primero ' : '') + momento(e.primer_envio_en) + (e.envios > 1 ? '. El último ' + momento(e.ultimo_envio_en) + ', ' + e.envios + ' en total' : '') : 'Todavía no se le escribe', e.envios],
+      ['Abrió el enlace', e.sin_seguimiento ? 'No se sabe: ese correo salió sin enlace propio. El próximo sí lo lleva' : e.visitas > 1 ? e.visitas + ' veces. La primera ' + momento(e.primera_visita_en) + ' y la última ' + momento(e.ultima_visita_en) : e.visitas ? '1 vez, ' + momento(e.primera_visita_en) : 'Aún no', e.visitas],
+      ['Empezó a responder', e.iniciado_en ? momento(e.iniciado_en) : e.respondio_en ? '' : 'Aún no', e.iniciado_en || e.respondio_en],
+      ['Respondió', e.respondio_en ? (FORMA_RESP[e.modo] || '') + ', ' + momento(e.respondio_en) : 'Aún no', e.respondio_en]
+    ];
+    var puede = escribible(e) && !enviando_;
+    var d = U.drawer({
+      titulo: e.nombre || e.correo, subtitulo: '<span class="pc2-inv__marcas">' + insigniaEnvio(e) + '</span>',
+      cuerpo: '<p class="pc2-env-datos">' + (e.empresa ? '<b>' + esc(e.empresa) + '</b><br>' : '') + '<a href="mailto:' + esc(e.correo) + '">' + esc(e.correo) + '</a></p>' +
+        '<ol class="pc2-env-pasos">' + pasos.map(function (p) { return '<li class="' + (p[2] ? 'pc2-env-paso--si' : '') + '"><strong>' + p[0] + '</strong><span class="sx2-tenue">' + esc(p[1]) + '</span></li>'; }).join('') + '</ol>' +
+        (e.fallo ? '<p class="pc2-recordar">' + U.ico('alerta') + ' El último correo no se pudo enviar. Revisa que la dirección esté bien escrita.</p>' : '') +
+        (e.token && e.estado !== 'NO_CONTACTAR' ? '<div class="pc2-ficha__acc">' + U.boton({ texto: 'Copiar su enlace', icono: 'enlace', variante: 'fantasma', sm: true, clase: 'js-pc-copiar', datos: { url: enlaceFormulario(e.token) } }) + '</div>' : ''),
+      pie: '<span style="flex:1"></span>' +
+        (e.estado === 'NO_CONTACTAR' ? U.boton({ texto: 'Volver a contactar', clase: 'js-env-marca', datos: { a: 'contactar' } }) : U.boton({ texto: 'No contactar', variante: 'fantasma', clase: 'js-env-marca', datos: { a: 'no_contactar' } })) +
+        (e.estado === 'POR_ENVIAR' || e.estado === 'FALLO' && !e.envios ? U.boton({ texto: 'Quitar', icono: 'basura', variante: 'fantasma', clase: 'js-env-marca', datos: { a: 'quitar' } }) : '') +
+        (e.respondio_en ? U.boton({ texto: 'Ver su respuesta', icono: 'derecha', variante: 'primario', clase: 'js-env-respuesta' }) : '') +
+        (puede ? U.boton({ texto: e.envios ? 'Enviar recordatorio' : 'Enviar invitación', icono: 'correo', variante: 'primario', clase: 'js-env-uno' }) : '')
+    });
+    d.el.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      if (!b) return;
+      if (b.classList.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
+      else if (b.classList.contains('js-env-uno')) { d.cerrar(true); enviarElegidos([e.correo]); }
+      else if (b.classList.contains('js-env-respuesta')) {
+        b.disabled = true;
+        api('podcastInvitados', {}).then(function (r) {
+          if (r && r.ok) inv_ = r.data;
+          var p = postulacion(e.postulacion_id);
+          if (p) { d.cerrar(true); abrirPostulacion(p); } else { b.disabled = false; aviso('No se pudo abrir la respuesta.', 'error'); }
+        });
+      } else if (b.classList.contains('js-env-marca')) {
+        var a = b.getAttribute('data-a');
+        b.disabled = true;
+        api('podcastMarcarEnvio', { correo: e.correo, accion: a }).then(function (r) {
+          if (!r || !r.ok) { b.disabled = false; aviso((r && r.message) || 'No se pudo guardar.', 'error'); return; }
+          delete selEnv_[e.correo];
+          d.cerrar();
+          aviso(a === 'quitar' ? 'Persona quitada de la lista.' : a === 'contactar' ? 'Ya se le puede volver a escribir.' : 'Listo: no se le escribe más.');
+          cargarEnvios();
+        });
+      }
+    });
+  }
+  function descargarEnvios() {
+    var hora = function (iso) { return iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 'America/Santiago' }).slice(0, 16) : ''; };
+    // Un texto que parte con = + - @ se ejecutaría como fórmula al abrirlo en Excel.
+    var celda = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    var filas = [['Nombre', 'Empresa', 'Correo', 'Estado', 'Correos enviados', 'Último envío', 'Veces que abrió', 'Última apertura', 'Respondió']].concat(enviosVisibles().map(function (e) {
+      return [e.nombre, e.empresa, e.correo, e.sin_seguimiento && e.estado === 'ENVIADO' ? 'Enviado (sin seguimiento)' : ESTADO_ENV[e.estado][0], e.envios, hora(e.ultimo_envio_en), e.visitas, hora(e.ultima_visita_en), hora(e.respondio_en)];
+    }));
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + filas.map(function (f) { return f.map(celda).join(';'); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'envios-podcast-' + diaLocal(new Date().toISOString()) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
   // --- Testimonios y agradecimientos de los invitados (07-12): para sacar contenido --------
   var FILTROS_TES = [['RECIBIDO', 'Por revisar'], ['LISTO', 'Listos para usar'], ['USADO', 'Usados'], ['PEDIDO', 'Pedidos sin respuesta'], ['ARCHIVADO', 'Archivados']];
   var TONO_TES = { PEDIDO: 'primario', RECIBIDO: 'alerta', LISTO: 'ok', USADO: 'ok', ARCHIVADO: 'neutro' };
@@ -799,46 +1078,6 @@
   }
   function wspTestimonio(t) { return 'https://wa.me/' + numeroWsp(t.telefono) + '?text=' + encodeURIComponent(mensajeTestimonio(t)); }
   // Correo con el mismo mensaje, firmado por el podcast (se abre en el correo de quien lo manda).
-  // Una persona por línea: «Nombre, correo», «Nombre <correo>» o solo el correo.
-  function leerListaCorreos(txt) {
-    var vistos = {}, malas = [], lista = [];
-    String(txt || '').split(/\r?\n/).forEach(function (l) {
-      l = l.trim(); if (!l) return;
-      var m = l.match(/[^\s@<>",;]+@[^\s@<>",;]+\.[A-Za-z]{2,}/);
-      if (!m) { malas.push(l); return; }
-      var c = m[0].toLowerCase(); if (vistos[c]) return; vistos[c] = 1;
-      lista.push({ correo: c, nombre: l.replace(m[0], '').replace(/[<>",;\t]+/g, ' ').trim() });
-    });
-    return { lista: lista, malas: malas };
-  }
-  function formCorreo() {
-    U.formulario({
-      titulo: 'Enviar invitaciones por correo', boton: 'Enviar invitaciones',
-      campos: '<p class="pc2-ayuda">Una persona por línea: nombre, correo. Se envían apenas aprietes el botón.</p>' +
-        U.campo('Invitados', '<textarea class="sx2-input" name="lista" rows="8" required placeholder="Juan Pérez, juan@empresa.cl"></textarea>', 'Hasta 60 por vez.') +
-        '<label class="pc2-ayuda"><input type="checkbox" name="reenviar" value="si"> Enviar también a quienes ya la recibieron</label>',
-      enviar: function (x) {
-        var L = leerListaCorreos(x.lista), res = [];
-        if (L.malas.length) return Promise.resolve({ ok: false, message: 'Revisa estas líneas, no tienen un correo válido: ' + L.malas.slice(0, 3).join(' · ') });
-        if (!L.lista.length) return Promise.resolve({ ok: false, message: 'Escribe al menos un correo.' });
-        if (L.lista.length > 60) return Promise.resolve({ ok: false, message: 'Son ' + L.lista.length + ' personas. Envía hasta 60 por vez.' });
-        var tanda = function (i) {
-          if (i >= L.lista.length) return Promise.resolve({ ok: true, data: { resultados: res } });
-          return api('podcastEnviarInvitaciones', { lista: L.lista.slice(i, i + 5), reenviar: !!x.reenviar }).then(function (r) {
-            if (!r || !r.ok) return { ok: false, message: ((r && r.message) || 'No se pudo enviar.') + (i ? ' Se alcanzaron a procesar ' + i + '; si reintentas, no se repiten.' : '') };
-            res = res.concat(r.data.resultados); return tanda(i + 5);
-          });
-        };
-        return tanda(0);
-      },
-      listo: function (r) {
-        var n = function (e) { return r.data.resultados.filter(function (z) { return z.estado === e; }).length; };
-        var mal = r.data.resultados.filter(function (z) { return z.estado === 'FALLIDO' || z.estado === 'INVALIDO'; });
-        aviso(plural(n('ENVIADO'), 'invitación enviada', 'invitaciones enviadas') + (n('YA_ENVIADO') ? ' · ' + n('YA_ENVIADO') + ' ya la tenían' : '') +
-          (mal.length ? ' · sin enviar: ' + mal.map(function (z) { return z.correo; }).join(', ') : ''), mal.length ? 'error' : 'exito');
-      }
-    });
-  }
   function correoDe(destino, asunto, cuerpo) {
     return 'mailto:' + encodeURIComponent(destino || '') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo + '\n\nUn abrazo,\nEquipo de Vida de Contratistas\nyoutube.com/@VidadeContratistas · @vidadecontratistas');
   }
@@ -1480,6 +1719,29 @@
     });
   }
 
+  // Envíos: elegir personas y buscar, repintando solo la lista.
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t.classList || !env_) return;
+    if (t.classList.contains('js-env-sel')) { if (t.checked) selEnv_[t.value] = 1; else delete selEnv_[t.value]; }
+    else if (t.classList.contains('js-env-todos')) enviosVisibles().filter(escribible).forEach(function (e) { if (t.checked) selEnv_[e.correo] = 1; else delete selEnv_[e.correo]; });
+    else return;
+    var foco = t.classList.contains('js-env-sel') ? t.value : '';
+    repintarListaEnvios();
+    var v = [].filter.call(document.querySelectorAll(foco ? '.js-env-sel' : '.js-env-todos'), function (x) { return !foco || x.value === foco; })[0];
+    if (v) v.focus({ preventScroll: true });
+  });
+  document.addEventListener('input', function (ev) {
+    var t = ev.target;
+    if (!t.classList || !t.classList.contains('js-env-busca') || !env_) return;
+    buscaEnv_ = t.value;
+    repintarListaEnvios();
+    var nav = document.querySelector('.pc2-env-filtros');
+    if (nav) nav.classList.toggle('pc2-tabs--apagado', !!buscaEnv_.trim());
+  });
+  // Cerrar la página a mitad de un envío deja personas sin su correo: se avisa.
+  window.addEventListener('beforeunload', function (ev) { if (enviando_) { ev.preventDefault(); ev.returnValue = ''; } });
+
   // Búsqueda de invitados: repinta solo la lista para no perder el foco del campo.
   document.addEventListener('input', function (ev) {
     var t = ev.target;
@@ -1497,7 +1759,7 @@
     var b = ev.target.closest('button');
     if (!b) return;
     var cl = b.classList, id = b.getAttribute('data-id');
-    if (cl.contains('js-pc-vista')) { vista_ = id; abierto_ = ''; pintar(); }
+    if (cl.contains('js-pc-vista')) { vista_ = id; abierto_ = ''; pintar(); if (id === 'envios' && !enviando_) cargarEnvios(); }
     else if (cl.contains('js-pc-pestana')) { pestana_ = id; conservarScroll(pintarCapitulo); }
     else if (cl.contains('js-pc-abrir')) abrir(id);
     else if (cl.contains('js-pc-prospecto')) abrirProspecto(id);
@@ -1539,7 +1801,13 @@
       if (cq && cq.testimonio) guardarTes({ testimonio_id: cq.testimonio.testimonio_id, quitar_uso: b.getAttribute('data-u') }, 'Uso quitado.');
     }
     else if (cl.contains('js-pc-invitar')) formInvitar();
-    else if (cl.contains('js-pc-correo')) formCorreo();
+    else if (cl.contains('js-pc-correo')) { vista_ = 'envios'; window.scrollTo(0, 0); pintar(); cargarEnvios(); }
+    else if (cl.contains('js-env-agregar')) formAgregarEnvios();
+    else if (cl.contains('js-env-filtro')) { filtroEnv_ = id; buscaEnv_ = ''; conservarScroll(pintar); }
+    else if (cl.contains('js-env-abrir')) { var en = envio(id); if (en) abrirEnvio(en); }
+    else if (cl.contains('js-env-enviar')) enviarElegidos(Object.keys(selEnv_));
+    else if (cl.contains('js-env-actualizar')) { b.disabled = true; cargarEnvios(); }
+    else if (cl.contains('js-env-descargar')) descargarEnvios();
     else if (cl.contains('js-pc-invitar-cap')) { var ci = porId(id); if (ci) enviarFormularioCapitulo(ci, b); }
     else if (cl.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);
     else if (cl.contains('js-pc-copiar-msj')) copiarTexto(b.getAttribute('data-msj'), 'Mensaje copiado: pégalo donde quieras.');

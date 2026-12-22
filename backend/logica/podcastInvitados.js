@@ -49,7 +49,8 @@ const REDES = [
 ];
 const RUBROS = ['Obra gruesa', 'Terminaciones', 'Instalaciones (eléctricas, sanitarias, gas)', 'Bodega y logística', 'Prevención de riesgos', 'Inspección técnica (ITO)',
   'Topografía y trazado', 'Maquinaria', 'Contratista / subcontratista', 'Proveedor o arriendo', 'Servicios profesionales y tecnología', 'Formación y educación', 'Otro'];
-const ESTADOS = { ENVIADA: 'Invitación enviada', RECIBIDA: 'Por revisar', APROBADA: 'Aprobada', EN_ESPERA: 'En espera', DESCARTADA: 'Descartada' };
+// POR_ENVIAR: en la lista de Envíos (podcastEnvios.js), todavía sin escribirle; no cuenta como invitación.
+const ESTADOS = { POR_ENVIAR: 'Por enviar', ENVIADA: 'Invitación enviada', RECIBIDA: 'Por revisar', APROBADA: 'Aprobada', EN_ESPERA: 'En espera', DESCARTADA: 'Descartada' };
 const TOPE_FOTO = 10 * 1024 * 1024;
 const TOPE_LOGO = 5 * 1024 * 1024;
 const TOPE_AUDIO = 20 * 1024 * 1024;
@@ -200,7 +201,7 @@ function formularioPublico(db, data, meta) {
     invitacion: {
       nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', enviada: !!p.enviado_en, cerrada, solo_audio: soloAudio, solo_llamada: p.modo === 'llamada',
       // El teléfono que anotó el equipo al invitar es el suyo: se le muestra para que lo confirme.
-      telefono: p.enviado_en && !soloContacto ? '' : p.telefono || '', correo: soloContacto ? p.correo || '' : '',
+      telefono: p.enviado_en && !soloContacto ? '' : p.telefono || '', correo: soloContacto ? p.correo || '' : p.enviado_en ? '' : p.correo_invitacion || '',
       // Si ya lo envió y aún no se revisa, puede corregirlo: se le devuelve lo suyo (nunca las imágenes).
       datos: p.enviado_en && !cerrada && !soloContacto ? {
         rubro: p.rubro, comuna: p.comuna, telefono: p.telefono, correo: p.correo, anios: p.anios, trayectoria: p.trayectoria, temas: p.temas,
@@ -325,14 +326,14 @@ function vista_(p, capitulos, todas) {
   const dims = String(p.foto_dims || '').split('x').map(Number);
   const cap = p.capitulo_id ? capitulos.find((c) => c.capitulo_id === p.capitulo_id) : null;
   const origen = p.referido_de && todas ? todas.find((x) => x.postulacion_id === p.referido_de) : null;
-  const esperando = p.estado === 'ENVIADA' ? diasDesde_(p.fecha_creacion) : 0;
+  const esperando = p.estado === 'ENVIADA' ? diasDesde_(p.correo_ultimo_en || p.fecha_creacion) : 0;
   return {
     valoracion: Math.max(0, Math.min(5, Number(p.valoracion) || 0)), etiquetas: json_(p.etiquetas, []).filter((e) => ETIQUETAS.indexOf(e) !== -1),
     referido_de: p.referido_de || '', referido_por: origen ? origen.nombre || '' : '',
-    dias_esperando: esperando, sin_respuesta: p.estado === 'ENVIADA' && esperando >= DIAS_SIN_RESPUESTA,
+    dias_esperando: esperando, sin_respuesta: p.estado === 'ENVIADA' && !p.no_contactar_en && esperando >= DIAS_SIN_RESPUESTA,
     postulacion_id: p.postulacion_id, token: p.token || '', origen: p.origen, estado: p.estado, estado_txt: ESTADOS[p.estado] || p.estado,
     capitulo_id: cap ? cap.capitulo_id : '', capitulo_numero: cap ? Number(cap.numero) || 0 : 0,
-    nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', rubro: p.rubro || '', comuna: p.comuna || '', telefono: p.telefono || '', correo: p.correo || '',
+    nombre: p.nombre || '', cargo: p.cargo || '', empresa: p.empresa || '', rubro: p.rubro || '', comuna: p.comuna || '', telefono: p.telefono || '', correo: p.correo || p.correo_invitacion || '', por_correo: !!p.correo_invitacion, no_contactar: !!p.no_contactar_en,
     anios: p.anios || '', trayectoria: p.trayectoria || '', temas: p.temas || '', anecdota: p.anecdota || '', no_tocar: p.no_tocar || '', disponibilidad: p.disponibilidad || '',
     redes: json_(p.redes, {}), referidos: p.referidos || '', como_supo: p.como_supo || '', autoriza_en: p.autoriza_en || '',
     foto_url: p.foto_url || '', foto_dims: p.foto_dims || '', foto_baja: !!(p.foto_dims && Math.max(dims[0] || 0, dims[1] || 0) < FOTO_MINIMA), logo_url: p.logo_url || '',
@@ -346,7 +347,7 @@ function lista(db, data, contexto) {
   if (!P_().puede_(contexto, db)) return sinAcceso_();
   const caps = leer_(db, 'PODCAST_CAPITULOS').filter(activa_);
   const todas = postulaciones_(db);
-  const L = todas.map((p) => vista_(p, caps, todas)).sort((a, b) => (b.enviado_en || b.fecha_creacion).localeCompare(a.enviado_en || a.fecha_creacion));
+  const L = todas.filter((p) => p.estado !== 'POR_ENVIAR').map((p) => vista_(p, caps, todas)).sort((a, b) => (b.enviado_en || b.fecha_creacion).localeCompare(a.enviado_en || a.fecha_creacion));
   const cuenta = (f) => L.filter(f).length;
   const indicadores = {
     por_revisar: cuenta((p) => p.estado === 'RECIBIDA'),

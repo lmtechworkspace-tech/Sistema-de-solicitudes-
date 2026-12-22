@@ -1029,7 +1029,9 @@ const COLUMNAS = {
     'valoracion', 'etiquetas', 'referido_de',
     // 2026-12-22: `modo` (completo | audio: solo mandó un audio de presentación), el audio, la
     // pregunta que deja para el próximo invitado y el uso del enlace (veces abierto, si empezó).
-    'modo', 'audio_id', 'audio_url', 'audio_tipo', 'audio_bytes', 'pregunta_siguiente', 'visitas', 'primera_visita_en', 'ultima_visita_en', 'iniciado_en'
+    'modo', 'audio_id', 'audio_url', 'audio_tipo', 'audio_bytes', 'pregunta_siguiente', 'visitas', 'primera_visita_en', 'ultima_visita_en', 'iniciado_en',
+    // 2026-12-22 (podcastEnvios.js): a qué correo se le mandó la invitación, cuándo fue la última vez y si pidió que no le escriban más.
+    'correo_invitacion', 'correo_ultimo_en', 'no_contactar_en'
   ],
   // TESTIMONIOS y agradecimientos de los invitados (2026-12-07, podcastTestimonios.js):
   // enlace personal con `token` por capítulo; lo que dejó (texto, video/audio y foto
