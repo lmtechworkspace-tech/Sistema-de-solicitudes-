@@ -379,14 +379,57 @@
     if (partes.length > 1) x = /^(tutorial|proceso interno|manual)\b/i.test(partes[0]) ? partes.slice(1).join(' - ') : partes[0];
     return x.length > 46 ? x.slice(0, 44).replace(/\s+\S*$/, '') + '…' : x;
   }
-  // Portada propia (fase 1): color de la marca, la marca y un título corto. Reemplaza el primer
-  // cuadro de Drive, que casi siempre salía negro o con una cuenta regresiva.
+  // Portada propia (fase 1): color de la marca, la marca y un título corto. Es el respaldo de la
+  // imagen real del video (imagenPortada), que se pone encima cuando sirve.
   function portada(m) {
     return '<span class="bb-tarjeta__fondo bb-portada' + (m.vertical ? ' bb-portada--vertical' : '') + '" aria-hidden="true">' +
       '<span class="bb-portada__marca">' + U.esc(m.marca_nombre || m.empresa) + '</span>' +
       '<strong class="bb-portada__titulo">' + U.esc(tituloCorto(m.titulo)) + '</strong>' +
       '<span class="bb-portada__cod">' + U.esc(m.codigo) + (m.vertical ? ' · vertical' : '') + '</span></span>';
   }
+
+  // Imagen real del video en la tarjeta (23-12). Drive entrega el primer cuadro, que en varios videos
+  // sale en blanco, oscuro o con una cuenta regresiva. Por eso, en este orden:
+  //   1. un cuadro elegido a mano (assets/biblioteca/portadas/CODIGO.jpg), solo de videos que se
+  //      comparten, o la carátula sin datos de uno interno (este sitio es público). El número es la versión
+  //      del video: si se registra una nueva, el cuadro deja de usarse;
+  //   2. la imagen de Drive, si se distingue algo en ella;
+  //   3. la portada de color de siempre.
+  var PORTADA_ELEGIDA = { 'GDE-04': 1, 'GDE-05': 1, 'GDE-06': 1, 'GDE-13': 2, 'GDE-14': 2, 'GDE-R2': 1, 'GDE-M03': 1, 'HP-02': 2, 'HP-03': 2, 'INT-11': 1 };
+  for (var nS = 1; nS <= 20; nS++) PORTADA_ELEGIDA['GDE-S' + (nS < 10 ? '0' : '') + nS] = 1;
+  var CONTRASTE_MINIMO = 22; // las vacías miden 0 a 20; las que se entienden, de 22 hacia arriba
+  var imagenSirve_ = {};     // url → true / false, para no medir de nuevo en cada pintada
+  function imagenPortada(m) {
+    var elegida = PORTADA_ELEGIDA[m.codigo] && PORTADA_ELEGIDA[m.codigo] === (m.version || 1);
+    var url = elegida ? 'assets/biblioteca/portadas/' + m.codigo + '.jpg' : m.miniatura;
+    if (!url || imagenSirve_[url] === false) return '';
+    return '<img class="bb2-card__img' + (imagenSirve_[url] ? ' ok' : '') + '" src="' + U.esc(url) + '" alt="" loading="lazy" decoding="async" draggable="false"' +
+      (elegida ? ' data-elegida="1"' : ' crossorigin="anonymous" referrerpolicy="no-referrer"') + ' />';
+  }
+  // Cuánto varía la luz en la parte de la imagen que se ve en la tarjeta (desviación estándar, 0 a 127).
+  function contraste(img) {
+    var c = document.createElement('canvas'), W = img.naturalWidth, H = img.naturalHeight, h = Math.min(H, W * 9 / 16);
+    c.width = 48; c.height = 27;
+    var x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, (H - h) / 2, W, h, 0, 0, 48, 27);
+    var d = x.getImageData(0, 0, 48, 27).data, n = d.length / 4, suma = 0, suma2 = 0;
+    for (var i = 0; i < d.length; i += 4) { var l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; suma += l; suma2 += l * l; }
+    return Math.sqrt(Math.max(0, suma2 / n - (suma / n) * (suma / n)));
+  }
+  function imagenLista(ev) {
+    var img = ev.target;
+    if (!img || !img.classList || !img.classList.contains('bb2-card__img')) return;
+    var url = img.getAttribute('src'), sirve = ev.type === 'load';
+    if (sirve && !img.hasAttribute('data-elegida') && imagenSirve_[url] === undefined) {
+      try { sirve = contraste(img) >= CONTRASTE_MINIMO; } catch (e) { sirve = false; }
+    }
+    // Un corte de red no la descarta para siempre: solo se recuerda lo que se alcanzó a medir.
+    if (ev.type === 'load') imagenSirve_[url] = sirve;
+    if (sirve) img.classList.add('ok'); else img.remove();
+  }
+  // «load» y «error» de una imagen no suben por la página: se escuchan en la captura.
+  document.addEventListener('load', imagenLista, true);
+  document.addEventListener('error', imagenLista, true);
 
   // Cápsulas (2026-12-08): videos cortos que responden una pregunta puntual. Las que se cortaron
   // de un video completo (campo «parte_de», columna «Viene de» de la planilla) se muestran
@@ -484,7 +527,7 @@
     var est = estadoTarjeta(m), av = avanceDe(m), elegido = sel_.indexOf(m.material_id) !== -1;
     return '<article class="bb2-card bb-c--' + claseM(m) + (elegido ? ' es-elegida' : '') + (m.se_comparte ? '' : ' es-interna') + '" role="listitem" data-bb="' + U.esc(m.material_id) + '">' +
       '<a class="bb2-card__abrir js-bb-ver" href="' + linkVideo(m) + '">' +
-        '<span class="bb2-card__portada">' + portada(m) +
+        '<span class="bb2-card__portada">' + portada(m) + imagenPortada(m) +
           (est ? '<span class="bb2-card__estado bb2-card__estado--' + est[1] + '">' + U.esc(est[0]) + '</span>' : '') +
           (m.duracion ? '<span class="bb2-card__dur">' + U.esc(m.duracion) + '</span>' : '') +
           (av ? '<span class="bb2-card__avance' + (av === 100 ? ' es-visto' : '') + '" aria-hidden="true"><i style="width:' + av + '%"></i></span>' : '') +
