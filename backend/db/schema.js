@@ -1372,9 +1372,13 @@ const COLUMNAS = {
   CHK_ITEMS: [
     'item_id', 'lista_id', 'orden', 'numero', 'titulo', 'tema', 'ubicacion', 'tipo', 'problema', 'propuesta', 'prioridad', 'fase',
     'origen', 'afecta', 'tickets', 'relacionada', 'responsable', 'fecha_compromiso', 'observaciones', 'estado',
-    'hecho_por', 'hecho_en', 'probado_por', 'probado_en', 'activo', 'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'
+    'hecho_por', 'hecho_en', 'probado_por', 'probado_en', 'activo', 'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en',
+    // Detenida: una marca sobre la etapa (sigue «En curso», pero espera algo). Vacío = no está detenida.
+    'detenida_motivo', 'detenida_en', 'detenida_por'
   ],
-  CHK_SEGUIMIENTO: ['seguimiento_id', 'item_id', 'lista_id', 'tipo', 'texto', 'estado_antes', 'estado_despues', 'por', 'en'],
+  CHK_SEGUIMIENTO: ['seguimiento_id', 'item_id', 'lista_id', 'tipo', 'texto', 'estado_antes', 'estado_despues', 'por', 'en',
+    // adjuntos: JSON con links, fotos y archivos. anulado: lo quitó quien lo escribió (queda el rastro).
+    'adjuntos', 'anulado_en', 'anulado_por'],
 
   // Respaldo documental (v17, logica/respaldoDocumental.js): el equipo pide
   // documentos a un cliente del maestro (CAT_CLIENTES) para un período y le manda

@@ -1280,6 +1280,10 @@ const ACCIONES = {
   eliminarItemChecklist: (db, data, contexto) => Checklist.eliminarItem(db, data, contexto),
   marcarItemChecklist: (db, data, contexto) => Checklist.marcar(db, data, contexto),
   comentarItemChecklist: (db, data, contexto) => Checklist.comentar(db, data, contexto),
+  subirArchivoChecklist: (db, data, contexto) => Checklist.subirArchivo(db, data, contexto),
+  quitarSeguimientoChecklist: (db, data, contexto) => Checklist.quitarSeguimiento(db, data, contexto),
+  detenerItemChecklist: (db, data, contexto) => Checklist.detener(db, data, contexto),
+  guardarVariosChecklist: (db, data, contexto) => Checklist.guardarVarios(db, data, contexto),
   importarChecklist: (db, data, contexto) => Checklist.importar(db, data, contexto),
   // Respaldo documental (v17): cada acción re-verifica el módulo (ver respaldoDocumental.js).
   respaldoDatos: (db, data, contexto) => Respaldo.datos(db, data, contexto),

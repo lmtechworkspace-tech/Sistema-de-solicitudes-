@@ -13,8 +13,14 @@
  *   Probado → queda «Cumplida»
  * Si al probar no quedó bien, vuelve a «En curso» y hay que decir qué falló.
  *
+ * «Detenida» no es una etapa: es una marca con motivo sobre la etapa en que va el punto.
+ * Se quita sola al avanzar. Descartar también exige el motivo.
+ *
  * Acceso: Administrador, Gerencia y las cuentas con el módulo `checklist`. Todos
  * ellos marcan y editan; borrar una lista completa es de quien la creó o del ADM.
+ *
+ * Cada seguimiento puede llevar links, fotos y archivos. Los archivos van al mismo almacén
+ * que los adjuntos de solicitudes y se abren con su dirección con llave (/v1/archivo/<id>?k=…).
  * El router no exige `modulos`, así que puede_ es la verificación que protege.
  */
 
@@ -22,11 +28,16 @@ const crypto = require('node:crypto');
 const { leerFilas_, agregarFila_, actualizarFilaPorId_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const { errorValidacion, errorForbidden } = require('./errores');
+const Almacenamiento = require('./almacenamiento');
+const ArchivosSolicitud = require('./archivosSolicitud');
 
 const MODULO = 'checklist';
 const ESTADOS = { PENDIENTE: 'Pendiente', EN_CURSO: 'En curso', POR_PROBAR: 'Por probar', LISTO: 'Cumplida', DESCARTADO: 'Descartada' };
 const PRIORIDADES = ['Urgente', 'Alta', 'Media', 'Baja'];
 const MAX_IMPORTAR = 1000;
+const CARPETA = 'chk-seguimientos';
+const MAX_ADJUNTOS = 10;
+const MAX_ARCHIVOS_DIA = 100;
 // Texto que describe el punto: al volver a traer el Excel, esto se actualiza.
 const REFERENCIA = { numero: 12, tema: 80, ubicacion: 240, tipo: 60, problema: 3000, propuesta: 3000, origen: 80, afecta: 600, tickets: 1500, relacionada: 200 };
 // Lo que se gestiona en SIGSO: el Excel solo lo llena la primera vez.
@@ -77,11 +88,29 @@ function conteo_(items) {
   c.total = items.length - c.DESCARTADO;
   return c;
 }
-function anotar_(db, item, tipo, texto, ctx, antes, despues) {
+function anotar_(db, item, tipo, texto, ctx, antes, despues, adjuntos) {
   agregarFila_(db, 'CHK_SEGUIMIENTO', {
     seguimiento_id: crypto.randomUUID(), item_id: item.item_id, lista_id: item.lista_id, tipo: tipo, texto: texto || '',
-    estado_antes: antes || '', estado_despues: despues || '', por: ctx.email, en: ahora_()
+    estado_antes: antes || '', estado_despues: despues || '', por: ctx.email, en: ahora_(),
+    adjuntos: adjuntos && adjuntos.length ? JSON.stringify(adjuntos) : ''
   });
+}
+
+/**
+ * Lo que el seguimiento dice del estado: desde cuándo está en su etapa, cuándo se movió por
+ * última vez, cuántas veces falló al probarlo y cuántas se corrió la fecha. Editar un dato
+ * no es un avance, así que no cuenta como movimiento.
+ */
+function resumenSeguimiento_(pasos, creadoEn) {
+  const r = { estado_desde: creadoEn || '', ultimo_en: creadoEn || '', fallas: 0, aplazos: 0 };
+  pasos.forEach((s) => {
+    if (s.anulado) return;
+    if (s.tipo === 'ESTADO' || s.tipo === 'NO_QUEDO') r.estado_desde = s.en;
+    if (['ESTADO', 'NO_QUEDO', 'NOTA', 'DETENIDA', 'RETOMADA'].indexOf(s.tipo) !== -1) r.ultimo_en = s.en;
+    if (s.tipo === 'NO_QUEDO') r.fallas++;
+    if (s.tipo === 'FECHA' && s.antes && s.despues > s.antes) r.aplazos++;
+  });
+  return r;
 }
 
 // --- lectura --------------------------------------------------------------------------------
@@ -105,7 +134,8 @@ function obtener(db, data, ctx) {
   const notas = {};
   leer_(db, 'CHK_SEGUIMIENTO').filter((s) => s.lista_id === l.lista_id).forEach((s) => {
     (notas[s.item_id] = notas[s.item_id] || []).push({
-      tipo: s.tipo, texto: s.texto, antes: s.estado_antes, despues: s.estado_despues, por: quien(s.por), en: s.en
+      id: s.seguimiento_id, tipo: s.tipo, texto: s.anulado_en ? '' : s.texto, antes: s.estado_antes, despues: s.estado_despues, por: quien(s.por), en: s.en,
+      adjuntos: s.anulado_en ? [] : adjuntosDe_(s), anulado: !!s.anulado_en, puede_quitar: puedeQuitar_(s, ctx)
     });
   });
   const items = leer_(db, 'CHK_ITEMS').filter((i) => i.lista_id === l.lista_id && si_(i.activo))
@@ -115,7 +145,10 @@ function obtener(db, data, ctx) {
       Object.keys(REFERENCIA).concat(Object.keys(GESTION)).forEach((k) => { r[k] = i[k] || ''; });
       r.hecho_por = quien(i.hecho_por); r.hecho_en = i.hecho_en || '';
       r.probado_por = quien(i.probado_por); r.probado_en = i.probado_en || '';
-      r.seguimiento = (notas[i.item_id] || []).slice().reverse();
+      r.detenida_motivo = i.detenida_motivo || ''; r.detenida_en = i.detenida_en || ''; r.detenida_por = quien(i.detenida_por);
+      const pasos = notas[i.item_id] || [];
+      Object.assign(r, resumenSeguimiento_(pasos, i.creado_en));
+      r.seguimiento = pasos.slice().reverse();
       return r;
     });
   return {
@@ -186,14 +219,44 @@ function guardarItem(db, data, ctx) {
   const it = item_(db, data.item_id);
   if (!it) return errorValidacion('item_id', 'Ese punto ya no existe.');
   if (c.titulo === '') return errorValidacion('titulo', 'Escribe qué hay que hacer.');
-  const cambiados = Object.keys(c).filter((k) => String(it[k] || '') !== c[k]);
-  if (cambiados.length) {
-    actualizarFilaPorId_(db, 'CHK_ITEMS', 'item_id', it.item_id, Object.assign({}, c, { actualizado_por: ctx.email, actualizado_en: ahora_() }));
-    const corto = { responsable: 'Responsable', fecha_compromiso: 'Fecha de compromiso', prioridad: 'Prioridad', fase: 'Fase' };
-    const texto = cambiados.map((k) => corto[k] ? corto[k] + ': ' + (it[k] || 'sin definir') + ' → ' + (c[k] || 'sin definir') : 'Cambió ' + NOMBRE_CAMPO[k]).join(' · ');
-    anotar_(db, it, 'EDITADO', texto, ctx);
-  }
+  editar_(db, it, c, ctx);
   return { item_id: it.item_id };
+}
+/** Guarda lo que cambió y lo deja escrito. La fecha va aparte: así se sabe cuántas veces se corrió. */
+function editar_(db, it, c, ctx) {
+  const cambiados = Object.keys(c).filter((k) => String(it[k] || '') !== c[k]);
+  if (!cambiados.length) return false;
+  actualizarFilaPorId_(db, 'CHK_ITEMS', 'item_id', it.item_id, Object.assign({}, c, { actualizado_por: ctx.email, actualizado_en: ahora_() }));
+  const corto = { responsable: 'Responsable', prioridad: 'Prioridad', fase: 'Fase' };
+  const texto = cambiados.filter((k) => k !== 'fecha_compromiso').map((k) => corto[k] ? corto[k] + ': ' + (it[k] || 'sin definir') + ' → ' + (c[k] || 'sin definir') : 'Cambió ' + NOMBRE_CAMPO[k]).join(' · ');
+  if (texto) anotar_(db, it, 'EDITADO', texto, ctx);
+  if (cambiados.indexOf('fecha_compromiso') !== -1) anotar_(db, it, 'FECHA', '', ctx, it.fecha_compromiso, c.fecha_compromiso);
+  return true;
+}
+/** Responsable, fecha, prioridad o fase para varios puntos a la vez: o quedan todos o ninguno. */
+function guardarVarios(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  const ids = Array.isArray(data.item_ids) ? Array.from(new Set(data.item_ids.map(String))) : [];
+  if (!ids.length) return errorValidacion('item_ids', 'Elige al menos un punto.');
+  if (ids.length > MAX_IMPORTAR) return errorValidacion('item_ids', 'Son demasiados puntos.');
+  const pedido = {};
+  ['responsable', 'fecha_compromiso', 'prioridad', 'fase'].forEach((k) => { if (data[k] !== undefined) pedido[k] = data[k]; });
+  if (!Object.keys(pedido).length) return errorValidacion('item_ids', 'Elige qué cambiar.');
+  const r = campos_(pedido);
+  if (r.error) return r.error;
+  const listas = new Set(leer_(db, 'CHK_LISTAS').filter((l) => si_(l.activa)).map((l) => l.lista_id));
+  const puntos = leer_(db, 'CHK_ITEMS').filter((i) => ids.indexOf(i.item_id) !== -1 && si_(i.activo) && listas.has(i.lista_id));
+  if (puntos.length !== ids.length) return errorValidacion('item_ids', 'Alguno de esos puntos ya no existe. Actualiza la lista.');
+  db.exec('BEGIN');
+  try {
+    const cambiados = puntos.filter((it) => editar_(db, it, r.campos, ctx)).length;
+    db.exec('COMMIT');
+    return { cambiados };
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }
 function eliminarItem(db, data, ctx) {
   if (!puede_(ctx)) return sinAcceso_();
@@ -214,23 +277,123 @@ function marcar(db, data, ctx) {
   if (!ESTADOS[nuevo]) return errorValidacion('estado', 'Estado desconocido.');
   if (data.no_quedo && !nota) return errorValidacion('nota', 'Escribe qué falló al probarlo.');
   if (nuevo === it.estado) return { estado: nuevo };
-  const cambios = { estado: nuevo, actualizado_por: ctx.email, actualizado_en: ahora_() };
+  if (data.no_quedo && (nuevo !== 'EN_CURSO' || (it.estado !== 'POR_PROBAR' && it.estado !== 'LISTO'))) return errorValidacion('estado', 'Solo lo que ya estaba hecho puede volver porque no quedó.');
+  if (nuevo === 'DESCARTADO' && !nota) return errorValidacion('nota', 'Escribe por qué se descarta.');
+  const adj = leerAdjuntos_(db, it, data.adjuntos, ctx);
+  if (adj.error) return adj.error;
+  // Cambiar de etapa es que volvió a moverse: deja de estar detenida.
+  const cambios = { estado: nuevo, detenida_motivo: '', detenida_en: '', detenida_por: '', actualizado_por: ctx.email, actualizado_en: ahora_() };
   const hecho = nuevo === 'POR_PROBAR' || nuevo === 'LISTO';
   if (!hecho) Object.assign(cambios, { hecho_por: '', hecho_en: '' });
   else if (!it.hecho_en) Object.assign(cambios, { hecho_por: ctx.email, hecho_en: ahora_() });
   Object.assign(cambios, nuevo === 'LISTO' ? { probado_por: ctx.email, probado_en: ahora_() } : { probado_por: '', probado_en: '' });
   actualizarFilaPorId_(db, 'CHK_ITEMS', 'item_id', it.item_id, cambios);
-  anotar_(db, it, data.no_quedo ? 'NO_QUEDO' : 'ESTADO', nota, ctx, it.estado, nuevo);
+  anotar_(db, it, data.no_quedo ? 'NO_QUEDO' : 'ESTADO', nota, ctx, it.estado, nuevo, adj.lista);
   return { estado: nuevo };
+}
+/** Detener (con motivo) o retomar. La etapa no cambia. */
+function detener(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  const it = item_(db, data.item_id);
+  if (!it) return errorValidacion('item_id', 'Ese punto ya no existe.');
+  const motivo = txt_(data.motivo, 400);
+  if (data.retomar) {
+    if (!it.detenida_en) return { detenida: false };
+    actualizarFilaPorId_(db, 'CHK_ITEMS', 'item_id', it.item_id, { detenida_motivo: '', detenida_en: '', detenida_por: '', actualizado_por: ctx.email, actualizado_en: ahora_() });
+    anotar_(db, it, 'RETOMADA', motivo, ctx);
+    return { detenida: false };
+  }
+  if (it.estado === 'LISTO' || it.estado === 'DESCARTADO') return errorValidacion('item_id', 'Ese punto ya está cerrado.');
+  if (!motivo) return errorValidacion('motivo', 'Escribe qué se está esperando.');
+  if (it.detenida_en && it.detenida_motivo === motivo) return { detenida: true };
+  // Cambiar el motivo no reinicia la cuenta de días detenida.
+  actualizarFilaPorId_(db, 'CHK_ITEMS', 'item_id', it.item_id, { detenida_motivo: motivo, detenida_en: it.detenida_en || ahora_(), detenida_por: ctx.email, actualizado_por: ctx.email, actualizado_en: ahora_() });
+  anotar_(db, it, 'DETENIDA', motivo, ctx);
+  return { detenida: true };
 }
 function comentar(db, data, ctx) {
   if (!puede_(ctx)) return sinAcceso_();
   const it = item_(db, data && data.item_id);
   if (!it) return errorValidacion('item_id', 'Ese punto ya no existe.');
   const texto = txt_(data.texto, 2000);
-  if (!texto) return errorValidacion('texto', 'Escribe el avance.');
-  anotar_(db, it, 'NOTA', texto, ctx);
+  const adj = leerAdjuntos_(db, it, data.adjuntos, ctx);
+  if (adj.error) return adj.error;
+  if (!texto && !adj.lista.length) return errorValidacion('texto', 'Escribe qué pasó o agrega una foto, un archivo o un link.');
+  anotar_(db, it, 'NOTA', texto, ctx, '', '', adj.lista);
   return { anotado: true };
+}
+
+// --- fotos, archivos y links de un seguimiento ----------------------------------------------
+function adjuntosDe_(s) {
+  try { const v = JSON.parse(s.adjuntos || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function puedeQuitar_(s, ctx) {
+  return s.tipo === 'NOTA' && !s.anulado_en && !!(ctx.super_admin || ctx.rol === 'ADM' || String(s.por).toLowerCase() === String(ctx.email).toLowerCase());
+}
+function enlace_(url) {
+  const u = txt_(url, 1000);
+  try { const p = new URL(u); return /^https?:$/.test(p.protocol) && !/\s/.test(u) ? u : ''; } catch (e) { return ''; }
+}
+/** Lo que manda la pantalla → lo que se guarda. Un archivo solo vale en su punto, para quien lo subió. */
+function leerAdjuntos_(db, item, pedidos, ctx) {
+  const v = Array.isArray(pedidos) ? pedidos : [];
+  if (v.length > MAX_ADJUNTOS) return { error: errorValidacion('adjuntos', 'El máximo es ' + MAX_ADJUNTOS + ' adjuntos por seguimiento.') };
+  const mios = v.some((a) => a && a.archivo_id) ? leer_(db, 'ARCHIVOS').filter((a) => a.solicitud_id === CARPETA && a.subsolicitud_id === item.item_id && a.subido_por === ctx.email) : [];
+  const lista = [];
+  for (const a of v) {
+    if (a && a.archivo_id) {
+      const f = mios.find((x) => x.archivo_id === a.archivo_id);
+      if (!f) return { error: errorValidacion('adjuntos', 'Uno de los archivos no se encontró. Vuelve a subirlo.') };
+      if (!lista.some((x) => x.archivo_id === f.archivo_id)) lista.push(vistaArchivo_(f));
+      continue;
+    }
+    const url = enlace_(a && a.url);
+    if (!url) return { error: errorValidacion('adjuntos', 'El link debe ser una dirección completa, por ejemplo https://drive.google.com/…') };
+    lista.push({ tipo: 'enlace', url, nombre: txt_(a.nombre, 120) });
+  }
+  return { lista };
+}
+function vistaArchivo_(f) {
+  return { tipo: /^image\//.test(f.tipo_mime) ? 'foto' : 'archivo', archivo_id: f.archivo_id, url: f.url, nombre: f.nombre_original, bytes: Number(f.tamano_bytes) || 0 };
+}
+/** Sube una foto o un archivo y devuelve su referencia, que después viaja con el seguimiento. */
+function subirArchivo(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  data = data || {};
+  const it = item_(db, data.item_id);
+  if (!it) return errorValidacion('item_id', 'Ese punto ya no existe.');
+  const nombre = txt_(data.nombre_archivo, 180).replace(/[\\/"\n\r\t]/g, '_');
+  const bytes = Buffer.from(String(data.contenido_base64 || ''), 'base64');
+  if (!nombre || !bytes.length) return errorValidacion('archivo', 'El archivo llegó vacío. Vuelve a elegirlo.');
+  const tipo = ArchivosSolicitud.resolverTipo_(bytes, nombre);
+  if (!tipo) return errorValidacion('archivo', 'Ese formato no se puede subir. Sirven fotos, PDF, Word, Excel y PowerPoint; para un video, pega el link.');
+  const tope = ArchivosSolicitud.LIMITES_TAMANO[tipo.categoria];
+  if (bytes.length > tope) return errorValidacion('archivo', 'Pesa más de ' + Math.round(tope / 1048576) + ' MB. Súbelo a Drive y pega el link.');
+  const ayer = new Date(Date.now() - 864e5).toISOString();
+  if (leer_(db, 'ARCHIVOS').filter((a) => a.solicitud_id === CARPETA && a.subido_por === ctx.email && a.fecha_subida > ayer).length >= MAX_ARCHIVOS_DIA) return errorValidacion('archivo', 'Llegaste al máximo de ' + MAX_ARCHIVOS_DIA + ' archivos en un día.');
+  return guardarArchivo_(db, it, nombre, bytes, tipo.mime, ctx);
+}
+async function guardarArchivo_(db, it, nombre, bytes, mime, ctx) {
+  const id = crypto.randomUUID();
+  const r = await Almacenamiento.subirArchivo_('solicitudes/' + CARPETA + '/' + id, bytes.toString('base64'), mime);
+  if (!r || !r.ok) return errorValidacion('archivo', (r && r.message) || 'No se pudo guardar el archivo.');
+  const f = {
+    archivo_id: id, solicitud_id: CARPETA, subsolicitud_id: it.item_id, nombre_original: nombre, tipo_mime: mime, tamano_bytes: bytes.length,
+    url: ArchivosSolicitud.URL_PUBLICA + '/v1/archivo/' + id + '?k=' + crypto.randomBytes(24).toString('base64url'), fecha_subida: ahora_(), subido_por: ctx.email
+  };
+  agregarFila_(db, 'ARCHIVOS', f);
+  return vistaArchivo_(f);
+}
+/** Quitar un seguimiento propio (el administrador, cualquiera). En el historial queda que se quitó. */
+function quitarSeguimiento(db, data, ctx) {
+  if (!puede_(ctx)) return sinAcceso_();
+  const s = leer_(db, 'CHK_SEGUIMIENTO').find((x) => x.seguimiento_id === (data && data.seguimiento_id));
+  if (!s || s.anulado_en || !item_(db, s.item_id)) return errorValidacion('seguimiento_id', 'Ese seguimiento ya no existe.');
+  if (s.tipo !== 'NOTA') return errorValidacion('seguimiento_id', 'Los cambios de estado no se quitan del historial.');
+  if (!puedeQuitar_(s, ctx)) return errorForbidden('Solo quien lo escribió o un administrador puede quitarlo.');
+  actualizarFilaPorId_(db, 'CHK_SEGUIMIENTO', 'seguimiento_id', s.seguimiento_id, { anulado_en: ahora_(), anulado_por: ctx.email });
+  return { quitado: true };
 }
 
 // --- traer de un Excel ----------------------------------------------------------------------
@@ -299,4 +462,4 @@ function importar(db, data, ctx) {
   }
 }
 
-module.exports = { MODULO, ESTADOS, puede_, listar, obtener, guardarLista, eliminarLista, guardarItem, eliminarItem, marcar, comentar, importar };
+module.exports = { MODULO, ESTADOS, puede_, listar, obtener, guardarLista, eliminarLista, guardarItem, guardarVarios, eliminarItem, marcar, detener, comentar, subirArchivo, quitarSeguimiento, importar };
