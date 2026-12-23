@@ -25,6 +25,8 @@
   // el sistema operativo (distinto en Windows/Mac/Android y sin heredar el
   // color del texto).
   var MODULOS_SHELL = {
+    // 23-12-2026: listas con dos checks, hecho y probado (checklist-v2.js). Módulo de la cuenta.
+    checklist: { icono: 'lista', nombre: 'Checklist', descripcion: 'Listas para ir marcando lo hecho y lo probado' },
     nueva_solicitud: { icono: 'nueva', nombre: 'Nueva solicitud', descripcion: 'Ingresa un pedido al equipo' },
     mis_solicitudes: { icono: 'lista', nombre: 'Mis solicitudes', descripcion: 'El estado de todo lo tuyo, de todos tus correos' },
     // P3: bandeja y gerencia viven DENTRO del shell (dashboard.js/detalle.js/
@@ -143,6 +145,7 @@
   // ESTADO como identidad -- verde-exito para Calidad/Bandeja, ambar-alerta
   // para Gerencia/Jefatura -- lo que confundia y repetia color entre modulos.
   var MODULO_COLOR = {
+    checklist: { acento: '#2F7D4F', suave: 'rgba(47,125,79,.12)' },
     nueva_solicitud: { acento: 'var(--mod-nueva)', suave: 'var(--mod-nueva-suave)' },
     mis_solicitudes: { acento: 'var(--mod-mis)', suave: 'var(--mod-mis-suave)' },
     bandeja: { acento: 'var(--mod-bandeja)', suave: 'var(--mod-bandeja-suave)' },
@@ -702,6 +705,9 @@
         break;
       case 'podcast':
         if (window.SigsoPodcast) window.SigsoPodcast.refrescar();
+        break;
+      case 'checklist':
+        if (window.SigsoChecklist) window.SigsoChecklist.refrescar();
         break;
       case 'respaldo_documental':
         if (window.SigsoRespaldo) window.SigsoRespaldo.refrescar();
@@ -1475,6 +1481,8 @@
     if (propios.indexOf('reuniones') === -1) propios.push('reuniones');
     // Podcast (2026-12-05): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).
     if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('podcast') === -1) propios.push('podcast');
+    // Checklist (23-12-2026): módulo de la cuenta; ADM y gerencia lo ven siempre (el servidor igual).
+    if ((cuenta.rol === 'ADM' || cuenta.rol === 'GERENCIA') && propios.indexOf('checklist') === -1) propios.push('checklist');
     // Respaldo documental (2026-12-18): módulo de la cuenta; el Administrador lo ve siempre (el servidor igual).
     if (cuenta.rol === 'ADM' && propios.indexOf('respaldo_documental') === -1) propios.push('respaldo_documental');
     // E1.3 (16-12-2026): la configuración de pausas salió de Administración a su módulo,
@@ -1517,7 +1525,7 @@
   var GRUPOS_SIDEBAR = [
     { titulo: '', modulos: ['home'] },
     { titulo: 'Mi espacio', modulos: ['mi_trabajo', 'novedades'] },
-    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'proyectos', 'calidad', 'depto_plataformas', 'control_trabajadores', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
+    { titulo: 'Gestión', modulos: ['reuniones', 'cumplimiento_jefaturas', 'checklist', 'proyectos', 'calidad', 'depto_plataformas', 'control_trabajadores', 'biblioteca', 'respaldo_documental', 'pausas_coordinacion'] },
     { titulo: 'Comunicación', modulos: ['podcast', 'hompy', 'oficina'] },
     // E5 (17-12-2026): Finanzas y Credenciales no son configuración: van en «Bóvedas».
     { titulo: 'Bóvedas', modulos: ['finanzas', 'credenciales'] },
@@ -1730,7 +1738,7 @@
   // el contenedor ancho, como app.html. Los demas (formulario, mis
   // solicitudes) se leen mejor angostos y centrados -- por eso el ancho del
   // <main> se adapta al modulo en vez de ser fijo.
-  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'cumplimiento_jefaturas', 'reuniones', 'depto_plataformas', 'control_trabajadores', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
+  var MODULOS_ANCHOS = ['bandeja', 'gerencia', 'jefatura', 'administracion', 'proyectos', 'calidad', 'hompy', 'podcast', 'respaldo_documental', 'checklist', 'cumplimiento_jefaturas', 'reuniones', 'depto_plataformas', 'control_trabajadores', 'finanzas', 'portal_clientes', 'oficina'].concat(IDS_DEPARTAMENTO);
   // Oficina virtual (2026-11-26): desde su marco pide abrir un módulo (p. ej. «Pedirle
   // algo» abre Nueva solicitud). Solo del mismo origen, y solo si la cuenta lo tiene.
   window.addEventListener('message', function (ev) {
@@ -1951,6 +1959,7 @@
     if (id === 'portal_clientes' && window.SigsoPortalClientesAdmin) window.SigsoPortalClientesAdmin.cargar();
     if (id === 'hompy' && window.SigsoHompy) window.SigsoHompy.cargar();
     if (id === 'podcast' && window.SigsoPodcast) window.SigsoPodcast.cargar();
+    if (id === 'checklist' && window.SigsoChecklist) window.SigsoChecklist.cargar();
     if (id === 'respaldo_documental' && window.SigsoRespaldo) window.SigsoRespaldo.cargar();
     if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
     if (id === 'reuniones' && window.SigsoReuniones) window.SigsoReuniones.cargar();

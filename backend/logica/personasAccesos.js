@@ -41,6 +41,7 @@ const MODULOS = [
   { id: 'novedades', grupo: 'Mi espacio' },
   { id: 'reuniones', grupo: 'Gestión' },
   { id: 'cumplimiento_jefaturas', grupo: 'Gestión' },
+  { id: 'checklist', grupo: 'Gestión' },
   { id: 'proyectos', grupo: 'Gestión' },
   { id: 'calidad', grupo: 'Gestión' },
   { id: 'biblioteca', grupo: 'Gestión' },
@@ -108,6 +109,9 @@ function accesos_(db, c, ctx, ayuda) {
   if (adm) pon('proyectos', 3, 'Administrador de SIGSO');
   else if (ger) pon('proyectos', tiene('proyectos') ? 2 : 0, tiene('proyectos') ? 'Gerencia: ve y edita todos' : 'Sin el módulo en su cuenta', [0, 2]);
   else pon('proyectos', tiene('proyectos') ? 1 : 0, tiene('proyectos') ? 'Ve los proyectos donde es integrante' : 'Sin el módulo en su cuenta', [0, 1]);
+
+  if (adm || ger) pon('checklist', adm ? 3 : 2, adm ? 'Administrador de SIGSO' : 'Gerencia lo tiene siempre');
+  else pon('checklist', tiene('checklist') ? 2 : 0, tiene('checklist') ? 'Módulo en su cuenta: marca y edita' : 'Sin el módulo en su cuenta', [0, 2]);
 
   const rolSgc = ayuda.rolesSgc.find((r) => mios.has(correo_(r.usuario_email)));
   if (adm) pon('calidad', 3, 'Administrador de SIGSO');
@@ -225,7 +229,7 @@ function aplicar_(db, c, modulo, nivel, contexto) {
   const mios = new Set(emails);
   const modulos = (poner) => actualizarCuenta_(db, c.cuenta_id, { modulos: conModulo_(c, modulo, poner) });
   switch (modulo) {
-    case 'proyectos': case 'podcast': case 'hompy': case 'oficina': {
+    case 'proyectos': case 'podcast': case 'hompy': case 'oficina': case 'checklist': {
       const r = modulos(nivel > 0);
       return fallo_(r) ? r : (nivel > 0 ? 'Se agregó el módulo a su cuenta' : 'Se quitó el módulo de su cuenta');
     }

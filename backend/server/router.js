@@ -147,6 +147,7 @@ const Credenciales = require('../logica/credenciales');
 const CredClientes = require('../logica/credencialesClientes');
 const Hompy = require('../logica/hompy');
 const Respaldo = require('../logica/respaldoDocumental');
+const Checklist = require('../logica/checklist');
 const PortalClientes = require('../logica/portalClientes');
 
 // Acciones que NO requieren una sesion ya resuelta: o bien la crean
@@ -1270,6 +1271,16 @@ const ACCIONES = {
   finanzasVersionCierre: (db, data, contexto) => FinanzasCierre.versionCierre(db, data, contexto),
   // Hompy, la mascota (2026-10-06): solo cuentas con el módulo `hompy`
   // (cada acción lo verifica -- ver hompy.js).
+  // Checklist (23-12-2026): cada acción verifica el acceso (ver checklist.js).
+  listarChecklists: (db, data, contexto) => Checklist.listar(db, data, contexto),
+  getChecklist: (db, data, contexto) => Checklist.obtener(db, data, contexto),
+  guardarChecklist: (db, data, contexto) => Checklist.guardarLista(db, data, contexto),
+  eliminarChecklist: (db, data, contexto) => Checklist.eliminarLista(db, data, contexto),
+  guardarItemChecklist: (db, data, contexto) => Checklist.guardarItem(db, data, contexto),
+  eliminarItemChecklist: (db, data, contexto) => Checklist.eliminarItem(db, data, contexto),
+  marcarItemChecklist: (db, data, contexto) => Checklist.marcar(db, data, contexto),
+  comentarItemChecklist: (db, data, contexto) => Checklist.comentar(db, data, contexto),
+  importarChecklist: (db, data, contexto) => Checklist.importar(db, data, contexto),
   // Respaldo documental (v17): cada acción re-verifica el módulo (ver respaldoDocumental.js).
   respaldoDatos: (db, data, contexto) => Respaldo.datos(db, data, contexto),
   respaldoPedido: (db, data, contexto) => Respaldo.pedido(db, data, contexto),

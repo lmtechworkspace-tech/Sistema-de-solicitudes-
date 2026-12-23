@@ -1366,6 +1366,16 @@ const COLUMNAS = {
   // Bitácora (5.10): todo cambio de estado, fecha, responsable o configuración.
   CMP_BITACORA: ['bitacora_id', 'entidad', 'entidad_id', 'accion', 'antes', 'despues', 'por', 'en'],
 
+  // Checklist (23-12-2026, logica/checklist.js): listas de puntos con dos checks
+  // (hecho y probado) y su seguimiento. estado: PENDIENTE | EN_CURSO | POR_PROBAR | LISTO | DESCARTADO.
+  CHK_LISTAS: ['lista_id', 'nombre', 'descripcion', 'activa', 'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'],
+  CHK_ITEMS: [
+    'item_id', 'lista_id', 'orden', 'numero', 'titulo', 'tema', 'ubicacion', 'tipo', 'problema', 'propuesta', 'prioridad', 'fase',
+    'origen', 'afecta', 'tickets', 'relacionada', 'responsable', 'fecha_compromiso', 'observaciones', 'estado',
+    'hecho_por', 'hecho_en', 'probado_por', 'probado_en', 'activo', 'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'
+  ],
+  CHK_SEGUIMIENTO: ['seguimiento_id', 'item_id', 'lista_id', 'tipo', 'texto', 'estado_antes', 'estado_despues', 'por', 'en'],
+
   // Respaldo documental (v17, logica/respaldoDocumental.js): el equipo pide
   // documentos a un cliente del maestro (CAT_CLIENTES) para un período y le manda
   // un enlace sin clave (documentos.html#t=…); el cliente sube y envía.

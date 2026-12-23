@@ -20,11 +20,11 @@
   var VISTA = 'PERSONAS';
   var NOMBRE = {
     mi_trabajo: 'Mi trabajo', novedades: 'Novedades', reuniones: 'Reuniones', cumplimiento_jefaturas: 'Cumplimiento de jefaturas', proyectos: 'Proyectos',
-    calidad: 'Calidad', biblioteca: 'Biblioteca', depto_plataformas: 'Dpto. de Plataformas', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy', respaldo_documental: 'Respaldo documental',
+    calidad: 'Calidad', biblioteca: 'Biblioteca', depto_plataformas: 'Dpto. de Plataformas', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy', respaldo_documental: 'Respaldo documental', checklist: 'Checklist',
     oficina: 'Oficina virtual', finanzas: 'Finanzas', credenciales: 'Credenciales', administracion: 'Administración'
   };
   var CORTO = { mi_trabajo: 'MT', novedades: 'NO', reuniones: 'RE', cumplimiento_jefaturas: 'CU', proyectos: 'PR', calidad: 'CA', biblioteca: 'PL',
-    pausas_coordinacion: 'PA', podcast: 'PO', hompy: 'HO', respaldo_documental: 'RD', oficina: 'OF', finanzas: 'FI', credenciales: 'CR', administracion: 'AD' };
+    pausas_coordinacion: 'PA', podcast: 'PO', hompy: 'HO', respaldo_documental: 'RD', checklist: 'CH', oficina: 'OF', finanzas: 'FI', credenciales: 'CR', administracion: 'AD' };
   var NIV = ['No ve', 'Ve', 'Edita', 'Administra'];
   // E1.2: qué significa cada nivel (cuando se cambia aquí) o dónde se cambia (cuando no).
   var DONDE = {
@@ -37,12 +37,13 @@
     finanzas: 'Bóveda: tiene su propia lista y pide el código del autenticador.',
     credenciales: 'Bóveda: las categorías se reparten en Credenciales.',
     administracion: 'Administra = cuenta de tipo Administrador.',
-    respaldo_documental: 'Quien lo tiene pide documentos a los clientes con un enlace y revisa lo que suben. El Administrador lo ve siempre.'
+    respaldo_documental: 'Quien lo tiene pide documentos a los clientes con un enlace y revisa lo que suben. El Administrador lo ve siempre.',
+    checklist: 'Edita = marca, comenta y agrega puntos en todas las listas. Administrador y Gerencia lo tienen siempre.'
   };
   // Los que hoy decide la lista `modulos` de la cuenta: estos sí se cambian aquí.
-  var EDITABLES = ['proyectos', 'calidad', 'pausas_coordinacion', 'podcast', 'hompy', 'oficina', 'respaldo_documental'];
+  var EDITABLES = ['proyectos', 'calidad', 'pausas_coordinacion', 'podcast', 'hompy', 'oficina', 'respaldo_documental', 'checklist'];
   var VALIDOS = ['nueva_solicitud', 'mis_solicitudes', 'bandeja', 'gerencia', 'jefatura', 'administracion', 'pausas', 'pausas_coordinacion',
-    'mi_trabajo', 'proyectos', 'calidad', 'control_interno', 'hompy', 'asistente', 'oficina', 'podcast', 'respaldo_documental'];
+    'mi_trabajo', 'proyectos', 'calidad', 'control_interno', 'hompy', 'asistente', 'oficina', 'podcast', 'respaldo_documental', 'checklist'];
   var PLANTILLAS = [
     { id: 'personal', nombre: 'Personal', desc: 'Analistas, asistentes y apoyo', rol: 'DEV', mods: ['proyectos', 'calidad', 'oficina'] },
     { id: 'jefatura', nombre: 'Jefatura', desc: 'Lidera un equipo o un área', rol: 'DEV', mods: ['proyectos', 'calidad', 'oficina', 'podcast'] },
