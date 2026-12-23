@@ -4,9 +4,10 @@
  * - La voz levanta la obra: cada tramo de sonido es una torre y la grúa va
  *   sobre la que se está construyendo. Se usa con las voces de los invitados y,
  *   en vivo, con la de quien graba su audio.
- * - Video de portada, voces, puertas por perfil, portada con su nombre y la obra 3D.
+ * - Película de portada (cuadros de Blender que avanzan al bajar), voces, puertas por
+ *   perfil, portada con su nombre y los pasos que cuelgan de la grúa.
  *
- * Todo es extra: si algo no carga (datos móviles, equipo antiguo, sin WebGL o con
+ * Todo es extra: si algo no carga (datos móviles, equipo antiguo, o con
  * «reducir movimiento»), la página se lee y se envía igual. podcast-publico.js
  * manda en el formulario y habla con esto por window.VdcVivo.
  */
@@ -49,22 +50,115 @@
   var NOCHE = { on: '#FC6902', corona: '#F2B01E', off: '#4A4038', linea: '#6B5D50', acero: '#F2B01E' };
   function con(base, grua) { return { on: base.on, corona: base.corona, off: base.off, linea: base.linea, acero: base.acero, grua: grua }; }
 
-  // --- Video de portada -------------------------------------------------------------------
-  var video = $('vp-video'), pausa = $('vp-pausa'), pausado = false;
-  if (!QUIETO && !AHORRO) {
-    var partir = function () {
-      video.src = RUTA + (VERTICAL ? 'portada-movil.mp4' : 'portada.mp4');
-      video.addEventListener('playing', function () { video.classList.add('listo'); pausa.hidden = false; }, { once: true });
-      video.play().catch(function () { /* queda la foto */ });
-    };
-    if (document.readyState === 'complete') partir(); else addEventListener('load', partir);
-    pausa.addEventListener('click', function () {
-      pausado = !pausado;
-      if (pausado) video.pause(); else video.play().catch(function () {});
-      pausa.textContent = pausado ? 'Seguir video' : 'Pausar video';
-    });
-    new IntersectionObserver(function (v) { if (!video.src || pausado) return; if (v[0].isIntersecting) video.play().catch(function () {}); else video.pause(); }).observe($('vp-hero'));
+  // --- Película de portada ------------------------------------------------------------------
+  // Cuadros hechos en Blender que avanzan al bajar. Se bajan de a poco (primero uno de cada ocho) y solo se
+  // descomprimen los que están cerca, para que un celular sencillo no se quede sin memoria.
+  var film = $('vp-hero'), escena = $('vp-escena'), avanceFilm = 0, verFijaFilm = function () {};
+  var PEL = VERTICAL ? { n: 106, an: 720, al: 1280, pre: 'm', tv: [0.2009, 0.354, 0.4206, 0.1331] } : { n: 104, an: 1600, al: 900, pre: 'd', tv: [0.3371,0.2076,0.3267,0.3264] };
+  var FOTO = { an: 1920, al: 806, x: 570, y: 14, w: 746 }; // dónde está la pantalla en la foto real del set
+  var tramo = function (x, a, b) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  var mezcla = function (a, b, t) { return a + (b - a) * t; };
+  function nombreTv(n) {
+    var t = $('vp-tv-n'), a = 1; t.textContent = String(n || '').trim() || 'Tú';
+    do { t.style.setProperty('--ajuste', a); a -= 0.05; } while (a > 0.2 && t.clientWidth && (t.scrollWidth > t.clientWidth + 1 || t.offsetHeight > t.parentNode.clientHeight * 0.62));
   }
+  // Un nombre largo achica el título hasta que quepa: ninguna palabra se corta.
+  function ajustarTitulo() { var h = $('vp-saludo'), a = 1; do { h.style.setProperty('--ajuste', a); a -= 0.04; } while (a > 0.3 && h.scrollWidth > h.clientWidth + 1); }
+  document.addEventListener('vdc:nombre', function (ev) { nombreTv(ev.detail); ajustarTitulo(); });
+  // Cada frase se parte en palabras que suben desde su renglón.
+  [].forEach.call(document.querySelectorAll('.vp-toma--frase, .vp-toma__grande'), function (el) {
+    el.innerHTML = el.textContent.trim().split(/\s+/).map(function (w) { return '<span class="vp-pal"><span>' + w + '</span></span>'; }).join(' ');
+  });
+  if (!QUIETO && window.createImageBitmap && window.fetch) (function () {
+    film.classList.add('con-film');
+    var cv = $('vp-film-lienzo'), x = cv.getContext('2d', { alpha: false }), real = $('vp-film-real'), tv = $('vp-tv'), velo = $('vp-velo'), N = PEL.n, AN = 0, AL = 0, dpr = 1;
+    var foco = 0, bruto = [], listo = [], abriendo = [], act = 0, meta = 0, antes = 0, corre = false, visto = true, ultimo = '', cx = 0, cy = 0, mx = 0, my = 0, inicio = 0;
+    var tomas = [].map.call(document.querySelectorAll('.vp-toma'), function (el) { return { el: el, de: Number(el.dataset.de), a: Number(el.dataset.a), pal: [].slice.call(el.querySelectorAll('.vp-pal > span')) }; });
+    // Orden de bajada: grueso primero, para poder recorrerla entera cuanto antes.
+    var orden = [], ya = {}, saltos = AHORRO ? [12, 6] : [8, 4, 2, 1];
+    [0, N - 1].forEach(function (i) { orden.push(i); ya[i] = 1; });
+    saltos.forEach(function (s) { for (var i = 0; i < N; i += s) if (!ya[i]) { ya[i] = 1; orden.push(i); } });
+    function bajar() {
+      var i = orden.shift(); if (i === undefined) return;
+      fetch(RUTA + 'pelicula/' + PEL.pre + ('00' + (i + 1)).slice(-3) + '.webp').then(function (r) { if (!r.ok) throw r; return r.blob(); })
+        .then(function (b) { bruto[i] = b; ultimo = ''; despertar(); }).catch(function () {}).then(bajar);
+    }
+    function abrir(c) {
+      var i, k; foco = c;
+      for (i = 0; i < N; i++) if (listo[i] && Math.abs(i - c) > 14 && i !== 0) { listo[i].close(); listo[i] = null; }
+      for (k = 0; k <= 10; k++) [c + k, c - k].forEach(function (j) {
+        if (j < 0 || j >= N || !bruto[j] || listo[j] || abriendo[j]) return;
+        abriendo[j] = true;
+        createImageBitmap(bruto[j]).then(function (m) { abriendo[j] = false; if (Math.abs(j - foco) > 16 && j) { m.close(); return; } listo[j] = m; ultimo = ''; despertar(); }).catch(function () { abriendo[j] = false; });
+      });
+      // Si justo ese cuadro aún no baja, sirve el más cercano que sí.
+      if (!listo[c]) for (k = 1; k < N; k++) { var q = bruto[c - k] ? c - k : bruto[c + k] ? c + k : -1; if (q >= 0) { if (!listo[q] && !abriendo[q]) { abriendo[q] = true; createImageBitmap(bruto[q]).then(function (m) { abriendo[q] = false; listo[q] = m; ultimo = ''; despertar(); }).catch(function () { abriendo[q] = false; }); } break; } }
+    }
+    function cerca(i) { for (var k = 0; k < N; k++) { if (listo[i - k]) return i - k; if (listo[i + k]) return i + k; } return -1; }
+    function medir() {
+      AN = escena.clientWidth; AL = escena.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+      // No hace falta más detalle que el que trae el cuadro.
+      dpr = Math.min(dpr, Math.max(1, (PEL.al * 1.15) / AL)); cv.width = Math.round(AN * dpr); cv.height = Math.round(AL * dpr); ultimo = ''; despertar();
+    }
+    function caja(f) { var e = Math.max(AN / PEL.an, AL / PEL.al) * 1.015, w = PEL.an * e, h = PEL.al * e; return { x: (AN - w) / 2 + cx, y: (AL - h) * mezcla(0.5, 0.04, f) + cy, w: w, h: h }; }
+    function poner(el, q) { if (el.dataset.o !== String(q)) { el.dataset.o = q; el.style.opacity = q; el.style.visibility = q > 0.01 ? 'visible' : 'hidden'; } }
+    var T0 = tramo(0, -0.14, 1.06), T1 = tramo(1, -0.14, 1.06), cua = 0;
+    function cuadroDe(p) { return (tramo(Math.min(1, p / 0.80), -0.14, 1.06) - T0) / (T1 - T0) * (N - 1); }
+    function pintar() {
+      var p = act, f = Math.min(1, p / 0.80), idx = cua, i = Math.floor(idx), m = idx - i;
+      abrir(Math.round(idx));
+      var c = caja(f), a = cerca(i), b = m > 0.02 && listo[i + 1] && a === i ? i + 1 : -1, clave = [a, b, m.toFixed(2), c.x.toFixed(1), c.y.toFixed(1), AN].join();
+      if (a >= 0 && clave !== ultimo) {
+        ultimo = clave; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1; x.drawImage(listo[a], c.x, c.y, c.w, c.h);
+        if (b >= 0) { x.globalAlpha = m; x.drawImage(listo[b], c.x, c.y, c.w, c.h); }
+        cv.style.opacity = 1;
+      }
+      // La pantalla del set se enciende con su nombre.
+      var on = tramo(p, 0.70, 0.76), r = PEL.tv, tx = c.x + r[0] * c.w, ty = c.y + r[1] * c.h, tw = r[2] * c.w, th = r[3] * c.h;
+      if (on > 0 && f >= 0.86) { if (tv.dataset.w !== String(Math.round(tw))) { tv.dataset.w = Math.round(tw); tv.style.width = tw + 'px'; tv.style.height = th + 'px'; nombreTv($('vp-tv-n').textContent); } tv.style.transform = 'translate(' + tx + 'px,' + ty + 'px)'; tv.style.clipPath = 'inset(' + (50 - 50 * on) + '% 0)'; }
+      poner(tv, on > 0 && idx > N - 1.6 ? 1 : 0);
+      // De la silla vacía a la conversación: la foto real calza con la pantalla y ocupa su lugar.
+      var q = tramo(p, 0.865, 0.91), z = tramo(p, 0.88, 1);
+      if (q > 0) {
+        var e = tw / FOTO.w, w = FOTO.an * e, h = FOTO.al * e, X = tx - FOTO.x * e, Y = ty - FOTO.y * e, wf = VERTICAL ? AL * 0.5 / FOTO.al * FOTO.an : AN * 1.02, hf = wf * FOTO.al / FOTO.an, Xf = VERTICAL ? Math.min(0, AN * 0.5 - wf * 0.225) : (AN - wf) / 2, Yf = 0;
+        real.style.width = w + 'px'; real.style.height = h + 'px'; real.style.transform = 'translate(' + mezcla(X, Xf, z) + 'px,' + mezcla(Y, Yf, z) + 'px) scale(' + mezcla(1, wf / w, z) + ')';
+      }
+      poner(real, +q.toFixed(3)); escena.style.setProperty('--fin', tramo(p, 0.89, 0.94).toFixed(3));
+      velo.style.setProperty('--v', (1 - tramo(p, 0.06, 0.13)).toFixed(3)); velo.style.setProperty('--c', tramo(p, 0.70, 0.78).toFixed(3));
+      escena.classList.toggle('sin-atajo', p < 0.1 || (p > 0.7 && p < 0.89));
+      velo.style.setProperty('--h', (tramo(p, 0.14, 0.19) * (1 - tramo(p, 0.54, 0.60))).toFixed(3));
+      tomas.forEach(function (t) {
+        var ent = t.de < 0 ? 1 : Math.min(1, Math.max(0, (p - t.de) / 0.055)), sal = Math.min(1, Math.max(0, (p - t.a) / 0.045));
+        poner(t.el, +(Math.min(t.pal.length ? (ent > 0 ? 1 : 0) : ent, 1) * (1 - sal)).toFixed(3));
+        t.el.classList.toggle('viva', ent > 0.4 && sal < 0.5);
+        t.pal.forEach(function (w, k) { var u = tramo(ent, k / t.pal.length * 0.55, k / t.pal.length * 0.55 + 0.45); w.style.transform = 'translateY(' + ((1 - u) * 108).toFixed(1) + '%)'; });
+        if (t.de < 0) t.el.style.transform = 'translateY(' + (-sal * 46).toFixed(1) + 'px)';
+      });
+    }
+    function paso(t) {
+      if (!visto) { corre = false; return; }
+      var dt = Math.min(60, t - antes); antes = t;
+      if (!inicio) inicio = t;
+      // Al abrir, la grúa ya se está moviendo: la escena avanza sola un poco, sin que nadie toque nada.
+      var solo = 0.055 * (1 - Math.pow(1 - Math.min(1, (t - inicio) / 5200), 3)), quiere = Math.max(meta, Math.min(solo, 0.055)), k = 1 - Math.exp(-dt / 95);
+      act += (quiere - act) * k;
+      // El cuadro se detiene siempre en uno entero: quieto, se ve nítido.
+      var dest = Math.round(cuadroDe(quiere)); cua += (dest - cua) * k; if (Math.abs(dest - cua) < 0.03) cua = dest; cx += (mx - cx) * k * 0.5; cy += (my - cy) * k * 0.5; avanceFilm = act; verFijaFilm(); pintar();
+      if (Math.abs(quiere - act) > 0.0002 || cua !== dest || Math.abs(mx - cx) + Math.abs(my - cy) > 0.05 || t - inicio < 5300) requestAnimationFrame(paso); else { corre = false; }
+    }
+    function despertar() { if (corre || !visto) return; corre = true; antes = performance.now(); requestAnimationFrame(paso); }
+    function alBajar() { var r = film.getBoundingClientRect(); meta = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - AL))); despertar(); }
+    // Se baja solo cuando la portada está a la vista: quien entra directo a grabar no gasta datos en ella.
+    var partio = false;
+    function partir() { if (partio) return; partio = true; var ya_ = function () { setTimeout(function () { if (!visto) { partio = false; return; } for (var i = 0; i < 6; i++) bajar(); }, 60); }; if (document.readyState === 'complete') ya_(); else addEventListener('load', ya_); }
+    addEventListener('scroll', alBajar, { passive: true });
+    new IntersectionObserver(function (v) { visto = v[0].isIntersecting; if (visto) { alBajar(); partir(); } }).observe(film);
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) escena.addEventListener('pointermove', function (ev) { mx = (0.5 - ev.clientX / AN) * AN * 0.012; my = (0.5 - ev.clientY / AL) * AL * 0.010; despertar(); });
+    if (window.ResizeObserver) new ResizeObserver(medir).observe(escena); else addEventListener('resize', medir);
+    medir(); alBajar();
+    window.VdcFilm = { estado: function () { return { act: act, bajados: bruto.filter(Boolean).length, abiertos: listo.filter(Boolean).length }; } };
+  })();
+  nombreTv('');
 
   // --- Voces de los invitados (partes de sus capítulos ya publicados) ------------------------
   var VOCES = [
@@ -166,7 +260,9 @@
   ['pause', 'ended'].forEach(function (x) { mio.addEventListener(x, function () { estadoPlay(bOir, false); bOir.querySelector('span').textContent = 'Escucharme'; if (x === 'ended') mio.currentTime = 0; pintarMio(); }); });
 
   var fija = $('vp-fija'), cabinaVisible = false, heroVisible = true, cierreVisible = false, activa = false;
-  function verFija() { fija.hidden = !activa || cabinaVisible || heroVisible || cierreVisible; }
+  // En la película el botón acompaña desde que se va el título; donde ya hay uno en pantalla, no se repite.
+  function verFija() { var p = avanceFilm, film_ = heroVisible && (p < 0.13 || (p > 0.70 && p < 0.90)), h = !activa || cabinaVisible || film_ || cierreVisible; if (fija.hidden !== h) fija.hidden = h; }
+  verFijaFilm = verFija;
   new IntersectionObserver(function (v) { cabinaVisible = v[0].isIntersecting; verFija(); }).observe($('vp-formulario'));
   new IntersectionObserver(function (v) { heroVisible = v[0].isIntersecting; verFija(); }).observe($('vp-hero'));
 
@@ -174,7 +270,7 @@
 
   window.VdcVivo = {
     // El formulario ya cargó: ¿se puede invitar a grabar?
-    listo: function (si) { activa = si; [].forEach.call(document.querySelectorAll('.vp-cierre, .vp-puertas, .vp-tuya'), function (x) { x.hidden = !si; }); verFija(); if (!miOnda) reposo(); },
+    listo: function (si) { activa = si; [].forEach.call(document.querySelectorAll('.vp-cierre, .vp-puertas, .vp-tuya, .vp-film [data-ir-audio]'), function (x) { x.hidden = !si; }); verFija(); if (!miOnda) reposo(); },
     grabar: function (flujo) {
       son.pause(); mio.pause(); miOnda = null; tramos = []; actual = 0; desde = performance.now(); grabando = true; preg = 0; pintarGuion();
       try {
@@ -214,6 +310,7 @@
   // --- Su nombre en la portada -------------------------------------------------------------------
   var nT = $('vp-tuya-nombre'), oT = $('vp-tuya-oficio');
   function portada() {
+    if (nT.value.trim()) nombreTv(nT.value);
     var t = $('vp-tuya-n'), a = 1, alto = $('vp-cap-tuyo').clientHeight;
     t.textContent = nT.value.trim() || 'Tu nombre'; $('vp-tuya-o').textContent = oT.value.trim() || 'Tu oficio';
     // Se achica hasta que ninguna palabra se corte y quepa en la portada.
@@ -228,34 +325,15 @@
     });
   });
 
-  // --- Obra 3D: se carga solo al acercarse, y solo si el equipo puede ---------------------------------
-  var sec = $('vp-obra3d'), pisos = $('vp-pisos').children, obra = null;
-  function puede3d() {
-    if (QUIETO || AHORRO || (navigator.deviceMemory && navigator.deviceMemory < 3)) return false;
-    try { var g = document.createElement('canvas').getContext('webgl2'); if (!g) return false; var x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (err) { return false; }
-  }
-  function avance() { var r = sec.getBoundingClientRect(), largo = r.height - innerHeight; return Math.min(1, Math.max(0, -r.top / largo)) * 4; }
-  function alBajar() {
-    var p = avance(), i = Math.min(3, Math.floor(p));
-    if (obra) obra.avance(p);
-    [].forEach.call(pisos, function (li, k) { li.classList.toggle('actual', k === i); li.classList.toggle('hecho', k < i); li.style.setProperty('--p', Math.min(1, Math.max(0, p - k))); });
-  }
-  if (puede3d()) {
-    sec.classList.add('con-3d');
-    var carga = new IntersectionObserver(function (v) {
-      if (!v[0].isIntersecting) return;
-      carga.disconnect();
-      import('./podcast-obra3d.js').then(function (m) {
-        obra = m.montar($('vp-obra3d-lienzo'), { logo: RUTA + 'logo-vdc.webp', movil: MOVIL });
-        window.VdcVivo.obra = obra; obra.fijar(avance()); sec.classList.add('lista');
-        new IntersectionObserver(function (w) { obra.ver(w[0].isIntersecting && !document.hidden); }).observe(sec);
-      }).catch(function () { sec.classList.remove('con-3d'); });
-    }, { rootMargin: '900px 0px' });
-    carga.observe(sec);
-    addEventListener('scroll', alBajar, { passive: true }); alBajar();
+  // --- Los pasos bajan colgados de la grúa, una sola vez --------------------------------------------
+  var izaje = $('vp-izaje');
+  if (!QUIETO && window.IntersectionObserver) {
+    izaje.classList.add('en-alto');
+    var baja = new IntersectionObserver(function (v) { if (!v[0].isIntersecting) return; baja.disconnect(); izaje.classList.add('abajo'); }, { threshold: 0.3 });
+    baja.observe(izaje);
   }
 
   elegirVoz(0, false); pintarGuion(); reposo(); portada();
-  if (document.fonts) document.fonts.ready.then(portada);
-  var tRed; addEventListener('resize', function () { clearTimeout(tRed); tRed = setTimeout(function () { pintarVoz(); if (miOnda) pintarMio(); else if (!grabando) reposo(); portada(); }, 120); });
+  if (document.fonts) document.fonts.ready.then(function () { portada(); ajustarTitulo(); nombreTv($('vp-tv-n').textContent); });
+  var tRed; addEventListener('resize', function () { clearTimeout(tRed); tRed = setTimeout(function () { pintarVoz(); if (miOnda) pintarMio(); else if (!grabando) reposo(); portada(); ajustarTitulo(); }, 120); });
 })();

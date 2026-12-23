@@ -178,7 +178,8 @@
       if (inv) {
         var nom = primerNombre(inv.nombre);
         $('vp-saludo').textContent = nom ? nom + ', queremos contar tu historia' : 'Queremos contar tu historia';
-        $('vp-bajada').textContent = 'Te invitamos a ser parte de Vida de Contratistas, el podcast donde la gente de la construcción cuenta, con sus palabras, cómo es el trabajo en obra. Mándanos un audio de un minuto y conversemos.';
+        $('vp-bajada').textContent = 'Te guardamos una silla en Vida de Contratistas. Parte con un audio de un minuto, desde tu celular.';
+        if (nom) document.dispatchEvent(new CustomEvent('vdc:nombre', { detail: nom }));
         if (inv.cerrada) {
           sinInvitar();
           return mostrarEstado('<h2>Ya tenemos tu formulario</h2><p>Lo revisamos y el equipo del podcast te va a contactar. Si quieres cambiar algo, escríbeles directamente.</p>');

@@ -18,8 +18,8 @@ const Envios = require('./podcastEnvios');
 const PAGINA = 'https://podcast.ctrly.cl';
 const IMG = 'https://sigso.ctrly.cl/assets/podcast/correo/';
 const CORREO = 'podcast@ctrly.cl';
-const ASUNTO = 'Tu historia merece un micrófono';
-const ASUNTO_RECORDATORIO = 'Tu micrófono sigue disponible';
+const ASUNTO = 'Te guardamos una silla en el podcast';
+const ASUNTO_RECORDATORIO = 'Tu silla en el podcast sigue libre';
 const WHATSAPP = '+56 9 3423 8639';
 const REDES = [
   ['youtube', 'YouTube', 'https://www.youtube.com/@VidadeContratistas'],
@@ -40,6 +40,12 @@ const enlace_ = (d, modo) => {
   const q = [d && d.token ? 'i=' + encodeURIComponent(d.token) : '', modo ? 'modo=' + modo : ''].filter(Boolean).join('&');
   return PAGINA + (q ? '/?' + q : '');
 };
+const primero_ = (d) => String((d && d.nombre) || '').trim().split(/\s+/)[0];
+// El asunto lleva el nombre si se conoce: «Juan, te guardamos una silla en el podcast». Es la silla que aparece al final de la portada de la página.
+function asunto_(d) {
+  const base = d && d.recordatorio ? ASUNTO_RECORDATORIO : ASUNTO, nombre = primero_(d).replace(/[^\p{L}'’.-]/gu, '');
+  return nombre ? nombre + ', ' + base[0].toLowerCase() + base.slice(1) : base;
+}
 const INTRO = {
   nueva: 'Queremos invitarte a <b>Vida de Contratistas</b>, el podcast donde conversamos con contratistas, profesionales y proveedores sobre cómo es de verdad la vida en obra.',
   recordatorio: 'Te escribimos hace poco para invitarte a <b>Vida de Contratistas</b>, el podcast donde conversamos con contratistas, profesionales y proveedores. Nos gustaría escuchar tu historia.'
@@ -72,16 +78,16 @@ function red_(r) {
 
 // Una sola columna fluida: se ve igual en cualquier celular aunque la app de correo ignore el <style>.
 function htmlInvitacion(d) {
-  const nombre = String((d && d.nombre) || '').trim().split(/\s+/)[0];
+  const nombre = primero_(d);
   const saludo = nombre ? 'Hola, ' + esc(nombre) + ':' : 'Hola:';
-  const url = enlace_(d), asunto = d && d.recordatorio ? ASUNTO_RECORDATORIO : ASUNTO;
+  const url = enlace_(d);
   const p = 'font:400 19px/1.5 ' + F + ';color:#FFFFFF;';
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>' + asunto + '</title>' +
+    '<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>' + esc(asunto_(d)) + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">' +
     '<style>:root{color-scheme:light}@media(max-width:620px){.fuera{padding:0!important}}@media(min-width:621px){.pad{padding-left:44px!important;padding-right:44px!important}.tit{font-size:36px!important}}</style></head>' +
     '<body style="margin:0;padding:0;background-color:' + C.gris + ';">' +
-    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;color:' + C.gris + ';">Mándanos un audio de un minuto y conversemos en el podcast de los que construyen Chile.' + '&#8199;&#847; '.repeat(40) + '</div>' +
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;color:' + C.gris + ';">Queremos que cuentes cómo llegaste a la construcción. Partes con un audio de un minuto, desde tu celular.' + '&#8199;&#847; '.repeat(40) + '</div>' +
     tabla_('<tr><td class="fuera" align="center" style="padding:24px 0;">' +
       '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#FFFFFF;">' +
       // Portada + botón
@@ -114,9 +120,9 @@ function htmlInvitacion(d) {
 
 // La «carta»: el mismo mensaje como lo escribiría una persona, sin imágenes y con un solo botón. Se parece menos a publicidad.
 function htmlCarta(d) {
-  const nombre = String((d && d.nombre) || '').trim().split(/\s+/)[0], url = esc(enlace_(d));
+  const nombre = primero_(d), url = esc(enlace_(d));
   const p = (t) => '<p style="margin:0 0 18px;">' + t + '</p>';
-  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (d && d.recordatorio ? ASUNTO_RECORDATORIO : ASUNTO) + '</title></head>' +
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(asunto_(d)) + '</title></head>' +
     '<body style="margin:0;padding:20px;background-color:#FFFFFF;"><div style="max-width:560px;font:400 17px/1.55 Arial,Helvetica,sans-serif;color:#222222;">' +
     p(nombre ? 'Hola, ' + esc(nombre) + ':' : 'Hola:') + p(d && d.recordatorio ? INTRO.recordatorio : INTRO.nueva) +
     p('Para partir basta un audio de un minuto contándonos quién eres. Si prefieres, pides que te llamemos o lo escribes.') +
@@ -128,7 +134,7 @@ function htmlCarta(d) {
 }
 
 function textoInvitacion(d) {
-  const nombre = String((d && d.nombre) || '').trim().split(/\s+/)[0];
+  const nombre = primero_(d);
   return 'Hola' + (nombre ? ', ' + nombre : '') + ':\n\n' +
     (d && d.recordatorio ? INTRO.recordatorio : INTRO.nueva).replace(/<\/?b>/g, '') + '\n\n' +
     'QUIERO PARTICIPAR: ' + enlace_(d) + '\n\n' +
@@ -189,7 +195,7 @@ async function enviarInvitaciones(db, data, contexto) {
       if (recordatorio && d.reenviar !== true) { sale('YA_ENVIADO'); continue; }
       if (!Envios.cupo_(db).disponibles) { sale('SIN_CUPO'); continue; }
       const p = Envios.preparar_(db, { correo: para, nombre: x.nombre, empresa: x.empresa }, info, contexto);
-      const datos = { nombre: p.nombre, token: p.token, recordatorio }, asunto = recordatorio ? ASUNTO_RECORDATORIO : ASUNTO, texto = textoInvitacion(datos);
+      const datos = { nombre: p.nombre, token: p.token, recordatorio }, asunto = asunto_(datos), texto = textoInvitacion(datos);
       const existe = await Envios.Dominio.recibe(para);
       agregarFila_(db, 'LOG_NOTIFICACIONES', { log_id: id, timestamp: new Date().toISOString(), solicitud_id: '', canal: 'EMAIL', destinatario: para, evento: Envios.EVENTO, resultado: existe ? 'ENVIANDO' : 'FALLIDO', reintentos: 0, asunto, cuerpo: texto });
       if (!existe) { sale('FALLIDO', 'No existe «' + para.split('@')[1] + '»: revisa cómo está escrito'); continue; }
@@ -213,4 +219,4 @@ async function enviarInvitaciones(db, data, contexto) {
   return { resultados, enviados };
 }
 
-module.exports = { htmlInvitacion, htmlCarta, textoInvitacion, enviarInvitaciones, ASUNTO, ASUNTO_RECORDATORIO, CORREO, REDES, TANDA };
+module.exports = { htmlInvitacion, htmlCarta, textoInvitacion, enviarInvitaciones, asunto_, ASUNTO, ASUNTO_RECORDATORIO, CORREO, REDES, TANDA };

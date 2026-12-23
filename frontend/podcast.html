@@ -23,29 +23,45 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Norican&display=swap" rel="stylesheet" />
-  <link rel="preload" as="image" href="assets/podcast/portada-movil.webp" media="(max-width: 760px), (max-aspect-ratio: 1/1)" />
-  <link rel="preload" as="image" href="assets/podcast/portada.webp" media="(min-width: 761px) and (min-aspect-ratio: 1001/1000)" />
+  <link rel="preload" as="image" href="assets/podcast/pelicula/m001.webp" media="(max-width: 760px), (max-aspect-ratio: 1/1)" />
+  <link rel="preload" as="image" href="assets/podcast/pelicula/d001.webp" media="(min-width: 761px) and (min-aspect-ratio: 1001/1000)" />
   <link rel="stylesheet" href="css/podcast-publico.css" />
 </head>
 <body>
   <a class="vp-saltar" href="#vp-formulario">Ir a participar</a>
-  <header class="vp-hero" id="vp-hero">
-    <picture>
-      <source media="(max-width: 760px), (max-aspect-ratio: 1/1)" srcset="assets/podcast/portada-movil.webp" />
-      <img class="vp-hero__foto" src="assets/podcast/portada.webp" width="1440" height="810" alt="Osvaldo Muñoz, invitado del capítulo 6, conversa en el set de Vida de Contratistas" />
-    </picture>
-    <video class="vp-hero__video" id="vp-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-    <div class="vp-hero__barra">
-      <img src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas, podcast" width="96" height="96" />
-      <button type="button" class="vp-pausa" id="vp-pausa" hidden>Pausar video</button>
-    </div>
-    <div class="vp-hero__contenido">
-      <p class="vp-hero__lema">Historias de los que construyen Chile</p>
-      <h1 class="vp-hero__titulo" id="vp-saludo">Queremos contar tu historia</h1>
-      <p class="vp-hero__bajada" id="vp-bajada">Contratistas, profesionales y proveedores de la construcción: mándanos un audio de un minuto desde tu celular y conversemos en el podcast.</p>
-      <div class="vp-hero__acciones">
-        <a class="vp-boton vp-boton--grande" href="#vp-formulario" id="vp-ir"><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
-        <a class="vp-boton vp-boton--grande vp-boton--borde" href="#vp-voces">Escuchar a otros invitados</a>
+  <!-- Portada: una película que avanza al bajar. De la obra al set, y del set vacío a la conversación de verdad. -->
+  <header class="vp-film" id="vp-hero">
+    <div class="vp-film__escena" id="vp-escena">
+      <picture>
+        <source media="(max-width: 760px), (max-aspect-ratio: 1/1)" srcset="assets/podcast/pelicula/m001.webp" />
+        <img class="vp-film__foto" src="assets/podcast/pelicula/d001.webp" width="1600" height="900" alt="Un edificio en obra al anochecer, con la cordillera detrás. En el tercer piso hay un set de podcast encendido." fetchpriority="high" />
+      </picture>
+      <canvas class="vp-film__lienzo" id="vp-film-lienzo" aria-hidden="true"></canvas>
+      <div class="vp-tv" id="vp-tv" aria-hidden="true"><small>Próximo invitado</small><strong id="vp-tv-n">Tú</strong></div>
+      <img class="vp-film__real" id="vp-film-real" src="assets/podcast/set-panoramica.webp" width="1920" height="806" alt="" loading="lazy" />
+      <div class="vp-film__velo" id="vp-velo" aria-hidden="true"><i></i></div>
+      <div class="vp-film__barra">
+        <img src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas, podcast" width="96" height="96" />
+        <a class="vp-boton vp-film__atajo" href="#vp-formulario" data-ir-audio><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
+      </div>
+      <div class="vp-toma vp-toma--titulo" data-de="-1" data-a=".09">
+        <p class="vp-hero__lema">Historias de los que construyen Chile</p>
+        <h1 class="vp-film__titulo" id="vp-saludo">Queremos contar tu historia</h1>
+        <p class="vp-film__bajada" id="vp-bajada">Mándanos un audio de un minuto desde tu celular y conversemos en el podcast.</p>
+        <div class="vp-film__acciones">
+          <a class="vp-boton vp-boton--grande" href="#vp-formulario" id="vp-ir"><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
+          <a class="vp-boton vp-boton--grande vp-boton--borde" href="#vp-voces">Escuchar a otros invitados</a>
+        </div>
+      </div>
+      <p class="vp-toma vp-toma--frase" data-de=".15" data-a=".33">Todos ven el edificio.</p>
+      <p class="vp-toma vp-toma--frase" data-de=".37" data-a=".56">Pocos conocen a quien lo levantó.</p>
+      <div class="vp-toma vp-toma--silla" data-de=".73" data-a=".86">
+        <p class="vp-toma__grande">Esta silla es tuya</p>
+        <a class="vp-boton vp-boton--grande" href="#vp-formulario" data-ir-audio><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
+      </div>
+      <div class="vp-toma vp-toma--real" data-de=".91" data-a="2">
+        <p class="vp-toma__grande">Te sientas y conversamos</p>
+        <p class="vp-film__bajada">Cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938.</p>
       </div>
     </div>
   </header>
@@ -293,19 +309,16 @@
       </div>
     </section>
 
-    <section class="vp-obra3d" id="vp-obra3d" aria-labelledby="vp-como">
-      <div class="vp-obra3d__escena">
-        <canvas id="vp-obra3d-lienzo" aria-hidden="true"></canvas>
-        <div class="vp-obra3d__txt">
-          <h2 id="vp-como">Así se construye tu capítulo</h2>
-          <ol class="vp-pisos" id="vp-pisos">
-            <li data-n="1"><strong>Nos cuentas de ti</strong><p>Un audio de un minuto, una llamada o el formulario. Con eso basta para partir.</p></li>
-            <li data-n="2"><strong>Coordinamos la fecha</strong><p>Te llamamos y acordamos juntos el día, la hora y los temas.</p></li>
-            <li data-n="3"><strong>Grabamos</strong><p>Cerca de una hora de conversación con Felipe Álvarez, en nuestro set de Av. Grecia 1938.</p></li>
-            <li data-n="4"><strong>Se publica</strong><p>Sale en YouTube y en reels. Te enviamos todo para que lo compartas.</p></li>
-          </ol>
-        </div>
-      </div>
+    <!-- Los cuatro pasos cuelgan de la pluma de la grúa. -->
+    <section class="vp-izaje" id="vp-izaje" aria-labelledby="vp-como">
+      <div class="vp-ancho"><h2 id="vp-como">Así se construye tu capítulo</h2></div>
+      <div class="vp-pluma" aria-hidden="true"></div>
+      <ol class="vp-cargas vp-ancho">
+        <li data-n="1"><div><strong>Nos cuentas de ti</strong><p>Un audio de un minuto, una llamada o el formulario. Con eso basta para partir.</p></div></li>
+        <li data-n="2"><div><strong>Coordinamos la fecha</strong><p>Te llamamos y acordamos juntos el día, la hora y los temas.</p></div></li>
+        <li data-n="3"><div><strong>Grabamos</strong><p>Cerca de una hora de conversación con Felipe Álvarez, en nuestro set.</p></div></li>
+        <li data-n="4"><div><strong>Se publica</strong><p>Sale en YouTube y en reels. Te enviamos todo para que lo compartas.</p></div></li>
+      </ol>
     </section>
 
     <section class="vp-seccion" aria-labelledby="vp-caps-t" id="vp-caps-sec" hidden>
@@ -326,8 +339,13 @@
     </section>
 
     <section class="vp-cierre">
-      <p>Si construyes Chile, tienes algo que contar.</p>
-      <a class="vp-boton vp-boton--grande" href="#vp-formulario" data-ir-audio><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
+      <div class="vp-ancho vp-cierre__caja">
+        <div>
+          <p>Si construyes Chile, tienes algo que contar.</p>
+          <a class="vp-boton vp-boton--grande" href="#vp-formulario" data-ir-audio><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
+        </div>
+        <img class="vp-cierre__vico" src="assets/podcast/vico-saludo.webp" alt="Vico, la mascota del podcast, saluda con su casco puesto" width="520" height="878" loading="lazy" />
+      </div>
     </section>
   </main>
 

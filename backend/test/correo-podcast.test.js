@@ -27,6 +27,14 @@ test('la plantilla lleva el botón, las redes y escapa el nombre', () => {
   assert.ok(h.length < 90000, 'Gmail corta sobre 102 KB');
 });
 
+test('el asunto lleva el nombre si se conoce y se entiende sin él', () => {
+  assert.equal(C.asunto_({}), 'Te guardamos una silla en el podcast');
+  assert.equal(C.asunto_({ nombre: 'Juan Pérez' }), 'Juan, te guardamos una silla en el podcast');
+  assert.equal(C.asunto_({ nombre: 'Ana', recordatorio: true }), 'Ana, tu silla en el podcast sigue libre');
+  assert.ok(!/[<>]/.test(C.asunto_({ nombre: '<Juan>' })));
+  assert.ok(C.htmlInvitacion({ nombre: 'Juan' }).includes('<title>Juan, te guardamos'));
+});
+
 test('envía desde podcast@ctrly.cl, no repite, valida y solo lo hace el equipo', async () => {
   const db = crearDb(), salidas = [], real = Resend.enviarCorreoResend_;
   Resend.enviarCorreoResend_ = async (p) => { if (p.to[0].startsWith('falla')) throw new Error('x'); salidas.push(p); return { id: '1' }; };
