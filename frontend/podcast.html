@@ -25,7 +25,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Norican&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="assets/podcast/pelicula/m001.webp" media="(max-width: 760px), (max-aspect-ratio: 1/1)" />
   <link rel="preload" as="image" href="assets/podcast/pelicula/d001.webp" media="(min-width: 761px) and (min-aspect-ratio: 1001/1000)" />
-  <link rel="stylesheet" href="css/podcast-publico.css" />
+  <link rel="stylesheet" href="css/podcast-publico.css?v=20261222b" />
 </head>
 <body>
   <a class="vp-saltar" href="#vp-formulario">Ir a participar</a>
@@ -38,8 +38,9 @@
       </picture>
       <canvas class="vp-film__lienzo" id="vp-film-lienzo" aria-hidden="true"></canvas>
       <div class="vp-tv" id="vp-tv" aria-hidden="true"><small>Próximo invitado</small><strong id="vp-tv-n">Tú</strong></div>
-      <img class="vp-film__real" id="vp-film-real" src="assets/podcast/set-panoramica.webp" width="1920" height="806" alt="" loading="lazy" />
-      <div class="vp-film__velo" id="vp-velo" aria-hidden="true"><i></i></div>
+      <i class="vp-film__fin" id="vp-velo-fin" aria-hidden="true"></i>
+      <div class="vp-film__real" id="vp-film-real" aria-hidden="true"><img src="assets/podcast/set-panoramica.webp" width="1920" height="806" alt="" loading="lazy" decoding="async" /></div>
+      <div class="vp-film__velo" aria-hidden="true"><i id="vp-velo-v"></i><i id="vp-velo-c"></i><i id="vp-velo-h"></i></div>
       <div class="vp-film__barra">
         <img src="assets/podcast/logo-vdc.webp" alt="Vida de Contratistas, podcast" width="96" height="96" />
         <a class="vp-boton vp-film__atajo" href="#vp-formulario" data-ir-audio><svg class="vp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Grabar mi audio</span></a>
@@ -359,7 +360,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>
-  <script src="js/podcast-vivo.js"></script>
+  <script src="js/podcast-vivo.js?v=20261222b"></script>
   <script src="js/podcast-publico.js"></script>
 </body>
 </html>
