@@ -202,5 +202,5 @@ process.on('SIGTERM', () => {
   console.log('SIGTERM recibido, cerrando servidor...');
   clearInterval(intervaloColaCorreo);
   clearInterval(intervaloTriggersDiarios);
-  server.close(() => process.exit(0));
+  require('./apagado').apagar(server);
 });
