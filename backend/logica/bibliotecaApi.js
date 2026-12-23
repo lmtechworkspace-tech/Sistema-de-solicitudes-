@@ -151,7 +151,7 @@ function enlaces_(link) {
     drive_id: id,
     ver: 'https://drive.google.com/file/d/' + id + '/view',
     incrustar: 'https://drive.google.com/file/d/' + id + '/preview',
-    descargar: 'https://drive.google.com/uc?export=download&id=' + id,
+    descargar: null, // 23-12: los videos son solo para ver; el campo sigue para no romper a quien ya lo lee
     miniatura: 'https://drive.google.com/thumbnail?id=' + id + '&sz=w640'
   };
 }

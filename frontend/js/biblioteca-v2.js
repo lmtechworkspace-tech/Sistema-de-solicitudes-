@@ -1865,6 +1865,8 @@
         '<div class="pf-dos">' + campo('titulo', 'Nombre', m.titulo, ' required placeholder="Presentación para mandantes"') +
           campo('codigo', 'Código (no cambia aunque el video se actualice)', m.codigo, ' required placeholder="GDE-15"') + '</div>' +
         campo('link', 'Link de Drive', m.link, ' required placeholder="https://drive.google.com/file/d/…/view"') +
+        // 23-12: los videos se envían solo para ver; la descarga la bloquea Drive, archivo por archivo.
+        '<p class="sx2-tenue" style="font-size:.8125rem;margin:0">Compártelo en Drive como «Cualquier persona con el enlace: Lector» y, en la rueda de Configuración, quita la opción de descargar a lectores: así el cliente solo lo ve.</p>' +
         '<div class="pf-dos">' + campo('duracion', 'Duración', m.duracion, ' placeholder="1:31"') +
           U.campo('Formato', '<select class="sx2-input" name="formato">' + [['', '—'], ['16:9', 'Horizontal (16:9)'], ['9:16', 'Vertical (9:16)']].map(function (x) {
             return '<option value="' + x[0] + '"' + (x[0] === formato ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>') + '</div>' +

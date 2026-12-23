@@ -1,6 +1,6 @@
 # API de videos de la Biblioteca SIGSO
 
-Para que otro sistema interno muestre o copie los videos oficiales del grupo (GDE, RLD,
+Para que otro sistema interno muestre los videos oficiales del grupo (GDE, RLD,
 HomePymes Digital, AyB…) **sin entrar a SIGSO**. Solo lectura.
 
 ## Acceso
@@ -60,7 +60,7 @@ Los filtros se pueden combinar.
         "drive_id": "1rzA0VZ…",
         "ver": "https://drive.google.com/file/d/1rzA0VZ…/view",
         "incrustar": "https://drive.google.com/file/d/1rzA0VZ…/preview",
-        "descargar": "https://drive.google.com/uc?export=download&id=1rzA0VZ…",
+        "descargar": null,
         "miniatura": "https://drive.google.com/thumbnail?id=1rzA0VZ…&sz=w640",
         "whatsapp": null,
         "resumen": "Presentación de GDE para gerencias de empresas mandantes…",
@@ -77,8 +77,8 @@ Los filtros se pueden combinar.
 
 - **`incrustar`**: para mostrarlo en tu plataforma con
   `<iframe src="…/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`.
-- **`descargar`**: el archivo .mp4, si prefieres copiarlo a tu propio almacenamiento
-  (todos pesan menos de 100 MB, así que Drive lo entrega directo).
+- **`descargar`**: siempre `null` desde el 23-12-2026: los videos son solo para ver. Usa
+  `incrustar` o `ver`.
 - **`whatsapp`**: si existe, una versión liviana del mismo video, con los mismos campos
   (`ver`, `incrustar`, `descargar`, `miniatura`).
 - **`fuente`**: `drive` (casi todos), `youtube` (`incrustar` = embed de YouTube, sin descarga)

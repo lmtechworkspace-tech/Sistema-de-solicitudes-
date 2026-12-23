@@ -61,7 +61,9 @@ test('la lista trae solo lo compartible, con enlaces de Drive listos y sin datos
   assert.equal(v.version_fecha, '2026-12-01');
   assert.equal(v.duracion_segundos, 91);
   assert.equal(v.incrustar, 'https://drive.google.com/file/d/AAAAAAAAAAAAGDE13/preview');
-  assert.match(v.descargar, /uc\?export=download&id=AAAAAAAAAAAAGDE13$/);
+  assert.equal(v.descargar, null, 'solo para ver: no se entrega link de descarga');
+  assert.equal(data.videos[1].whatsapp.descargar, null);
+  assert.equal(JSON.stringify(data).includes('export=download'), false);
   assert.deepEqual(v.claves, ['Uno', 'Dos']);
   assert.equal(v.nota, undefined, 'la nota interna no sale');
   assert.equal(v.mensaje, undefined);
