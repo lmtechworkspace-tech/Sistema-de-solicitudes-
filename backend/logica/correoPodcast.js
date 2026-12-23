@@ -112,6 +112,21 @@ function htmlInvitacion(d) {
       '</table></td></tr>', ' style="background-color:' + C.gris + ';"') + '</body></html>';
 }
 
+// La «carta»: el mismo mensaje como lo escribiría una persona, sin imágenes y con un solo botón. Se parece menos a publicidad.
+function htmlCarta(d) {
+  const nombre = String((d && d.nombre) || '').trim().split(/\s+/)[0], url = esc(enlace_(d));
+  const p = (t) => '<p style="margin:0 0 18px;">' + t + '</p>';
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (d && d.recordatorio ? ASUNTO_RECORDATORIO : ASUNTO) + '</title></head>' +
+    '<body style="margin:0;padding:20px;background-color:#FFFFFF;"><div style="max-width:560px;font:400 17px/1.55 Arial,Helvetica,sans-serif;color:#222222;">' +
+    p(nombre ? 'Hola, ' + esc(nombre) + ':' : 'Hola:') + p(d && d.recordatorio ? INTRO.recordatorio : INTRO.nueva) +
+    p('Para partir basta un audio de un minuto contándonos quién eres. Si prefieres, pides que te llamemos o lo escribes.') +
+    '<p style="margin:0 0 22px;"><a href="' + url + '" target="_blank" style="display:inline-block;padding:15px 26px;background-color:' + C.naranja + ';color:' + C.tinta + ';font-weight:bold;text-decoration:none;border-radius:8px;">Quiero participar</a></p>' +
+    p('Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Nosotros grabamos, editamos y publicamos tu capítulo.') +
+    p('Si tienes dudas, responde este correo o escríbenos por WhatsApp al ' + WHATSAPP + '.') +
+    p('Un abrazo,<br>Equipo de Vida de Contratistas') +
+    '<p style="margin:0;font-size:14px;color:#666666;">Si no quieres más invitaciones, respóndenos «No, gracias» y no te escribimos de nuevo.</p></div></body></html>';
+}
+
 function textoInvitacion(d) {
   const nombre = String((d && d.nombre) || '').trim().split(/\s+/)[0];
   return 'Hola' + (nombre ? ', ' + nombre : '') + ':\n\n' +
@@ -130,6 +145,21 @@ function textoInvitacion(d) {
 const TANDA = 5;
 const PAUSA_MS = 600; // Resend acepta 2 por segundo
 const enCurso_ = new Set();
+// Lo que se le dice al equipo cuando un correo no sale.
+function motivo_(e) {
+  const s = e && e.status;
+  if (s === 422 || s === 400) return 'La dirección no es válida';
+  if (s === 401 || s === 403 || (e && e.codigo === 'SIN_API_KEY')) return 'El servicio de correo rechazó a SIGSO: avisa al administrador';
+  return 'El servicio de correo no respondió: vuelve a intentarlo';
+}
+async function mandar_(payload) {
+  try { return await Resend.enviarCorreoResend_(payload); } catch (e) {
+    // Muy seguido: se espera un poco y se intenta una vez más. El tope del día no se arregla esperando.
+    if (!e || e.status !== 429 || /quota/i.test(e.message)) throw e;
+    await new Promise((r) => setTimeout(r, 1500));
+    return Resend.enviarCorreoResend_(payload);
+  }
+}
 
 async function enviarInvitaciones(db, data, contexto) {
   const P = require('./podcast');
@@ -142,7 +172,7 @@ async function enviarInvitaciones(db, data, contexto) {
   let enviados = 0;
   for (const x of lista) {
     const para = Envios.correo_(x && x.correo);
-    const sale = (estado) => resultados.push({ correo: para, estado });
+    const sale = (estado, motivo) => resultados.push(motivo ? { correo: para, estado, motivo } : { correo: para, estado });
     if (!Envios.esCorreo_(para)) { sale('INVALIDO'); continue; }
     if (enCurso_.has(para)) { sale('YA_ENVIADO'); continue; }
     enCurso_.add(para);
@@ -154,29 +184,33 @@ async function enviarInvitaciones(db, data, contexto) {
       const info = Envios.mapa_(db, new Set([para])).get(para);
       if (info && info.no_contactar_en) { sale('NO_CONTACTAR'); continue; }
       if (info && info.respuesta) { sale('YA_RESPONDIO'); continue; }
+      if (info && Envios.estado_(info) === 'REBOTO') { sale('REBOTO'); continue; }
       const recordatorio = !!(info && info.envios.length);
       if (recordatorio && d.reenviar !== true) { sale('YA_ENVIADO'); continue; }
       if (!Envios.cupo_(db).disponibles) { sale('SIN_CUPO'); continue; }
       const p = Envios.preparar_(db, { correo: para, nombre: x.nombre, empresa: x.empresa }, info, contexto);
       const datos = { nombre: p.nombre, token: p.token, recordatorio }, asunto = recordatorio ? ASUNTO_RECORDATORIO : ASUNTO, texto = textoInvitacion(datos);
-      agregarFila_(db, 'LOG_NOTIFICACIONES', { log_id: id, timestamp: new Date().toISOString(), solicitud_id: '', canal: 'EMAIL', destinatario: para, evento: Envios.EVENTO, resultado: 'ENVIANDO', reintentos: 0, asunto, cuerpo: texto });
+      const existe = await Envios.Dominio.recibe(para);
+      agregarFila_(db, 'LOG_NOTIFICACIONES', { log_id: id, timestamp: new Date().toISOString(), solicitud_id: '', canal: 'EMAIL', destinatario: para, evento: Envios.EVENTO, resultado: existe ? 'ENVIANDO' : 'FALLIDO', reintentos: 0, asunto, cuerpo: texto });
+      if (!existe) { sale('FALLIDO', 'No existe «' + para.split('@')[1] + '»: revisa cómo está escrito'); continue; }
       anotado = true;
-      await Resend.enviarCorreoResend_({
+      const hecho = await mandar_({
         from: 'Vida de Contratistas <' + CORREO + '>', to: [para], reply_to: CORREO, subject: asunto,
-        html: htmlInvitacion(datos), text: texto,
+        html: d.formato === 'carta' ? htmlCarta(datos) : htmlInvitacion(datos), text: texto,
         headers: { 'List-Unsubscribe': '<mailto:' + CORREO + '?subject=No%2C%20gracias>' }
       });
       enviados++;
       actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', id, { resultado: 'ENVIADO' });
-      Envios.marcarEnviada_(db, p);
+      Envios.marcarEnviada_(db, p, hecho && hecho.id);
       sale('ENVIADO');
     } catch (e) {
-      if (anotado) actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', id, { resultado: 'FALLIDO' });
+      const tope = e && e.status === 429 && /quota/i.test(e.message);
+      if (anotado) actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', id, { resultado: tope ? 'SIN_CUPO' : 'FALLIDO' });
       console.error('Invitación del podcast:', e && e.message);
-      sale('FALLIDO');
+      if (tope) sale('SIN_CUPO'); else sale('FALLIDO', motivo_(e));
     } finally { enCurso_.delete(para); }
   }
   return { resultados, enviados };
 }
 
-module.exports = { htmlInvitacion, textoInvitacion, enviarInvitaciones, ASUNTO, ASUNTO_RECORDATORIO, CORREO, REDES, TANDA };
+module.exports = { htmlInvitacion, htmlCarta, textoInvitacion, enviarInvitaciones, ASUNTO, ASUNTO_RECORDATORIO, CORREO, REDES, TANDA };

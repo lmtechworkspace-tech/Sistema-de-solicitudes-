@@ -33,4 +33,18 @@ async function enviarCorreoResend_(payload) {
   return respuesta.json();
 }
 
-module.exports = { enviarCorreoResend_ };
+// Qué pasó con un correo ya enviado (delivered, bounced, complained…). Exige una clave con
+// permiso de lectura: con una solo de envío responde 401 y quien llama lo trata como «no se sabe».
+async function consultarCorreoResend_(id) {
+  const respuesta = await fetch(RESEND_ENDPOINT + '/' + encodeURIComponent(id), {
+    headers: { Authorization: 'Bearer ' + (process.env.RESEND_API_KEY || '') }, signal: AbortSignal.timeout(8000)
+  });
+  if (!respuesta.ok) {
+    const err = new Error('Resend respondio ' + respuesta.status);
+    err.status = respuesta.status;
+    throw err;
+  }
+  return respuesta.json();
+}
+
+module.exports = { enviarCorreoResend_, consultarCorreoResend_ };

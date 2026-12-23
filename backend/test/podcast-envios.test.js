@@ -8,6 +8,8 @@ const { COLUMNAS } = require('../db/schema');
 const Resend = require('../logica/resend');
 const C = require('../logica/correoPodcast');
 const E = require('../logica/podcastEnvios');
+E.Dominio.recibe = async (c) => !c.endsWith('@noexiste.cl'); // sin salir a internet
+E.PAUSA_CONSULTA_MS = 0;
 const I = require('../logica/podcastInvitados');
 
 const EQUIPO = { email: 'camila@homepymes.cl', rol: 'DEV', modulos: ['podcast'] };
@@ -108,4 +110,55 @@ test('deja correos libres para los demás avisos de SIGSO', () => conCorreo(asyn
   const r = await mandar(db, ['a@obra.cl', 'b@obra.cl']);
   assert.deepEqual(r.resultados.map((x) => x.estado), ['ENVIADO', 'SIN_CUPO']);
   assert.equal(salidas.length, 1);
+}));
+
+test('cada caso dice por qué no salió: dominio inexistente, dirección rechazada, servicio caído y tope de Resend', async () => {
+  const db = crearDb(), real = Resend.enviarCorreoResend_, idas = [];
+  const error = (status, m) => Object.assign(new Error(m || 'x'), { status });
+  let seguido = 0;
+  Resend.enviarCorreoResend_ = async (p) => {
+    const c = p.to[0]; idas.push(c);
+    if (c === 'mala@obra.cl') throw error(422);
+    if (c === 'seguido@obra.cl' && !seguido++) throw error(429, 'rate_limit_exceeded');
+    if (c === 'tope@obra.cl') throw error(429, 'daily_quota_exceeded');
+    if (c === 'caida@obra.cl') throw new Error('fetch failed');
+    return { id: 'r' };
+  };
+  try {
+    const r = await mandar(db, ['a@noexiste.cl', 'mala@obra.cl', 'seguido@obra.cl', 'tope@obra.cl', 'caida@obra.cl']);
+    assert.deepEqual(r.resultados.map((x) => x.estado), ['FALLIDO', 'FALLIDO', 'ENVIADO', 'SIN_CUPO', 'FALLIDO']);
+    assert.match(r.resultados[0].motivo, /noexiste\.cl/); assert.match(r.resultados[1].motivo, /no es válida/); assert.match(r.resultados[4].motivo, /vuelve a intentarlo/);
+    assert.ok(!idas.includes('a@noexiste.cl'), 'no gasta un envío');
+    assert.equal(de(db, 'a@noexiste.cl').estado, 'FALLO');
+    assert.equal(de(db, 'tope@obra.cl').estado, 'POR_ENVIAR', 'queda para mañana');
+  } finally { Resend.enviarCorreoResend_ = real; }
+});
+
+test('se sabe si llegó: lo devuelto no se repite, el reclamo no se contacta más y sin permiso de lectura no inventa', async () => {
+  const db = crearDb(), real = Resend.enviarCorreoResend_, real2 = Resend.consultarCorreoResend_;
+  const eventos = { 'bien@obra.cl': 'delivered', 'nada@obra.cl': 'bounced', 'spam@obra.cl': 'complained', 'espera@obra.cl': 'sent' };
+  Resend.enviarCorreoResend_ = async (p) => ({ id: p.to[0] });
+  try {
+    await mandar(db, Object.keys(eventos));
+    Resend.consultarCorreoResend_ = async () => { throw Object.assign(new Error('x'), { status: 401 }); };
+    assert.equal((await E.revisarEntregas(db, {}, EQUIPO)).disponible, false);
+    assert.equal(de(db, 'nada@obra.cl').estado, 'ENVIADO');
+    Resend.consultarCorreoResend_ = async (id) => ({ last_event: eventos[id] });
+    assert.ok((await E.revisarEntregas(db, {}, AJENO))._forbidden);
+    assert.equal((await E.revisarEntregas(db, {}, EQUIPO)).cambios, 3);
+    assert.equal(de(db, 'bien@obra.cl').entregado, true);
+    assert.equal(de(db, 'espera@obra.cl').estado, 'ENVIADO');
+    assert.equal(de(db, 'nada@obra.cl').estado, 'REBOTO');
+    assert.equal(de(db, 'spam@obra.cl').estado, 'NO_CONTACTAR');
+    assert.equal((await mandar(db, ['nada@obra.cl'], { reenviar: true })).resultados[0].estado, 'REBOTO');
+    E.marcar(db, { correo: 'nada@obra.cl', accion: 'contactar' }, EQUIPO);
+    assert.equal((await mandar(db, ['nada@obra.cl'], { reenviar: true })).resultados[0].estado, 'ENVIADO');
+  } finally { Resend.enviarCorreoResend_ = real; Resend.consultarCorreoResend_ = real2; }
+});
+
+test('la carta sencilla no lleva imágenes y conserva el enlace propio y la salida', () => conCorreo(async (salidas) => {
+  const db = crearDb();
+  await mandar(db, ['ana@obra.cl'], { formato: 'carta' });
+  const h = salidas[0].html;
+  assert.ok(!/<img/.test(h) && h.includes('?i=' + de(db, 'ana@obra.cl').token) && h.includes('No, gracias') && h.includes('Hola:'));
 }));

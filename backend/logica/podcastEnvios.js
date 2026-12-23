@@ -16,6 +16,8 @@
  */
 
 const crypto = require('node:crypto');
+const dns = require('node:dns');
+const Resend = require('./resend');
 const { leerFilas_, agregarFila_, actualizarFilaPorId_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 
@@ -91,10 +93,60 @@ function preparar_(db, x, info, contexto) {
   agregarFila_(db, 'PODCAST_POSTULACIONES', p);
   return p;
 }
-function marcarEnviada_(db, p) {
-  const c = { correo_ultimo_en: ahora_(), actualizado_en: ahora_() };
+function marcarEnviada_(db, p, proveedorId) {
+  const c = { correo_ultimo_en: ahora_(), correo_proveedor_id: proveedorId || '', correo_entrega: '', actualizado_en: ahora_() };
   if (p.estado === 'POR_ENVIAR') c.estado = 'ENVIADA';
   actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, c);
+}
+
+// ¿El dominio existe y recibe correo? Un «gmial.con» se detecta antes de gastar un envío. Ante la duda, sí.
+const dominios_ = new Map();
+const Dominio = {
+  async recibe(correo) {
+    const d = correo.split('@')[1];
+    if (dominios_.has(d)) return dominios_.get(d);
+    const r = new dns.promises.Resolver({ timeout: 2500, tries: 1 });
+    if (r.getServers().every((x) => x === '127.0.0.1')) r.setServers(['1.1.1.1', '8.8.8.8']); // equipo sin DNS propio
+    const no = (e) => e && (e.code === 'ENOTFOUND' || e.code === 'ENODATA');
+    let ok = true;
+    try { ok = (await r.resolveMx(d)).some((m) => m.exchange); } catch (e) {
+      if (!no(e)) return true;
+      try { await r.resolve4(d); } catch (e2) { if (!no(e2)) return true; ok = false; }
+    }
+    if (dominios_.size > 2000) dominios_.clear();
+    dominios_.set(d, ok);
+    return ok;
+  }
+};
+
+// Pregunta a Resend qué pasó con los últimos correos, de a pocos por llamada (la pantalla sigue mientras quede algo).
+const ENTREGAS = { delivered: 'ENTREGADO', opened: 'ENTREGADO', clicked: 'ENTREGADO', bounced: 'REBOTADO', suppressed: 'REBOTADO', failed: 'REBOTADO', complained: 'RECLAMO' };
+async function revisarEntregas(db, data, contexto) {
+  if (!puede_(contexto, db)) return sinAcceso_();
+  const desde = Date.now() - 5 * 86400000, saltar = Math.max(0, Number(data && data.desde) || 0);
+  const pend = postulaciones_(db).filter((p) => p.correo_proveedor_id && !p.correo_entrega && Date.parse(p.correo_ultimo_en) >= desde)
+    .sort((a, b) => String(b.correo_ultimo_en).localeCompare(String(a.correo_ultimo_en)));
+  let cambios = 0;
+  const tanda = pend.slice(saltar, saltar + 6);
+  for (const p of tanda) {
+    let r;
+    try { r = await Resend.consultarCorreoResend_(p.correo_proveedor_id); } catch (e) {
+      if (e && (e.status === 401 || e.status === 403)) return { disponible: false, cambios, pendientes: 0 };
+      continue;
+    }
+    const entrega = ENTREGAS[r && r.last_event];
+    // Mientras se preguntaba pudo salir otro correo: lo que se supo es del anterior.
+    const hoy = entrega && postulaciones_(db).find((f) => f.postulacion_id === p.postulacion_id);
+    if (hoy && hoy.correo_proveedor_id === p.correo_proveedor_id) {
+      const c = { correo_entrega: entrega, actualizado_en: ahora_() };
+      // Lo marcó como correo no deseado: es la forma más clara de pedir que no le escriban.
+      if (entrega === 'RECLAMO') c.no_contactar_en = ahora_();
+      actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, c);
+      cambios++;
+    }
+    await new Promise((s) => setTimeout(s, module.exports.PAUSA_CONSULTA_MS));
+  }
+  return { disponible: true, cambios, siguiente: saltar + tanda.length - cambios, pendientes: Math.max(0, pend.length - saltar - tanda.length) };
 }
 
 function estado_(x) {
@@ -104,6 +156,7 @@ function estado_(x) {
   if (f && f.estado === 'DESCARTADA') return 'ANULADA';
   if (f && f.iniciado_en) return 'EMPEZO';
   if (f && Number(f.visitas) > 0) return 'ABRIO';
+  if (f && f.correo_entrega === 'REBOTADO') return 'REBOTO';
   if (x.fallo) return 'FALLO';
   return x.envios.length ? 'ENVIADO' : 'POR_ENVIAR';
 }
@@ -113,7 +166,7 @@ function lista(db, data, contexto) {
   const L = [...mapa_(db).values()].map((x) => {
     const f = x.fila || {}, r = x.respuesta || {};
     return {
-      correo: x.correo, nombre: f.nombre || r.nombre || '', empresa: f.empresa || r.empresa || '', estado: estado_(x), fallo: x.fallo,
+      correo: x.correo, nombre: f.nombre || r.nombre || '', empresa: f.empresa || r.empresa || '', estado: estado_(x), fallo: x.fallo, entregado: f.correo_entrega === 'ENTREGADO',
       envios: x.envios.length, primer_envio_en: x.envios[0] || '', ultimo_envio_en: x.envios[x.envios.length - 1] || '',
       visitas: Number(f.visitas) || 0, primera_visita_en: f.primera_visita_en || '', ultima_visita_en: f.ultima_visita_en || '', iniciado_en: f.iniciado_en || '',
       respondio_en: r.enviado_en || '', modo: r.enviado_en ? r.modo || 'completo' : '', postulacion_id: r.postulacion_id || '',
@@ -169,10 +222,10 @@ function marcar(db, data, contexto) {
     const p = info.fila || preparar_(db, { correo }, info, contexto);
     actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, { no_contactar_en: ahora_(), actualizado_en: ahora_() });
   } else {
-    postulaciones_(db).filter((p) => correo_(p.correo_invitacion) === correo && p.no_contactar_en).forEach((p) =>
-      actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, { no_contactar_en: '', actualizado_en: ahora_() }));
+    postulaciones_(db).filter((p) => correo_(p.correo_invitacion) === correo && (p.no_contactar_en || p.correo_entrega === 'REBOTADO')).forEach((p) =>
+      actualizarFilaPorId_(db, 'PODCAST_POSTULACIONES', 'postulacion_id', p.postulacion_id, { no_contactar_en: '', correo_entrega: '', correo_proveedor_id: '', actualizado_en: ahora_() }));
   }
   return { correo };
 }
 
-module.exports = { lista, guardar, marcar, mapa_, cupo_, preparar_, marcarEnviada_, correo_, esCorreo_, EVENTO };
+module.exports = { PAUSA_CONSULTA_MS: 550, Dominio, revisarEntregas, estado_, lista, guardar, marcar, mapa_, cupo_, preparar_, marcarEnviada_, correo_, esCorreo_, EVENTO };

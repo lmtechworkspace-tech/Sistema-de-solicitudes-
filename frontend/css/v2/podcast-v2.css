@@ -310,3 +310,12 @@ button.pc2-check:focus-visible { outline: 2px solid var(--pc2-acento); outline-o
   .pc2-env__fila { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .pc2-env-barra .sx2-boton { flex: 1 1 100%; justify-content: center; }
 }
+.pc2-env-res { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--sx-ok); border-radius: 10px; font-size: .875rem; line-height: 1.5; }
+.pc2-env-res--mal { border-color: var(--sx-critico); }
+.pc2-env-res strong { font-size: .9375rem; }
+.pc2-env-res p { margin: 4px 0 0; }
+.pc2-env-res ul { margin: 6px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+.pc2-env-barra__formato { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.pc2-env-barra__formato select { width: auto; }
+.pc2-env-ya { display: flex; align-items: flex-start; gap: 10px; margin-top: 8px; padding: 12px 14px; border-radius: 10px; background: var(--sx-superficie-2); font-size: .875rem; line-height: 1.5; cursor: pointer; }
+.pc2-env-ya input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--pc2-acento); }

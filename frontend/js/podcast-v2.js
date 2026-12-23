@@ -780,13 +780,13 @@
   }
 
   // --- Envíos: a quién se le escribe, en masa, y quién abrió, empezó o respondió (22-12) -----
-  var env_ = null, cargandoEnv_ = false, filtroEnv_ = 'TODOS', buscaEnv_ = '', selEnv_ = {}, enviando_ = null;
+  var env_ = null, cargandoEnv_ = false, filtroEnv_ = 'TODOS', buscaEnv_ = '', selEnv_ = {}, enviando_ = null, ultimoEnv_ = null, formatoEnv_ = 'diseno', revisando_ = false;
   var ESTADO_ENV = { POR_ENVIAR: ['Por enviar', 'primario'], ENVIADO: ['Sin abrir', 'neutro'], ABRIO: ['Abrió el enlace', 'alerta'], EMPEZO: ['Empezó a responder', 'alerta'],
-    RESPONDIO: ['Respondió', 'ok'], FALLO: ['No se pudo enviar', 'critico'], NO_CONTACTAR: ['No contactar', 'neutro'], ANULADA: ['Anulada', 'neutro'] };
-  var FILTROS_ENV = [['TODOS', 'Todos'], ['POR_ENVIAR', 'Por enviar'], ['ENVIADO', 'Sin abrir'], ['ABRIERON', 'Abrieron, sin responder'], ['RESPONDIO', 'Respondieron'], ['FALLO', 'No se pudo enviar'], ['NO_CONTACTAR', 'No contactar']];
+    RESPONDIO: ['Respondió', 'ok'], FALLO: ['No se pudo enviar', 'critico'], REBOTO: ['No le llegó', 'critico'], NO_CONTACTAR: ['No contactar', 'neutro'], ANULADA: ['Anulada', 'neutro'] };
+  var FILTROS_ENV = [['TODOS', 'Todos'], ['POR_ENVIAR', 'Por enviar'], ['ENVIADO', 'Sin abrir'], ['ABRIERON', 'Abrieron, sin responder'], ['RESPONDIO', 'Respondieron'], ['FALLO', 'Con problemas'], ['NO_CONTACTAR', 'No contactar']];
   var FORMA_RESP = { audio: 'con un audio', llamada: 'pidiendo que lo llamen', completo: 'con el formulario' };
-  function enFiltroEnv(e, f) { return f === 'TODOS' || (f === 'ABRIERON' ? e.estado === 'ABRIO' || e.estado === 'EMPEZO' : e.estado === f); }
-  function escribible(e) { return ['RESPONDIO', 'NO_CONTACTAR', 'ANULADA'].indexOf(e.estado) === -1; }
+  function enFiltroEnv(e, f) { return f === 'TODOS' || (f === 'ABRIERON' ? e.estado === 'ABRIO' || e.estado === 'EMPEZO' : f === 'FALLO' ? e.estado === 'FALLO' || e.estado === 'REBOTO' : e.estado === f); }
+  function escribible(e) { return ['RESPONDIO', 'REBOTO', 'NO_CONTACTAR', 'ANULADA'].indexOf(e.estado) === -1; }
   function envio(correo) { return ((env_ && env_.envios) || []).filter(function (e) { return e.correo === correo; })[0]; }
   function momento(iso) {
     if (!iso) return '';
@@ -794,15 +794,29 @@
     return (dia === hoy ? 'hoy' : 'el ' + fechaCorta(dia)) + ' a las ' + d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Santiago' });
   }
   function cargarEnvios() {
-    if (cargandoEnv_) return;
-    cargandoEnv_ = true;
-    return api('podcastEnvios', {}).then(function (r) {
+    if (cargandoEnv_) return cargandoEnv_;
+    return (cargandoEnv_ = api('podcastEnvios', {}).then(function (r) {
       cargandoEnv_ = false;
       if (!r || !r.ok) { aviso((r && r.message) || 'No se pudieron cargar los envíos.', 'error'); return; }
       env_ = r.data;
       Object.keys(selEnv_).forEach(function (c) { var e = envio(c); if (!e || !escribible(e)) delete selEnv_[c]; });
       if (vista_ === 'envios' && !abierto_) conservarScroll(pintar);
-    });
+    }));
+  }
+  // Pregunta por los correos recién enviados: si llegaron o la dirección los devolvió.
+  function revisarEntregas() {
+    if (revisando_) return;
+    revisando_ = true;
+    var hubo = 0, vueltas = 0;
+    var fin = function () { revisando_ = false; if (hubo && !enviando_) cargarEnvios(); };
+    var paso = function (desde) {
+      return api('podcastRevisarEntregas', { desde: desde }).then(function (r) {
+        if (!r || !r.ok || !r.data.disponible) return fin();
+        hubo += r.data.cambios;
+        return r.data.pendientes && ++vueltas < 20 ? paso(r.data.siguiente) : fin();
+      });
+    };
+    paso(0);
   }
   function enviosVisibles() {
     var q = normaliza(buscaEnv_).trim();
@@ -814,8 +828,9 @@
     if (e.estado === 'NO_CONTACTAR') return 'No se le escribe más';
     if (e.respondio_en) return 'Respondió ' + (FORMA_RESP[e.modo] || '') + ' ' + momento(e.respondio_en);
     if (e.visitas) return e.visitas > 1 ? 'Abrió ' + e.visitas + ' veces, la última ' + momento(e.ultima_visita_en) : 'Abrió 1 vez, ' + momento(e.ultima_visita_en);
+    if (e.estado === 'REBOTO') return 'La dirección devolvió el correo: revisa cómo está escrita';
     if (!e.envios) return e.fallo ? 'Revisa el correo o vuelve a intentar' : 'Aún no se le escribe';
-    return 'Enviado ' + momento(e.ultimo_envio_en) + (e.envios > 1 ? ', ' + e.envios + ' correos' : '') + (e.sin_seguimiento ? ' (sin seguimiento)' : '');
+    return (e.entregado ? 'Entregado ' : 'Enviado ') + momento(e.ultimo_envio_en) + (e.envios > 1 ? ', ' + e.envios + ' correos' : '') + (e.sin_seguimiento ? ' (sin seguimiento)' : '');
   }
   function insigniaEnvio(e) {
     return e.sin_seguimiento && e.estado === 'ENVIADO' ? U.badge('Enviado', 'neutro', true) : U.badge(ESTADO_ENV[e.estado][0], ESTADO_ENV[e.estado][1], true);
@@ -839,16 +854,33 @@
     var ningunoEscrito = sel.every(function (e) { return !e.envios; }), yaEscritos = n && sel.every(function (e) { return e.envios > 0; });
     return '<div class="pc2-env-barra"><label class="pc2-env-barra__todos"><input type="checkbox" class="js-env-todos"' + (todos ? ' checked' : '') + (elegibles.length ? '' : ' disabled') + '> ' +
       (n ? '<b>' + plural(n, 'persona elegida', 'personas elegidas') + '</b>' : 'Elegir ' + (elegibles.length === 1 ? 'a 1 persona' : 'a las ' + elegibles.length)) + '</label>' +
-      U.boton({ texto: !n ? 'Enviar invitación' : (yaEscritos ? 'Enviar recordatorio a ' : ningunoEscrito ? 'Enviar invitación a ' : 'Enviar a ') + n, icono: 'correo', variante: 'primario', clase: 'js-env-enviar', deshabilitado: !n }) + '</div>';
+      U.boton({ texto: !n ? 'Enviar invitación' : (yaEscritos ? 'Enviar recordatorio a ' : ningunoEscrito ? 'Enviar invitación a ' : 'Enviar a ') + n, icono: 'correo', variante: 'primario', clase: 'js-env-enviar' }) +
+      '<label class="pc2-env-barra__formato">Correo <select class="sx2-input js-env-formato"><option value="diseno">Con diseño</option><option value="carta"' + (formatoEnv_ === 'carta' ? ' selected' : '') + '>Carta sencilla</option></select></label></div>';
   }
   function listaEnvios() {
     var vis = enviosVisibles();
     if (!vis.length) {
       return (Object.keys(selEnv_).length || enviando_ ? barraEnvios() : '') + U.vacio(buscaEnv_.trim() ? { icono: 'lupa', titulo: 'Sin resultados', texto: 'Nadie coincide con «' + buscaEnv_.trim() + '».' }
         : { icono: 'correo', titulo: 'Nadie en este grupo', texto: env_.envios.length ? 'Cambia el filtro para ver a las demás personas.' : 'Pega los correos de quienes quieres invitar o sube un Excel. No hace falta saber sus nombres.',
-          accion: env_.envios.length ? '' : U.boton({ texto: 'Agregar personas', icono: 'nueva', variante: 'primario', clase: 'js-env-agregar' }) });
+          accion: env_.envios.length ? '' : U.boton({ texto: 'Invitar personas', icono: 'nueva', variante: 'primario', clase: 'js-env-agregar' }) });
     }
     return barraEnvios() + '<ul class="pc2-envs">' + vis.map(filaEnvio).join('') + '</ul>';
+  }
+  // Qué pasó con cada persona del último envío. Queda a la vista hasta que se cierra.
+  function resultadoEnvio() {
+    var u = ultimoEnv_;
+    if (!u) return '';
+    var de = function (estados) { return u.res.filter(function (z) { return estados.indexOf(z.estado) !== -1; }); };
+    var ok = de(['ENVIADO']).length, mal = de(['FALLIDO', 'INVALIDO', 'REBOTO']), faltan = u.faltan;
+    var fila = function (z, txt) { return '<li><b>' + esc(z.correo || 'Sin correo') + '</b> ' + esc(txt) + '</li>'; };
+    var lis = mal.map(function (z) { return fila(z, z.estado === 'INVALIDO' ? 'No es un correo válido' : z.estado === 'REBOTO' ? 'Esa dirección devolvió el correo anterior' : z.motivo || 'No se pudo enviar'); })
+      .concat(de(['YA_RESPONDIO']).map(function (z) { return fila(z, 'Ya respondió: no se le escribe'); }), de(['NO_CONTACTAR']).map(function (z) { return fila(z, 'Pidió que no le escriban'); }),
+        de(['YA_ENVIADO']).map(function (z) { return fila(z, 'Ya la había recibido: no se le repitió'); }));
+    return '<section class="pc2-env-res' + (mal.length || faltan || !ok ? ' pc2-env-res--mal' : '') + '" role="status"><div><strong>' + (ok ? plural(ok, 'correo enviado', 'correos enviados') : 'No salió ningún correo') + ' ' + momento(u.en) + '</strong>' +
+      (faltan ? '<p>' + plural(faltan, 'quedó pendiente', 'quedaron pendientes') + (u.error ? ': ' + esc(u.error) : ' por el tope diario. Siguen en la lista para enviarlos mañana.') + '</p>' : '') +
+      (lis.length ? '<ul>' + lis.slice(0, 30).join('') + (lis.length > 30 ? '<li>Y ' + (lis.length - 30) + ' más.</li>' : '') + '</ul>' : '') +
+      (ok ? '<p>Si alguien dice que no lo ve, que busque «Vida de Contratistas» en Promociones y en Correo no deseado.</p>' : '') + '</div>' +
+      U.boton({ texto: 'Cerrar', variante: 'fantasma', sm: true, clase: 'js-env-res-cerrar' }) + '</section>';
   }
   function repintarListaEnvios() { var c = document.getElementById('pc2-env-lista'); if (c) c.innerHTML = listaEnvios(); }
   function vistaEnvios() {
@@ -868,9 +900,9 @@
         cuerpo: '<div class="pc2-env-cab"><p class="pc2-ayuda">Salen desde <b>podcast@ctrly.cl</b> y cada persona recibe su propio enlace: así se sabe quién lo abrió, aunque no si solo leyó el correo. ' + (cu.disponibles ? 'Ahora puedes enviar hasta <b>' + plural(cu.disponibles, 'correo', 'correos') + '</b>.' : '<b>Por hoy no quedan correos disponibles.</b>') + '</p><div class="pc2-env-cab__acc">' +
           U.boton({ texto: 'Actualizar', icono: 'reloj', variante: 'fantasma', sm: true, clase: 'js-env-actualizar' }) +
           (env_.envios.length ? U.boton({ texto: 'Descargar', icono: 'descargar', variante: 'fantasma', sm: true, clase: 'js-env-descargar' }) : '') +
-          U.boton({ texto: 'Agregar personas', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-env-agregar' }) + '</div></div>' +
+          U.boton({ texto: 'Invitar personas', icono: 'nueva', variante: 'secundario', sm: true, clase: 'js-env-agregar' }) + '</div></div>' +
           '<div class="pc2-inv-busca"><input class="sx2-input js-env-busca" type="search" placeholder="Buscar por nombre, empresa o correo…" value="' + esc(buscaEnv_) + '" aria-label="Buscar en los envíos"></div>' +
-          '<nav class="pc2-tabs pc2-env-filtros' + (buscaEnv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroEnv_, 'js-env-filtro') + '</nav><div id="pc2-env-lista">' + listaEnvios() + '</div>' });
+          '<nav class="pc2-tabs pc2-env-filtros' + (buscaEnv_.trim() ? ' pc2-tabs--apagado' : '') + '">' + U.segmento(ops, filtroEnv_, 'js-env-filtro') + '</nav>' + resultadoEnvio() + '<div id="pc2-env-lista">' + listaEnvios() + '</div>' });
   }
   // Basta con los correos: uno por línea o todos seguidos. También una planilla pegada: el correo se reconoce solo; con encabezados se usan sus columnas.
   function leerListaCorreos(txt) {
@@ -907,7 +939,13 @@
       var con = col && (col.nombre !== -1 || col.empresa !== -1);
       todos.forEach(function (c) { suma(c, con ? resto[col.nombre] : libres[0], con ? resto[col.empresa] : libres[1]); });
     });
-    return { lista: lista, malas: malas, repetidas: repetidas };
+    // Dominios mal tecleados de los correos más comunes.
+    var DUDA = [[/^(gmial|gmai|gmal|gamil|gnail|gmaill|gmeil)\.\w+$|^gmail\.(con|co|cl|cm|om|es)$/, 'gmail.com'], [/^(hotmial|hotmal|hotmai|hotmil|homail)\.\w+$|^hotmail\.(con|co|cm)$/, 'hotmail.com'], [/^(outlok|outloo|oulook)\.\w+$|^outlook\.(con|co|cm)$/, 'outlook.com'], [/^(yaho|yahooo)\.\w+$|^yahoo\.con$/, 'yahoo.com']];
+    var dudas = lista.map(function (x) {
+      var d = x.correo.split('@')[1], h = DUDA.filter(function (z) { return z[0].test(d); })[0];
+      return h ? x.correo + ' (¿' + h[1] + '?)' : /\.con$/.test(d) ? x.correo + ' (¿.com?)' : '';
+    }).filter(Boolean);
+    return { lista: lista, malas: malas, repetidas: repetidas, dudas: dudas };
   }
   function leerArchivoLista(archivo) {
     if (/\.xlsx$/i.test(archivo.name)) {
@@ -925,12 +963,14 @@
     });
   }
   function formAgregarEnvios() {
+    var enviarYa = false;
     U.formulario({
-      titulo: 'Agregar personas', boton: 'Agregar a la lista', ancho: true,
-      campos: '<p class="pc2-ayuda">Agregarlas no les envía nada: después eliges a quiénes y confirmas el envío.</p>' +
+      titulo: 'Invitar personas', boton: 'Continuar', ancho: true,
+      campos:
         U.campo('Correos', '<textarea class="sx2-input" name="lista" rows="8" placeholder="contacto@empresa.cl&#10;ventas@constructora.cl&#10;juan@obra.cl"></textarea>', 'Basta con el correo: uno por línea o todos seguidos, separados por coma. Si sabes el nombre o la empresa, agrégalos en la misma línea y el saludo saldrá con su nombre.') +
         '<p class="pc2-env-archivo"><label class="sx2-boton sx2-boton--secundario sx2-boton--sm">' + U.ico('subir', 14) + '<span>Subir Excel o CSV</span><input type="file" class="js-env-archivo" accept=".xlsx,.csv,.txt,.tsv"></label></p>' +
-        '<div class="js-env-previa" aria-live="polite"></div>',
+        '<div class="js-env-previa" aria-live="polite"></div>' +
+        '<label class="pc2-env-ya"><input type="checkbox" name="ya" checked> <span><b>Enviarles la invitación ahora</b><br>Antes de enviar te mostramos cuántos correos salen. Si la desmarcas, solo quedan en la lista.</span></label>',
       alMontar: function (form) {
         var ta = form.querySelector('textarea'), previa = form.querySelector('.js-env-previa'), arch = form.querySelector('.js-env-archivo');
         var ver = function () {
@@ -939,6 +979,7 @@
           var conNombre = L.lista.some(function (x) { return x.nombre; }), conEmpresa = L.lista.some(function (x) { return x.empresa; });
           var notas = [L.repetidas ? plural(L.repetidas, 'repetido', 'repetidos') : '', L.malas ? plural(L.malas, 'línea sin correo válido, se omite', 'líneas sin correo válido, se omiten') : ''].filter(Boolean).join(', ');
           previa.innerHTML = '<p class="pc2-ayuda"><b>' + plural(hay, 'correo reconocido', 'correos reconocidos') + '</b>' + (notas ? ' (' + notas + ')' : '') + '</p>' +
+            (L.dudas.length ? '<p class="pc2-recordar">' + U.ico('alerta') + ' Revisa si están bien escritos: ' + esc(L.dudas.slice(0, 8).join(', ')) + '</p>' : '') +
             (hay ? '<div class="pc2-env-previa"><table><thead><tr><th>Correo</th>' + (conNombre ? '<th>Nombre</th>' : '') + (conEmpresa ? '<th>Empresa</th>' : '') + '</tr></thead><tbody>' + L.lista.slice(0, 6).map(function (x) {
               return '<tr><td>' + esc(x.correo) + '</td>' + (conNombre ? '<td>' + esc(x.nombre || '—') + '</td>' : '') + (conEmpresa ? '<td>' + esc(x.empresa || '—') + '</td>' : '') + '</tr>';
             }).join('') + '</tbody></table></div>' + (hay > 6 ? '<p class="pc2-ayuda">Y ' + (hay - 6) + ' más.</p>' : '') : '');
@@ -955,24 +996,35 @@
         var L = leerListaCorreos(x.lista).lista;
         if (!L.length) return Promise.resolve({ ok: false, message: 'No hay ningún correo válido. Revisa la lista.' });
         if (L.length > 500) return Promise.resolve({ ok: false, message: 'Son ' + L.length + ' personas. Agrega hasta 500 por vez.' });
+        enviarYa = !!x.ya;
         return api('podcastGuardarEnvios', { lista: L });
       },
       listo: function (r) {
         var a = r.data.agregados, ya = r.data.ya_estaban;
-        aviso((a.length ? plural(a.length, 'persona agregada', 'personas agregadas') : 'No se agregó a nadie nuevo') + (ya.length ? '. ' + plural(ya.length, 'ya estaba', 'ya estaban') + ' en la lista' : '') + '.', a.length ? 'exito' : 'alerta');
-        if (a.length) { selEnv_ = {}; a.forEach(function (c) { selEnv_[c] = 1; }); filtroEnv_ = 'POR_ENVIAR'; buscaEnv_ = ''; }
-        cargarEnvios();
+        if (!enviarYa) aviso((a.length ? plural(a.length, 'persona agregada', 'personas agregadas') : 'No se agregó a nadie nuevo') + (ya.length ? '. ' + plural(ya.length, 'ya estaba', 'ya estaban') + ' en la lista' : '') + '.', a.length ? 'exito' : 'alerta');
+        // Si había una carga en camino, trae la lista de antes: se espera y se pide de nuevo.
+        Promise.resolve(cargandoEnv_).then(cargarEnvios).then(function () {
+          var L = a.concat(ya).map(envio).filter(function (e) { return e && escribible(e); });
+          var sinEscribir = L.filter(function (e) { return !e.envios; }), escritas = L.length - sinEscribir.length;
+          // A quien ya la recibió no se le repite, salvo que solo se hayan escrito esas direcciones: ahí se ofrece el recordatorio.
+          var van = sinEscribir.length ? sinEscribir : L;
+          if (!van.length) { if (enviarYa) aviso('A esas personas no se les puede escribir: ya respondieron, pidieron no recibir más o su dirección devolvió el correo.', 'alerta'); return; }
+          selEnv_ = {}; van.forEach(function (e) { selEnv_[e.correo] = 1; });
+          filtroEnv_ = sinEscribir.length && sinEscribir.every(function (e) { return e.estado === 'POR_ENVIAR'; }) ? 'POR_ENVIAR' : 'TODOS'; buscaEnv_ = '';
+          if (vista_ === 'envios' && !abierto_) conservarScroll(pintar);
+          if (enviarYa) enviarElegidos(Object.keys(selEnv_), sinEscribir.length && escritas ? ' ' + plural(escritas, 'ya la había recibido y no se le repite', 'ya la habían recibido y no se les repite') + '.' : '');
+        });
       }
     });
   }
-  function enviarElegidos(correos) {
-    if (enviando_) return;
+  function enviarElegidos(correos, nota) {
+    if (enviando_) { aviso('Hay un envío en curso. Espera a que termine.', 'alerta'); return; }
     var L = correos.map(envio).filter(function (e) { return e && escribible(e); });
-    if (!L.length) return;
+    if (!L.length) { aviso('Primero marca a quién escribirle en la lista.', 'alerta'); return; }
     var rec = L.filter(function (e) { return e.envios > 0; }).length, nuevas = L.length - rec, cupo = env_.cupo.disponibles;
     if (!cupo) { aviso('Por hoy no quedan correos disponibles. Vuelve a intentarlo mañana: la lista queda guardada.', 'error'); return; }
     var partes = [nuevas ? plural(nuevas, 'persona recibe la invitación', 'personas reciben la invitación') : '', rec ? plural(rec, 'persona recibe un recordatorio', 'personas reciben un recordatorio') : ''].filter(Boolean).join(' y ') + '.';
-    U.confirmar({ titulo: '¿Enviar ' + plural(L.length, 'correo', 'correos') + '?', boton: 'Enviar', texto: partes +
+    U.confirmar({ titulo: '¿Enviar ' + plural(L.length, 'correo', 'correos') + '?', boton: 'Enviar', texto: partes + (nota || '') +
       (L.length > cupo ? ' Ahora se pueden enviar ' + cupo + ': las demás quedan en la lista para mañana.' : '') + (L.length === 1 ? ' Va a ' + L[0].correo + '.' : '') }).then(function (si) {
       if (!si || enviando_) return;
       var res = [], antes = {};
@@ -985,7 +1037,7 @@
         var base = hechasAntes, total = nuevas + rec;
         var paso = function (i) {
           if (i >= grupo.length || res.some(function (z) { return z.estado === 'SIN_CUPO'; })) { hechasAntes = base + grupo.length; return Promise.resolve(''); }
-          return api('podcastEnviarInvitaciones', { lista: grupo.slice(i, i + 5).map(function (e) { return { correo: e.correo }; }), reenviar: grupo === recL }).then(function (r) {
+          return api('podcastEnviarInvitaciones', { lista: grupo.slice(i, i + 5).map(function (e) { return { correo: e.correo }; }), reenviar: grupo === recL, formato: formatoEnv_ }).then(function (r) {
             if (!r || !r.ok) return (r && r.message) || 'No se pudo enviar.';
             res = res.concat(r.data.resultados);
             enviando_ = { hechos: Math.min(total, base + i + 5), total: total };
@@ -1003,10 +1055,14 @@
         var mal = n('FALLIDO') + n('INVALIDO'), faltan = nuevas + rec - res.length + n('SIN_CUPO');
         aviso(plural(n('ENVIADO'), 'correo enviado', 'correos enviados') + (mal ? '. ' + plural(mal, 'no se pudo enviar', 'no se pudieron enviar') : '') +
           (faltan ? '. ' + plural(faltan, 'quedó pendiente', 'quedaron pendientes') + (error ? ': ' + error : ' por el tope diario') : '') + (/\.$/.test(error) && faltan ? '' : '.'), mal || faltan ? 'error' : 'exito');
+        ultimoEnv_ = { en: new Date().toISOString(), res: res, faltan: faltan, error: error || '' };
+        filtroEnv_ = 'TODOS';
         // Si se cortó la conexión después de enviar, el correo sí salió: se desmarca para no repetirlo.
         Promise.resolve(cargarEnvios()).then(function () {
           Object.keys(selEnv_).forEach(function (c) { var e = envio(c); if (antes[c] !== undefined && e && e.envios > antes[c]) delete selEnv_[c]; });
           if (vista_ === 'envios' && !abierto_) repintarListaEnvios();
+          // Las direcciones que no existen suelen devolver el correo en segundos.
+          if (n('ENVIADO')) { setTimeout(revisarEntregas, 8000); setTimeout(revisarEntregas, 60000); }
         });
       });
     });
@@ -1026,7 +1082,7 @@
         (e.fallo ? '<p class="pc2-recordar">' + U.ico('alerta') + ' El último correo no se pudo enviar. Revisa que la dirección esté bien escrita.</p>' : '') +
         (e.token && e.estado !== 'NO_CONTACTAR' ? '<div class="pc2-ficha__acc">' + U.boton({ texto: 'Copiar su enlace', icono: 'enlace', variante: 'fantasma', sm: true, clase: 'js-pc-copiar', datos: { url: enlaceFormulario(e.token) } }) + '</div>' : ''),
       pie: '<span style="flex:1"></span>' +
-        (e.estado === 'NO_CONTACTAR' ? U.boton({ texto: 'Volver a contactar', clase: 'js-env-marca', datos: { a: 'contactar' } }) : U.boton({ texto: 'No contactar', variante: 'fantasma', clase: 'js-env-marca', datos: { a: 'no_contactar' } })) +
+        (e.estado === 'REBOTO' ? U.boton({ texto: 'Volver a intentar', clase: 'js-env-marca', datos: { a: 'contactar' } }) : e.estado === 'NO_CONTACTAR' ? U.boton({ texto: 'Volver a contactar', clase: 'js-env-marca', datos: { a: 'contactar' } }) : U.boton({ texto: 'No contactar', variante: 'fantasma', clase: 'js-env-marca', datos: { a: 'no_contactar' } })) +
         (e.estado === 'POR_ENVIAR' || e.estado === 'FALLO' && !e.envios ? U.boton({ texto: 'Quitar', icono: 'basura', variante: 'fantasma', clase: 'js-env-marca', datos: { a: 'quitar' } }) : '') +
         (e.respondio_en ? U.boton({ texto: 'Ver su respuesta', icono: 'derecha', variante: 'primario', clase: 'js-env-respuesta' }) : '') +
         (puede ? U.boton({ texto: e.envios ? 'Enviar recordatorio' : 'Enviar invitación', icono: 'correo', variante: 'primario', clase: 'js-env-uno' }) : '')
@@ -1736,6 +1792,7 @@
   document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (!t.classList || !env_) return;
+    if (t.classList.contains('js-env-formato')) { formatoEnv_ = t.value; return; }
     if (t.classList.contains('js-env-sel')) { if (t.checked) selEnv_[t.value] = 1; else delete selEnv_[t.value]; }
     else if (t.classList.contains('js-env-todos')) enviosVisibles().filter(escribible).forEach(function (e) { if (t.checked) selEnv_[e.correo] = 1; else delete selEnv_[e.correo]; });
     else return;
@@ -1772,7 +1829,7 @@
     var b = ev.target.closest('button');
     if (!b) return;
     var cl = b.classList, id = b.getAttribute('data-id');
-    if (cl.contains('js-pc-vista')) { vista_ = id; abierto_ = ''; pintar(); if (id === 'envios' && !enviando_) cargarEnvios(); }
+    if (cl.contains('js-pc-vista')) { vista_ = id; abierto_ = ''; pintar(); if (id === 'envios' && !enviando_) { cargarEnvios(); revisarEntregas(); } }
     else if (cl.contains('js-pc-pestana')) { pestana_ = id; conservarScroll(pintarCapitulo); }
     else if (cl.contains('js-pc-abrir')) abrir(id);
     else if (cl.contains('js-pc-prospecto')) abrirProspecto(id);
@@ -1819,7 +1876,8 @@
     else if (cl.contains('js-env-filtro')) { filtroEnv_ = id; buscaEnv_ = ''; conservarScroll(pintar); }
     else if (cl.contains('js-env-abrir')) { var en = envio(id); if (en) abrirEnvio(en); }
     else if (cl.contains('js-env-enviar')) enviarElegidos(Object.keys(selEnv_));
-    else if (cl.contains('js-env-actualizar')) { b.disabled = true; cargarEnvios(); }
+    else if (cl.contains('js-env-actualizar')) { b.disabled = true; cargarEnvios(); revisarEntregas(); }
+    else if (cl.contains('js-env-res-cerrar')) { ultimoEnv_ = null; conservarScroll(pintar); }
     else if (cl.contains('js-env-descargar')) descargarEnvios();
     else if (cl.contains('js-pc-invitar-cap')) { var ci = porId(id); if (ci) enviarFormularioCapitulo(ci, b); }
     else if (cl.contains('js-pc-copiar')) copiar(b.getAttribute('data-url'), b);

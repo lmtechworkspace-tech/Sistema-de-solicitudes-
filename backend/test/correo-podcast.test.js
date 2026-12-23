@@ -7,6 +7,7 @@ const { abrirDb_, sembrarTabla_, leerFilas_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const Resend = require('../logica/resend');
 const C = require('../logica/correoPodcast');
+require('../logica/podcastEnvios').Dominio.recibe = async () => true; // sin salir a internet
 
 const EQUIPO = { email: 'camila@homepymes.cl', rol: 'DEV', modulos: ['podcast'] };
 function crearDb() {

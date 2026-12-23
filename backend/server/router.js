@@ -850,6 +850,7 @@ const ACCIONES = {
   podcastCrearInvitacion: (db, data, contexto) => require('../logica/podcastInvitados').crearInvitacion(db, data, contexto),
   podcastEnvios: (db, data, contexto) => require('../logica/podcastEnvios').lista(db, data, contexto),
   podcastGuardarEnvios: (db, data, contexto) => require('../logica/podcastEnvios').guardar(db, data, contexto),
+  podcastRevisarEntregas: (db, data, contexto) => require('../logica/podcastEnvios').revisarEntregas(db, data, contexto),
   podcastMarcarEnvio: (db, data, contexto) => require('../logica/podcastEnvios').marcar(db, data, contexto),
   podcastEnviarInvitaciones: (db, data, contexto) => require('../logica/correoPodcast').enviarInvitaciones(db, data, contexto),
   podcastRevisarPostulacion: (db, data, contexto) => require('../logica/podcastInvitados').revisar(db, data, contexto),
