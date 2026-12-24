@@ -4,7 +4,7 @@
  * correoJefaturas.js — la visual de los correos de Cumplimiento de jefaturas
  * (2026-12-23, pedido del dueño: «mejorar considerablemente la visual»).
  *
- *  - htmlPersona: el recordatorio de las 08:00 de cada jefatura;
+ *  - htmlPersona: el recordatorio de las 09:00 y las 16:00 de cada jefatura;
  *  - htmlDirector: el mismo día, todas las jefaturas en un solo correo;
  *  - htmlAviso: los demás avisos del módulo (tareas nuevas, derivadas, sin
  *    fecha, falta la prueba, resumen de los viernes, el mes no cuadra).
@@ -21,9 +21,10 @@ const C = {
   mal: '#B4232C', malSua: '#FBE9EA', hoy: '#C2410C', hoySua: '#FFEDE0', ojo: '#8A5200', ojoSua: '#FFF3DC', ok: '#1E7F4F', okSua: '#E5F4EC', oro: '#F2B01E', petSua: '#E6F1F3'
 };
 const TIPOS = {
-  ayer: { titulo: 'Vencieron ayer', uno: 'Venció ayer', nota: 'Resta puntaje hasta que se cierre.', color: C.mal, suave: C.malSua, corto: 'Venció ayer' },
+  cerradas: { titulo: 'Cerraste hoy', uno: 'Cerraste hoy', nota: '¡Bien! Ya no hay nada más que hacer con esto.', color: C.ok, suave: C.okSua, corto: 'Cerrada hoy' },
+  ayer: { titulo: 'Vencidas sin cerrar', uno: 'Vencida sin cerrar', nota: 'Resta puntaje hasta que se cierre.', color: C.mal, suave: C.malSua, corto: 'Vencida' },
   hoy: { titulo: 'Vencen hoy', uno: 'Vence hoy', nota: 'Aún estás a tiempo de cerrar o pedir más plazo.', color: C.hoy, suave: C.hoySua, corto: 'Vence hoy' },
-  en2: { titulo: 'Vencen en 2 días', uno: 'Vence en 2 días', nota: 'Si no alcanzas, pide más plazo antes del vencimiento.', color: C.ojo, suave: C.ojoSua, corto: 'En 2 días' }
+  en2: { titulo: 'Vencen en los próximos días', uno: 'Vence en los próximos días', nota: 'Si no alcanzas, pide más plazo antes del vencimiento.', color: C.ojo, suave: C.ojoSua, corto: 'Próxima' }
 };
 const ORDEN = ['ayer', 'hoy', 'en2'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -46,9 +47,9 @@ const fila = (dentro, estilo) => '<tr><td class="px" style="padding:0 32px;' + (
 /** Asunto corto: lo más urgente primero. n = { ayer, hoy, en2 }. */
 function resumenTxt(n) {
   const p = [];
-  if (n.ayer) p.push(plural(n.ayer, 'venció ayer', 'vencieron ayer'));
+  if (n.ayer) p.push(plural(n.ayer, 'vencida', 'vencidas'));
   if (n.hoy) p.push(n.hoy === 1 ? '1 vence hoy' : n.hoy + ' vencen hoy');
-  if (n.en2) p.push(n.en2 === 1 ? '1 vence en 2 días' : n.en2 + ' vencen en 2 días');
+  if (n.en2) p.push(n.en2 === 1 ? '1 vence pronto' : n.en2 + ' vencen pronto');
   return p.join(' · ');
 }
 
@@ -147,12 +148,14 @@ function cinta_() {
   const c = [C.oro, '#F26B1D', C.pet, '#E3E9EB', C.ok];
   return '<tr><td style="font-size:0;line-height:0;">' + tabla('<tr>' + Array.from({ length: 20 }, (x, i) => '<td width="5%" height="10" bgcolor="' + c[(i * 3) % 5] + '" style="height:10px;background:' + c[(i * 3) % 5] + ';font-size:0;line-height:0;">&nbsp;</td>').join('') + '</tr>') + '</td></tr>';
 }
+const MAX = 10, MAX_DIR = 6; // lo que pasa de ahí se ve en SIGSO: el correo tiene que leerse rápido
+const mas_ = (n, col) => (n > 0 ? '<tr><td' + (col ? ' colspan="' + col + '"' : '') + ' style="padding:12px 0;border-top:1px solid ' + C.linea + ';font:600 14px/1.4 ' + F + ';color:' + C.tenue + ';">y ' + n + ' más en SIGSO</td></tr>' : '');
 function tarea_(t, tipo, conQuien) {
   return '<tr><td style="padding:14px 0;border-top:1px solid ' + C.linea + ';">' +
     '<div style="font:600 16px/1.42 ' + F + ';color:' + C.tinta + ';">' + esc(t.texto) + '</div>' +
     '<div style="margin-top:5px;font:400 13px/1.5 ' + F + ';color:' + C.tenue + ';">' +
       (conQuien && t.quien ? '<b style="color:' + C.texto + ';">' + esc(t.quien) + '</b> &nbsp;·&nbsp; ' : '') +
-      '<span style="color:' + tipo.color + ';font-weight:600;">' + esc(fechaTxt(t.fecha).replace(/^./, (c) => c.toUpperCase())) + '</span> &nbsp;·&nbsp; ' + esc(t.codigo) + '</div></td></tr>';
+      '<span style="color:' + tipo.color + ';font-weight:600;">' + esc((tipo === TIPOS.cerradas && t.fecha ? 'Vencía el ' : '') + fechaTxt(t.fecha)).replace(/^./, (c) => c.toUpperCase()) + '</span> &nbsp;·&nbsp; ' + esc(t.codigo) + '</div></td></tr>';
 }
 function seccion_(clave, tareas) {
   if (!tareas || !tareas.length) return '';
@@ -160,7 +163,7 @@ function seccion_(clave, tareas) {
   return fila(tabla('<tr><td style="font:700 18px/1.3 ' + F + ';color:' + t.color + ';">' + (tareas.length === 1 ? t.uno : t.titulo) + '</td>' +
       '<td align="right"><span style="display:inline-block;min-width:16px;padding:3px 9px;border-radius:12px;background:' + t.suave + ';font:700 14px/1.3 ' + F + ';color:' + t.color + ';text-align:center;">' + tareas.length + '</span></td></tr>') +
     '<div style="margin:3px 0 12px;font:400 14px/1.5 ' + F + ';color:' + C.tenue + ';">' + t.nota + '</div>' +
-    tabla(tareas.map((x) => tarea_(x, t, true)).join('')), 'padding-top:26px;');
+    tabla(tareas.slice(0, MAX).map((x) => tarea_(x, t, true)).join('') + mas_(tareas.length - MAX)), 'padding-top:26px;');
 }
 function ayuda_() {
   return fila(tabla('<tr><td bgcolor="' + C.suave + '" style="padding:16px 18px;background:' + C.suave + ';font:400 14px/1.6 ' + F + ';color:' + C.texto + ';">' +
@@ -181,47 +184,63 @@ function meta_(meta, mes, yo) {
 }
 
 // ---------------------------------------------------------------- correos
-/** Recordatorio de una jefatura. p = { ayer, hoy, en2 } con { codigo, texto, fecha, quien }. */
-function htmlPersona({ nombre, hoy, p, mes, marcador, yo, meta }) {
+function asuntoPersona(p, tarde) {
   const n = { ayer: p.ayer.length, hoy: p.hoy.length, en2: p.en2.length };
+  const resta = resumenTxt(n);
+  if (tarde && p.cerradas.length) return 'SIGSO — Hoy cerraste ' + plural(p.cerradas.length, 'tarea', 'tareas') + (resta ? ' · ' + resta : ' · estás al día');
+  if (!resta) return 'SIGSO — Estás al día: nada vencido ni por vencer';
+  return 'SIGSO — ' + (tarde ? 'Aún puedes cerrar hoy: ' : 'Tus tareas de hoy: ') + resta;
+}
+/** Recordatorio de una jefatura. p = { ayer, hoy, en2, cerradas } con { codigo, texto, fecha, quien }. */
+function htmlPersona({ nombre, hoy, p, mes, marcador, yo, meta, tarde }) {
+  const n = { ayer: p.ayer.length, hoy: p.hoy.length, en2: p.en2.length };
+  const cerradas = tarde ? (p.cerradas || []) : [];
   const primer = String(nombre || '').split(' ')[0];
-  const que = n.ayer ? 'tienes ' + plural(n.ayer, 'tarea que venció ayer', 'tareas que vencieron ayer') + (n.hoy ? ' y ' + (n.hoy === 1 ? '1 que vence hoy' : n.hoy + ' que vencen hoy') : '')
-    : n.hoy ? (n.hoy === 1 ? 'tienes 1 tarea que vence hoy' : 'tienes ' + n.hoy + ' tareas que vencen hoy')
-      : (n.en2 === 1 ? 'tienes 1 tarea que vence en 2 días' : 'tienes ' + n.en2 + ' tareas que vencen en 2 días');
+  const urgente = n.ayer + n.hoy, hay = urgente + n.en2;
+  const que = cerradas.length ? 'hoy cerraste ' + plural(cerradas.length, 'tarea', 'tareas') + (urgente ? ' y ' + (urgente === 1 ? 'te queda 1' : 'te quedan ' + urgente) : '. ¡Bien hecho!')
+    : tarde && urgente ? 'aún puedes cerrar ' + plural(urgente, 'tarea', 'tareas') + ' hoy'
+      : n.ayer ? 'tienes ' + plural(n.ayer, 'tarea vencida', 'tareas vencidas') + (n.hoy ? ' y ' + (n.hoy === 1 ? '1 que vence hoy' : n.hoy + ' que vencen hoy') : '')
+        : n.hoy ? 'tienes ' + plural(n.hoy, 'tarea que vence hoy', 'tareas que vencen hoy')
+          : n.en2 ? 'tienes ' + plural(n.en2, 'tarea que vence', 'tareas que vencen') + ' en los próximos días'
+            : 'estás al día';
   return marco_({
-    previa: ORDEN.reduce((l, k) => l.concat(p[k]), []).map((t) => t.texto).join(' · ').slice(0, 140),
+    previa: ORDEN.reduce((l, k) => l.concat(p[k]), []).map((t) => t.texto).join(' · ').slice(0, 140) || 'Nada vencido ni por vencer en los próximos días.',
     fecha: fechaTxt(hoy), titulo: primer ? primer + ', ' + que : que.replace(/^./, (c) => c.toUpperCase()),
-    cuerpo: bloqueMes_(mes, hoy, marcador, yo) + meta_(meta, mes, yo) + ORDEN.map((k) => seccion_(k, p[k])).join('') + ayuda_() +
+    bajada: hay ? '' : 'No tienes tareas vencidas ni por vencer en los próximos días.',
+    cuerpo: bloqueMes_(mes, hoy, marcador, yo) + meta_(meta, mes, yo) + seccion_('cerradas', cerradas) + ORDEN.map((k) => seccion_(k, p[k])).join('') + (hay ? ayuda_() : '') +
       marcador_(marcador, { titulo: 'Así va la carrera de ' + mesTxt(hoy), nota: carrera_(marcador, yo), yo }),
     boton: { texto: 'Abrir mis tareas', url: enlace('mias') },
-    pie: 'Lo recibes porque eres jefatura en Cumplimiento. Sale a las 08:00 solo los días en que algo vence o venció.'
+    pie: 'Lo recibes porque eres jefatura en Cumplimiento. Sale de lunes a viernes a las 9:00 y a las 16:00, menos los feriados.'
   });
 }
 
 /** Todas las jefaturas del día. personas = [{ nombre, area, mes, p }]. */
-function htmlDirector({ hoy, personas, marcador }) {
+function htmlDirector({ hoy, personas, marcador, tarde }) {
+  const VER = (tarde ? ['cerradas'] : []).concat(ORDEN);
   const suma = (k) => personas.reduce((s, x) => s + x.p[k].length, 0);
   const n = { ayer: suma('ayer'), hoy: suma('hoy'), en2: suma('en2') };
-  const con = personas.filter((x) => ORDEN.some((k) => x.p[k].length));
-  const num = (v, t) => '<td align="center" width="19%" style="padding:13px 2px;border-top:1px solid ' + C.linea + ';font:' + (v ? 700 : 400) + ' 16px/1.3 ' + F + ';color:' + (v ? t.color : '#98A4A9') + ';">' + v + '</td>';
+  const cerradas = tarde ? suma('cerradas') : 0, resta = resumenTxt(n).replace(/ · /g, ', ');
+  const con = personas.filter((x) => VER.some((k) => x.p[k].length));
+  const num = (v, t) => '<td align="center" width="' + (tarde ? 16 : 19) + '%" style="padding:13px 2px;border-top:1px solid ' + C.linea + ';font:' + (v ? 700 : 400) + ' 16px/1.3 ' + F + ';color:' + (v ? t.color : '#98A4A9') + ';">' + v + '</td>';
   const th = (t, a) => '<td align="' + a + '" valign="bottom" style="padding:0 ' + (a === 'right' ? '6px' : '0') + ' 8px 0;font:600 12px/1.3 ' + F + ';color:' + C.tenue + ';">' + t + '</td>';
-  const resumen = fila('<div style="margin-bottom:14px;font:700 18px/1.3 ' + F + ';color:' + C.tinta + ';">Qué vence en cada jefatura</div>' +
-    tabla('<tr>' + th('Jefatura', 'left') + th('Venció ayer', 'center') + th('Vence hoy', 'center') + th('En 2 días', 'center') + '</tr>' +
+  const resumen = !con.length ? '' : fila('<div style="margin-bottom:14px;font:700 18px/1.3 ' + F + ';color:' + C.tinta + ';">' + (tarde ? 'Cómo va cada jefatura' : 'Qué vence en cada jefatura') + '</div>' +
+    tabla('<tr>' + th('Jefatura', 'left') + VER.map((k) => th({ cerradas: 'Cerradas hoy', ayer: 'Vencidas', hoy: 'Vencen hoy', en2: 'Próximas' }[k], 'center')).join('') + '</tr>' +
       con.map((x) => '<tr><td style="padding:13px 8px 13px 0;border-top:1px solid ' + C.linea + ';font:600 15px/1.3 ' + F + ';color:' + C.tinta + ';">' + esc(x.nombre) +
         (x.area ? '<div style="font:400 13px/1.4 ' + F + ';color:' + C.tenue + ';">' + esc(x.area) + '</div>' : '') + '</td>' +
-        num(x.p.ayer.length, TIPOS.ayer) + num(x.p.hoy.length, TIPOS.hoy) + num(x.p.en2.length, TIPOS.en2) + '</tr>').join('')),
+        VER.map((k) => num(x.p[k].length, TIPOS[k])).join('') + '</tr>').join('')),
   'padding-top:26px;');
   const detalle = con.map((x) => fila('<div style="padding-bottom:10px;font:700 18px/1.3 ' + F + ';color:' + C.petOsc + ';">' + esc(x.nombre) + '</div>' +
-    tabla(ORDEN.map((k) => x.p[k].map((t) => '<tr><td width="96" valign="top" style="width:96px;padding:13px 10px 13px 0;border-top:1px solid ' + C.linea + ';font:700 13px/1.6 ' + F + ';color:' + TIPOS[k].color + ';">' + TIPOS[k].corto + '</td>' +
+    tabla(VER.map((k) => x.p[k].slice(0, MAX_DIR).map((t) => '<tr><td width="96" valign="top" style="width:96px;padding:13px 10px 13px 0;border-top:1px solid ' + C.linea + ';font:700 13px/1.6 ' + F + ';color:' + TIPOS[k].color + ';">' + TIPOS[k].corto + '</td>' +
       '<td valign="top" style="padding:12px 0;border-top:1px solid ' + C.linea + ';font:400 15px/1.45 ' + F + ';color:' + C.tinta + ';">' + esc(t.texto) +
-      '<div style="margin-top:3px;font:400 13px/1.4 ' + F + ';color:' + C.tenue + ';">' + (t.quien ? esc(t.quien) + ' &nbsp;·&nbsp; ' : '') + esc(t.codigo) + '</div></td></tr>').join('')).join('')), 'padding-top:30px;')).join('');
+      '<div style="margin-top:3px;font:400 13px/1.4 ' + F + ';color:' + C.tenue + ';">' + (t.quien ? esc(t.quien) + ' &nbsp;·&nbsp; ' : '') + esc(t.codigo) + '</div></td></tr>').join('') + (x.p[k].length > MAX_DIR ? mas_(x.p[k].length - MAX_DIR, 2).replace(' más en SIGSO', (k === 'cerradas' ? ' cerradas' : k === 'ayer' ? ' vencidas' : '') + ' más en SIGSO') : '')).join('')), 'padding-top:30px;')).join('');
   return marco_({
     previa: con.map((x) => x.nombre + ': ' + resumenTxt({ ayer: x.p.ayer.length, hoy: x.p.hoy.length, en2: x.p.en2.length })).join(' | ').slice(0, 160),
     fecha: fechaTxt(hoy),
-    titulo: plural(con.length, 'jefatura tiene', 'jefaturas tienen') + ' tareas que mirar hoy',
-    bajada: resumenTxt(n).replace(/ · /g, ', ') + '.',
+    titulo: tarde ? (cerradas ? 'Hoy las jefaturas cerraron ' + plural(cerradas, 'tarea', 'tareas') : 'Hoy aún no se cierran tareas')
+      : con.length ? plural(con.length, 'jefatura tiene', 'jefaturas tienen') + ' tareas que mirar hoy' : 'Las jefaturas están al día',
+    bajada: resta ? (tarde ? 'Por cerrar: ' : '') + resta + '.' : 'No hay tareas vencidas ni por vencer en los próximos días.',
     cuerpo: marcador_(marcador, { titulo: 'Cumplimiento de ' + mesTxt(hoy) }) + resumen + detalle, boton: { texto: 'Ver el resumen completo', url: enlace('resumen') },
-    pie: 'Resumen para la Dirección. Cada jefatura recibió hoy su propio correo con sus tareas. Las cifras cuentan lo que venció ayer, vence hoy o vence en 2 días.'
+    pie: 'Resumen para la Dirección. Cada jefatura recibe su propio correo con sus tareas. Sale de lunes a viernes a las 9:00 y a las 16:00, menos los feriados.'
   });
 }
 
@@ -248,7 +267,7 @@ function tituloViernes(yo) {
   if (yo.semana.cerradas) return '¡Buen trabajo, ' + n + '! Cerraste ' + plural(yo.semana.cerradas, 'tarea', 'tareas') + ' esta semana';
   return n + ', así cerró la semana';
 }
-function htmlViernes({ hoy, marcador, yo }) {
+function htmlViernes({ hoy, marcador, yo, venceHoy }) {
   const total = marcador.reduce((n, x) => n + x.semana.cerradas, 0);
   const premios = reconocimientos(marcador);
   const bajada = total ? 'Entre todas las jefaturas ' + (total === 1 ? 'se cerró 1 tarea' : 'se cerraron ' + total + ' tareas') + ' esta semana.' : 'La próxima semana hay una nueva oportunidad de subir en el marcador.';
@@ -257,7 +276,7 @@ function htmlViernes({ hoy, marcador, yo }) {
       '<div style="font:700 18px/1.35 ' + F + ';color:' + C.tinta + ';">' + esc(x[1]) + '</div><div style="font:400 14px/1.45 ' + F + ';color:' + C.texto + ';">' + x[2] + '</div></td></tr>').join('')), 'padding-top:26px;') : '';
   return marco_({ previa: marcador.filter((x) => x.lugar).slice(0, 3).map((x) => x.lugar + '.º ' + x.nombre + ' ' + pctTxt_(x.pct)).join(' · '),
     fecha: fechaTxt(hoy), titulo: tituloViernes(yo), bajada, fiesta: true,
-    cuerpo: podio_(marcador) + reconoc + marcador_(marcador, { titulo: 'Marcador de ' + mesTxt(hoy), nota: carrera_(marcador, yo), yo }),
+    cuerpo: podio_(marcador) + reconoc + seccion_('hoy', venceHoy) + marcador_(marcador, { titulo: 'Marcador de ' + mesTxt(hoy), nota: carrera_(marcador, yo), yo }),
     boton: yo ? { texto: 'Abrir mis tareas', url: enlace('mias') } : { texto: 'Ver el resumen completo', url: enlace('resumen') },
     pie: 'Sale el último día hábil de la semana a las 16:00, para las jefaturas y el Director. El marcador muestra el % de cada jefatura, no sus tareas.' });
 }
@@ -290,4 +309,4 @@ function htmlAviso({ asunto, cuerpo, hoy }) {
     boton: { texto: 'Abrir Cumplimiento', url: enlace('') }, pie: 'Aviso de Cumplimiento de jefaturas.' });
 }
 
-module.exports = { htmlPersona, htmlDirector, htmlViernes, tituloViernes, reconocimientos, htmlAviso, resumenTxt, fechaTxt, enlace };
+module.exports = { asuntoPersona, htmlPersona, htmlDirector, htmlViernes, tituloViernes, reconocimientos, htmlAviso, resumenTxt, fechaTxt, enlace };
