@@ -4,7 +4,7 @@
  * Una lista, cinco maneras de mirarla:
  *   Lista        marcar «Hecho» y «Probado», con la ficha del punto al lado.
  *   Tablero      las cuatro etapas; se arrastra de una a otra.
- *   Seguimiento  qué necesita atención y qué se movió, con resumen para copiar.
+ *   Seguimiento  «Por resolver» (se arregla ahí mismo) y «Novedades», con resumen para copiar.
  *   Resumen      tickets, compromisos y avance por tema, responsable y fase.
  *   Reunión      un punto a la vez, en grande.
  * Cada seguimiento puede llevar links, fotos y archivos (botones, arrastrar o Ctrl+V).
@@ -25,20 +25,25 @@
   var GRUPOS = [{ id: 'fase', texto: 'Fase', vacio: 'Sin fase' }, { id: 'tema', texto: 'Tema', vacio: 'Sin tema' }, { id: 'responsable', texto: 'Responsable', vacio: 'Sin responsable' }, { id: 'prioridad', texto: 'Prioridad', vacio: 'Sin prioridad' }];
   var VISTAS = [['lista', 'Lista', 'lista'], ['tablero', 'Tablero', 'kanban'], ['seguimiento', 'Seguimiento', 'actividad'], ['resumen', 'Resumen', 'grafico'], ['reunion', 'Reunión', 'equipo']];
   var SENALES = [['urgente', 'Urgentes'], ['atrasada', 'Atrasadas'], ['detenida', 'Detenidas'], ['fallo', 'No quedaron']];
-  var PERIODOS = [['1', 'Hoy'], ['7', '7 días'], ['30', '30 días'], ['0', 'Todo']];
-  var COLAS = [['atencion', 'Necesitan atención'], ['POR_PROBAR', 'Por probar'], ['urgente', 'Urgentes abiertas'], ['atrasada', 'Atrasadas'], ['detenida', 'Detenidas'], ['EN_CURSO', 'En curso'], ['abiertas', 'Todas las abiertas']];
+  var PERIODOS = [['1', 'Hoy'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['0', 'Desde el inicio']];
+  var COLAS = [['atencion', 'Por resolver'], ['POR_PROBAR', 'Por probar'], ['urgente', 'Urgentes abiertas'], ['atrasada', 'Atrasadas'], ['detenida', 'Detenidas'], ['EN_CURSO', 'En curso'], ['abiertas', 'Todas las abiertas']];
   // Días sin moverse desde los que un punto pide atención.
   var QUIETO = { EN_CURSO: 7, POR_PROBAR: 3, PENDIENTE: 3 };
   var ACEPTA = 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.pptx', MAX_ADJ = 10;
   var LLAVE = 'sigso_checklist_vista';
+  // Qué significa cada opción del desplegable de estado.
+  var AYUDA = { PENDIENTE: 'Todavía no se empieza', EN_CURSO: 'Alguien lo está haciendo', POR_PROBAR: 'Está hecho, falta revisarlo', LISTO: 'Se probó y funciona', FALLO: 'Se probó y falló: vuelve a «En curso»', DETENER: 'Espera algo o a alguien', DESCARTADO: 'No se va a hacer' };
+  // «Por resolver»: un punto va en el primer grupo que le corresponda. El tercer dato es el campo que lo arregla.
+  var MOTIVOS = [['atrasada', 'Atrasadas', 'fecha_compromiso', 'Pon una fecha nueva o ciérralas'], ['detenida', 'Detenidas', 'estado', 'Cambia el estado cuando se destraben'], ['fallo', 'No quedaron al probarlas', 'estado', 'Corregir y volver a probar'],
+    ['persona', 'Urgentes sin responsable', 'responsable', 'Elige quién las toma'], ['quieta', 'Sin novedades', 'estado', 'Llevan días sin moverse'], ['vence', 'Vencen pronto', 'estado', 'Quedan dos días o menos']];
   var DESHECHO = 'Se deshizo el cambio';
 
   var listas_ = null, datos_ = null, listaId_ = '', turno_ = 0, vista_ = 'lista';
   var estado_ = '', senal_ = '', grupo_ = 'fase', resp_ = '', q_ = '', cerrados_ = {};
   var panelId_ = '', panelCerrado_ = false, ficha_ = null, fichaId_ = '', modo_ = '', marcando_ = {}, movido_ = '';
   var seleccion_ = false, marcas_ = {}, periodo_ = '7', persona_ = '', cola_ = '', reunionId_ = '', reunionPos_ = 0;
-  // adj_: lo adjuntado y aún sin guardar, por formulario. verHist_ y verMov_: qué se muestra del historial.
-  var adj_ = {}, linkAbierto_ = '', verHist_ = '', verMov_ = '', topeMov_ = 200;
+  // adj_: lo adjuntado y aún sin guardar, por formulario. verHist_: qué se muestra del historial.
+  var adj_ = {}, linkAbierto_ = '', verHist_ = '', seg_ = 'resolver', topeMov_ = 200, entro_ = '', pestana_ = 'detalle', filtroAbierto_ = false, masAbierto_ = false;
   try {
     var g_ = JSON.parse(localStorage.getItem(LLAVE) || '{}');
     listaId_ = g_.lista || '';
@@ -89,18 +94,18 @@
   function atencion(items) {
     return items.map(function (x) {
       var m = [], peso = 0;
-      function motivo(texto, tono, p) { m.push({ texto: texto, tono: tono }); peso += p; }
+      function motivo(texto, tono, p, tipo) { m.push({ texto: texto, tono: tono, tipo: tipo }); peso += p; }
       if (cerrado(x)) return null;
-      if (vencido(x)) { var n = entre(x.fecha_compromiso, hoy()); motivo('Atrasada ' + plural(n, 'día', 'días'), 'critico', 40 + Math.min(n, 20)); }
-      if (x.detenida_en) motivo('Detenida' + (dias(x.detenida_en) ? ' hace ' + plural(dias(x.detenida_en), 'día', 'días') : ' desde hoy') + ': ' + x.detenida_motivo, 'critico', 35);
-      if (tiene(x, 'fallo')) motivo(x.fallas === 1 ? 'No quedó al probarla' : 'No quedó ' + x.fallas + ' veces', 'alerta', 25 + 5 * x.fallas);
+      if (vencido(x)) { var n = entre(x.fecha_compromiso, hoy()); motivo('Atrasada ' + plural(n, 'día', 'días'), 'critico', 40 + Math.min(n, 20), 'atrasada'); }
+      if (x.detenida_en) motivo('Detenida' + (dias(x.detenida_en) ? ' hace ' + plural(dias(x.detenida_en), 'día', 'días') : ' desde hoy') + ': ' + x.detenida_motivo, 'critico', 35, 'detenida');
+      if (tiene(x, 'fallo')) motivo(x.fallas === 1 ? 'No quedó al probarla' : 'No quedó ' + x.fallas + ' veces', 'alerta', 25 + 5 * x.fallas, 'fallo');
       if (!x.detenida_en && dias(x.ultimo_en) >= QUIETO[x.estado] && (x.estado !== 'PENDIENTE' || x.prioridad === 'Urgente')) {
         var d = plural(dias(x.ultimo_en), 'día', 'días');
-        motivo(x.estado === 'POR_PROBAR' ? 'Espera la prueba hace ' + d : x.estado === 'EN_CURSO' ? 'Sin novedades hace ' + d : 'Urgente sin empezar hace ' + d, 'alerta', 20);
+        motivo(x.estado === 'POR_PROBAR' ? 'Espera la prueba hace ' + d : x.estado === 'EN_CURSO' ? 'Sin novedades hace ' + d : 'Urgente sin empezar hace ' + d, 'alerta', 20, 'quieta');
       }
       var f = x.fecha_compromiso ? entre(hoy(), x.fecha_compromiso) : -1;
-      if (f >= 0 && f <= 2) motivo(f === 0 ? 'Vence hoy' : f === 1 ? 'Vence mañana' : 'Vence en 2 días', 'info', 15);
-      if (x.prioridad === 'Urgente' && !x.responsable) motivo('Urgente sin responsable', 'alerta', 20);
+      if (f >= 0 && f <= 2) motivo(f === 0 ? 'Vence hoy' : f === 1 ? 'Vence mañana' : 'Vence en 2 días', 'info', 15, 'vence');
+      if (x.prioridad === 'Urgente' && !x.responsable) motivo('Urgente sin responsable', 'alerta', 20, 'persona');
       return m.length ? { x: x, motivos: m, peso: peso + (x.prioridad === 'Urgente' ? 30 : x.prioridad === 'Alta' ? 10 : 0) } : null;
     }).filter(Boolean).sort(function (a, b) { return b.peso - a.peso; });
   }
@@ -125,11 +130,10 @@
     if (!c) { c = document.createElement('div'); c.id = 'checklist-v2'; c.className = 'sx2'; s.appendChild(c); }
     return c;
   }
-  function check(x, cual, grande) {
+  function check(x, cual) {
     var on = cual === 'hecho' ? hecho(x) : x.estado === 'LISTO', txt = cual === 'hecho' ? 'Hecho' : 'Probado';
-    var ayuda = cual === 'hecho' ? (on ? (x.hecho_por ? x.hecho_por + ', ' + fecha(dia(x.hecho_en)) : 'Listo') : 'Falta hacerlo') : (on ? (x.probado_por ? x.probado_por + ', ' + fecha(dia(x.probado_en)) : 'Funciona') : 'Falta probarlo');
-    return '<button type="button" role="checkbox" aria-checked="' + on + '" class="' + (grande ? 'ck-gran' : 'ck-paso') + ' ck--' + cual + ' js-ck-check" data-item="' + U.esc(x.item_id) + '" data-cual="' + cual + '"' +
-      (x.estado === 'DESCARTADO' || marcando_[x.item_id] ? ' aria-disabled="true"' : '') + (grande ? '' : ' title="' + txt + '" aria-label="' + txt + ': ' + U.esc(x.titulo) + '"') + '><i>' + U.ico('check', grande ? 16 : 14) + '</i>' + (grande ? '<span>' + txt + '<small>' + U.esc(ayuda) + '</small></span>' : '') + '</button>';
+    return '<button type="button" role="checkbox" aria-checked="' + on + '" class="ck-paso ck--' + cual + ' js-ck-check" data-item="' + U.esc(x.item_id) + '" data-cual="' + cual + '"' +
+      (x.estado === 'DESCARTADO' || marcando_[x.item_id] ? ' aria-disabled="true"' : '') + ' title="' + txt + '" aria-label="' + txt + ': ' + U.esc(x.titulo) + '"><i>' + U.ico('check', 14) + '</i></button>';
   }
   function pasos(x) { return '<span class="ck-pasos ck-pasos--' + x.estado + '">' + check(x, 'hecho') + '<b></b>' + check(x, 'probado') + '</span>'; }
   function prioridad(x) {
@@ -142,11 +146,32 @@
     var n = x.responsable;
     return '<span class="ck-quien' + (n ? '' : ' ck-quien--nadie') + '" title="' + U.esc(n || 'Sin responsable') + '"><i>' + U.esc(n ? n.slice(0, 2) : '?') + '</i>' + (corto ? '' : '<span>' + U.esc(n || 'Sin asignar') + '</span>') + '</span>';
   }
-  function compromiso(x) {
-    return '<span class="ck-fecha' + (vencido(x) ? ' ck-fecha--mal' : '') + '">' + (x.fecha_compromiso ? U.esc(fecha(x.fecha_compromiso)) + (vencido(x) ? '<small>atrasada</small>' : x.aplazos ? '<small>corrida ' + plural(x.aplazos, 'vez', 'veces') + '</small>' : '') : 'Sin fecha') + '</span>';
+  // `corto` es para filas y tarjetas: ahí solo se escribe lo que dice algo (ni «Sin fecha» ni «desde hoy»).
+  function compromiso(x, corto) {
+    return '<span class="ck-fecha' + (vencido(x) ? ' ck-fecha--mal' : '') + '">' + (x.fecha_compromiso ? U.esc(fecha(x.fecha_compromiso)) + (vencido(x) ? '<small>atrasada</small>' : x.aplazos && !corto ? '<small>corrida ' + plural(x.aplazos, 'vez', 'veces') + '</small>' : '') : corto ? '' : 'Sin fecha') + '</span>';
   }
-  function estadoDe(x) {
-    return '<span class="ck-estado">' + U.badge(ESTADO[x.estado].n, ESTADO[x.estado].tono) + '<small' + (x.detenida_en ? ' class="ck-mal"' : '') + '>' + (x.detenida_en ? 'detenida ' + hace(x.detenida_en) : (x.estado === 'LISTO' ? '' : 'desde ') + (dias(x.estado_desde) ? hace(x.estado_desde) : 'hoy')) + '</small></span>';
+  function opcion(v, texto, actual, mas) { return '<option value="' + U.esc(v) + '"' + (v === actual ? ' selected' : '') + (mas || '') + '>' + U.esc(texto) + '</option>'; }
+  /** El estado, en un desplegable. `donde` distingue el de la fila, la ficha y la reunión. */
+  function selEstado(x, donde) {
+    var v = x.detenida_en ? 'DETENER' : x.estado, op = function (k, n) { return opcion(k, n, v, ' class="ck-op ck-op--' + k + '" data-ayuda="' + AYUDA[k] + '"'); };
+    return '<span class="ck-sel ck-sel--' + v + '"><i></i><select class="sx2-select js-ck-estado" data-item="' + U.esc(x.item_id) + '" data-en="' + donde + '" aria-label="Estado de ' + U.esc(x.titulo) + '"' + (marcando_[x.item_id] ? ' disabled' : '') + '>' +
+      ETAPAS.map(function (e) { return op(e, ESTADO[e].n); }).join('') + '<hr>' + (hecho(x) ? op('FALLO', 'No quedó') : '') + (cerrado(x) ? '' : op('DETENER', 'Detenida')) + op('DESCARTADO', 'Descartada') + '</select></span>';
+  }
+  /** Lista de lo que ya se usa más «Escribir otro», que cambia el desplegable por un campo de texto. */
+  function elegir(nombre, v, vacio, otro, mas) {
+    var l = distintos(nombre);
+    if (v && l.indexOf(v) === -1) l.unshift(v);
+    return '<select name="' + nombre + '" class="sx2-select js-ck-otro' + (mas || '"') + '>' + opcion('', vacio, v || '') + l.map(function (o) { return opcion(o, o, v); }).join('') + '<hr><option value="__otro">' + otro + '</option></select>';
+  }
+  function deItem(x, donde, et) { return ' js-ck-campo" data-item="' + U.esc(x.item_id) + '" data-en="' + donde + '" aria-label="' + et + ' de ' + U.esc(x.titulo) + '"'; }
+  function selResponsable(x, donde) { return elegir('responsable', x.responsable, 'Sin asignar', 'Escribir otra persona…', deItem(x, donde, 'Responsable')); }
+  function selPrioridad(x, donde) { return '<select name="prioridad" class="sx2-select' + deItem(x, donde, 'Prioridad') + '>' + opsPrioridad(x.prioridad) + '</select>'; }
+  function opsPrioridad(v) { return opcion('', 'Sin definir', v || '') + PRIORIDADES.map(function (p) { return opcion(p, p, v, ' class="ck-op ck-op--' + p + '"'); }).join(''); }
+  function selFecha(x, donde) { return '<input type="date" name="fecha_compromiso" class="sx2-input' + deItem(x, donde, 'Compromiso') + ' value="' + U.esc(x.fecha_compromiso) + '">'; }
+  /** Las cuatro cosas que se deciden de un punto. Es lo mismo en la ficha y en la reunión. */
+  function propiedades(x, donde) {
+    var p = function (et, nota, c, mal) { return '<div class="' + (mal ? 'ck-prop--mal' : '') + '"><span>' + et + (nota ? '<small>' + nota + '</small>' : '') + '</span>' + c + '</div>'; }, d = x.detenida_en || x.estado_desde;
+    return '<div class="ck-props">' + p('Estado', d ? 'desde ' + (dias(d) ? hace(d) : 'hoy') : '', selEstado(x, donde)) + p('Responsable', '', selResponsable(x, donde)) + p('Compromiso', vencido(x) ? 'atrasada' : x.aplazos ? 'corrida ' + plural(x.aplazos, 'vez', 'veces') : '', selFecha(x, donde), vencido(x)) + p('Prioridad', '', selPrioridad(x, donde)) + '</div>';
   }
   function senales(x) {
     return (x.detenida_en ? '<span class="ck-senal ck-senal--critico">' + U.ico('pausado', 12) + U.esc(x.detenida_motivo) + '</span>' : '') +
@@ -156,7 +181,7 @@
     return '<span class="ck-tramos" role="img" aria-label="' + AVANCE.map(function (e) { return ESTADO[e].n + ' ' + cuantos(l, e); }).join(', ') + '">' +
       AVANCE.map(function (e) { var n = cuantos(l, e); return n ? '<i class="ck-t--' + e + '" style="flex:' + n + '"></i>' : ''; }).join('') + '</span>';
   }
-  function meta(x, sinTema) { return [x.numero ? 'N° ' + x.numero : '', sinTema ? x.fase : x.tema, nTickets(x) ? plural(nTickets(x), 'ticket', 'tickets') : ''].filter(Boolean).join(', '); }
+  function meta(x, sinTema) { return [x.numero ? 'N° ' + x.numero : '', sinTema ? x.fase : x.tema].filter(Boolean).join(', '); }
   function cuentas(x) {
     return [[notas(x).length, 'comentario', 'seguimiento', 'seguimientos'], [adjuntos(x).length, 'adjunto', 'adjunto', 'adjuntos']].map(function (c) { var t = plural(c[0], c[2], c[3]); return c[0] ? '<span class="ck-cuenta" title="' + t + '">' + U.ico(c[1], 13) + '<span aria-hidden="true">' + c[0] + '</span><span class="sx2-oculto-visual">' + t + '</span></span>' : ''; }).join('');
   }
@@ -170,17 +195,41 @@
       '<h1>' + U.esc(l ? l.nombre : 'Checklist') + '</h1>' + (l && l.descripcion ? '<p>' + U.esc(l.descripcion) + '</p>' : '') + '</div>';
     if (!l) return h + '</div></header>';
     h += '<div class="ck-banda__acc">' + (listas_.length > 1 ? '<select id="ck-lista" class="ck-selector" aria-label="Cambiar de lista">' + listas_.map(function (o) { return '<option value="' + U.esc(o.lista_id) + '"' + (o.lista_id === listaId_ ? ' selected' : '') + '>' + U.esc(o.nombre) + ' (' + o.conteo.LISTO + '/' + o.conteo.total + ')</option>'; }).join('') + '</select>' : '') +
-      U.boton({ texto: 'Agregar punto', icono: 'nueva', variante: 'primario', clase: 'js-ck-nuevo' }) + U.boton({ texto: 'Traer de Excel', icono: 'subir', clase: 'js-ck-excel' }) + U.boton({ texto: 'Nueva lista', clase: 'js-ck-lista-nueva' }) +
-      U.boton({ soloIcono: true, icono: 'ajustes', titulo: 'Nombre de la lista y otras opciones', clase: 'js-ck-lista-editar' }) + '</div></div>';
-    h += '<div class="ck-mapa"><p class="ck-total"><b>' + k.LISTO + ' de ' + k.total + '</b><span>cumplidas, ' + (k.total ? Math.round(k.LISTO * 100 / k.total) : 0) + '%</span></p>' + ETAPAS.map(function (e) {
-      var l2 = datos_.items.filter(function (x) { return x.estado === e; }).sort(porPrioridad), det = l2.filter(function (x) { return x.detenida_en; }).length;
-      return '<button type="button" class="ck-etapa js-ck-etapa" data-estado="' + e + '" aria-pressed="' + (estado_ === e) + '"><span class="ck-etapa__t"><b>' + l2.length + '</b>' + ESTADO[e].n + (det ? '<small>' + plural(det, 'detenida', 'detenidas') + '</small>' : '') + '</span><span class="ck-cuadros" aria-hidden="true">' +
-        l2.slice(0, 120).map(function (x) { return '<i class="ck-c--' + e + (x.prioridad === 'Urgente' && !cerrado(x) ? ' ck-c--urgente' : '') + (x.detenida_en ? ' ck-c--detenida' : '') + (x.item_id === movido_ ? ' ck-c--nuevo' : '') + '" title="' + U.esc((x.numero ? x.numero + '. ' : '') + x.titulo) + '"></i>'; }).join('') + '</span></button>';
-    }).join('') + '</div>';
+      U.boton({ texto: 'Agregar punto', icono: 'nueva', variante: 'primario', clase: 'js-ck-nuevo' }) +
+      '<details class="ck-menu"><summary>Más opciones' + U.ico('abajo', 14) + '</summary><div><button type="button" class="js-ck-excel">Traer de Excel</button><button type="button" class="js-ck-lista-nueva">Crear otra lista</button><button type="button" class="js-ck-lista-editar">Cambiar nombre o eliminar</button></div></details></div></div>';
     var na = atencion(datos_.items).length;
-    return h + '<div class="ck-vistas" role="tablist" aria-label="Vistas">' + VISTAS.map(function (v) {
-      return '<button type="button" role="tab" aria-selected="' + (v[0] === vista_) + '" class="js-ck-vista" data-vista="' + v[0] + '">' + U.ico(v[2], 16) + v[1] + (v[0] === 'seguimiento' && na ? '<em title="Necesitan atención">' + na + '</em>' : '') + '</button>';
+    return h + avance(k) + '<div class="ck-vistas" role="tablist" aria-label="Vistas">' + VISTAS.map(function (v) {
+      return '<button type="button" role="tab" aria-selected="' + (v[0] === vista_) + '" class="js-ck-vista" data-vista="' + v[0] + '">' + v[1] + (v[0] === 'seguimiento' && na ? '<em title="Por resolver">' + na + '</em>' : '') + '</button>';
     }).join('') + '</div></header>';
+  }
+  /** Cada punto es una marca que avanza de izquierda a derecha. Al cambiar de estado, viaja a su etapa. */
+  function avance(k) {
+    var i = 0;
+    return '<div class="ck-avance' + (entro_ === listaId_ ? '' : ' ck-avance--entra') + '"><p class="ck-total"><b class="js-ck-n">' + k.LISTO + '</b> de ' + k.total + '<span>cumplidas</span></p>' + ETAPAS.map(function (e) {
+      var l = datos_.items.filter(function (x) { return x.estado === e; }).sort(porPrioridad);
+      return '<button type="button" class="ck-zona ck-zona--' + e + ' js-ck-etapa" data-estado="' + e + '" aria-pressed="' + (estado_ === e) + '" title="Ver solo «' + ESTADO[e].n + '»" style="flex-grow:' + Math.max(l.length, 1) + '"><span class="ck-zona__t"><b>' + l.length + '</b>' + ESTADO[e].n + '</span><span class="ck-marcas" aria-hidden="true">' +
+        l.map(function (x) { return '<i data-t="' + U.esc(x.item_id) + '" style="--i:' + Math.min(i++, 60) + '" class="' + (x.detenida_en ? 'ck-m--detenida' : x.prioridad === 'Urgente' && !cerrado(x) ? 'ck-m--urgente' : '') + '" title="' + U.esc((x.numero ? x.numero + '. ' : '') + x.titulo) + '"></i>'; }).join('') + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function fotoAvance(c) {
+    var v = { n: (c.querySelector('.js-ck-n') || {}).textContent, p: {} };
+    if (!U.reducirMovimiento()) c.querySelectorAll('[data-t]').forEach(function (m) { var q = m.getBoundingClientRect(); v.p[m.getAttribute('data-t')] = [q.left, q.width, q.top]; });
+    return v;
+  }
+  /** Lleva cada marca desde donde estaba. La que cambió de etapa salta; las demás le hacen espacio. */
+  function moverAvance(c, antes) {
+    if (U.reducirMovimiento() || !Object.keys(antes.p).length) return;
+    c.querySelectorAll('[data-t]').forEach(function (m) {
+      var id = m.getAttribute('data-t'), a = antes.p[id], q = m.getBoundingClientRect();
+      if (!a || !a[1] || (Math.abs(a[0] - q.left) < 1 && Math.abs(a[1] - q.width) < 1)) return;
+      var dx = a[0] - q.left, w = a[1] / q.width, salta = id === movido_;
+      m.style.transformOrigin = '0 50%';
+      if (salta) m.style.zIndex = 2;
+      m.animate(salta ? [{ transform: 'translateX(' + dx + 'px) scaleX(' + w + ')' }, { transform: 'translate(' + dx * 0.45 + 'px, -16px) scale(1.25, 1.35)', offset: 0.45 }, { transform: 'none' }] : [{ transform: 'translateX(' + dx + 'px) scaleX(' + w + ')' }, { transform: 'none' }],
+        { duration: salta ? 760 : 480, delay: salta ? 0 : 120, fill: 'backwards', easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    });
+    var n = c.querySelector('.js-ck-n');
+    if (n && n.textContent !== antes.n) n.animate([{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 260, fill: 'backwards', easing: 'cubic-bezier(.16, 1, .3, 1)' });
   }
 
   // --- lista --------------------------------------------------------------------------
@@ -194,19 +243,22 @@
     });
   }
   function filtros() {
-    var k = datos_.conteo;
-    return '<div class="ck-filtros"><input id="ck-q" class="sx2-input" type="search" placeholder="Buscar punto, módulo o problema" aria-label="Buscar en la lista" value="' + U.esc(q_) + '">' +
-      '<select id="ck-resp" class="sx2-select" aria-label="Responsable"><option value="">Todos los responsables</option>' + distintos('responsable').map(function (r) { return '<option' + (resp_ === r ? ' selected' : '') + '>' + U.esc(r) + '</option>'; }).join('') + '<option value="-"' + (resp_ === '-' ? ' selected' : '') + '>Sin responsable</option></select>' +
-      SENALES.map(function (s) { var n = datos_.items.filter(function (x) { return tiene(x, s[0]); }).length; return n || senal_ === s[0] ? U.chip({ texto: s[1], n: n, activo: senal_ === s[0], clase: 'js-ck-senal', datos: { senal: s[0] } }) : ''; }).join('') +
-      (k.DESCARTADO || estado_ === 'DESCARTADO' ? U.chip({ texto: 'Descartadas', n: k.DESCARTADO, activo: estado_ === 'DESCARTADO', clase: 'js-ck-etapa', datos: { estado: 'DESCARTADO' } }) : '') +
-      (vista_ === 'lista' ? '<div class="ck-filtros__der"><label class="ck-agrupar"><span>Agrupar por</span><select id="ck-grupo" class="sx2-select">' + GRUPOS.map(function (g) { return '<option value="' + g.id + '"' + (grupo_ === g.id ? ' selected' : '') + '>' + g.texto + '</option>'; }).join('') + '</select></label>' +
-        U.boton({ texto: seleccion_ ? 'Terminar selección' : 'Seleccionar varios', clase: 'js-ck-seleccion' }) + '</div>' : '') + '</div>';
+    var k = datos_.conteo, puestos = (resp_ ? 1 : 0) + (senal_ ? 1 : 0) + (estado_ === 'DESCARTADO' ? 1 : 0);
+    return '<div class="ck-filtros">' + '<p class="ck-filtros__que">' + (estado_ ? 'Solo «' + ESTADO[estado_].n + '»: ' + k[estado_] + ' <button type="button" class="ck-enlace js-ck-etapa" data-estado="' + estado_ + '">Ver todos</button>' : plural(k.total, 'punto', 'puntos')) + '</p>' +
+      '<div class="ck-filtros__der"><input id="ck-q" class="sx2-input" type="search" placeholder="Buscar" aria-label="Buscar punto, módulo o problema" value="' + U.esc(q_) + '">' +
+      '<details class="ck-menu ck-menu--filtro js-ck-filtro"' + (filtroAbierto_ ? ' open' : '') + '><summary>Filtrar' + (puestos ? '<em>' + puestos + '</em>' : '') + U.ico('abajo', 14) + '</summary><div>' +
+        '<div><label for="ck-resp">Responsable</label><select id="ck-resp" class="sx2-select"><option value="">Todos</option>' + distintos('responsable').map(function (r) { return '<option' + (resp_ === r ? ' selected' : '') + '>' + U.esc(r) + '</option>'; }).join('') + '<option value="-"' + (resp_ === '-' ? ' selected' : '') + '>Sin responsable</option></select></div>' +
+        '<p>Mostrar solo</p><div class="ck-menu__chips">' + SENALES.map(function (s) { return U.chip({ texto: s[1], n: datos_.items.filter(function (x) { return tiene(x, s[0]); }).length, activo: senal_ === s[0], clase: 'js-ck-senal', datos: { senal: s[0] } }); }).join('') +
+          (k.DESCARTADO || estado_ === 'DESCARTADO' ? U.chip({ texto: 'Descartadas', n: k.DESCARTADO, activo: estado_ === 'DESCARTADO', clase: 'js-ck-etapa', datos: { estado: 'DESCARTADO' } }) : '') + '</div>' +
+        (vista_ === 'lista' ? '<div><label for="ck-grupo">Agrupar por</label><select id="ck-grupo" class="sx2-select">' + GRUPOS.map(function (g) { return '<option value="' + g.id + '"' + (grupo_ === g.id ? ' selected' : '') + '>' + g.texto + '</option>'; }).join('') + '</select></div>' : '') +
+        (puestos ? U.boton({ texto: 'Quitar filtros', variante: 'fantasma', clase: 'js-ck-limpiar' }) : '') + '</div></details>' +
+      (vista_ === 'lista' ? U.boton({ texto: seleccion_ ? 'Terminar' : 'Seleccionar', titulo: 'Cambiar varios puntos a la vez', clase: 'js-ck-seleccion' }) : '') + '</div></div>';
   }
   function fila(x) {
     return '<li class="ck-fila' + (cerrado(x) ? ' ck-fila--cerrada' : '') + (x.item_id === panelId_ && conPanel() ? ' ck-fila--activa' : '') + '" data-fila="' + U.esc(x.item_id) + '">' +
       (seleccion_ ? '<input type="checkbox" class="ck-marca js-ck-marca" data-item="' + U.esc(x.item_id) + '" aria-label="Seleccionar ' + U.esc(x.titulo) + '"' + (marcas_[x.item_id] ? ' checked' : '') + '>' : '') + pasos(x) +
       '<div class="ck-punto"><button type="button" class="js-ck-abrir" data-item="' + U.esc(x.item_id) + '">' + U.esc(x.titulo) + '</button><p><span>' + U.esc(meta(x, grupo_ === 'tema')) + '</span>' + cuentas(x) + senales(x) + '</p></div>' +
-      prioridad(x) + responsable(x) + compromiso(x) + estadoDe(x) + '</li>';
+      prioridad(x) + '<span class="ck-cuando">' + compromiso(x, true) + selEstado(x, 'fila') + '</span>' + responsable(x, true) + '</li>';
   }
   function grupos(lista) {
     var g = GRUPOS.filter(function (x) { return x.id === grupo_; })[0], mapa = {};
@@ -254,7 +306,7 @@
       var c = l.filter(function (x) { return x.estado === e; }).sort(porPrioridad);
       return '<section class="ck-col ck-col--' + e + '" data-col="' + e + '"><h2>' + ESTADO[e].n + '<span>' + c.length + '</span></h2>' + c.map(function (x) {
         return '<article class="ck-tarjeta" draggable="true" data-arrastra="' + U.esc(x.item_id) + '"><button type="button" class="js-ck-abrir" data-item="' + U.esc(x.item_id) + '">' + U.esc(x.titulo) + '</button><p><span>' + U.esc(meta(x)) + '</span>' + cuentas(x) + senales(x) + '</p>' +
-          '<footer>' + prioridad(x) + compromiso(x) + responsable(x, true) + '</footer></article>';
+          '<footer>' + prioridad(x) + compromiso(x, true) + responsable(x, true) + '</footer></article>';
       }).join('') + (c.length ? '' : '<p class="ck-col__vacia">Arrastra un punto hasta aquí</p>') + '</section>';
     }).join('');
   }
@@ -352,32 +404,63 @@
     });
     return v;
   }
-  function movimiento(g) {
-    var f = frase(g.s), n = g.puntos.length, x = g.puntos[0];
-    var titulo = n === 1 ? '<button type="button" class="ck-enlace js-ck-abrir" data-item="' + U.esc(x.item_id) + '">' + U.esc((x.numero ? x.numero + '. ' : '') + x.titulo) + '</button>' : '<b>' + n + ' puntos</b>';
-    return '<li class="ck-mov sx2-tono-' + f[1] + '"><i>' + U.ico(f[2], 14) + '</i><div><p><strong>' + U.esc(n > 1 && g.s.tipo === 'CREADO' ? 'Agregó' : f[0]) + '</strong> ' + titulo + '</p>' + cita(g.s) + adjuntosDe(g.s) + '<small>' + U.esc(g.s.por) + ', ' + hora(g.s.en) + '</small></div></li>';
+  /** Un día de un punto en una sola línea: de qué estado a cuál quedó, y lo que se anotó. */
+  function novedades(movs) {
+    var v = [], idx = {};
+    agrupar(movs).forEach(function (g) {
+      if (g.puntos.length > 1) { v.push({ en: g.s.en, puntos: g.puntos, ev: [g.s] }); return; }
+      var x = g.puntos[0], k = dia(g.s.en) + x.item_id;
+      if (idx[k]) { idx[k].ev.push(g.s); return; }
+      v.push(idx[k] = { en: g.s.en, puntos: [x], ev: [g.s] });
+    });
+    return v;
   }
-  function segmento(clase, actual, op) {
-    return '<div class="ck-segmento" role="group" aria-label="Qué se muestra">' + op.map(function (o) { return '<button type="button" class="' + clase + '" data-ver="' + o[0] + '" aria-pressed="' + (actual === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+  function novedad(g) {
+    var x = g.puntos[0], n = g.puntos.length, est = g.ev.filter(function (s) { return s.tipo === 'ESTADO' || s.tipo === 'NO_QUEDO'; }), quien = {}, dichos = {};
+    var badge = function (e) { return ESTADO[e] ? U.badge(ESTADO[e].n, ESTADO[e].tono) : ''; }, h = '';
+    g.ev.forEach(function (s) { if (s.por) quien[s.por] = 1; });
+    if (est.length) {
+      var a = est[est.length - 1].antes, z = est[0].despues;
+      h += '<p class="ck-paso-de">' + (a === z ? '<span>Cambió y volvió a</span>' : badge(a) + U.ico('derecha', 14)) + badge(z) + '</p>';
+    }
+    g.ev.forEach(function (s) {
+      if (s.tipo === 'NOTA') { h += cita(s) + adjuntosDe(s); return; }
+      if (s.tipo === 'ESTADO') { h += cita(s); return; }
+      var t = n > 1 && s.tipo === 'CREADO' ? 'Se agregaron a la lista' : frase(s)[0];
+      if (!dichos[t] || s.texto) h += '<p>' + U.esc(t) + '</p>' + cita(s) + adjuntosDe(s);
+      dichos[t] = 1;
+    });
+    return '<li class="ck-nov"><time>' + hora(g.en) + '</time><div>' + (n > 5 ? '<b>' + n + ' puntos</b>' : g.puntos.map(function (y) { return '<button type="button" class="js-ck-abrir" data-item="' + U.esc(y.item_id) + '">' + U.esc((y.numero ? y.numero + '. ' : '') + y.titulo) + '</button>'; }).join('')) + '</div><div>' + h + '</div><small>' + U.esc(Object.keys(quien).join(', ')) + '</small></li>';
+  }
+  function segmento(clase, actual, op, et) {
+    return '<div class="ck-segmento" role="group" aria-label="' + (et || 'Qué se muestra') + '">' + op.map(function (o) { return '<button type="button" class="' + clase + '" data-ver="' + o[0] + '" aria-pressed="' + (actual === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
   }
   function vistaSeguimiento() {
-    var at = atencion(datos_.items), movs = movimientos(), b = balance(movs), sin = datos_.items.filter(function (x) { return !cerrado(x) && !x.fecha_compromiso; }).length, porDia = {}, orden = [];
-    var ver = agrupar(movs.filter(function (m) { return !verMov_ || (verMov_ === 'nota' ? m.s.tipo === 'NOTA' : (m.s.adjuntos || []).length); }));
-    ver.slice(0, topeMov_).forEach(function (g) { var d = dia(g.s.en); if (!porDia[d]) { porDia[d] = []; orden.push(d); } porDia[d].push(g); });
-    var gente = {};
+    var at = atencion(datos_.items), barra = '<div class="ck-filtros">' + segmento('js-ck-seg', seg_, [['resolver', 'Por resolver <span>' + at.length + '</span>'], ['novedades', 'Novedades']]);
+    return seg_ === 'resolver' ? barra + '</div>' + porResolver(at) : barra + verNovedades();
+  }
+  function porResolver(at) {
+    var sin = datos_.items.filter(function (x) { return !cerrado(x) && !x.fecha_compromiso; }).length, grupo = {};
+    at.forEach(function (a) { var g = MOTIVOS.filter(function (m) { return a.motivos.some(function (y) { return y.tipo === m[0]; }); })[0]; (grupo[g[0]] = grupo[g[0]] || []).push(a); });
+    return '<section class="ck-caja ck-resolver">' + (at.length ? MOTIVOS.filter(function (g) { return grupo[g[0]]; }).map(function (g) {
+      return '<h2>' + g[1] + ' <span>' + grupo[g[0]].length + '</span><small>' + g[3] + '</small></h2><ul>' + grupo[g[0]].map(function (a) {
+        var x = a.x, marca = function (c, h) { return '<div class="' + (c === g[2] ? 'ck-aqui' : '') + '">' + h + '</div>'; };
+        return '<li><div class="ck-resolver__p"><button type="button" class="js-ck-abrir" data-item="' + U.esc(x.item_id) + '">' + U.esc((x.numero ? x.numero + '. ' : '') + x.titulo) + '</button><p>' + a.motivos.map(function (m) { return '<span class="ck-dicho--' + m.tono + '">' + U.esc(m.texto) + '</span>'; }).join('') + '</p></div>' +
+          marca('estado', selEstado(x, 'seg')) + marca('responsable', selResponsable(x, 'seg')) + marca('fecha_compromiso', selFecha(x, 'seg')) + U.boton({ texto: 'Anotar', icono: 'comentario', clase: 'js-ck-anotar', datos: { item: x.item_id } }) + '</li>';
+      }).join('') + '</ul>';
+    }).join('') : U.vacio({ icono: 'check', titulo: 'Nada por resolver', texto: 'Aquí aparece lo atrasado, lo detenido, lo que no quedó al probarlo y lo que lleva días sin moverse.' })) +
+      (sin ? '<p class="ck-sinfecha"><span>' + (sin === 1 ? 'Un punto abierto no tiene' : sin + ' puntos abiertos no tienen') + ' fecha de compromiso, así que no se puede saber si van atrasados.</span>' + U.boton({ texto: 'Poner fechas', clase: 'js-ck-fechas' }) + '</p>' : '') + '</section>';
+  }
+  function verNovedades() {
+    var movs = movimientos(), b = balance(movs), todas = novedades(movs), porDia = {}, orden = [], gente = {};
+    todas.slice(0, topeMov_).forEach(function (g) { var d = dia(g.en); if (!porDia[d]) { porDia[d] = []; orden.push(d); } porDia[d].push(g); });
     datos_.items.forEach(function (x) { x.seguimiento.forEach(function (s) { gente[s.por] = 1; }); });
-    var cifras = [['cumplidas', 'cumplida', 'cumplidas', 'ok'], ['hechas', 'hecha, por probar', 'hechas, por probar', 'alerta'], ['fallaron', 'no quedó', 'no quedaron', 'critico'], ['empezadas', 'empezada', 'empezadas', 'info']];
-    return '<div class="ck-seg"><section class="ck-caja ck-balance"><div class="ck-balance__cab"><div class="ck-segmento" role="group" aria-label="Período">' + PERIODOS.map(function (p) { return '<button type="button" class="js-ck-periodo" data-periodo="' + p[0] + '" aria-pressed="' + (periodo_ === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div>' +
-        '<select id="ck-persona" class="sx2-select" aria-label="Quién lo hizo"><option value="">Todo el equipo</option>' + Object.keys(gente).filter(Boolean).sort().map(function (p) { return '<option' + (persona_ === p ? ' selected' : '') + '>' + U.esc(p) + '</option>'; }).join('') + '</select>' + U.boton({ texto: 'Copiar resumen', icono: 'copiar', variante: 'primario', clase: 'js-ck-copiar' }) + '</div>' +
-      '<dl>' + cifras.map(function (c) { var n = b[c[0]].length; return '<div class="sx2-tono-' + c[3] + (n ? '' : ' ck-cero') + '"><dt>' + (n === 1 ? c[1] : c[2]) + '</dt><dd>' + n + '</dd></div>'; }).join('') + '</dl></section>' +
-      '<section class="ck-caja ck-atencion"><h2>' + (at.length ? plural(at.length, 'punto necesita atención', 'puntos necesitan atención') : 'Nada necesita atención') + '</h2>' +
-        (at.length ? '<ul>' + at.map(function (a) {
-          return '<li><button type="button" class="js-ck-abrir" data-item="' + U.esc(a.x.item_id) + '">' + U.esc((a.x.numero ? a.x.numero + '. ' : '') + a.x.titulo) + '</button>' + a.motivos.map(function (m) { return '<span class="ck-senal ck-senal--' + m.tono + '">' + U.esc(m.texto) + '</span>'; }).join('') + '<small>' + U.esc([ESTADO[a.x.estado].n, a.x.responsable || 'Sin responsable'].join(', ')) + '</small></li>';
-        }).join('') + '</ul>' : '<p class="ck-tenue">Aquí aparece lo atrasado, lo detenido, lo que no quedó y lo que lleva días sin moverse.</p>') +
-        (sin ? '<p class="ck-sinfecha"><span>' + (sin === 1 ? 'Un punto abierto no tiene' : sin + ' puntos abiertos no tienen') + ' fecha de compromiso, así que no se puede saber si van atrasados.</span>' + U.boton({ texto: 'Poner fechas', clase: 'js-ck-fechas' }) + '</p>' : '') + '</section>' +
-      '<section class="ck-caja ck-actividad"><h2>Qué se movió ' + U.esc(textoPeriodo()) + '</h2>' + segmento('js-ck-vermov', verMov_, [['', 'Todo'], ['nota', 'Solo seguimientos'], ['adj', 'Con adjuntos']]) + (orden.length ? orden.map(function (d) {
-        return '<h3>' + (d === hoy() ? 'Hoy' : entre(d, hoy()) === 1 ? 'Ayer' : fecha(d)) + '</h3><ol>' + porDia[d].map(movimiento).join('') + '</ol>';
-      }).join('') + (ver.length > topeMov_ ? U.boton({ texto: 'Ver más antiguos', clase: 'js-ck-masmov' }) : '') : '<p class="ck-tenue">' + (verMov_ === 'nota' ? 'Nadie anotó seguimientos en este período.' : verMov_ ? 'No hay fotos, archivos ni links en este período.' : 'Sin movimientos en este período.') + '</p>') + '</section></div>';
+    var cifras = [['cumplidas', 'cumplida', 'cumplidas'], ['hechas', 'por probar', 'por probar'], ['fallaron', 'no quedó', 'no quedaron'], ['empezadas', 'empezada', 'empezadas']].filter(function (c) { return b[c[0]].length; }).map(function (c) { return plural(b[c[0]].length, c[1], c[2]); });
+    return '<div class="ck-filtros__der"><select id="ck-periodo" class="sx2-select" aria-label="Período">' + PERIODOS.map(function (p) { return opcion(p[0], p[1], periodo_); }).join('') + '</select>' +
+        '<select id="ck-persona" class="sx2-select" aria-label="Quién lo hizo">' + opcion('', 'Todo el equipo', persona_) + Object.keys(gente).filter(Boolean).sort().map(function (p) { return opcion(p, p, persona_); }).join('') + '</select>' + U.boton({ texto: 'Copiar resumen', icono: 'copiar', variante: 'primario', clase: 'js-ck-copiar' }) + '</div></div>' +
+      '<section class="ck-caja ck-novedades">' + (cifras.length ? '<p class="ck-novedades__r">' + cifras.join(', ') + '</p>' : '') + (orden.length ? orden.map(function (d) {
+        return '<h2>' + (d === hoy() ? 'Hoy' : entre(d, hoy()) === 1 ? 'Ayer' : fecha(d)) + '</h2><ol>' + porDia[d].map(novedad).join('') + '</ol>';
+      }).join('') + (todas.length > topeMov_ ? U.boton({ texto: 'Ver más antiguas', clase: 'js-ck-masmov' }) : '') : U.vacio({ icono: 'actividad', titulo: 'Sin novedades', texto: 'Nadie movió ni anotó nada en este período.' })) + '</section>';
   }
 
   // --- resumen ------------------------------------------------------------------------
@@ -420,10 +503,10 @@
     if (i !== -1) reunionPos_ = i;
     return '<div class="ck-caja ck-reu"><div class="ck-cola"><select id="ck-cola" class="sx2-select" aria-label="Qué se revisa">' + COLAS.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === cola_ ? ' selected' : '') + '>' + c[1] + ' (' + enCola(c[0]).length + ')</option>'; }).join('') + '</select>' +
       '<ul data-scroll="cola">' + l.map(function (y) { return '<li><button type="button" class="js-ck-reu" data-item="' + U.esc(y.item_id) + '"' + (y === x ? ' aria-current="true"' : '') + '><i class="ck-t--' + y.estado + '"></i>' + U.esc(y.titulo) + '</button></li>'; }).join('') + '</ul>' + U.boton({ texto: 'Terminar y ver resumen', clase: 'js-ck-terminar' }) + '</div>' +
-      (x ? '<div class="ck-grande js-ck-ficha" data-item="' + U.esc(x.item_id) + '"><div class="ck-grande__lin"><span>' + (x.numero ? 'N° ' + U.esc(x.numero) : '') + '</span>' + prioridad(x) + responsable(x) + compromiso(x) + estadoDe(x) + '</div><h2>' + U.esc(x.titulo) + '</h2>' + detencion(x) +
+      (x ? '<div class="ck-grande js-ck-ficha" data-item="' + U.esc(x.item_id) + '"><p class="ck-grande__lin">' + U.esc(meta(x)) + '</p><h2>' + U.esc(x.titulo) + '</h2>' + propiedades(x, 'reu') + motivoAbierto(x) + detencion(x) +
         '<div class="ck-grande__txt">' + (x.problema ? '<div><h3>Problema</h3><p>' + U.esc(x.problema) + '</p></div>' : '') + (x.propuesta ? '<div><h3>Propuesta</h3><p>' + U.esc(x.propuesta) + '</p></div>' : '') + '</div>' +
         '<div class="ck-grande__seg"><h3>Lo último</h3><ol class="ck-linea">' + x.seguimiento.slice(0, 2).map(suceso).join('') + '</ol></div>' +
-        '<div class="ck-grande__pie"><div class="ck-gran-fila">' + check(x, 'hecho', true) + check(x, 'probado', true) + '</div>' + acciones(x) + notaForm(x, 'Acuerdo o avance de la reunión') +
+        '<div class="ck-grande__pie">' + notaForm(x, 'Acuerdo o avance de la reunión') +
         '<div class="ck-nav">' + U.boton({ texto: 'Anterior', clase: 'js-ck-paso-ant' }) + U.boton({ texto: 'Siguiente', variante: 'primario', clase: 'js-ck-paso-sig' }) + '<span>' + (i === -1 ? 'Ya no está en este grupo' : (i + 1) + ' de ' + l.length) + '</span><small><kbd>H</kbd> hecho <kbd>P</kbd> probado <kbd>←</kbd> <kbd>→</kbd> cambiar</small></div></div></div>'
         : U.vacio({ icono: 'check', titulo: 'No queda nada por revisar aquí', texto: 'Elige otro grupo en la lista.' })) + '</div>';
   }
@@ -455,10 +538,13 @@
         accion: '<span class="ck-vacio">' + U.boton({ texto: 'Traer de Excel', icono: 'subir', variante: 'primario', clase: 'js-ck-excel' }) + U.boton({ texto: 'Crear lista vacía', clase: 'js-ck-lista-nueva' }) + '</span>' }) + '</div></div>';
       return;
     }
+    var antes = fotoAvance(c);
     conservar(c, function () {
       var v = vista_ === 'tablero' ? filtros() + '<div class="ck-tablero js-ck-cuerpo" data-scroll="tablero">' + cuerpoTablero() + '</div>' : vista_ === 'seguimiento' ? vistaSeguimiento() : vista_ === 'resumen' ? vistaResumen() : vista_ === 'reunion' ? vistaReunion() : vistaLista();
       c.innerHTML = '<div class="ck ck--' + vista_ + '">' + banda() + v + '</div>';
     });
+    if (entro_ === listaId_) moverAvance(c, antes);
+    entro_ = listaId_;
     movido_ = '';
   }
   function mostrarError(m) {
@@ -490,7 +576,7 @@
     listaId_ = id; estado_ = senal_ = resp_ = q_ = panelId_ = reunionId_ = cola_ = persona_ = modo_ = ''; cerrados_ = {}; marcas_ = {}; seleccion_ = false; panelCerrado_ = false; datos_ = null;
     cargar(false);
   }
-  function irA(v) { vista_ = v; modo_ = ''; seleccion_ = false; marcas_ = {}; recordar(); pintar(); }
+  function irA(v) { filtroAbierto_ = false; vista_ = v; modo_ = ''; seleccion_ = false; marcas_ = {}; recordar(); pintar(); }
 
   // --- ficha del punto ----------------------------------------------------------------
   function dato(et, v) { return v ? '<div><dt>' + et + '</dt><dd>' + v + '</dd></div>' : ''; }
@@ -504,16 +590,12 @@
   function motivoForm(x, modo, pregunta, boton, dejar) {
     return '<form class="ck-motivo js-ck-motivo" data-modo="' + modo + '"><label for="ck-m-' + modo + '">' + pregunta + '</label><div><input id="ck-m-' + modo + '" class="sx2-input" name="nota" maxlength="400" autocomplete="off" data-borrador="' + modo + '-' + U.esc(x.item_id) + '">' + U.boton({ texto: boton, tipo: 'submit' }) + (dejar ? U.boton({ texto: 'Cancelar', variante: 'fantasma', clase: 'js-ck-modo' }) : '') + '</div>' + (modo === 'fallo' ? barraAdjuntos('fallo-' + x.item_id) : '') + '</form>';
   }
-  /** Lo que se puede hacer según el estado: solo se ofrece lo que corresponde. */
-  function acciones(x) {
-    if (modo_ === 'detener' && !cerrado(x)) return motivoForm(x, 'detener', '¿Qué se está esperando?', 'Detener', true);
-    if (modo_ === 'descartar' && !cerrado(x)) return motivoForm(x, 'descartar', '¿Por qué no se va a hacer?', 'Descartar', true);
-    if (modo_ === 'fallo' && x.estado === 'LISTO') return motivoForm(x, 'fallo', '¿Qué volvió a fallar? El punto vuelve a «En curso».', 'Reabrir', true);
-    var b = function (t, modo, ico) { return '<button type="button" class="ck-accion js-ck-modo" data-modo="' + modo + '">' + U.ico(ico, 14) + t + '</button>'; };
-    var anotar = vista_ === 'reunion' && !ficha_ ? '' : '<button type="button" class="ck-accion js-ck-anotar">' + U.ico('comentario', 14) + 'Anotar seguimiento</button>';
-    return (x.estado === 'POR_PROBAR' ? motivoForm(x, 'fallo', '¿No quedó bien? Escribe qué falló y vuelve a «En curso».', 'No quedó') : '') + '<div class="ck-acciones">' +
-      (x.estado === 'PENDIENTE' ? '<button type="button" class="ck-accion ck-accion--fuerte js-ck-poner" data-estado="EN_CURSO">' + U.ico('rayo', 14) + 'Empezar</button>' : '') + anotar +
-      (x.estado === 'LISTO' ? b('Volvió a fallar', 'fallo', 'alerta') : x.estado === 'DESCARTADO' ? '<button type="button" class="ck-accion js-ck-poner" data-estado="PENDIENTE">' + U.ico('rayo', 14) + 'Volver a considerar</button>' : (x.detenida_en ? '' : b('Quedó detenida', 'detener', 'pausado')) + b('Descartar', 'descartar', 'equis')) + '</div>';
+  /** Algunos estados piden decir por qué. */
+  function motivoAbierto(x) {
+    if (modo_ === 'detener' && !cerrado(x)) return motivoForm(x, 'detener', '¿Qué se está esperando?', 'Dejar detenida', true);
+    if (modo_ === 'descartar' && x.estado !== 'DESCARTADO') return motivoForm(x, 'descartar', '¿Por qué no se va a hacer?', 'Descartar', true);
+    if (modo_ === 'fallo' && hecho(x)) return motivoForm(x, 'fallo', '¿Qué falló? El punto vuelve a «En curso».', 'Guardar', true);
+    return '';
   }
   function notaForm(x, texto) {
     var k = 'nota-' + x.item_id;
@@ -548,6 +630,7 @@
     }).catch(tal);
   }
   function agregarArchivos(k, archivos) {
+    if (k.indexOf('nota-') === 0 && pestana_ !== 'seguimiento') { pestana_ = 'seguimiento'; todo(); }
     var id = k.slice(k.indexOf('-') + 1), l = adj_[k] = adj_[k] || [];
     Array.prototype.forEach.call(archivos, function (f) {
       if (l.length >= MAX_ADJ) { aviso('El máximo es ' + MAX_ADJ + ' adjuntos por seguimiento.', 'error'); return; }
@@ -588,18 +671,14 @@
     });
   }
   function historial(x) {
-    var n = notas(x).length, a = adjuntos(x), v = verHist_;
-    var l = v === 'nota' ? notas(x) : x.seguimiento;
-    return '<div class="ck-hist"><h3>Historial</h3>' + segmento('js-ck-verhist', v, [['', 'Todo'], ['nota', 'Seguimientos (' + n + ')'], ['adj', 'Adjuntos (' + a.length + ')']]) + '</div>' +
-      (v === 'adj' ? (a.length ? '<ul class="ck-adjs ck-adjs--todos">' + a.map(function (y) { return adjunto(y.a, y.s.por + ', ' + fecha(dia(y.s.en))); }).join('') + '</ul>' : '<p class="ck-tenue">Aquí se juntan las fotos, archivos y links de todos los seguimientos.</p>')
-        : l.length ? '<ol class="ck-linea">' + l.map(suceso).join('') + '</ol>' : '<p class="ck-tenue">Todavía no hay seguimientos.</p>');
+    var a = adjuntos(x), v = verHist_, l = x.seguimiento, corto = v !== 'todo' && l.length > 7;
+    return '<div class="ck-hist"><h3>Historial</h3>' + (a.length ? segmento('js-ck-verhist', v === 'adj' ? 'adj' : '', [['', 'Todo'], ['adj', 'Adjuntos (' + a.length + ')']]) : '') + '</div>' +
+      (v === 'adj' && a.length ? '<ul class="ck-adjs ck-adjs--todos">' + a.map(function (y) { return adjunto(y.a, y.s.por + ', ' + fecha(dia(y.s.en))); }).join('') + '</ul>'
+        : l.length ? '<ol class="ck-linea">' + l.slice(0, corto ? 6 : l.length).map(suceso).join('') + '</ol>' + (corto ? '<button type="button" class="ck-enlace js-ck-verhist" data-ver="todo">Ver los ' + (l.length - 6) + ' anteriores</button>' : '') : '<p class="ck-tenue">Todavía no hay seguimientos.</p>');
   }
-  function etapas(x) {
-    var r = recorrido(x), va = ETAPAS.indexOf(x.estado);
-    return '<ol class="ck-camino">' + ETAPAS.map(function (e, i) {
-      var pie = e === 'LISTO' ? (x.probado_en ? fecha(dia(x.probado_en)) : '') : r[e] === undefined ? '' : r[e] === 0 ? (i === va ? 'desde hoy' : 'mismo día') : plural(r[e], 'día', 'días');
-      return '<li class="ck-camino--' + e + (i === va ? ' ck-camino--aqui' : i < va ? ' ck-camino--pasado' : '') + '"><button type="button" class="js-ck-poner" data-estado="' + e + '"' + (i === va ? ' aria-current="step"' : ' title="Pasar a «' + ESTADO[e].n + '»"') + '>' + ESTADO[e].n + '<small>' + pie + '</small></button></li>';
-    }).join('') + '</ol>';
+  function recorridoTexto(x) {
+    var c = recorrido(x);
+    return ETAPAS.filter(function (e) { return c[e] !== undefined; }).map(function (e) { return ESTADO[e].n + ' ' + (c[e] ? plural(c[e], 'día', 'días') : 'menos de un día'); }).join(', ');
   }
   function htmlFicha(x, panel) {
     var rel = (x.relacionada.match(/\d+/g) || []).filter(function (n) { return n !== x.numero; }).map(function (n) {
@@ -607,23 +686,27 @@
       return r ? '<button type="button" class="ck-enlace js-ck-abrir" data-item="' + U.esc(r.item_id) + '">N° ' + U.esc(n) + ' ' + U.esc(r.titulo) + '</button>' : '<span>N° ' + U.esc(n) + ' (no está en la lista)</span>';
     }).join('');
     var ico = function (i, t, c) { return U.boton({ soloIcono: true, icono: i, titulo: t, variante: 'fantasma', clase: c }); };
-    return '<div class="ck-ficha js-ck-ficha" data-item="' + U.esc(x.item_id) + '"><div class="ck-ficha__cab"><span>' + (x.numero ? 'N° ' + U.esc(x.numero) : '') + '</span>' + prioridad(x) + '<span class="ck-ficha__bot">' + ico('editar', 'Editar', 'js-ck-editar') + ico('basura', 'Eliminar', 'js-ck-eliminar') + (panel ? ico('equis', 'Cerrar ficha', 'js-ck-cerrar-panel') : '') + '</span></div>' +
-      (panel ? '<h2>' + U.esc(x.titulo) + '</h2>' : '') + (x.estado === 'DESCARTADO' ? '<p class="ck-descartada">Descartada. No cuenta para el avance.</p>' : etapas(x) + detencion(x) + '<div class="ck-gran-fila">' + check(x, 'hecho', true) + check(x, 'probado', true) + '</div>') + acciones(x) +
-      '<div class="ck-ficha__datos">' + '<label>Responsable<input class="sx2-input js-ck-campo" name="responsable" list="ck-dl-ficha" autocomplete="off" value="' + U.esc(x.responsable) + '" placeholder="Sin asignar"></label><datalist id="ck-dl-ficha">' + distintos('responsable').map(function (o) { return '<option value="' + U.esc(o) + '">'; }).join('') + '</datalist>' +
-        '<label>Compromiso' + (x.aplazos ? ' <em>corrida ' + plural(x.aplazos, 'vez', 'veces') + '</em>' : '') + '<input type="date" class="sx2-input js-ck-campo" name="fecha_compromiso" value="' + U.esc(x.fecha_compromiso) + '"></label></div>' +
-      (x.problema ? '<h3>Problema</h3><p>' + U.esc(x.problema) + '</p>' : '') + (x.propuesta ? '<div class="ck-propuesta"><h3>Propuesta</h3><p>' + U.esc(x.propuesta) + '</p></div>' : '') + (x.observaciones ? '<h3>Observaciones</h3><p>' + U.esc(x.observaciones) + '</p>' : '') +
-      '<h3>Nuevo seguimiento</h3>' + notaForm(x, '¿Qué pasó? ¿En qué quedó?') + historial(x) +
-      '<h3>Más datos</h3><dl>' + dato('Fase', U.esc(x.fase)) + dato('Tema', U.esc(x.tema)) + dato('Tipo', U.esc(x.tipo)) + dato('Dónde', U.esc(x.ubicacion)) + dato('Origen', U.esc(x.origen)) + dato('Afecta a', U.esc(x.afecta)) + dato(nTickets(x) ? plural(nTickets(x), 'ticket', 'tickets') : 'Tickets', U.esc(x.tickets)) + dato('Relacionada con', rel) + '</dl></div>';
+    var tab = function (k, t) { return '<button type="button" role="tab" class="js-ck-pestana" data-pestana="' + k + '" aria-selected="' + (pestana_ === k) + '">' + t + '</button>'; };
+    var n = notas(x).length;
+    return '<div class="ck-ficha js-ck-ficha" data-item="' + U.esc(x.item_id) + '"><div class="ck-ficha__cab"><span>' + (x.numero ? 'N° ' + U.esc(x.numero) : '') + '</span><span class="ck-ficha__bot">' + ico('editar', 'Editar', 'js-ck-editar') + ico('basura', 'Eliminar', 'js-ck-eliminar') + (panel ? ico('equis', 'Cerrar ficha', 'js-ck-cerrar-panel') : '') + '</span></div>' +
+      (panel ? '<h2>' + U.esc(x.titulo) + '</h2>' : '') + propiedades(x, 'ficha') + motivoAbierto(x) + detencion(x) +
+      '<div class="ck-pestanas" role="tablist">' + tab('detalle', 'Detalle') + tab('seguimiento', 'Seguimiento' + (n ? ' <span>' + n + '</span>' : '')) + '</div>' +
+      '<div role="tabpanel"' + (pestana_ === 'detalle' ? '' : ' hidden') + '>' +
+        (x.problema ? '<h3>Problema</h3><p>' + U.esc(x.problema) + '</p>' : '') + (x.propuesta ? '<h3>Propuesta</h3><p>' + U.esc(x.propuesta) + '</p>' : '') + (x.observaciones ? '<h3>Observaciones</h3><p>' + U.esc(x.observaciones) + '</p>' : '') +
+        '<details class="ck-mas"' + (masAbierto_ ? ' open' : '') + '><summary>Más datos' + U.ico('abajo', 14) + '</summary><dl>' + dato('Recorrido', recorridoTexto(x)) + dato('Fase', U.esc(x.fase)) + dato('Tema', U.esc(x.tema)) + dato('Tipo', U.esc(x.tipo)) + dato('Dónde', U.esc(x.ubicacion)) + dato('Origen', U.esc(x.origen)) + dato('Afecta a', U.esc(x.afecta)) + dato(nTickets(x) ? plural(nTickets(x), 'ticket', 'tickets') : 'Tickets', U.esc(x.tickets)) + dato('Relacionada con', rel) + '</dl></details></div>' +
+      '<div role="tabpanel"' + (pestana_ === 'seguimiento' ? '' : ' hidden') + '>' + notaForm(x, '¿Qué pasó? ¿En qué quedó?') + historial(x) + '</div></div>';
   }
   function abrirFicha(id, modo) {
     var x = buscarItem(id);
     if (!x) return;
     modo_ = modo || '';
     if (vista_ === 'lista' && ancha() && !ficha_) {
+      var otro = panelId_ !== id;
       panelId_ = id; panelCerrado_ = false;
       pintar();
       var p = caja().querySelector('.ck-panel');
       if (p) p.scrollTop = 0;
+      if (p && otro) p.classList.add('ck-panel--entra');
       return;
     }
     if (ficha_) ficha_.cerrar(true);
@@ -679,6 +762,14 @@
       return true;
     });
   }
+  /** Lo elegido en el desplegable. «No quedó», «Detenida» y «Descartada» preguntan por qué. */
+  function cambiarEstado(t) {
+    var id = t.getAttribute('data-item'), x = buscarItem(id), v = t.value, modo = { FALLO: 'fallo', DETENER: 'detener', DESCARTADO: 'descartar' }[v];
+    if (!x) return;
+    if (!modo) { if (x.detenida_en && x.estado === v) detener(id, { retomar: true }); else marcar(id, v); return; }
+    if (['ficha', 'reu'].indexOf(t.getAttribute('data-en')) === -1) { pintar(); abrirFicha(id, modo); } else { modo_ = modo; todo(); }
+    enfocarModo();
+  }
   function tocarCheck(b) {
     var x = buscarItem(b.getAttribute('data-item'));
     if (!x || b.getAttribute('aria-disabled')) return;
@@ -718,33 +809,36 @@
     reunionId_ = l[(p + l.length) % l.length].item_id; modo_ = '';
     pintar();
   }
-  function entrada(nombre, v, mas) { return '<input class="sx2-input" name="' + nombre + '" value="' + U.esc(v || '') + '" autocomplete="off"' + (mas || '') + '>'; }
-  function conLista(nombre, v) {
-    return entrada(nombre, v, ' list="ck-dl-' + nombre + '"') + '<datalist id="ck-dl-' + nombre + '">' + distintos(nombre).map(function (o) { return '<option value="' + U.esc(o) + '">'; }).join('') + '</datalist>';
-  }
-  function area(nombre, v) { return '<textarea class="sx2-input" name="' + nombre + '" rows="3">' + U.esc(v || '') + '</textarea>'; }
+  function entrada(nombre, v, mas) { return '<input id="ck-c-' + nombre + '" class="sx2-input" name="' + nombre + '" value="' + U.esc(v || '') + '" autocomplete="off"' + (mas || '') + '>'; }
+  function area(nombre, v, mas) { return '<textarea id="ck-c-' + nombre + '" class="sx2-input" name="' + nombre + '" rows="2"' + (mas || '') + '>' + U.esc(v || '') + '</textarea>'; }
+  function campo(et, nombre, control, ayuda) { return '<div class="sx2-campo"><label class="sx2-campo__et" for="ck-c-' + nombre + '">' + et + '</label>' + control + (ayuda ? '<span class="sx2-campo__ayuda">' + ayuda + '</span>' : '') + '</div>'; }
+  /** Los paneles del módulo comparten aspecto y entrada. */
+  function formulario(o) { var d = U.formulario(o); d.el.classList.add('ck-form'); return d; }
+  function enDias(n) { return new Date(Date.parse(hoy() + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+  function finDeMes() { var h = hoy(); return new Date(Date.UTC(Number(h.slice(0, 4)), Number(h.slice(5, 7)), 0)).toISOString().slice(0, 10); }
   function editarPunto(x) {
     x = x || {};
-    U.formulario({
+    var otro = function (n, vacio, t) { return elegir(n, x[n], vacio, t, '" id="ck-c-' + n + '"'); };
+    var mas = ['tema', 'observaciones', 'ubicacion', 'tickets', 'relacionada'], atajo = function (t, d) { return '<button type="button" class="ck-accion js-ck-atajo" data-fecha="' + d + '">' + t + '</button>'; };
+    formulario({
       titulo: x.item_id ? 'Editar punto' : 'Agregar punto', boton: x.item_id ? 'Guardar' : 'Agregar',
-      campos: U.campo('Qué hay que hacer', entrada('titulo', x.titulo, ' maxlength="240"')) +
-        U.campo('Responsable', conLista('responsable', x.responsable)) +
-        U.campo('Fecha de compromiso', '<input type="date" class="sx2-input" name="fecha_compromiso" value="' + U.esc(x.fecha_compromiso || '') + '">') +
-        U.campo('Prioridad', '<select class="sx2-select" name="prioridad"><option value="">Sin definir</option>' + PRIORIDADES.map(function (p) { return '<option' + (x.prioridad === p ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>') +
-        U.campo('Fase', conLista('fase', x.fase)) + U.campo('Tema', conLista('tema', x.tema)) +
-        U.campo('Problema', area('problema', x.problema)) + U.campo('Propuesta', area('propuesta', x.propuesta)) + U.campo('Observaciones', area('observaciones', x.observaciones)) +
-        U.campo('Dónde', entrada('ubicacion', x.ubicacion)) + U.campo('Tickets', entrada('tickets', x.tickets)) +
-        U.campo('Relacionada con', entrada('relacionada', x.relacionada), 'Los números de otros puntos, separados por coma.'),
-      preparar: function (d) { return d.titulo ? d : 'Escribe qué hay que hacer.'; },
+      campos: '<div class="sx2-campo ck-form__titulo"><label class="sx2-oculto-visual" for="ck-c-titulo">Qué hay que hacer</label>' + area('titulo', x.titulo, ' maxlength="240" placeholder="¿Qué hay que hacer?"') + '</div>' +
+        '<div class="ck-form__dos">' + campo('Responsable', 'responsable', otro('responsable', 'Sin asignar', 'Escribir otra persona…')) + campo('Prioridad', 'prioridad', '<select id="ck-c-prioridad" name="prioridad" class="sx2-select">' + opsPrioridad(x.prioridad) + '</select>') + '</div>' +
+        '<div class="ck-form__dos">' + campo('Compromiso', 'fecha_compromiso', '<input id="ck-c-fecha_compromiso" type="date" class="sx2-input" name="fecha_compromiso" value="' + U.esc(x.fecha_compromiso || '') + '">') + campo('Fase', 'fase', otro('fase', 'Sin fase', 'Escribir otra fase…')) +
+          '<p class="ck-form__atajos">' + atajo('En 7 días', enDias(7)) + atajo('En 15 días', enDias(15)) + atajo('Fin de mes', finDeMes()) + '</p></div>' +
+        campo('Problema', 'problema', area('problema', x.problema, ' placeholder="Qué está pasando"')) + campo('Propuesta', 'propuesta', area('propuesta', x.propuesta, ' placeholder="Cómo se resuelve"')) +
+        '<details class="ck-mas"' + (mas.some(function (k) { return x[k]; }) ? ' open' : '') + '><summary>Más datos' + U.ico('abajo', 14) + '</summary><div class="ck-form__mas">' + campo('Tema', 'tema', otro('tema', 'Sin tema', 'Escribir otro tema…')) + campo('Observaciones', 'observaciones', area('observaciones', x.observaciones)) +
+          campo('Dónde', 'ubicacion', entrada('ubicacion', x.ubicacion)) + campo('Tickets', 'tickets', entrada('tickets', x.tickets)) + campo('Relacionada con', 'relacionada', entrada('relacionada', x.relacionada), 'Los números de otros puntos, separados por coma.') + '</div></details>',
+      preparar: function (d) { if (!d.titulo) return 'Escribe qué hay que hacer.'; ['responsable', 'fase', 'tema'].forEach(function (k) { if (d[k] === '__otro') d[k] = ''; }); d.titulo = d.titulo.replace(/\s+/g, ' '); return d; },
       enviar: function (d) { return api('guardarItemChecklist', Object.assign(d, x.item_id ? { item_id: x.item_id } : { lista_id: listaId_ })); },
       aviso: x.item_id ? 'Punto guardado.' : 'Punto agregado.',
-      listo: function () { cargar(true); }
+      listo: function (r) { movido_ = (r.data && r.data.item_id) || ''; cargar(true); }
     });
   }
   function editarLista(l) {
-    var d = U.formulario({
+    var d = formulario({
       titulo: l ? 'Opciones de la lista' : 'Nueva lista', boton: l ? 'Guardar' : 'Crear lista',
-      campos: U.campo('Nombre', entrada('nombre', l && l.nombre, ' maxlength="120"')) + U.campo('Descripción', area('descripcion', l && l.descripcion), 'Opcional.') +
+      campos: campo('Nombre', 'nombre', entrada('nombre', l && l.nombre, ' maxlength="120"')) + campo('Descripción', 'descripcion', area('descripcion', l && l.descripcion), 'Opcional.') +
         (l && datos_.puede_eliminar ? '<p>' + U.boton({ texto: 'Eliminar esta lista', icono: 'basura', variante: 'fantasma', clase: 'js-ck-lista-eliminar' }) + '</p>' : ''),
       preparar: function (v) { return v.nombre ? v : 'Escribe el nombre de la lista.'; },
       enviar: function (v) { return api('guardarChecklist', l ? Object.assign(v, { lista_id: l.lista_id }) : v); },
@@ -808,26 +902,31 @@
   }
   function traerExcel() {
     var leido = null;
-    U.formulario({
+    var destino = function (v, t, ayuda, on) { return '<label class="ck-opcion"><input type="radio" name="destino" value="' + U.esc(v) + '"' + (on ? ' checked' : '') + '><span><b>' + U.esc(t) + '</b><small>' + ayuda + '</small></span></label>'; };
+    formulario({
       titulo: 'Traer de Excel', boton: 'Traer puntos', ocupado: 'Trayendo…',
-      campos: U.campo('Archivo .xlsx', '<input type="file" class="sx2-input js-ck-archivo" accept=".xlsx">', 'Una fila por punto, con una columna «Mejora», «Tarea» o «Título».') +
-        '<p class="ck-leido js-ck-leido" role="status"></p>' +
-        (datos_ ? U.campo('Dónde quedan', '<select class="sx2-select" name="destino"><option value="">En una lista nueva</option><option value="' + U.esc(listaId_) + '">Actualizar «' + U.esc(datos_.lista.nombre) + '»</option></select>', 'Al actualizar se agregan los puntos nuevos y se corrige la descripción de los que ya están. Los checks, responsables y fechas de SIGSO no cambian.') : '') +
-        '<div class="js-ck-nombre">' + U.campo('Nombre de la lista', entrada('nombre', '', ' maxlength="120"')) + '</div>',
-      alMontar: function (form) {
-        var info = form.querySelector('.js-ck-leido');
-        form.querySelector('.js-ck-archivo').addEventListener('change', function (ev) {
-          var a = ev.target.files[0];
+      campos: '<label class="ck-soltable js-ck-soltable"><input type="file" class="js-ck-archivo" accept=".xlsx" aria-label="Archivo de Excel"><i>' + U.ico('subir', 22) + '</i><span class="js-ck-leido" role="status"><b>Arrastra tu Excel aquí o haz clic para elegirlo</b><small>Una fila por punto, con una columna «Mejora», «Tarea» o «Título».</small></span></label>' +
+        '<div class="ck-form__despues js-ck-despues" hidden>' +
+          (datos_ ? '<fieldset class="ck-opciones"><legend>¿Dónde quedan?</legend>' + destino('', 'En una lista nueva', 'Se crea aparte, con todos los puntos del Excel.', true) + destino(listaId_, 'En «' + datos_.lista.nombre + '»', 'Agrega los nuevos y corrige la descripción de los que ya están. No cambia estados, responsables ni fechas.') + '</fieldset>' : '') +
+          '<div class="js-ck-nombre">' + campo('Nombre de la lista', 'nombre', entrada('nombre', '', ' maxlength="120"')) + '</div></div>',
+      alMontar: function (form, d) {
+        var info = form.querySelector('.js-ck-leido'), zona = form.querySelector('.js-ck-soltable'), ok = d.el.querySelector('.js-sx2-form-ok');
+        function decir(clase, b, p) { zona.className = 'ck-soltable js-ck-soltable ' + clase; info.innerHTML = '<b>' + U.esc(b) + '</b><small>' + U.esc(p) + '</small>'; ok.disabled = !leido; form.querySelector('.js-ck-despues').hidden = !leido; }
+        function leer(a) {
           leido = null;
-          info.textContent = a ? 'Leyendo…' : '';
           if (!a) return;
+          decir('ck-soltable--lee', a.name, 'Leyendo…');
           SigsoLectorXlsx.leer(a).then(function (hojas) {
             leido = interpretar(hojas);
-            info.textContent = leido ? 'Se encontraron ' + plural(leido.items.length, 'punto', 'puntos') + '.' : 'No se encontró una tabla con una columna «Mejora», «Tarea» o «Título».';
-            if (leido && !form.elements.nombre.value) form.elements.nombre.value = leido.titulo.slice(0, 120);
-          }).catch(function () { info.textContent = 'No se pudo leer. Revisa que sea un archivo .xlsx.'; });
-        });
-        if (form.elements.destino) form.elements.destino.addEventListener('change', function () { form.querySelector('.js-ck-nombre').hidden = !!form.elements.destino.value; });
+            if (!leido) { decir('ck-soltable--mal', a.name, 'No tiene una tabla con una columna «Mejora», «Tarea» o «Título». Elige otro archivo.'); return; }
+            decir('ck-soltable--ok', plural(leido.items.length, 'punto encontrado', 'puntos encontrados'), a.name + '. Haz clic para cambiarlo.');
+            if (!form.elements.nombre.value) form.elements.nombre.value = leido.titulo.slice(0, 120);
+          }).catch(function () { decir('ck-soltable--mal', a.name, 'No se pudo leer. Revisa que sea un archivo .xlsx.'); });
+        }
+        ok.disabled = true;
+        form.querySelector('.js-ck-archivo').addEventListener('change', function (ev) { leer(ev.target.files[0]); ev.target.value = ''; });
+        ['dragover', 'dragleave', 'drop'].forEach(function (e) { zona.addEventListener(e, function (ev) { ev.preventDefault(); zona.classList.toggle('ck-soltable--sobre', e === 'dragover'); if (e === 'drop') leer(ev.dataTransfer.files[0]); }); });
+        form.addEventListener('change', function (ev) { if (ev.target.name === 'destino') form.querySelector('.js-ck-nombre').hidden = !!ev.target.value; });
       },
       preparar: function (d) { return !leido ? 'Elige un archivo con puntos para traer.' : (!d.destino && !d.nombre ? 'Escribe el nombre de la lista.' : d); },
       enviar: function (d) { return api('importarChecklist', { lista_id: d.destino || '', nombre: d.nombre, items: leido.items }); },
@@ -844,11 +943,12 @@
     if (t.closest('.js-ck-marca')) return;
     if ((b = t.closest('.js-ck-abrir'))) { abrirFicha(b.getAttribute('data-item')); return; }
     if ((b = t.closest('.js-ck-vista'))) { irA(b.getAttribute('data-vista')); return; }
-    if ((b = t.closest('.js-ck-etapa'))) { var e = b.getAttribute('data-estado'); estado_ = estado_ === e ? '' : e; if (vista_ !== 'lista' && vista_ !== 'tablero') irA('lista'); else pintar(); return; }
+    if ((b = t.closest('.ck-zona [data-t]'))) { abrirFicha(b.getAttribute('data-t')); return; }
+    if ((b = t.closest('.js-ck-etapa'))) { var e = b.getAttribute('data-estado'); estado_ = estado_ === e ? '' : e; if (vista_ === 'lista') pintar(); else irA('lista'); return; }
     if ((b = t.closest('.js-ck-senal'))) { var s = b.getAttribute('data-senal'); senal_ = senal_ === s ? '' : s; pintar(); return; }
-    if ((b = t.closest('.js-ck-periodo'))) { periodo_ = b.getAttribute('data-periodo'); pintar(); return; }
+    if ((b = t.closest('.js-ck-seg'))) { seg_ = b.getAttribute('data-ver'); topeMov_ = 200; pintar(); return; }
+    if ((b = t.closest('.js-ck-anotar'))) { pestana_ = 'seguimiento'; abrirFicha(b.getAttribute('data-item')); var ta = ficha_ && ficha_.el.querySelector('.js-ck-nota textarea'); if (ta) ta.focus(); return; }
     if ((b = t.closest('.js-ck-reu'))) { reunionId_ = b.getAttribute('data-item'); modo_ = ''; pintar(); return; }
-    if ((b = t.closest('.js-ck-poner'))) { marcar(idFicha(b), b.getAttribute('data-estado')); return; }
     if ((b = t.closest('.js-ck-modo'))) { modo_ = b.getAttribute('data-modo') || ''; todo(); enfocarModo(); return; }
     if ((b = t.closest('.js-ck-ir'))) {
       var campo = b.getAttribute('data-campo'), valor = b.getAttribute('data-valor');
@@ -857,9 +957,8 @@
       irA('lista');
       return;
     }
-    if ((b = t.closest('.js-ck-anotar'))) { var ta = b.closest('.js-ck-ficha').querySelector('.js-ck-nota textarea'); ta.scrollIntoView({ block: 'center' }); ta.focus({ preventScroll: true }); return; }
+    if ((b = t.closest('.js-ck-pestana'))) { pestana_ = b.getAttribute('data-pestana'); todo(); return; }
     if ((b = t.closest('.js-ck-verhist'))) { verHist_ = b.getAttribute('data-ver'); todo(); return; }
-    if ((b = t.closest('.js-ck-vermov'))) { verMov_ = b.getAttribute('data-ver'); topeMov_ = 200; pintar(); return; }
     if (t.closest('.js-ck-masmov')) { topeMov_ += 200; pintar(); return; }
     if ((b = t.closest('.js-ck-quitar-seg'))) { quitarSeguimiento(b.getAttribute('data-seg')); return; }
     var zona = t.closest('[data-adj]'), k = zona && zona.getAttribute('data-adj');
@@ -870,7 +969,7 @@
     if (t.closest('.js-ck-cerrar-panel')) { panelCerrado_ = true; panelId_ = ''; pintar(); return; }
     if (t.closest('.js-ck-paso-ant')) { pasoReunion(-1); return; }
     if (t.closest('.js-ck-paso-sig')) { pasoReunion(1); return; }
-    if (t.closest('.js-ck-terminar')) { periodo_ = '1'; persona_ = ''; irA('seguimiento'); return; }
+    if (t.closest('.js-ck-terminar')) { periodo_ = '1'; persona_ = ''; seg_ = 'novedades'; irA('seguimiento'); return; }
     if (t.closest('.js-ck-copiar')) { copiar(); return; }
     if (t.closest('.js-ck-seleccion')) { seleccion_ = !seleccion_; marcas_ = {}; pintar(); return; }
     if (t.closest('.js-ck-fechas')) { estado_ = senal_ = resp_ = q_ = ''; irA('lista'); seleccion_ = true; pintar(); return; }
@@ -885,7 +984,7 @@
       return;
     }
     if (t.closest('.js-ck-recargar')) { cargar(false); return; }
-    if (t.closest('.js-ck-limpiar')) { estado_ = senal_ = resp_ = q_ = ''; pintar(); return; }
+    if (t.closest('.js-ck-limpiar')) { filtroAbierto_ = false; estado_ = senal_ = resp_ = q_ = ''; pintar(); return; }
     if (t.closest('.js-ck-nuevo')) { editarPunto(); return; }
     if (t.closest('.js-ck-excel')) { traerExcel(); return; }
     if (t.closest('.js-ck-lista-nueva')) { editarLista(null); return; }
@@ -899,7 +998,7 @@
       return;
     }
     // Tocar cualquier parte de la fila abre el punto.
-    if ((b = t.closest('.ck-fila')) && !t.closest('button, input')) abrirFicha(b.getAttribute('data-fila'));
+    if ((b = t.closest('.ck-fila')) && !t.closest('button, input, select')) abrirFicha(b.getAttribute('data-fila'));
   }
   function alEnviar(ev) {
     var f = ev.target;
@@ -932,11 +1031,12 @@
   function alCambiar(ev) {
     var t = ev.target, c = {};
     if (t.matches('.js-ck-file')) { agregarArchivos(t.closest('[data-adj]').getAttribute('data-adj'), t.files); t.value = ''; return; }
-    if (!t.matches('.js-ck-campo')) return;
+    if (t.matches('.js-ck-estado')) { cambiarEstado(t); return; }
+    if (!t.matches('.js-ck-campo') || t.value === '__otro') return;
     // Una fecha a medio escribir llega vacía: solo se borra si el campo quedó realmente vacío.
     if (t.validity && t.validity.badInput) return;
     c[t.name] = t.value.trim();
-    guardarVarios([idFicha(t)], c, t.name === 'responsable' ? 'Responsable guardado.' : 'Fecha guardada.');
+    guardarVarios([t.getAttribute('data-item')], c, { responsable: 'Responsable guardado.', prioridad: 'Prioridad guardada.', fecha_compromiso: 'Fecha guardada.' }[t.name]);
   }
   var espera_ = null, espAncho_ = null, eraAncha_ = null, arrastra_ = '';
   function dentro(ev) { var c = document.getElementById('checklist-v2'); return !!c && c.contains(ev.target); }
@@ -955,12 +1055,41 @@
     if (t.id === 'ck-lista') abrirLista(t.value);
     if (t.id === 'ck-resp') { resp_ = t.value; pintar(); }
     if (t.id === 'ck-grupo') { grupo_ = t.value; cerrados_ = {}; recordar(); pintar(); }
+    if (t.id === 'ck-periodo') { periodo_ = t.value; pintar(); }
     if (t.id === 'ck-persona') { persona_ = t.value; pintar(); }
     if (t.id === 'ck-cola') { cola_ = t.value; reunionId_ = ''; modo_ = ''; pintar(); }
     if (t.matches('.js-ck-marca')) { var id = t.getAttribute('data-item'); if (t.checked) marcas_[id] = true; else delete marcas_[id]; pintar(); }
     alCambiar(ev);
   });
+  // «Escribir otro…» cambia el desplegable por un campo de texto con el mismo nombre y destino.
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t.matches || !t.matches('select.js-ck-otro') || t.value !== '__otro') return;
+    var i = document.createElement('input'), et = t.getAttribute('aria-label');
+    i.className = t.className.replace('sx2-select', 'sx2-input').replace('js-ck-otro', ''); i.name = t.name; i.id = t.id; i.autocomplete = 'off'; i.maxLength = 120; i.placeholder = 'Escribe y presiona Enter';
+    if (et) i.setAttribute('aria-label', et);
+    if (t.hasAttribute('data-item')) { i.setAttribute('data-item', t.getAttribute('data-item')); i.addEventListener('blur', function () { if (!i.value.trim()) todo(); }); } else i.placeholder = 'Escribe el nombre';
+    t.replaceWith(i);
+    i.focus();
+  });
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('.js-ck-atajo');
+    if (a) a.closest('form').elements.fecha_compromiso.value = a.getAttribute('data-fecha');
+  });
+  // Los menús se cierran al elegir, al hacer clic fuera o con Escape. «Filtrar» sigue abierto mientras se usa.
+  function cerrarMenus(menos) { document.querySelectorAll('#checklist-v2 .ck-menu[open]').forEach(function (m) { if (m !== menos) m.open = false; }); }
+  document.addEventListener('click', function (ev) {
+    if (!ev.target.isConnected) return;
+    var m = ev.target.closest && ev.target.closest('.ck-menu');
+    cerrarMenus(m && (m.matches('.js-ck-filtro') || ev.target.closest('summary')) ? m : null);
+  });
+  document.addEventListener('keydown', function (ev) {
+    var m = ev.key === 'Escape' && document.querySelector('#checklist-v2 .ck-menu[open]');
+    if (m) { m.open = false; m.querySelector('summary').focus(); }
+  });
   document.addEventListener('toggle', function (ev) {
+    if (ev.target.matches && ev.target.isConnected && ev.target.matches('.js-ck-filtro')) filtroAbierto_ = ev.target.open;
+    if (ev.target.matches && ev.target.isConnected && ev.target.matches('.ck-mas')) masAbierto_ = ev.target.open;
     if (ev.target.matches && ev.target.matches('.ck-grupo')) cerrados_[ev.target.getAttribute('data-grupo')] = !ev.target.open;
   }, true);
   // En la ficha (al lado o en el cajón): Enter agrega el link; se puede pegar una captura o soltar archivos.
@@ -995,8 +1124,9 @@
   document.addEventListener('keydown', function (ev) {
     var c = document.getElementById('checklist-v2');
     if (vista_ !== 'reunion' || !c || !c.offsetParent || !datos_ || ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('.sx2-drawer, .sx2-dialogo') || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
-    var k = ev.key.toLowerCase(), b = k === 'h' || k === 'p' ? c.querySelector('.ck-grande .ck--' + (k === 'h' ? 'hecho' : 'probado')) : null;
-    if (b) tocarCheck(b);
+    var k = ev.key.toLowerCase(), x = buscarItem(reunionId_);
+    if (x && k === 'h') marcar(x.item_id, hecho(x) ? 'EN_CURSO' : 'POR_PROBAR');
+    if (x && k === 'p') marcar(x.item_id, x.estado === 'LISTO' ? 'POR_PROBAR' : 'LISTO');
     if (k === 'arrowleft' || k === 'arrowright') { ev.preventDefault(); pasoReunion(k === 'arrowleft' ? -1 : 1); }
   });
   // Arrastrar entre etapas. Sacar algo de «Por probar» a «En curso» pregunta qué falló.
