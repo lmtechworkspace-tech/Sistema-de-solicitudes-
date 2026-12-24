@@ -278,7 +278,7 @@ test('A09 · parámetros: un cambio aplica desde el mes siguiente y solo con apr
   assert.equal(C.getConfig(db, { periodo_id: '2026-12' }, ctx(ADMIN)).valores.semaforo.verde_desde, 95);
 });
 
-test('A10 · recordatorios de las 08:00: vence hoy, en 2 días y venció ayer; uno por persona, nada a quien no tiene nada', () => {
+test('A10 · recordatorios de las 09:00: vencido, vence hoy y próximos días; uno por jefatura, también a la que está al día', () => {
   const N = require('../logica/notificaciones');
   const original = N.enviarCorreoModulo;
   const enviados = [];
@@ -293,13 +293,13 @@ test('A10 · recordatorios de las 08:00: vence hoy, en 2 días y venció ayer; u
     const cerrado = C.crearCompromiso(db, { texto: 'Ya cerrado', responsables: [LIS], fecha_limite: '2026-12-15' }, A);
     C.cerrarCompromiso(db, { compromiso_id: cerrado.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'https://drive/x' } }, ctx(LIS));
     C.procesoDiario(db, enChile('2026-12-15T00:10:00')());
-    const r = C.recordatoriosDiarios(db, enChile('2026-12-15T08:00:00')());
-    assert.deepEqual(r.enviados.map((x) => x.email).sort(), [LIS, HER].sort(), 'lo de Ana y Pedro (no son jefatura) le llega a su jefatura');
+    const r = C.recordatoriosDiarios(db, enChile('2026-12-15T09:00:00')());
+    assert.deepEqual(r.enviados.map((x) => x.email).sort(), [ADMIN, LIS, HER].sort(), 'lo de Ana y Pedro (no son jefatura) le llega a su jefatura');
     const ana = enviados.find((o) => o.destinatario === LIS && o.evento === 'CMP_RECORDATORIO');
     assert.match(ana.cuerpo, /Vence hoy:[\s\S]*Matriz de riesgos/);
-    assert.match(ana.cuerpo, /Vence en 2 días:[\s\S]*Informe de visitas/);
+    assert.match(ana.cuerpo, /Vence en los próximos días:[\s\S]*Informe de visitas/);
     assert.equal(ana.solicitudId, 'CMP_RECORDATORIO:' + LIS + ':2026-12-15', 'clave diaria: repetirlo el mismo día no duplica');
-    assert.match(enviados.find((o) => o.destinatario === HER && o.evento === 'CMP_RECORDATORIO').cuerpo, /Venció ayer[\s\S]*Planilla de turnos/);
+    assert.match(enviados.find((o) => o.destinatario === HER && o.evento === 'CMP_RECORDATORIO').cuerpo, /Vencido sin cerrar[\s\S]*Planilla de turnos/);
     assert.ok(!enviados.some((o) => o.destinatario === ANA || o.destinatario === PEDRO));
   } finally {
     N.enviarCorreoModulo = original;

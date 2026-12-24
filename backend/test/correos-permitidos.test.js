@@ -70,26 +70,27 @@ test('lo apagado no sale, queda anotado una vez sin su texto, y la cola antigua 
   assert.equal(enviados.length, 0);
 });
 
-test('08:00: cada jefatura recibe lo suyo y lo de su gente; el Director, un solo correo con todas', async (t) => {
+test('09:00: cada jefatura recibe lo suyo y lo de su gente; el Director, un solo correo con todas', async (t) => {
   const enviados = capturar(t), db = conJefaturas(), A = ctx(LUIS);
   C.crearCompromiso(db, { texto: 'Enviar reporte <b>videos</b>', responsables: [LUIS], fecha_limite: '2026-12-15' }, A);
   C.crearCompromiso(db, { texto: 'Cerrar liquidaciones', responsables: [VANE], fecha_limite: '2026-12-17' }, A);
   C.crearCompromiso(db, { texto: 'Conciliar bancos', responsables: [BARB], fecha_limite: '2026-12-14' }, A);
   await espera(); enviados.length = 0;
   C.procesoDiario(db, new Date('2026-12-15T00:10:00-03:00'));
-  C.recordatoriosDiarios(db, new Date('2026-12-15T08:00:00-03:00'));
+  C.recordatoriosDiarios(db, new Date('2026-12-15T09:00:00-03:00'));
   await espera();
   const para = enviados.map((e) => e.to[0]).sort();
-  assert.deepEqual(para, [DIRECTOR, LIS, LUIS].sort(), 'ni Vanessa ni Bárbara (no son jefatura) ni Hernán (sin nada hoy)');
+  assert.deepEqual(para, [DIRECTOR, HER, LIS, LUIS].sort(), 'ni Vanessa ni Bárbara (no son jefatura); Hernán sí, aunque esté al día');
   const lis = enviados.find((e) => e.to[0] === LIS);
   assert.match(lis.html, /Cerrar liquidaciones/); assert.match(lis.html, /Vanessa Sepúlveda/);
   assert.doesNotMatch(lis.html, /videos/, 'no ve lo de otra jefatura');
   const dir = enviados.find((e) => e.to[0] === DIRECTOR);
   ['videos', 'Cerrar liquidaciones', 'Conciliar bancos', 'Hernán González'].forEach((x) => assert.ok(dir.html.includes(x) && (x === 'Hernán González' || dir.text.includes(x)), x));
   assert.ok(!dir.html.includes('<b>videos</b>'), 'el texto se escapa');
-  C.recordatoriosDiarios(db, new Date('2026-12-15T08:04:00-03:00'));
+  C.recordatoriosDiarios(db, new Date('2026-12-15T09:04:00-03:00'));
   await espera();
-  assert.equal(enviados.length, 3, 'repetirlo el mismo día no duplica');
+  assert.match(enviados.find((e) => e.to[0] === HER).subject, /al día/);
+  assert.equal(enviados.length, 4, 'repetirlo el mismo día no duplica');
 });
 
 test('una tarea nueva de alguien del equipo se avisa a su jefatura; un reintento conserva la visual', async (t) => {
@@ -142,4 +143,34 @@ test('incentivo: el correo dice a cuánto sube el % si cierra hoy sus tareas, y 
     marcador: [Object.assign({}, yo, { email: 'b@x.cl', nombre: 'Berta', pct: 80, lugar: 1 }), yo], yo };
   assert.match(Correo.htmlPersona(Object.assign({ meta: { pct: 90, tareas: 1, lugar: 1 } }, base)), /subes a 90 % y pasas al 1\.º lugar/);
   assert.doesNotMatch(Correo.htmlPersona(Object.assign({ meta: null }, base)), /subes a/);
+});
+
+test('horarios: 09:00 y 16:00 solo en días hábiles; el lunes trae lo del fin de semana y la tarde, lo cerrado', async (t) => {
+  const enviados = capturar(t), db = conJefaturas(), A = ctx(LUIS);
+  agregarFila_(db, 'CONFIG_FERIADOS', { feriado_id: 'N', fecha: '2026-12-25', nombre: 'Navidad' });
+  const enviar = async (dia, momento) => {
+    enviados.length = 0;
+    C.recordatoriosDiarios(db, new Date(dia + 'T' + (momento === 'tarde' ? '16' : '09') + ':00:00-03:00'), momento);
+    await espera();
+    return enviados.slice();
+  };
+  C.crearCompromiso(db, { texto: 'Informe del domingo', responsables: [LUIS], fecha_limite: '2026-12-20' }, A);
+  const c = C.crearCompromiso(db, { texto: 'Pagar imposiciones', responsables: [LIS], fecha_limite: '2026-12-21' }, A);
+  await espera();
+  for (const dia of ['2026-12-19', '2026-12-20', '2026-12-25']) for (const m of ['manana', 'tarde']) assert.equal((await enviar(dia, m)).length, 0, dia + ' ' + m);
+  const viernes = await enviar('2026-12-18', 'manana');
+  assert.match(viernes.find((e) => e.to[0] === LUIS).html, /Informe del domingo/, 'lo que vence el domingo se avisa el viernes');
+  const lunes = await enviar('2026-12-21', 'manana');
+  assert.match(lunes.find((e) => e.to[0] === LUIS).text, /Vencido sin cerrar[\s\S]*Informe del domingo/);
+  reloj('2026-12-21T12:00:00');
+  C.cerrarCompromiso(db, { compromiso_id: c.compromiso_id, evidencia: { comentario: 'Lista', enlace: 'https://drive.google.com/x' } }, ctx(LIS));
+  const tarde = await enviar('2026-12-21', 'tarde');
+  assert.deepEqual(tarde.map((e) => e.to[0]).sort(), [DIRECTOR, HER, LIS, LUIS].sort(), 'la tarde sale aunque ya salió la mañana');
+  assert.match(tarde.find((e) => e.to[0] === LIS).subject, /Hoy cerraste 1 tarea/);
+  assert.match(tarde.find((e) => e.to[0] === DIRECTOR).html, /Hoy las jefaturas cerraron 1 tarea/);
+  assert.equal((await enviar('2026-12-21', 'tarde')).length, 0, 'no se repite');
+  const cierre = await enviar('2026-12-24', 'tarde');
+  assert.equal(cierre.length, 4, 'un solo correo por persona el último día hábil');
+  assert.match(cierre.find((e) => e.to[0] === DIRECTOR).subject, /Así cerró la semana/);
+  viernes.concat(lunes, tarde, cierre).forEach((e) => assert.doesNotMatch(e.html, /NaN|undefined|null/));
 });
