@@ -1,12 +1,15 @@
 'use strict';
 
 /**
- * migracionTrabajadores.js — Control de trabajadores de la Migración GDE (21-12-2026).
+ * migracionTrabajadores.js — Dotación GDE, antes «Control de trabajadores» (21-12-2026).
  *
  * Reemplaza la planilla con que RR.HH. compara a cada trabajador con su ficha de GDE. SIGSO no se
  * conecta con GDE: la persona gestiona allá y anota aquí. Por empresa: la planilla (se pega una vez),
  * los 8 datos comparados por trabajador, las consultas a la empresa, quienes están en GDE y no en la
  * planilla, y el cierre, que solo da la supervisión.
+ *
+ * Cruce (24-12-2026, cruceGde.js): el listado que se baja de GDE se compara solo con la planilla. Lo que coincide queda
+ * listo; lo demás se revisa de a una persona, con una acción sugerida. Un segundo cruce comprueba lo que se hizo.
  *
  * PRIVACIDAD. Hay RUT, sueldos y causales de término:
  *   - Entra solo quien está en MT_ACCESO. El revisor ve únicamente las empresas que tiene asignadas.
@@ -18,28 +21,31 @@
 const crypto = require('node:crypto');
 const { leerFilas_, agregarFila_, actualizarFilaPorId_, asegurarTabla_, asegurarColumnas_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
+const cruce_ = require('./cruceGde');
 
 const TABLAS = {
   MT_ACCESO: ['acceso_id', 'usuario_email', 'nombre', 'rol', 'activo', 'creado_en', 'creado_por'],
   MT_EMPRESAS: ['empresa_id', 'cliente_id', 'nombre', 'rut', 'responsable_email', 'asignada', 'limite', 'filas_planilla', 'listado', 'decision', 'decision_obs',
-    'cerrada_en', 'cerrada_por', 'nota', 'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'contacto_nombre', 'contacto_email'],
+    'cerrada_en', 'cerrada_por', 'nota', 'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'contacto_nombre', 'contacto_email',
+    'cruce_en', 'cruce_por', 'cruce', 'obras'],
   MT_FILAS: ['fila_id', 'empresa_id', 'orden', 'planilla', 'est_gde', 'chk', 'hallazgo', 'hacer', 'quien', 'prioridad', 'gestiones', 'aut', 'aut_por', 'aut_en',
-    'estado', 'hecho', 'gestion_en', 'revisado_por', 'revisado_en', 'decision', 'decision_obs', 'decision_por', 'decision_en', 'version', 'activo', 'creado_en', 'actualizado_en'],
+    'estado', 'hecho', 'gestion_en', 'revisado_por', 'revisado_en', 'decision', 'decision_obs', 'decision_por', 'decision_en', 'version', 'activo', 'creado_en', 'actualizado_en', 'gde'],
   MT_CONSULTAS: ['consulta_id', 'numero', 'empresa_id', 'prioridad', 'asunto', 'texto', 'filas', 'personas', 'interna', 'estado', 'enviada_por', 'enviada_en', 'insistida_en',
     'respuesta', 'respondida_en', 'cerrada_en', 'activo', 'creado_en', 'creado_por'],
-  MT_FUERA: ['fuera_id', 'empresa_id', 'rut', 'nombre', 'centro', 'est_gde', 'observacion', 'estado', 'resultado', 'activo', 'creado_en', 'creado_por'],
+  MT_FUERA: ['fuera_id', 'empresa_id', 'rut', 'nombre', 'centro', 'est_gde', 'observacion', 'estado', 'resultado', 'activo', 'creado_en', 'creado_por', 'gde'],
   MT_DIARIO: ['diario_id', 'usuario_email', 'fecha', 'texto', 'actualizado_en'],
   MT_HIST: ['hist_id', 'fecha', 'usuario_email', 'empresa_id', 'fila_id', 'accion', 'texto']
 };
 
 const DATOS = [['nombre', 'Nombre, RUT y nacimiento'], ['centro', 'Centro de costo'], ['tipo', 'Tipo y término'], ['fecha', 'Fecha de contrato'],
   ['sueldo', 'Sueldo base'], ['cargo', 'Cargo'], ['afp', 'AFP y salud'], ['cuenta', 'Cuenta bancaria']];
-const CHK = [['OK', 'Coincide'], ['DIFIERE', 'Difiere'], ['FALTA', 'Falta'], ['NA', 'No aplica']];
-const EST_GDE = [['ACTIVO', 'Activo'], ['FINIQUITADO', 'Finiquitado'], ['NO_ESTA', 'No está'], ['OTRO_CONTRATO', 'Otro contrato'], ['FALTA_CONTRATO', 'Falta este contrato'], ['SIN_INGRESO', 'Sin ingreso']];
+const CHK = [['OK', 'Coincide'], ['DIFIERE', 'Difiere'], ['FALTA', 'Falta'], ['NA', 'No aplica'], ['SIN_VER', 'No viene en el listado']];
+const EST_GDE = [['ACTIVO', 'Activo'], ['FINIQUITADO', 'Finiquitado'], ['NO_ESTA', 'No está'], ['OTRO_CONTRATO', 'Otro contrato'], ['FALTA_CONTRATO', 'Falta este contrato'], ['SIN_INGRESO', 'Sin ingreso'],
+  ['POSTERGADO', 'Postergado'], ['TRASLADO_PENDIENTE', 'Traslado pendiente de firma']];
 const ESTADOS = [['SIN_REVISAR', 'Sin revisar'], ['POR_HACER', 'Por hacer'], ['POR_CONSULTAR', 'Por consultar'], ['ESPERANDO', 'Esperando respuesta'], ['HECHO', 'Hecho'], ['CORRECTO', 'Correcto']];
 // El tercer dato dice si exige autorización previa de la supervisión.
 const GESTIONES = [['INGRESAR', 'Ingresar personal', false], ['CORREGIR', 'Corregir datos', false], ['FINIQUITAR', 'Finiquitar', true], ['SIN_INGRESO', 'Marcar «Sin ingreso»', true],
-  ['TRASLADAR', 'Trasladar de centro', true], ['ACTIVAR', 'Activar personal', true], ['CAMBIAR_RUT', 'Cambiar RUT', true]];
+  ['TRASLADAR', 'Trasladar de centro', true], ['ACTIVAR', 'Activar personal', true], ['CAMBIAR_RUT', 'Cambiar RUT', true], ['FIRMA_INGRESO', 'Firma ingreso', false]];
 const PRIORIDADES = [['URGENTE', 'Urgente'], ['ALTA', 'Alta'], ['MEDIA', 'Media'], ['BAJA', 'Baja']];
 const CONSULTA = [['POR_ENVIAR', 'Por enviar'], ['ENVIADA', 'Enviada'], ['RESPONDIDA', 'Respondida'], ['APLICADA', 'Aplicada en GDE'], ['ANULADA', 'Anulada']];
 const LISTADO = [['', 'Falta'], ['ENTREGADO', 'Entregado'], ['NO_HAY', 'No hay']];
@@ -66,7 +72,7 @@ function texto_(x, max) { return String(x === null || x === undefined ? '' : x).
 function id_(p) { return p + '-' + crypto.randomBytes(6).toString('hex'); }
 function json_(x, def) { if (x && typeof x === 'object') return x; try { const r = JSON.parse(x || ''); return r === null || r === undefined ? def : r; } catch (e) { return def; } }
 function invalido_(m) { return { _validationError: true, message: m }; }
-function prohibido_(m) { return { _forbidden: true, message: m || 'No tienes acceso al control de trabajadores.' }; }
+function prohibido_(m) { return { _forbidden: true, message: m || 'No tienes acceso a Dotación GDE.' }; }
 function nombreDe_(lista, k) { const x = lista.find((y) => y[0] === k); return x ? x[1] : ''; }
 function vale_(lista, k) { return lista.some((x) => x[0] === k); }
 function norm_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -156,7 +162,7 @@ function filaDe_(x, consultas, repetidos, hoy) {
   const p = json_(x.planilla, {});
   const f = { fila_id: x.fila_id, empresa_id: x.empresa_id, orden: Number(x.orden) || 0, planilla: p, est_gde: x.est_gde || '', chk: json_(x.chk, {}), hallazgo: x.hallazgo || '', hacer: x.hacer || '',
     quien: x.quien || '', prioridad: x.prioridad || '', gestiones: json_(x.gestiones, []), aut: x.aut || '', aut_por: x.aut_por || '', estado: x.estado || 'SIN_REVISAR', hecho: x.hecho || '', gestion_en: x.gestion_en || '',
-    revisado_por: x.revisado_por || '', revisado_en: x.revisado_en || '', decision: x.decision || '', decision_obs: x.decision_obs || '', version: Number(x.version) || 1 };
+    revisado_por: x.revisado_por || '', revisado_en: x.revisado_en || '', decision: x.decision || '', decision_obs: x.decision_obs || '', version: Number(x.version) || 1, gde: json_(x.gde, null) };
   const cs = consultas.filter((c) => c.filas.indexOf(x.fila_id) !== -1);
   f.nombre = [p.n, p.a1, p.a2].filter(Boolean).join(' ');
   f.consultas = cs.map((c) => ({ consulta_id: c.consulta_id, numero: c.numero, estado: c.estado }));
@@ -189,7 +195,7 @@ function armar_(db, filtro) {
     const rep = {};
     (F[e.empresa_id] || []).forEach((x) => { const r = json_(x.planilla, {}).rut; rep[r] = (rep[r] || 0) + 1; });
     const filas = (F[e.empresa_id] || []).map((x) => filaDe_(x, consultas, rep, hoy)).sort((x, y) => x.orden - y.orden);
-    const fuera = (U[e.empresa_id] || []).map((x) => ({ fuera_id: x.fuera_id, rut: x.rut || '', nombre: x.nombre || '', centro: x.centro || '', est_gde: x.est_gde || '', observacion: x.observacion || '', estado: x.estado || 'POR_INFORMAR', resultado: x.resultado || '' }));
+    const fuera = (U[e.empresa_id] || []).map((x) => ({ fuera_id: x.fuera_id, rut: x.rut || '', nombre: x.nombre || '', centro: x.centro || '', est_gde: x.est_gde || '', observacion: x.observacion || '', estado: x.estado || 'POR_INFORMAR', resultado: x.resultado || '', gde: json_(x.gde, null) }));
     const n = {}; ESTADOS.forEach(([k]) => { n[k] = filas.filter((f) => f.estado === k).length; });
     const total = filas.length, planilla = Number(e.filas_planilla) || 0, listas = n.HECHO + n.CORRECTO;
     const incompletas = filas.filter((f) => f.estado !== 'SIN_REVISAR' && f.falta.length).length;
@@ -203,6 +209,8 @@ function armar_(db, filtro) {
     if (incListas) falta.push(incListas + ' con el registro incompleto');
     const abiertas = consultas.filter((c) => c.abierta).length;
     if (abiertas) falta.push(abiertas + (abiertas === 1 ? ' consulta abierta' : ' consultas abiertas'));
+    const porComprobar = filas.filter((f) => f.gde && f.gde.por_comprobar).length;
+    if (porComprobar) falta.push('Comprobar con otro cruce ' + porComprobar + (porComprobar === 1 ? ' cambio' : ' cambios'));
     if (!e.listado) falta.push('Decir si hay personas en GDE fuera de la planilla');
     const porInformar = fuera.filter((f) => f.estado !== 'RESUELTA').length;
     if (porInformar) falta.push(porInformar + ' fuera de planilla sin resolver');
@@ -215,7 +223,8 @@ function armar_(db, filtro) {
       filas_planilla: planilla, listado: e.listado || '', decision: e.decision || '', decision_obs: e.decision_obs || '', cerrada_en: e.cerrada_en || '', cerrada_por: e.cerrada_por || '', nota: e.nota || '', contacto_nombre: e.contacto_nombre || '', contacto_email: e.contacto_email || '',
       total, n, listas, pct: total ? Math.floor(listas * 100 / total) : 0, incompletas, aprobadas, devueltas, muestra, falta, estado,
       atrasada: !cerrada && !!e.limite && e.limite < hoy && estado !== 'EN_REVISION' && estado !== 'POR_CERRAR',
-      vencidos: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCIDO').length, por_vencer: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCE').length, fuera: fuera.length, consultas_abiertas: abiertas };
+      vencidos: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCIDO').length, por_vencer: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCE').length, fuera: fuera.length, consultas_abiertas: abiertas,
+      cruce_en: e.cruce_en || '', cruce_por: e.cruce_por || '', cruce: json_(e.cruce, null), obras: json_(e.obras, []), por_comprobar: porComprobar };
     return { empresa, filas, consultas, fuera };
   });
 }
@@ -252,7 +261,10 @@ function tareas_({ empresa: e, filas, consultas, fuera }) {
   }
   const insistir = enviadas.filter((c) => c.insistir);
   if (insistir.length) pon(ahora, 'INSISTIR', 'preguntar', 4, { titulo: 'Insiste a ' + e.nombre, n: insistir.length, dias: Math.max(...insistir.map((c) => c.esperando)) });
-  if (!e.listado) pon(ahora, 'LISTADO', 'gde', 2.5, { titulo: '¿Sobra alguien en GDE?', detalle: 'Compara los activos de GDE con la planilla.' });
+  if (!e.cruce_en && !e.listado) pon(ahora, 'CRUZAR', 'gde', 2.5, { titulo: 'Cruza la planilla con GDE', detalle: 'Carga el listado de personal que se baja de GDE.' });
+  else if (!e.listado) pon(ahora, 'LISTADO', 'gde', 2.5, { titulo: '¿Sobra alguien en GDE?', detalle: 'Compara los activos de GDE con la planilla.' });
+  // Con todo hecho, un segundo cruce comprueba que los cambios quedaron guardados.
+  if (e.por_comprobar && e.listas === e.total && !e.devueltas) pon(ahora, 'COMPROBAR', 'gde', 9, { titulo: 'Comprueba con otro cruce', n: e.por_comprobar, detalle: 'Baja de nuevo el listado de GDE: SIGSO revisa si los cambios quedaron guardados.' });
   if (enviadas.length || informadas.length) pon(espera, 'RESPUESTA', 'espera', 1, { titulo: e.nombre, n: enviadas.length, fuera: informadas.length, dias: Math.max(0, ...enviadas.map((c) => c.esperando)) });
   consultas.filter((c) => c.interna && (c.estado === 'POR_ENVIAR' || c.estado === 'ENVIADA')).forEach((c) => {
     pon(espera, 'SUPERVISION', 'espera', 2, { titulo: c.asunto, consulta_id: c.consulta_id });
@@ -276,7 +288,7 @@ function tareas_({ empresa: e, filas, consultas, fuera }) {
     if (f.estado === 'POR_CONSULTAR' && f.falta.indexOf('la consulta') !== -1) return pon(ahora, 'DECIDIR', 'gde', 5, Object.assign(d, { detalle: 'Quedó sin pregunta: escríbela o decide qué hacer.' }));
     if (lista_(f) && f.falta.length) pon(ahora, 'COMPLETAR', 'gde', 7, Object.assign(d, { urgente: false, detalle: 'Falta: ' + f.falta.join(', ') }));
   });
-  if (sinRevisar) { const f = filas.find((x) => x.estado === 'SIN_REVISAR'); pon(ahora, 'COMPARAR', 'gde', 8, { titulo: f.nombre, fila_id: f.fila_id, n: sinRevisar, detalle: 'Compara su ficha de GDE con la planilla.' }); }
+  if (sinRevisar) { const f = filas.find((x) => x.estado === 'SIN_REVISAR'); /* Con el cruce hecho, las diferencias van antes que el correo: así sale uno solo. */ pon(ahora, 'COMPARAR', 'gde', f.gde ? 0.5 : 8, { titulo: f.nombre, fila_id: f.fila_id, n: sinRevisar, cruzada: !!f.gde, detalle: f.gde ? 'El cruce encontró algo distinto.' : 'Compara su ficha de GDE con la planilla.' }); }
   // Respuesta que ya no mueve a nadie: hay que confirmarla a mano.
   const pend = {}; filas.forEach((f) => { pend[f.fila_id] = !lista_(f); });
   externas.concat(consultas.filter((c) => c.interna)).filter((c) => c.estado === 'RESPONDIDA' && !c.filas.some((x) => pend[x])).forEach((c) => pon(ahora, 'APLICAR', 'gde', 5, { titulo: c.asunto, consulta_id: c.consulta_id, detalle: 'Llegó la respuesta. Aplícala y márcala como terminada.' }));
@@ -465,6 +477,8 @@ function guardarEmpresa(db, data, contexto) {
   const e = empresaDe_(db, a, data.empresa_id);
   if (!e) return prohibido_(NO_ES);
   const c = {};
+  // «Es la misma obra»: dos nombres del mismo centro de costo. Lo decide la supervisión y se vuelve a comparar.
+  if (data.obra !== undefined) return mismaObra_(db, a, e, data.obra);
   const deSup = ['nombre', 'rut', 'responsable_email', 'asignada', 'limite', 'filas_planilla'].filter((k) => data[k] !== undefined);
   if (deSup.length && !a.sup) return prohibido_('Eso lo cambia la supervisión.');
   if (e.cerrada_en) return invalido_(CERRADA);
@@ -615,6 +629,120 @@ function cargarPlanilla(db, data, contexto) {
   return { ok: true, cargadas: nuevas.length };
 }
 
+// --- Cruce con GDE (24-12-2026) ------------------------------------------------------------------------------
+function otraVez_(p, g, obras) {
+  const r = cruce_.evaluar_(p, g, { alias: obras, hoy: hoy_(), rutOk: rutOk_ });
+  ['en', 'por_comprobar', 'aceptada'].forEach((k) => { if (g[k] !== undefined) r[k] = g[k]; });
+  return r;
+}
+function dicho_(g) {
+  if (g.r === 'NO_ESTA') return 'No está en GDE, ni por RUT ni por nombre.';
+  if (g.r === 'FALTA_CONTRATO') return 'En GDE no está este contrato.';
+  const f = (x) => (esFecha_(x) ? x.split('-').reverse().join('-') : x || 'vacío');
+  return g.dif.map((d) => (DIF[d.id] || d.id) + ': GDE dice ' + f(d.gde) + '; la planilla, ' + f(d.excel) + '.').join(' ');
+}
+const DIF = { rut: 'RUT', nombre: 'Nombre', estado: 'Estado', fecha: 'Fecha de contrato', centro: 'Centro de costo', finiquito: 'Finiquito', causal: 'Causal', plazo: 'Fin de plazo', cargo: 'Cargo', sueldo: 'Sueldo' };
+/** Lo que el cruce cambia en una fila. Lo que alguien ya está resolviendo no se toca: solo se actualiza el dato de GDE. */
+function efecto_(f, r) {
+  const g = Object.assign({}, r, { en: ahora_() }), c = { gde: g };
+  if (f.estado === 'SIN_REVISAR') {
+    c.est_gde = r.est_gde || ''; c.chk = r.chk || DATOS.reduce((o, [k]) => { o[k] = 'NA'; return o; }, {}); c.hallazgo = dicho_(r);
+    if (r.basta) { c.estado = 'CORRECTO'; c.hallazgo = r.gde ? 'Coincide con el listado de GDE.' : 'Sin ingreso, y no está en GDE.'; g.aceptada = r.firma; return { tipo: 'lista', c }; }
+    // Coincide solo en parte: lo que el listado no trae hay que mirarlo en la ficha.
+    if (r.r === 'COINCIDE' && !r.avisos.length) Object.keys(c.chk).forEach((k) => { if (c.chk[k] === 'SIN_VER') delete c.chk[k]; });
+    return { tipo: 'revisar', c };
+  }
+  const del = f.decision === 'DEVUELTA' && f.decision_por === 'CRUCE';
+  if (r.r === 'COINCIDE' && lista_(f)) { if (del) { c.decision = ''; c.decision_obs = ''; } if (f.estado === 'CORRECTO') g.aceptada = r.firma; return { tipo: 'comprobada', c }; }
+  // Distinto de lo que se dio por bueno, o hecho pero sin guardar en GDE: vuelve.
+  if (lista_(f) && !(f.estado === 'CORRECTO' && f.gde && f.gde.aceptada === r.firma)) {
+    if (f.estado === 'HECHO') g.por_comprobar = true;
+    c.decision = 'DEVUELTA'; c.decision_por = 'CRUCE'; c.decision_en = ahora_();
+    c.decision_obs = (f.estado === 'HECHO' ? 'El cruce muestra que el cambio no quedó en GDE. ' : 'Estaba lista, pero el cruce muestra algo distinto. ') + dicho_(r);
+    return { tipo: 'devuelta', c };
+  }
+  if (f.gde && f.gde.aceptada) g.aceptada = f.gde.aceptada;
+  return { tipo: 'igual', c };
+}
+function cruzarGde(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.ve) return prohibido_();
+  data = data || {};
+  const e = empresaDe_(db, a, data.empresa_id);
+  if (!e) return prohibido_(NO_ES);
+  if (e.cerrada_en) return invalido_(CERRADA);
+  const filas = vivas_(db, 'MT_FILAS').filter((x) => x.empresa_id === e.empresa_id).map((x) => Object.assign(filaDe_(x, [], {}, hoy_()), { decision_por: x.decision_por || '' })).sort((x, y) => x.orden - y.orden);
+  if (!filas.length) return invalido_('Primero carga la planilla de la empresa.');
+  const l = cruce_.leerListado_(data.texto);
+  if (!l.cabecera) return invalido_('No se reconocieron los títulos. El listado tiene que traer al menos RUT y Estado, con sus títulos.');
+  if (!l.cols.includes('est')) return invalido_('El listado no trae la columna Estado: sin ella no se sabe quién está activo.');
+  if (!l.contratos.length) return invalido_('No se encontró ninguna persona con RUT en el listado.');
+  if (l.contratos.length > 20000) return invalido_('El listado es demasiado grande.');
+  const obras = json_(e.obras, []), q = cruce_.cruzar_(filas, l.contratos, { cols: l.cols, alias: obras, hoy: hoy_(), rutOk: rutOk_ });
+  // Con el listado de otra empresa, todos quedarían como «No está».
+  if (!q.resumen.encontrados && !q.resumen.por_nombre) return invalido_('Ninguna persona de la planilla está en ese listado. Revisa que sea el de ' + e.nombre + '.');
+  const ef = filas.map((f) => ({ f, e: efecto_(f, q.filas[f.fila_id]) })), cuenta = (t) => ef.filter((x) => x.e.tipo === t).length;
+  const abiertos = q.sobran.filter((x) => x.abierto);
+  const res = Object.assign({}, q.resumen, { listas: cuenta('lista'), revisar: cuenta('revisar'), devueltas: cuenta('devuelta'), comprobadas: cuenta('comprobada'), cols: l.cols, faltan: l.faltan, problemas: l.problemas.length });
+  if (!v_(data.confirmar)) {
+    return { vista_previa: true, resumen: res, problemas: l.problemas, columnas: l.columnas, faltan: l.faltan, centros: q.centros, ajeno: q.resumen.encontrados * 2 < q.resumen.ruts,
+      sobran: abiertos.map((x) => ({ nombre: x.nombre, rut: x.rut + '-' + x.dv, est: cruce_.nombreEst_(x.est) || 'Sin estado' })),
+      filas: ef.map(({ f, e: y }) => ({ nombre: f.nombre, r: q.filas[f.fila_id].r, tipo: y.tipo, dicho: q.filas[f.fila_id].r === 'COINCIDE' ? '' : dicho_(q.filas[f.fila_id]) })).filter((x) => x.r !== 'COINCIDE') };
+  }
+  const ahora = ahora_();
+  return junto_(db, () => {
+    ef.forEach(({ f, e: y }) => {
+      const c = Object.assign({}, y.c, { version: f.version + 1, actualizado_en: ahora });
+      if (y.tipo === 'lista') { c.revisado_por = a.email; c.revisado_en = ahora; }
+      ['gde', 'chk'].forEach((k) => { if (c[k]) c[k] = JSON.stringify(c[k]); });
+      actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, c);
+      if (y.tipo === 'devuelta') hist_(db, a, e.empresa_id, f.fila_id, 'DEVUELTA', c.decision_obs);
+    });
+    // Los activos que no vienen en la planilla. Uno ya anotado se actualiza; uno que ya no sobra se quita si nadie preguntó por él.
+    const est = vivas_(db, 'MT_FUERA').filter((x) => x.empresa_id === e.empresa_id), vistos = new Set();
+    let nuevos = 0;
+    abiertos.forEach((x) => {
+      const rut = x.rut + '-' + x.dv, mio = est.find((y) => !vistos.has(y.fuera_id) && y.rut === rut && norm_(y.nombre) === norm_(x.nombre || rut)) || est.find((y) => !vistos.has(y.fuera_id) && y.rut === rut && !json_(y.gde, null));
+      const d = { centro: texto_(x.centro, 160), est_gde: cruce_.nombreEst_(x.est) || 'Sin estado', gde: JSON.stringify(Object.assign({}, x, { en: ahora })) };
+      if (mio) { vistos.add(mio.fuera_id); actualizarFilaPorId_(db, 'MT_FUERA', 'fuera_id', mio.fuera_id, d); return; }
+      nuevos += 1;
+      agregarFila_(db, 'MT_FUERA', Object.assign({ fuera_id: id_('mu'), empresa_id: e.empresa_id, rut, nombre: texto_(x.nombre, 160) || rut, observacion: x.rutMalo ? 'El RUT que figura en GDE no es válido.' : '', estado: 'POR_INFORMAR', resultado: '', activo: 'TRUE', creado_en: ahora, creado_por: a.email }, d));
+    });
+    est.filter((y) => !vistos.has(y.fuera_id) && json_(y.gde, null) && (y.estado || 'POR_INFORMAR') === 'POR_INFORMAR').forEach((y) => { vistos.add(y.fuera_id); actualizarFilaPorId_(db, 'MT_FUERA', 'fuera_id', y.fuera_id, { activo: 'FALSE' }); hist_(db, a, e.empresa_id, '', 'FUERA', y.nombre + ' · ya no sobra según el cruce'); });
+    const quedan = vivas_(db, 'MT_FUERA').some((y) => y.empresa_id === e.empresa_id);
+    res.sobran_nuevos = nuevos; res.centros = q.centros;
+    actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { cruce_en: ahora, cruce_por: a.email, cruce: JSON.stringify(res), listado: quedan ? 'ENTREGADO' : 'NO_HAY', actualizado_en: ahora, actualizado_por: a.email });
+    hist_(db, a, e.empresa_id, '', 'CRUCE', res.coinciden + ' coinciden · ' + (res.filas - res.coinciden) + ' con diferencias · ' + res.sobran_abiertos + ' fuera de la planilla' + (res.devueltas ? ' · ' + res.devueltas + ' vuelven' : ''));
+    aplicarSolas_(db, a, e.empresa_id);
+    return { ok: true, resumen: res };
+  });
+}
+/** «Es la misma obra»: se guarda la equivalencia y se vuelve a comparar con lo que ya se trajo de GDE. */
+function mismaObra_(db, a, e, d) {
+  if (!a.sup) return prohibido_('Eso lo decide la supervisión.');
+  if (e.cerrada_en) return invalido_(CERRADA);
+  const x = texto_((d || {}).excel, 160), y = texto_((d || {}).gde, 160), quitar = v_((d || {}).quitar);
+  if (!norm_(x) || !norm_(y)) return invalido_('Faltan los dos nombres de la obra.');
+  const igual = (o) => norm_(o[0]) === norm_(x) && norm_(o[1]) === norm_(y), antes = json_(e.obras, []);
+  if (!quitar && antes.some(igual)) return { ok: true, listas: 0 };
+  const obras = quitar ? antes.filter((o) => !igual(o)) : antes.concat([[x, y]]);
+  return junto_(db, () => {
+    let listas = 0;
+    actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { obras: JSON.stringify(obras), actualizado_en: ahora_(), actualizado_por: a.email });
+    vivas_(db, 'MT_FILAS').filter((f) => f.empresa_id === e.empresa_id && json_(f.gde, null)).forEach((z) => {
+      const f = filaDe_(z, [], {}, hoy_()), r = otraVez_(f.planilla, f.gde, obras);
+      if (r.firma === f.gde.firma) return;
+      const c = { version: f.version + 1, actualizado_en: ahora_() };
+      if (f.estado === 'SIN_REVISAR') { const q = efecto_(f, r); q.c.gde.en = f.gde.en; Object.assign(c, q.c); if (q.tipo === 'lista') { listas += 1; c.revisado_por = a.email; c.revisado_en = ahora_(); } }
+      else { c.gde = r; if (r.chk && !lista_(f)) c.chk = r.chk; }
+      ['gde', 'chk'].forEach((k) => { if (c[k]) c[k] = JSON.stringify(c[k]); });
+      actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, c);
+    });
+    hist_(db, a, e.empresa_id, '', 'EMPRESA', x + (quitar ? ' ya no es la misma obra que ' : ' es la misma obra que ') + y);
+    return { ok: true, listas };
+  });
+}
+
 // --- Trabajadores ------------------------------------------------------------------------------------------
 function filaMia_(db, a, id) {
   const x = vivas_(db, 'MT_FILAS').find((y) => y.fila_id === id);
@@ -639,6 +767,8 @@ function guardarFila(db, data, contexto) {
   if (data.chk !== undefined) {
     const chk = {};
     for (const [k] of DATOS) { const y = (data.chk || {})[k]; if (y && !vale_(CHK, y)) return invalido_('Esa marca no existe.'); if (y) chk[k] = y; }
+    // «No viene en el listado» lo pone el cruce; a mano hay que comparar.
+    if (DATOS.some(([k]) => chk[k] === 'SIN_VER' && v.chk[k] !== 'SIN_VER')) return invalido_('Ese dato hay que mirarlo en la ficha.');
     c.chk = chk;
   }
   // No hay ficha que comparar: los 8 datos no aplican.
@@ -676,6 +806,15 @@ function guardarFila(db, data, contexto) {
   // Pide autorización apenas la gestión delicada queda clara.
   if (f.estado === 'POR_HACER' && !f.falta.length && delicadas_(f.gestiones).length && !f.aut) { c.aut = 'PEDIDA'; notas.push('Pide autorización: ' + delicadas_(f.gestiones).map((x) => x[1]).join(', ')); }
   if (v.aut === 'RECHAZADA' && c.aut === undefined && f.estado === 'POR_HACER' && delicadas_(f.gestiones).length && ['hallazgo', 'hacer'].some((k) => c[k] !== undefined && c[k] !== v[k])) { c.aut = 'PEDIDA'; notas.push('Vuelve a pedir autorización'); }
+  // Si se corrigió la planilla, la comparación con lo que ya se trajo de GDE se rehace. Lo hecho queda por comprobar.
+  const vuelve = f.estado !== v.estado || (v.decision === 'DEVUELTA' && data.estado !== undefined);
+  if (v.gde && (c.planilla || (vuelve && (lista_(f) || lista_(v))))) {
+    const g = c.planilla ? otraVez_(c.planilla, v.gde, json_(m.e.obras, [])) : Object.assign({}, v.gde);
+    if (vuelve || c.planilla) g.por_comprobar = f.estado === 'HECHO';
+    if (f.estado === 'CORRECTO') g.aceptada = g.firma; else delete g.aceptada;
+    c.gde = g;
+    if (c.planilla && data.chk === undefined && g.chk && !lista_(f)) c.chk = g.chk;
+  }
   const iguales = (k) => JSON.stringify(c[k]) === JSON.stringify(v[k]);
   const cambiados = Object.keys(c).filter((k) => !iguales(k));
   if (!cambiados.length) return { ok: true, version: v.version };
@@ -684,11 +823,11 @@ function guardarFila(db, data, contexto) {
   const guardar = Object.assign({}, c, { version: v.version + 1, actualizado_en: ahora_() });
   if (c.estado !== 'SIN_REVISAR' && f.estado !== 'SIN_REVISAR' && !a.sup) { guardar.revisado_por = a.email; guardar.revisado_en = ahora_(); }
   else if (a.sup && !v.revisado_por) { guardar.revisado_por = a.email; guardar.revisado_en = ahora_(); }
-  for (const k of ['chk', 'gestiones', 'planilla']) if (guardar[k] !== undefined) guardar[k] = JSON.stringify(guardar[k]);
+  for (const k of ['chk', 'gestiones', 'planilla', 'gde']) if (guardar[k] !== undefined) guardar[k] = JSON.stringify(guardar[k]);
   actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', v.fila_id, guardar);
   if (f.estado !== v.estado) notas.unshift(nombreDe_(ESTADOS, v.estado) + ' → ' + nombreDe_(ESTADOS, f.estado));
   if (c.hecho && c.hecho !== v.hecho) notas.push('Se hizo: ' + c.hecho);
-  if (!notas.length) notas.push('Actualizó ' + cambiados.filter((k) => k !== 'decision').map((k) => ({ est_gde: 'estado en GDE', chk: 'los datos comparados', hallazgo: 'qué se encontró', hacer: 'qué hacer', quien: 'quién resuelve', prioridad: 'la prioridad', gestiones: 'las gestiones', gestion_en: 'la fecha' })[k] || k).join(', '));
+  if (!notas.length) notas.push('Actualizó ' + cambiados.filter((k) => k !== 'decision' && k !== 'gde').map((k) => ({ est_gde: 'estado en GDE', chk: 'los datos comparados', hallazgo: 'qué se encontró', hacer: 'qué hacer', quien: 'quién resuelve', prioridad: 'la prioridad', gestiones: 'las gestiones', gestion_en: 'la fecha' })[k] || k).join(', '));
   hist_(db, a, m.e.empresa_id, v.fila_id, 'FILA', notas.join(' · '));
   if (lista_(f)) aplicarSolas_(db, a, m.e.empresa_id);
   return { ok: true, version: v.version + 1, falta: f.falta, aut: c.aut !== undefined ? c.aut : v.aut };
@@ -870,12 +1009,12 @@ function terminarFila(db, data, contexto) {
   const abiertas = cs.filter((c) => c.abierta && c.filas.indexOf(f.fila_id) !== -1), g = (k) => f.gestiones.indexOf(k) !== -1;
   const espera = abiertas.some((c) => c.estado === 'POR_ENVIAR') ? 'POR_CONSULTAR' : abiertas.some((c) => c.estado === 'ENVIADA') ? 'ESPERANDO' : '';
   const porAplicar = !espera && abiertas.length > 0 && !v_(data.respuesta_aplicada);
-  const d = { fila_id: f.fila_id, version: data.version, hecho: [f.hecho, hecho].filter(Boolean).join('\n'), gestion_en: data.gestion_en, est_gde: g('SIN_INGRESO') ? 'SIN_INGRESO' : g('FINIQUITAR') ? 'FINIQUITADO' : g('INGRESAR') || g('ACTIVAR') ? 'ACTIVO' : f.est_gde };
+  const d = { fila_id: f.fila_id, version: data.version, hecho: [f.hecho, hecho].filter(Boolean).join('\n'), gestion_en: data.gestion_en, est_gde: g('SIN_INGRESO') ? 'SIN_INGRESO' : g('FINIQUITAR') ? 'FINIQUITADO' : g('INGRESAR') || g('ACTIVAR') || g('FIRMA_INGRESO') ? 'ACTIVO' : f.est_gde };
   if (espera) d.estado = espera;
   else if (porAplicar) { d.estado = 'POR_HACER'; d.gestiones = []; }
   else {
     d.estado = 'HECHO';
-    d.chk = {}; DATOS.forEach(([k]) => { const x = f.chk[k]; d.chk[k] = x === 'NA' && !g('INGRESAR') ? 'NA' : 'OK'; });
+    d.chk = {}; DATOS.forEach(([k]) => { const x = f.chk[k]; d.chk[k] = (x === 'NA' && !g('INGRESAR')) || x === 'SIN_VER' ? x : 'OK'; });
   }
   const r = guardarFila(db, d, contexto);
   return r.ok ? { ok: true, estado: d.estado, por_aplicar: porAplicar } : r;
@@ -902,14 +1041,20 @@ function guardarFuera(db, data, contexto) {
   if (actual && v_(data.borrar)) { actualizarFilaPorId_(db, 'MT_FUERA', 'fuera_id', actual.fuera_id, { activo: 'FALSE' }); hist_(db, a, e.empresa_id, '', 'FUERA', actual.nombre + ' · quitada'); return { ok: true }; }
   const c = {};
   for (const [k, max] of [['nombre', 160], ['centro', 160], ['est_gde', 60], ['observacion', 1000], ['resultado', 1000]]) if (data[k] !== undefined) c[k] = texto_(data[k], max);
-  if (data.rut !== undefined) { const r = partirRut_(data.rut); if (!rutOk_(r.rut, r.dv)) return invalido_('Ese RUT no es válido.'); c.rut = r.rut + '-' + r.dv; }
+  // GDE tiene fichas con RUT mal escrito y personas con dos fichas: se anotan igual, pero hay que confirmarlo.
+  const asi = v_(data.aunque), PIDE = ' Si así figura en GDE, marca «Así figura en GDE» y guarda.';
+  if (data.rut !== undefined) {
+    const r = partirRut_(data.rut); if (!/^\d{5,9}$/.test(r.rut) || !r.dv) return invalido_('Escribe el RUT con su dígito verificador.');
+    c.rut = r.rut + '-' + r.dv;
+    if (!rutOk_(r.rut, r.dv) && !asi && !(actual && actual.rut === c.rut)) return invalido_('Ese RUT no es válido.' + PIDE);
+  }
   if (data.estado !== undefined) { if (!vale_(FUERA, data.estado)) return invalido_('Ese estado no existe.'); c.estado = data.estado; }
   const f = Object.assign({ nombre: '', rut: '', resultado: '', estado: 'POR_INFORMAR' }, actual || {}, c);
   if (!f.nombre || !f.rut) return invalido_('Faltan el nombre y el RUT.');
   if (f.estado === 'RESUELTA' && !f.resultado) return invalido_('Escribe en qué quedó.');
   if (actual) actualizarFilaPorId_(db, 'MT_FUERA', 'fuera_id', actual.fuera_id, c);
   else {
-    if (vivas_(db, 'MT_FUERA').some((x) => x.empresa_id === e.empresa_id && x.rut === f.rut)) return invalido_('Esa persona ya está en la lista.');
+    if (vivas_(db, 'MT_FUERA').some((x) => x.empresa_id === e.empresa_id && x.rut === f.rut) && !asi) return invalido_('Ese RUT ya está en la lista.' + PIDE);
     agregarFila_(db, 'MT_FUERA', Object.assign({ fuera_id: id_('mu'), empresa_id: e.empresa_id, centro: '', est_gde: '', observacion: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }, f));
     if (e.listado === 'NO_HAY') actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { listado: '' });
   }
@@ -927,16 +1072,17 @@ function guardarDia(db, data, contexto) {
 }
 
 // --- Respaldo y carga inicial -----------------------------------------------------------------------------------------
+function deGde_(g) { const c = (g && g.gde) || {}; return [c.rut ? c.rut + '-' + c.dv : '', c.con || '', c.cc || '', c.fq || c.fin || '', c.cau || '', g ? { COINCIDE: 'Coincide', DIFIERE: 'Difiere', NO_ESTA: 'No está', FALTA_CONTRATO: 'Falta este contrato' }[g.r] : '', g ? dia_(g.en) : '']; }
 /** Una empresa o todas, para descargar en CSV. Solo la supervisión, y queda registrado. */
 function exportar(db, data, contexto) {
   const a = acceso_(db, contexto);
   if (!a.sup) return prohibido_('El respaldo lo descarga la supervisión.');
   const id = (data || {}).empresa_id || '';
   const nombres = {}; leer_(db, 'MT_ACCESO').forEach((p) => { nombres[correo_(p.usuario_email)] = p.nombre; });
-  const cab = ['Empresa', 'Responsable'].concat(CAMPOS.map((x) => x[1]), ['Estado en GDE'], DATOS.map((x) => x[1]), ['Qué se encontró', 'Qué hacer', 'Quién resuelve', 'Prioridad', 'Estado', 'Falta', 'Consultas', 'Qué se hizo', 'Fecha gestión', 'Revisado por', 'Supervisión', 'Observación']);
+  const cab = ['Empresa', 'Responsable'].concat(CAMPOS.map((x) => x[1]), ['Estado en GDE', 'GDE: RUT', 'GDE: contrato', 'GDE: centro', 'GDE: término', 'GDE: causal', 'Resultado del cruce', 'Fecha del cruce'], DATOS.map((x) => x[1]), ['Qué se encontró', 'Qué hacer', 'Quién resuelve', 'Prioridad', 'Estado', 'Falta', 'Consultas', 'Qué se hizo', 'Fecha gestión', 'Revisado por', 'Supervisión', 'Observación']);
   const filas = [];
   armar_(db, (e) => !id || e.empresa_id === id).forEach(({ empresa: e, filas: fs }) => fs.forEach((f) => filas.push([e.nombre, nombres[e.responsable_email] || e.responsable_email].concat(
-    CAMPOS.map(([k]) => f.planilla[k] || ''), [nombreDe_(EST_GDE, f.est_gde)], DATOS.map(([k]) => nombreDe_(CHK, f.chk[k])),
+    CAMPOS.map(([k]) => f.planilla[k] || ''), [nombreDe_(EST_GDE, f.est_gde)], deGde_(f.gde), DATOS.map(([k]) => nombreDe_(CHK, f.chk[k])),
     [f.hallazgo, f.hacer, f.quien, nombreDe_(PRIORIDADES, f.prioridad), nombreDe_(ESTADOS, f.estado), f.falta.join(', '), f.consultas.map((c) => 'C-' + String(c.numero).padStart(3, '0')).join(', '), f.hecho, f.gestion_en, nombres[correo_(f.revisado_por)] || f.revisado_por, f.decision, f.decision_obs]))));
   hist_(db, a, id, '', 'RESPALDO', filas.length + ' filas');
   return { cabecera: cab, filas };
@@ -990,7 +1136,7 @@ function importar(db, data, contexto) {
 function ve_(db, contexto) { try { const a = acceso_(db, contexto); return a.ve; } catch (e) { return false; } }
 
 module.exports = {
-  getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, guardarFila, decidirFila,
+  getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, cruzarGde, guardarFila, decidirFila,
   guardarConsulta, moverConsulta, enviarCorreo, responderCorreo, preguntarFila, terminarFila, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
   resumenPublico_, controlada_, ve_, acceso_, leerPlanilla_, rutOk_, dvDe_, ordenar_, vence_, TABLAS,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }

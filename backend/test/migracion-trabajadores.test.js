@@ -218,7 +218,7 @@ test('quitar una fila baja también el total esperado', () => {
 test('flujo: un correo por empresa, respuesta, decisión, autorización, GDE y cierre', () => {
   const db = db_(), id = conFilas(db, [linea(11111111), linea(12222222), linea(13333333), linea(14444444)]);
   const cola = (q) => M.getPanel(db, {}, q || ANA).tareas, tipos = (l) => l.map((t) => t.tipo), f = (i) => filas(db, id)[i];
-  assert.deepEqual(tipos(cola().ahora), ['LISTADO', 'COMPARAR']); assert.equal(cola().ahora[1].n, 4); assert.deepEqual(cola().sup, []);
+  assert.deepEqual(tipos(cola().ahora), ['CRUZAR', 'COMPARAR']); assert.equal(cola().ahora[1].n, 4); assert.deepEqual(cola().sup, []);
   bien(M.guardarEmpresa(db, { empresa_id: id, listado: 'NO_HAY', contacto_email: 'RRHH@ej.cl' }, ANA)); mal(M.guardarEmpresa(db, { empresa_id: id, contacto_email: 'malo' }, ANA));
   // 1. Compara: una igual, una por corregir con pregunta abierta, una que depende de la empresa y una con duda interna.
   bien(guarda(db, f(0), { est_gde: 'ACTIVO', chk: OKS, estado: 'CORRECTO' }));

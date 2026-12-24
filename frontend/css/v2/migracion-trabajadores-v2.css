@@ -186,3 +186,31 @@ td .mt-avisos { margin-top: 6px; }
   .mt-esp { flex-wrap: wrap; } .mt-dia .sx2-boton { margin-left: 0; }
 }
 .mt-paso__d .mt-cops + p, .mt-paso__d p + .mt-cops { margin-top: 10px; }
+
+/* Cruce con GDE (24-12-2026). */
+.mt-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--sx-borde-suave); border-radius: var(--sx-radio); background: var(--sx-superficie); }
+.mt-hay > .mt-cifras { margin-bottom: 12px; } .mt-hay > .dp-acciones { margin-top: 14px; }
+.mt-cifras > div { padding: 14px 16px; font-size: .8125rem; line-height: 1.4; color: var(--sx-texto-2); }
+.mt-cifras > div + div { border-left: 1px solid var(--sx-borde-suave); }
+.mt-cifras b { display: block; font-size: 1.5rem; line-height: 1.2; color: var(--sx-texto); font-variant-numeric: tabular-nums; }
+.bb-tabla.mt-lados th[scope=row] { width: 1%; white-space: nowrap; font-size: .8125rem; font-weight: 500; letter-spacing: 0; text-transform: none; text-align: left; vertical-align: top; color: var(--sx-texto-2); border-bottom: 1px solid var(--sx-borde-suave); }
+.bb-tabla.mt-lados tr:last-child > * { border-bottom: 0; }
+.mt-lados td { font-variant-numeric: tabular-nums; }
+.mt-lados .mt-dif > * { background: var(--sx-critico-suave); }
+.mt-otros { margin: 8px 0 0; padding-left: 18px; font-size: .875rem; line-height: 1.6; }
+.mt-pie { margin: 0; font-size: .8125rem; }
+.mt-d { display: block; }
+.mt-centro { display: flex; justify-content: center; padding-bottom: 20px; }
+.mt-archivo { position: relative; cursor: pointer; }
+.mt-archivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mt-archivo:focus-within { box-shadow: var(--sx-anillo-foco); }
+.mt-paso__d > .mt-det { margin-top: 12px; }
+.mt-paso__d > .mt-det .sx2-boton { margin-top: 8px; }
+.js-mt-res:focus { outline: none; }
+@media (max-width: 720px) {
+  .mt-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mt-cifras > div:nth-child(3) { border-left: 0; }
+  .mt-cifras > div:nth-child(n+3) { border-top: 1px solid var(--sx-borde-suave); }
+  .bb-tabla.mt-lados th[scope=row] { white-space: normal; }
+  .bb-tabla.mt-lados :is(th, td) { padding-inline: 8px; font-size: .8125rem; }
+}

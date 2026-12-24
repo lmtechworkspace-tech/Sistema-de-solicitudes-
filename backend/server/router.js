@@ -625,6 +625,7 @@ const ACCIONES = {
   decidirMigTrabEmpresa: (db, data, contexto) => require('../logica/migracionTrabajadores').decidirEmpresa(db, data, contexto),
   avisarMigTrabCorregida: (db, data, contexto) => require('../logica/migracionTrabajadores').avisarCorregida(db, data, contexto),
   cargarMigTrabPlanilla: (db, data, contexto) => require('../logica/migracionTrabajadores').cargarPlanilla(db, data, contexto),
+  cruzarMigTrabGde: (db, data, contexto) => require('../logica/migracionTrabajadores').cruzarGde(db, data, contexto),
   guardarMigTrabFila: (db, data, contexto) => require('../logica/migracionTrabajadores').guardarFila(db, data, contexto),
   decidirMigTrabFila: (db, data, contexto) => require('../logica/migracionTrabajadores').decidirFila(db, data, contexto),
   guardarMigTrabConsulta: (db, data, contexto) => require('../logica/migracionTrabajadores').guardarConsulta(db, data, contexto),

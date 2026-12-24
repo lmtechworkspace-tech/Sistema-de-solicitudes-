@@ -64,7 +64,7 @@
     // que le entregan plataformas y Gerencia (cuenta.depto_plataformas lo calcula el servidor).
     depto_plataformas: { icono: 'capas', nombre: 'Dpto. de Plataformas', descripcion: 'Traspaso de plataformas, rutas, equipo y migración GDE' },
     // 22-12-2026: Control de trabajadores de la Migración GDE con entrada propia (cuenta.control_trabajadores).
-    control_trabajadores: { icono: 'gafete', nombre: 'Control de trabajadores', descripcion: 'Migración GDE: cada persona de la planilla contra su ficha' },
+    control_trabajadores: { icono: 'gafete', nombre: 'Dotación GDE', descripcion: 'Migración GDE: cada persona de la planilla contra su ficha' },
     // v7.0 (Fase 2, modulo de Gestion Operacional): compromisos con
     // check-in de 1 clic (documentacion/SIGSO-v7.0-propuesta-modulo-
     // gestion-operacional.md §4.4/§5.1). No es core como 'novedades' --

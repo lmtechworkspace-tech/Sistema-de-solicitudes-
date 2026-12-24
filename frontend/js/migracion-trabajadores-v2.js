@@ -1,5 +1,5 @@
 /**
- * migracion-trabajadores-v2.js — Control de trabajadores de la Migración GDE (21-12-2026).
+ * migracion-trabajadores-v2.js — Dotación GDE, antes «Control de trabajadores» (21-12-2026).
  *
  * Vive dentro del Dpto. de Plataformas (depto-plataformas-v2.js llama a SigsoMigTrab.montar).
  *   Hoy (la cola de tareas y una tarea a la vez) · Empresas (ficha: Trabajadores, Consultas, Fuera de
@@ -102,7 +102,7 @@
 
   // --- Marco -------------------------------------------------------------------------------------
   function cab(titulo, sub, acc) {
-    return '<header class="sx2-cabecera dp-cab"><div class="sx2-cabecera__txt"><h1>' + U.esc(titulo || 'Control de trabajadores') + '</h1><span class="dp-sub">' + U.esc(sub || 'Cada persona de la planilla, comparada con su ficha de GDE.') + '</span></div>' +
+    return '<header class="sx2-cabecera dp-cab"><div class="sx2-cabecera__txt"><h1>' + U.esc(titulo || 'Dotación GDE') + '</h1><span class="dp-sub">' + U.esc(sub || 'Cada persona de la planilla, comparada con su ficha de GDE.') + '</span></div>' +
       '<div class="sx2-cabecera__acciones">' + (acc || '') + '</div></header>';
   }
   function pintar() {
@@ -126,7 +126,7 @@
   function vAvance() {
     var a = ctx_.avance || { empresas: [], total: 0, cerradas: 0 };
     var N = { SIN_PLANILLA: 'Falta la planilla', SIN_EMPEZAR: 'Sin empezar', EN_CURSO: 'En curso', ESPERANDO: 'Esperando respuesta', EN_REVISION: 'Lista para revisar', POR_CERRAR: 'Lista para cerrar', CERRADA: 'Cerrada' };
-    return cab('Control de trabajadores', 'Avance por empresa. Los datos de las personas los ve solo el equipo de este control.') +
+    return cab('Dotación GDE', 'Avance por empresa. Los datos de las personas los ve solo el equipo de este control.') +
       U.card({ sinRelleno: true, titulo: a.cerradas + ' de ' + a.total + ' empresas cerradas', icono: 'empresa', cuerpo: tabla(['Empresa', 'Avance', 'Estado'], a.empresas.map(function (e) {
         return '<tr><td><b>' + U.esc(e.nombre) + '</b></td><td class="mt-avance">' + U.barra(e.pct) + '<span>' + e.listas + ' de ' + e.total + '</span></td><td>' + U.badge(N[e.estado], TONO_E[e.estado]) + '</td></tr>';
       }).join(''), 'Todavía no hay empresas asignadas.') });
@@ -139,6 +139,8 @@
     CORREO: ['correo', 'Escribir a la empresa', 'Las preguntas van primero: la respuesta puede tardar días.'],
     INSISTIR: ['campana', 'Insistir', 'Pasaron 2 días hábiles sin respuesta.'],
     LISTADO: ['lista', 'Revisar el listado de GDE', 'Una persona activa que no está en la planilla se informa a la empresa.'],
+    CRUZAR: ['tabla', 'Cruzar con GDE', 'SIGSO compara el listado de GDE con la planilla y te deja solo las diferencias.'],
+    COMPROBAR: ['escudo', 'Comprobar con otro cruce', 'Confirma que los cambios quedaron guardados en GDE.'],
     PLANILLA: ['subir', 'Cargar la planilla', 'Sin la planilla no hay con qué comparar.'],
     HACER: ['editar', 'Hacer en GDE', 'Ya está claro qué hay que hacer.'],
     DECIDIR: ['bombilla', 'Decidir qué hacer', 'Ya tienes la información: falta decidir qué corresponde.'],
@@ -163,6 +165,9 @@
   function tituloT(t) {
     if (t.tipo === 'CORREO') return t.n ? 'Escribe a ' + t.empresa + ': ' + cuantas(t.n, 'pregunta', 'preguntas') + (t.fuera ? ' y ' + cuantas(t.fuera, 'persona por confirmar', 'personas por confirmar') : '') : 'Pregunta a ' + t.empresa + ' por ' + cuantas(t.fuera, 'persona que no está en la planilla', 'personas que no están en la planilla');
     if (t.tipo === 'INSISTIR') return 'Insiste a ' + t.empresa + ': ' + cuantas(t.n, 'pregunta', 'preguntas') + ' sin respuesta';
+    if (t.tipo === 'COMPARAR' && t.cruzada) return 'Revisa ' + cuantas(t.n, 'diferencia', 'diferencias') + ' de ' + t.empresa;
+    if (t.tipo === 'COMPROBAR') return 'Comprueba ' + cuantas(t.n, 'cambio', 'cambios') + ' de ' + t.empresa;
+    if (t.tipo === 'CRUZAR') return 'Cruza a ' + t.empresa + ' con GDE';
     if (t.tipo === 'COMPARAR') return 'Compara a ' + cuantas(t.n, 'trabajador', 'trabajadores') + ' de ' + t.empresa;
     if (t.tipo === 'REVISAR') return 'Revisa ' + cuantas(t.n, 'ficha', 'fichas') + ' de ' + t.empresa;
     return t.titulo;
@@ -266,10 +271,10 @@
   function paso(k, t, cuerpo) { return '<li class="mt-paso' + (marca(k) ? ' es-ok' : '') + '"><label><input type="checkbox" class="js-mt-ok" data-k="' + k + '"' + (marca(k) ? ' checked' : '') + ' /><span class="mt-paso__c"></span><b>' + t + '</b></label>' + (cuerpo ? '<div class="mt-paso__d"><div>' + cuerpo + '</div></div>' : '') + '</li>'; }
 
   function vFoco() {
-    var t = foco_.t, l = pendientes(), i = l.map(function (x) { return x.id; }).indexOf(t.id), x = T_[t.tipo], c = { CORREO: kCorreo, INSISTIR: kCorreo, RESPUESTA: kRespuesta, HACER: kHacer, LISTADO: kListado, PLANILLA: kPlanilla, APLICAR: kAplicar, RESPONDER: kDuda, AUTORIZAR: kAutorizar, REVISAR: kMuestra, COMPLETAR: kCompletar }[t.tipo] || kDecidir;
+    var t = foco_.t, l = pendientes(), i = l.map(function (x) { return x.id; }).indexOf(t.id), x = T_[t.tipo], c = { CORREO: kCorreo, INSISTIR: kCorreo, RESPUESTA: kRespuesta, HACER: kHacer, LISTADO: kListado, CRUZAR: kCruzar, COMPROBAR: kCruzar, PLANILLA: kPlanilla, APLICAR: kAplicar, RESPONDER: kDuda, AUTORIZAR: kAutorizar, REVISAR: kMuestra, COMPLETAR: kCompletar }[t.tipo] || kDecidir;
     var r = c(t, foco_.d, foco_.f);
     return '<div class="mt-foco"><div class="mt-foco__top"><button type="button" class="sx2-enlace js-mt-salir">' + U.ico('izquierda', 14) + 'Volver a hoy</button>' + (i !== -1 ? '<span class="sx2-tenue">Tarea ' + (i + 1) + ' de ' + l.length + '</span>' : '') + '<span class="mt-crece"></span>' +
-      (i !== -1 && l.length > 1 ? U.boton({ texto: 'Dejar para después', sm: true, variante: 'fantasma', clase: 'js-mt-luego' }) : '') + (foco_.f && !sup() ? U.boton({ texto: 'Necesito ayuda', sm: true, icono: 'comentario', clase: 'js-mt-ayuda' }) : '') + '</div>' +
+      (i !== -1 && l.length > 1 ? U.boton({ texto: 'Dejar para después', sm: true, variante: 'fantasma', clase: 'js-mt-luego' }) : '') + (foco_.f && !sup() && !(foco_.f.gde && t.tipo !== 'HACER') ? U.boton({ texto: 'Necesito ayuda', sm: true, icono: 'comentario', clase: 'js-mt-ayuda' }) : '') + '</div>' +
       '<header class="mt-foco__cab"><span class="mt-sigue__ico">' + U.ico(x[0], 24) + '</span><div><span class="mt-sigue__et">' + U.esc(x[1] + ' · ' + t.empresa) + '</span><h1 tabindex="-1">' + U.esc(r.titulo) + '</h1><p>' + U.esc(r.sub || '') + '</p></div></header>' +
       '<div class="mt-foco__g"><div class="mt-foco__m">' + r.cuerpo + '</div>' + (r.lado ? '<aside class="mt-foco__l">' + r.lado + '</aside>' : '') + '</div></div>';
   }
@@ -328,10 +333,11 @@
     if (g === 'SIN_INGRESO') return [['a', 'Acciones → Sin ingreso', 'Mira el nombre una vez más.'], ['b', 'Confirma con «Sí, realizar acción»', 'Debe aparecer «Completado».']];
     if (g === 'CORREGIR') return [['a', 'Abre la ficha y cambia solo lo indicado arriba', 'No aproveches de cambiar otros datos.'], ['b', 'Guarda los cambios', '']];
     if (g === 'TRASLADAR') return [['a', 'Traslada al centro correcto', nm + '<div class="mt-cops">' + cop(p.cc, 'Centro') + '</div>']];
+    if (g === 'FIRMA_INGRESO') return [['a', 'Acciones → Firma ingreso', nm], ['b', 'Mira que la persona quede «Activo»', '']];
     if (g === 'ACTIVAR') return [['a', 'Usa «Activar personal» y carga el contrato nuevo', nm + '<p>No crees una ficha nueva.</p>']];
     return [['a', 'Cambia el RUT de la ficha', nm + '<div class="mt-cops">' + cop(p.rut + '-' + p.dv, 'RUT') + '</div>']];
   }
-  var HECHO = { INGRESAR: 'Ingresada en GDE', CORREGIR: 'Datos corregidos', FINIQUITAR: 'Finiquitada', SIN_INGRESO: 'Marcada «Sin ingreso»', TRASLADAR: 'Trasladada de centro', ACTIVAR: 'Activada con el contrato nuevo', CAMBIAR_RUT: 'RUT cambiado' };
+  var HECHO = { INGRESAR: 'Ingresada en GDE', CORREGIR: 'Datos corregidos', FINIQUITAR: 'Finiquitada', SIN_INGRESO: 'Marcada «Sin ingreso»', TRASLADAR: 'Trasladada de centro', ACTIVAR: 'Activada con el contrato nuevo', CAMBIAR_RUT: 'RUT cambiado', FIRMA_INGRESO: 'Firma de ingreso completada' };
   function clavesHacer(f) { var l = ['gde', 'bus']; f.gestiones.forEach(function (g) { pasosDe(g, f).forEach(function (x) { l.push(g + x[0]); }); }); return l.concat('ver'); }
   function kHacer(t, d, f) {
     var N = 2, cs = d.consultas.filter(function (c) { return c.filas.indexOf(f.fila_id) !== -1 && c.abierta; }), resp = cs.filter(function (c) { return c.estado === 'RESPONDIDA'; }), falta = cs.filter(function (c) { return c.estado === 'ENVIADA' || c.estado === 'POR_ENVIAR'; });
@@ -348,25 +354,27 @@
   }
   // Comparar y decidir son la misma pantalla: si ya se comparó, parte directo en la decisión.
   function kDecidir(t, d, f) {
-    var comparar = foco_.t.tipo === 'COMPARAR' || !f.est_gde || Object.keys(f.chk).length < p_.cat.datos.length, p = f.planilla, est = val('est_gde', f.est_gde), nf = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', k = 0, h = '';
+    var cr = conCruce(f), sg = sembrar(t, f, d);
+    var comparar = !cr && (foco_.t.tipo === 'COMPARAR' || !f.est_gde || Object.keys(f.chk).length < p_.cat.datos.length), p = f.planilla, est = val('est_gde', f.est_gde), nf = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', k = 0, h = '';
     var dato = { nombre: f.nombre + ' · ' + p.rut + '-' + p.dv, centro: p.cc, tipo: /^\d{4}/.test(p.fin || '') ? 'Hasta ' + f_(p.fin) : p.fin, fecha: f_(p.con), sueldo: plata(p.su), cargo: p.car };
-    var H = function (x) { k += 1; return '<span class="mt-paso__h"><i>' + k + '</i><b>' + x + '</b></span>'; };
+    var H = function (x) { k += 1; return '<span class="mt-paso__h">' + (cr ? '' : '<i>' + k + '</i>') + '<b>' + x + '</b></span>'; };
     var resp = d.consultas.filter(function (c) { return c.estado === 'RESPONDIDA' && c.filas.indexOf(f.fila_id) !== -1; });
     if (t.detalle && t.tipo !== 'COMPARAR' && !resp.length) h += '<div class="mt-nota ' + (t.tipo === 'RECHAZADA' || t.tipo === 'DEVUELTA' ? 'mt-nota--critico' : '') + '"><b>' + U.esc(t.tipo === 'RECHAZADA' ? 'Motivo de la supervisión: ' : t.tipo === 'DEVUELTA' ? 'Hay que corregir: ' : '') + '</b>' + U.esc(t.detalle) + '</div>';
     if (resp.length) h += '<section class="mt-hay"><h2>Llegó la respuesta</h2>' + resp.map(function (c) { return '<div class="mt-qa"><p>' + U.esc(c.texto) + '</p><div class="mt-nota mt-nota--ok"><b>Respondieron:</b> ' + U.esc(c.respuesta) + '</div></div>'; }).join('') + (f.hacer ? '<p class="sx2-tenue">Se había anotado: ' + U.esc(f.hacer) + '</p>' : '') + '</section>';
+    if (cr) h += ladoALado(f);
     h += '<ol class="mt-pasos">';
     if (comparar) {
-      h += '<li class="mt-paso">' + H('Búscala en GDE por RUT y por nombre') + '<div class="mt-paso__d"><p>' + empresaGde(d.empresa) + '</p>' + buscar(p, f.nombre) + '<div class="mt-ests">' + p_.cat.est_gde.map(function (x) { return '<label class="mt-est"><input type="radio" name="est_gde" class="js-mt-re" value="' + x.id + '"' + (est === x.id ? ' checked' : '') + ' /><span>' + U.esc({ ACTIVO: 'Está activa', FINIQUITADO: 'Está finiquitada', NO_ESTA: 'No está', OTRO_CONTRATO: 'Está con otro contrato', FALTA_CONTRATO: 'Está, pero falta este contrato', SIN_INGRESO: 'Dice «Sin ingreso»' }[x.id]) + '</span></label>'; }).join('') + '</div></div></li>';
-      if (est && !nf) h += '<li class="mt-paso">' + H('Compara los 8 datos con la planilla') + '<div class="mt-paso__d"><p>' + U.boton({ texto: 'Todo coincide', sm: true, icono: 'check', clase: 'js-mt-todook' }) + ' <span class="sx2-tenue">Úsalo solo si ya miraste los ocho.</span></p>' + p_.cat.datos.map(function (x) {
+      h += '<li class="mt-paso">' + H('Búscala en GDE por RUT y por nombre') + '<div class="mt-paso__d"><p>' + empresaGde(d.empresa) + '</p>' + buscar(p, f.nombre) + '<div class="mt-ests">' + p_.cat.est_gde.map(function (x) { return '<label class="mt-est"><input type="radio" name="est_gde" class="js-mt-re" value="' + x.id + '"' + (est === x.id ? ' checked' : '') + ' /><span>' + U.esc({ ACTIVO: 'Está activa', FINIQUITADO: 'Está finiquitada', NO_ESTA: 'No está', OTRO_CONTRATO: 'Está con otro contrato', FALTA_CONTRATO: 'Está, pero falta este contrato', SIN_INGRESO: 'Dice «Sin ingreso»', POSTERGADO: 'Está postergada', TRASLADO_PENDIENTE: 'Tiene un traslado por firmar' }[x.id]) + '</span></label>'; }).join('') + '</div></div></li>';
+      if (est && !nf) h += '<li class="mt-paso">' + H('Compara los 8 datos con la planilla') + '<div class="mt-paso__d">' + p_.cat.datos.map(function (x) {
         var v = val('chk_' + x.id, f.chk[x.id]);
-        return '<fieldset class="mt-chk"><legend><b>' + U.esc(x.nombre) + '</b><span class="sx2-tenue">' + (dato[x.id] === undefined ? '' : 'Planilla: <strong>' + U.esc(dato[x.id] || 'no viene') + '</strong> · ') + U.esc(FIJARSE[x.id]) + '</span></legend><span class="mt-ops">' + p_.cat.chk.map(function (c) { return '<label class="mt-op mt-op--' + c.id + '"><input type="radio" class="js-mt-re" name="chk_' + x.id + '" value="' + c.id + '"' + (v === c.id ? ' checked' : '') + ' /><span>' + U.esc(c.nombre) + '</span></label>'; }).join('') + '</span></fieldset>' +
+        return '<fieldset class="mt-chk"><legend><b>' + U.esc(x.nombre) + '</b><span class="sx2-tenue">' + (dato[x.id] === undefined ? '' : 'Planilla: <strong>' + U.esc(dato[x.id] || 'no viene') + '</strong> · ') + U.esc(FIJARSE[x.id]) + '</span></legend><span class="mt-ops">' + p_.cat.chk.filter(function (c) { return c.id !== 'SIN_VER' || v === 'SIN_VER'; }).map(function (c) { return '<label class="mt-op mt-op--' + c.id + '"><input type="radio" class="js-mt-re" name="chk_' + x.id + '" value="' + c.id + '"' + (v === c.id ? ' checked' : '') + ' /><span>' + U.esc(c.nombre) + '</span></label>'; }).join('') + '</span></fieldset>' +
           (v === 'DIFIERE' ? '<input class="sx2-input mt-dice" name="dice_' + x.id + '" maxlength="200" placeholder="¿Qué dice GDE?" aria-label="' + U.esc(x.nombre + ': qué dice GDE') + '" value="' + U.esc(val('dice_' + x.id)) + '" />' : '');
       }).join('') + '</div></li>';
     }
     if (est) {
-      var pis = resp.length ? '' : pistas(p, est, f), s = val('salida'), op = function (id, et, x) { return '<label class="mt-salida"><input type="radio" class="js-mt-re" name="salida" value="' + id + '"' + (s === id ? ' checked' : '') + ' /><span><b>' + et + '</b><span class="sx2-tenue">' + x + '</span></span></label>'; };
+      var pis = resp.length ? '' : sg ? '<b>' + U.esc(sg.regla) + '</b>' : pistas(p, est, f), s = val('salida'), op = function (id, et, x) { return '<label class="mt-salida"><input type="radio" class="js-mt-re" name="salida" value="' + id + '"' + (s === id ? ' checked' : '') + ' /><span><b>' + et + (sg && sg.salida === id ? ' ' + U.badge('Sugerido', 'primario', true) : '') + '</b><span class="sx2-tenue">' + x + '</span></span></label>'; };
       h += '<li class="mt-paso">' + H('¿Qué corresponde?') + '<div class="mt-paso__d">' + (pis ? '<div class="mt-pista">' + pis + '</div>' : '') + '<div class="mt-salidas">' + op('NADA', 'Nada: está bien', 'GDE ya tiene lo correcto.') + op('GDE', 'Hay que cambiar algo en GDE', 'Tengo todos los datos para hacerlo.') + op('PREGUNTA', 'Falta un dato', 'Le pregunto a la empresa.') + (sup() ? '' : op('AYUDA', 'No estoy seguro', 'Se lo pregunto a la supervisión.')) + '</div>';
-      if (s === 'GDE') h += '<span class="sx2-campo__et">¿Qué vas a hacer?</span><div class="mt-gestiones">' + p_.cat.gestiones.map(function (g) { return '<label class="dp-jef"><input type="checkbox" class="js-mt-g" data-k="' + g.id + '"' + (val('g_' + g.id, f.gestiones.indexOf(g.id) !== -1 ? '1' : '') === '1' ? ' checked' : '') + ' /><span><b>' + U.esc(g.nombre) + '</b>' + (g.autoriza ? '<span class="sx2-tenue">Pide permiso</span>' : '') + '</span></label>'; }).join('') + '</div>' + U.campo('Escríbelo como instrucción', area('hacer', val('hacer', resp.length ? '' : f.hacer), 2, 'Corregir el sueldo a $553.553.'));
+      if (s === 'GDE') h += '<span class="sx2-campo__et">¿Qué vas a hacer?</span><div class="mt-gestiones">' + p_.cat.gestiones.map(function (g) { return '<label class="dp-jef"><input type="checkbox" class="js-mt-g" data-k="' + g.id + '"' + (val('g_' + g.id, f.gestiones.indexOf(g.id) !== -1 ? '1' : '') === '1' ? ' checked' : '') + ' /><span><b>' + U.esc(g.nombre) + '</b>' + (g.autoriza ? '<span class="sx2-tenue">Pide permiso</span>' : '') + '</span></label>'; }).join('') + '</div>' + U.campo('Escríbelo como instrucción', area('hacer', val('hacer', resp.length ? '' : f.hacer), 2, 'Corregir el sueldo a $553.553.')) + (otraCosa(sg) ? U.campo('¿Por qué no usas lo sugerido?', area('motivo', val('motivo'), 2)) : '');
       if (s === 'NADA') h += U.campo('¿Por qué está bien?', area('porque', val('porque'), 2, 'Coinciden los ocho datos.'));
       if (s === 'PREGUNTA' || s === 'AYUDA') h += (s === 'PREGUNTA' ? U.campo('Tema', entrada('asunto', val('asunto'), 'maxlength="160" placeholder="AFP y salud"')) : '') + U.campo(s === 'AYUDA' ? '¿Qué duda tienes?' : 'Pregunta', area('pregunta', val('pregunta'), 3, s === 'AYUDA' ? 'Cuenta qué viste en GDE y qué te hace dudar.' : '¿Cuál es la AFP y el sistema de salud de…?'), s === 'PREGUNTA' ? 'Se junta con las demás preguntas de la empresa en un solo correo.' : '');
       h += (s ? U.boton({ texto: s === 'GDE' ? 'Guardar y hacerlo' : 'Guardar y seguir', icono: 'check', variante: 'primario', clase: 'js-mt-decidir mt-grande' }) : '') + '</div></li>';
@@ -399,18 +407,110 @@
     btn.disabled = true;
     return api(accion, d).then(function (r) { btn.disabled = false; if (!r || !r.ok) { aviso((r && r.message) || 'No se pudo guardar.', 'error'); return r; } delete borrador_[foco_.t.id]; return siguiente(typeof msg === 'function' ? msg(r.data) : msg, primero); });
   }
+  // Lo que trajo el cruce: planilla y GDE lado a lado, y la acción sugerida ya escrita.
+  function conCruce(f) { return !!(f && f.gde) && val('mano') !== '1' && !(f.gde.sug.salida === 'NADA' && !f.gde.basta); }
+  function sembrar(t, f, d) {
+    var g = conCruce(f) ? f.gde : null, s = g && g.sug, b = borr();
+    // Con una respuesta o un rechazo en la mano, lo sugerido por el cruce ya no manda.
+    if (!s || t.tipo === 'RECHAZADA' || d.consultas.some(function (c) { return c.filas.indexOf(f.fila_id) !== -1 && (c.estado === 'RESPONDIDA' || c.estado === 'APLICADA'); })) return null;
+    if (f.estado !== 'SIN_REVISAR' && f.decision !== 'DEVUELTA') return null;
+    if (!b.sembrado) { b.sembrado = '1'; b.salida = s.salida; b.asunto = s.asunto || ''; b.pregunta = s.texto || ''; b.hacer = s.hacer || ''; p_.cat.gestiones.forEach(function (x) { b['g_' + x.id] = s.gestiones.indexOf(x.id) !== -1 ? '1' : ''; }); }
+    return s;
+  }
+  function otraCosa(sg) {
+    if (!sg || val('salida') !== 'GDE') return false;
+    return sg.salida !== 'GDE' || p_.cat.gestiones.some(function (x) { return (val('g_' + x.id) === '1') !== (sg.gestiones.indexOf(x.id) !== -1); });
+  }
+  function comparacion(f) {
+    var p = f.planilla, g = f.gde, c = g.gde, D = {}, tiene = function (k) { return g.cols.indexOf(k) !== -1; }, est = function (x) { return x ? cat('est_gde', x) || (x === 'TRASLADO' ? 'Traslado' : x) : ''; };
+    g.dif.forEach(function (x) { D[x.id] = 1; });
+    var fq = /^\d{4}/.test(p.fq || ''), esp = fq ? 'Finiquitado' : /sin ingreso/i.test(p.fq || '') ? 'Sin ingreso' : 'Activo';
+    var F = [['Nombre', 'nom', f.nombre, c && c.nom, 'nombre'], ['RUT', 'rut', p.rut + '-' + p.dv, c && c.rut + '-' + c.dv, 'rut'], ['Estado', 'est', esp, c && est(c.est), 'estado'], ['Fecha de contrato', 'con', f_(p.con), c && f_(c.con), 'fecha'], ['Centro de costo', 'cc', p.cc, c && c.cc, 'centro'],
+      ['Fin de plazo', 'ter', f_(p.fin), c && f_(c.fin), 'plazo'], ['Finiquito', 'ter', fq ? f_(p.fq) : '', c && f_(c.fq), 'finiquito'], ['Causal', 'cau', p.cau, c && c.cau, 'causal'], ['Cargo', 'car', p.car, c && c.car, 'cargo'], ['Sueldo', 'su', plata(p.su), c && plata(c.su), 'sueldo']];
+    return F.filter(function (x) { return x[2] || x[3]; }).map(function (x) {
+      var no = c && !tiene(x[1]) && !x[3];
+      return '<tr' + (D[x[4]] ? ' class="mt-dif"' : '') + '><th scope="row">' + x[0] + '</th><td>' + (x[2] ? U.esc(x[2]) : '<span class="sx2-tenue">No viene</span>') + '</td><td>' + (!c ? '<span class="sx2-tenue">—</span>' : no ? '<span class="sx2-tenue">No viene en el listado</span>' : x[3] ? U.esc(x[3]) : '<span class="sx2-tenue">Vacío</span>') + (D[x[4]] ? ' ' + U.badge('Distinto', 'critico', true) : '') + '</td></tr>';
+    }).join('');
+  }
+  var RES = { COINCIDE: ['Coincide', 'ok'], DIFIERE: ['Difiere', 'critico'], NO_ESTA: ['No está en GDE', 'alerta'], FALTA_CONTRATO: ['Falta este contrato', 'alerta'] };
+  function resBadge(g) { return U.badge(RES[g.r][0], RES[g.r][1]) + (g.por === 'NOMBRE' ? ' ' + U.badge('Se encontró por nombre', 'critico', true) : ''); }
+  function ladoALado(f) {
+    var g = f.gde, ot = (g.otros || []).filter(function (x) { return x.est !== 'TRASLADO'; });
+    return '<section class="mt-hay"><h2>Planilla y GDE, lado a lado</h2><p class="mt-linea">' + resBadge(g) + '<span class="sx2-tenue">Cruce del ' + U.esc(hora_(g.en)) + '</span></p>' + tabla(['Dato', 'Planilla', 'GDE'], comparacion(f)).replace('mt-tabla', 'mt-tabla mt-lados') +
+      (g.doble ? '<p class="mt-nota mt-nota--critico"><b>Tiene otra ficha</b> con el RUT ' + U.esc(g.doble.rut + '-' + g.doble.dv) + '.</p>' : '') +
+      (ot.length ? '<details class="mt-det"' + (g.r === 'FALTA_CONTRATO' ? ' open' : '') + '><summary>' + cuantas(ot.length, 'otro contrato en GDE', 'otros contratos en GDE') + '</summary><ul class="mt-otros">' + ot.map(function (x) { return '<li><b>' + U.esc(f_(x.con) || 'Sin fecha') + '</b> · ' + U.esc(x.cc || 'Sin centro') + ' · ' + U.esc((cat('est_gde', x.est) || x.est) + (x.fq ? ' el ' + f_(x.fq) : '') + (x.cau ? ' (' + x.cau + ')' : '')) + '</li>'; }).join('') + '</ul></details>' : '') +
+      '<p class="sx2-tenue mt-pie">¿En la ficha de GDE ves otra cosa? <button type="button" class="sx2-enlace js-mt-mano">Comparar a mano</button></p></section>';
+  }
+
+  // El cruce: se carga el listado, se mira el resultado y recién ahí se guarda.
+  function kCruzar(t, d) {
+    var e = d.empresa, v = foco_.previa, seg = !!e.cruce_en;
+    if (val('mano') === '1') return kListado(t, d);
+    var h = '<ol class="mt-pasos">' + paso('gde', 'Entra a la empresa correcta', empresaGde(e)) + paso('l', 'Descarga el listado de personal', 'Menú <b>Ingresos → Personal → Ingreso Personal</b>, botón <b>Excel</b>. Tienen que venir todos: activos y finiquitados.') +
+      '<li class="mt-paso"><span class="mt-paso__h"><b>Cárgalo aquí</b></span><div class="mt-paso__d"><label class="sx2-boton ' + (v ? 'sx2-boton--secundario' : 'sx2-boton--primario') + ' mt-archivo">' + U.ico('subir', 16) + '<span>' + (v ? 'Elegir otro archivo' : 'Elegir el archivo') + '</span><input type="file" class="js-mt-archivo" accept=".xlsx,.csv,.txt" /></label>' + (foco_.archivo ? ' <span class="sx2-tenue">' + U.esc(foco_.archivo) + '</span>' : '') +
+      '<details class="mt-det"' + (foco_.pegar ? ' open' : '') + '><summary>O pégalo desde Excel</summary><textarea class="sx2-input mt-pegar" name="listado" rows="6" placeholder="Copia desde los títulos hasta la última fila" aria-label="Listado de GDE"></textarea>' + U.boton({ texto: 'Revisar lo pegado', sm: true, clase: 'js-mt-pegado' }) + '</details></div></li></ol>';
+    if (v) h += previaCruce(v, e);
+    return { titulo: seg ? 'Comprueba con otro cruce' : 'Cruza la planilla con GDE', sub: seg ? 'Con el listado de hoy, SIGSO confirma lo que hiciste y te devuelve lo que no quedó guardado.' : 'La planilla trae ' + cuantas(e.total, 'fila', 'filas') + '. Lo que coincide queda listo; tú revisas solo las diferencias.', cuerpo: h + (seg || v ? '' : '<p class="sx2-tenue">¿No puedes bajar el listado? <button type="button" class="sx2-enlace js-mt-mano">Revisar a mano</button></p>') };
+  }
+  function cifra(n, t) { return '<div><b>' + n + '</b>' + t + '</div>'; }
+  function previaCruce(v, e) {
+    var x = v.resumen, seg = !!e.cruce_en;
+    return '<section class="mt-hay js-mt-res" tabindex="-1"><h2>Esto es lo que encontró</h2>' + (v.ajeno ? '<p class="mt-nota mt-nota--critico"><b>Solo ' + x.encontrados + ' de ' + x.ruts + ' personas están en ese listado.</b> Mira que sea el de ' + U.esc(e.nombre) + ' y que venga completo.</p>' : '') +
+      '<div class="mt-cifras">' + cifra(x.coinciden, 'coinciden') + cifra(x.difieren, 'con datos distintos') + cifra(x.no_estan + x.falta_contrato, 'no están o les falta el contrato') + cifra(x.sobran_abiertos, 'activos fuera de la planilla') + '</div>' +
+      '<p class="sx2-tenue">El listado trae ' + cuantas(x.personas_gde, 'persona', 'personas') + ' y ' + cuantas(x.contratos, 'contrato', 'contratos') + '. Compáralo con el total que muestra GDE.' + (v.faltan.length ? ' No trae: ' + U.esc(v.faltan.join(', ').toLowerCase()) + '.' : '') + '</p>' +
+      (x.listas || x.revisar ? '<p><b>' + cuantas(x.listas, 'fila queda lista', 'filas quedan listas') + '</b> y ' + cuantas(x.revisar, 'pasa a revisión', 'pasan a revisión') + (x.coinciden > x.listas && !seg ? ', contando las que coinciden pero tienen un aviso, como el plazo vencido' : '') + '.</p>' : '') +
+      (seg ? '<p>' + (x.comprobadas ? cuantas(x.comprobadas, 'fila lista sigue coincidiendo', 'filas listas siguen coincidiendo') + '. ' : '') + (x.devueltas ? '<b>' + cuantas(x.devueltas, 'fila vuelve', 'filas vuelven') + ' a tu lista.</b>' : 'Ninguna vuelve a tu lista.') + '</p>' : x.devueltas ? '<p><b>' + cuantas(x.devueltas, 'fila dada por lista no coincide', 'filas dadas por listas no coinciden') + '</b> y vuelve a revisión.</p>' : '') +
+      (v.problemas.length ? '<div class="mt-nota mt-nota--alerta"><b>' + cuantas(v.problemas.length, 'línea', 'líneas') + ' del listado con problemas</b><ul>' + v.problemas.slice(0, 8).map(function (q) { return '<li>' + U.esc(q) + '</li>'; }).join('') + (v.problemas.length > 8 ? '<li>y ' + (v.problemas.length - 8) + ' más</li>' : '') + '</ul></div>' : '') +
+      (v.filas.length ? tabla(['Trabajador', 'Resultado', 'Qué es distinto'], v.filas.map(function (q) { return '<tr><td class="mt-persona"><b>' + U.esc(q.nombre) + '</b></td><td>' + U.badge(RES[q.r][0], RES[q.r][1]) + '</td><td class="mt-largo">' + U.esc(q.dicho) + '</td></tr>'; }).join('')) : '') +
+      '<div class="dp-acciones">' + U.boton({ texto: 'Guardar el cruce', icono: 'check', variante: 'primario', clase: 'js-mt-cruce-ok mt-grande' }) + '</div></section>';
+  }
+  function leerArchivo(a) {
+    if (/\.xlsx$/i.test(a.name)) {
+      if (!window.SigsoLectorXlsx || typeof DecompressionStream === 'undefined') return Promise.reject(new Error('Este navegador no puede leer Excel. Copia el listado y pégalo.'));
+      // La hoja del listado es la que trae un título «RUT».
+      return SigsoLectorXlsx.leer(a).then(function (hs) {
+        var t = hs.map(function (h) { return h.filas.map(function (f) { return Array.prototype.map.call(f || [], function (c) { return String(c === null || c === undefined ? '' : c).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); });
+        return t.filter(function (x) { return /(^|[\t\n])\s*(rut|run|r\.u\.t\.?)\b/i.test(x); })[0] || t[0] || '';
+      });
+    }
+    if (!/\.(csv|txt)$/i.test(a.name)) return Promise.reject(new Error('Ese archivo no se puede leer. Ábrelo en Excel y guárdalo como .xlsx, o copia y pega el listado.'));
+    return a.arrayBuffer().then(function (b) {
+      var x = new TextDecoder('utf-8').decode(b); if (x.indexOf('\ufffd') !== -1) x = new TextDecoder('windows-1252').decode(b);
+      x = x.replace(/^\ufeff/, ''); return x.indexOf('\t') !== -1 ? x : x.replace(/;/g, '\t');
+    });
+  }
+  function verCruce(texto, nombre) {
+    var fo = foco_; fo.archivo = nombre || ''; fo.pegar = !nombre;
+    return api('cruzarMigTrabGde', { empresa_id: fo.t.empresa_id, texto: texto }).then(function (r) {
+      if (foco_ !== fo) return;
+      fo.previa = r && r.ok ? r.data : null; fo.texto = texto; guardarNombres(); repintarFoco();
+      if (!fo.previa) return aviso((r && r.message) || 'No se pudo leer el listado.', 'error');
+      var n = raiz_.querySelector('.js-mt-res'); if (n) { n.scrollIntoView({ block: 'start' }); n.focus({ preventScroll: true }); }
+    });
+  }
+  function guardarCruce(btn) {
+    var id = foco_.t.empresa_id; btn.disabled = true;
+    return api('cruzarMigTrabGde', { empresa_id: id, texto: foco_.texto, confirmar: true }).then(function (r) {
+      btn.disabled = false; if (!r || !r.ok) return aviso((r && r.message) || 'No se pudo guardar.', 'error');
+      var x = r.data.resumen; delete borrador_[foco_.t.id]; foco_ = null;
+      aviso('Cruce guardado. ' + (x.revisar || x.devueltas ? 'Quedan ' + cuantas(x.revisar + x.devueltas, 'fila', 'filas') + ' por revisar.' : 'No quedan diferencias por revisar.'));
+      return cargar().then(function () { return abrirEmpresa(id, 'cruce'); });
+    });
+  }
+
   function guardarDecision(btn) {
-    var f = foco_.f, s = val('salida'), est = val('est_gde', f.est_gde), nf = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', chk = {}, dif = [], sinDecir = '';
+    var f = foco_.f, cr = conCruce(f), sug = cr && f.gde.sug, mot = '', s = val('salida'), est = val('est_gde', f.est_gde), nf = est === 'NO_ESTA' || est === 'FALTA_CONTRATO', chk = {}, dif = [], sinDecir = '';
     p_.cat.datos.forEach(function (x) { var v = val('chk_' + x.id, f.chk[x.id]); if (v) chk[x.id] = v; var dc = val('dice_' + x.id).trim(); if (v === 'DIFIERE' && val('chk_' + x.id) === 'DIFIERE' && !dc) sinDecir = x.nombre; if (dc && v === 'DIFIERE') dif.push(x.nombre + ': GDE dice ' + dc + ({ centro: f.planilla.cc, fecha: f_(f.planilla.con), sueldo: plata(f.planilla.su), cargo: f.planilla.car, tipo: f_(f.planilla.fin) }[x.id] ? '; la planilla, ' + { centro: f.planilla.cc, fecha: f_(f.planilla.con), sueldo: plata(f.planilla.su), cargo: f.planilla.car, tipo: f_(f.planilla.fin) }[x.id] : '') + '.'); else if (v === 'FALTA' && !f.chk[x.id]) dif.push('Falta en GDE: ' + x.nombre + '.'); });
     var faltan = p_.cat.datos.filter(function (x) { return !chk[x.id]; }).length;
     if (!nf && faltan && s !== 'AYUDA') return aviso('Te ' + (faltan === 1 ? 'falta 1 dato' : 'faltan ' + faltan + ' datos') + ' por comparar.', 'error');
+    if (cr) sinDecir = ''; if (otraCosa(sembrar(foco_.t, f, foco_.d))) { mot = val('motivo').trim(); if (!mot) return aviso('Escribe por qué no usas lo sugerido.', 'error'); }
     if (sinDecir) return aviso('Escribe qué dice GDE en «' + sinDecir + '».', 'error');
     var malos = Object.keys(chk).some(function (k) { return chk[k] === 'DIFIERE' || chk[k] === 'FALTA'; });
-    var d = { fila_id: f.fila_id, version: f.version, est_gde: est, chk: chk, hallazgo: [f.hallazgo, dif.join(' ')].filter(Boolean).join('\n') || (nf ? 'No está en GDE.' : '') };
+    var d = { fila_id: f.fila_id, version: f.version, est_gde: est, chk: chk, hallazgo: [f.hallazgo, dif.join(' '), mot && 'No se usó lo sugerido: ' + mot].filter(Boolean).join('\n') || (nf ? 'No está en GDE.' : '') };
     if (s === 'NADA') {
       if (!val('porque').trim()) return aviso('Escribe por qué está bien.', 'error');
-      if (malos && !f.consultas.some(function (c) { return c.estado === 'RESPONDIDA'; })) return aviso('Marcaste datos que no coinciden. Elige «Hay que cambiar algo en GDE» o «Falta un dato».', 'error');
-      Object.keys(chk).forEach(function (k) { if (chk[k] !== 'NA') chk[k] = 'OK'; });
+      if (malos && !f.consultas.some(function (c) { return c.estado === 'RESPONDIDA' || c.estado === 'APLICADA'; })) return aviso('Hay datos que no coinciden. Elige «Hay que cambiar algo en GDE» o «Falta un dato».', 'error');
+      Object.keys(chk).forEach(function (k) { if (chk[k] !== 'NA' && chk[k] !== 'SIN_VER') chk[k] = 'OK'; });
       d.estado = 'CORRECTO'; d.gestiones = []; d.hallazgo = [d.hallazgo, val('porque').trim()].filter(Boolean).join('\n');
       return enviarFoco(btn, 'guardarMigTrabFila', d, 'Lista. Una menos.');
     }
@@ -424,7 +524,7 @@
     }
     var ay = s === 'AYUDA', q = val('pregunta').trim();
     if (!q || (!ay && !val('asunto').trim())) return aviso(ay ? 'Cuenta cuál es tu duda.' : 'Completa el tema y la pregunta.', 'error');
-    return enviarFoco(btn, 'preguntarMigTrabFila', Object.assign(d, { asunto: ay ? 'Duda: ' + f.nombre : val('asunto'), texto: q, interna: ay }), ay ? 'La supervisión recibió tu duda. Sigue con otra tarea.' : 'Pregunta guardada. Irá en el correo de la empresa.');
+    return enviarFoco(btn, 'preguntarMigTrabFila', Object.assign(d, { asunto: ay ? 'Duda: ' + f.nombre : val('asunto'), texto: q, interna: ay, prioridad: sug && sug.urgente ? 'URGENTE' : 'MEDIA' }), ay ? 'La supervisión recibió tu duda. Sigue con otra tarea.' : 'Pregunta guardada. Irá en el correo de la empresa.');
   }
   function guardarNombres() {
     // Lo escrito en la tarea se recuerda aunque la pantalla se vuelva a dibujar.
@@ -442,7 +542,9 @@
     if ((b = es('js-mt-guardar-resp'))) { var junta = function (c) { return [].map.call(raiz_.querySelectorAll('.' + c), function (i) { return { id: i.getAttribute('data-id'), texto: i.value }; }); }; return enviarFoco(b, 'responderMigTrabCorreo', { empresa_id: t.empresa_id, respuestas: junta('js-mt-r'), fuera: junta('js-mt-rf') }, function (r) { return r.movidas ? cuantas(r.movidas, 'trabajador ya se puede resolver.', 'trabajadores ya se pueden resolver.') : 'Respuesta guardada.'; }); }
     if ((b = es('js-mt-terminar'))) { guardarNombres(); return enviarFoco(b, 'terminarMigTrabFila', { fila_id: f.fila_id, version: f.version, verificado: marca('ver'), respuesta_aplicada: marca('apl'), hecho: raiz_.querySelector('[name=hecho]').value, gestion_en: raiz_.querySelector('[name=gestion_en]').value }, function (r) { return r.estado === 'HECHO' ? 'Lista. Una menos.' : r.por_aplicar ? 'Guardado. Falta decidir qué hacer con la respuesta.' : 'Guardado. Queda esperando la respuesta que falta.'; }); }
     if (es('js-mt-redecidir') || es('js-mt-ayuda')) { guardarNombres(); foco_.t = Object.assign({}, t, { tipo: 'DECIDIR', id: 'DECIDIR:' + f.fila_id, detalle: '' }); if (es('js-mt-ayuda')) borr().salida = 'AYUDA'; if (es('js-mt-ayuda') && !f.est_gde && !val('est_gde')) return U.formulario({ titulo: 'Pedir ayuda', campos: U.campo('¿Qué duda tienes?', area('q', '', 4, 'Cuenta qué viste en GDE y qué te hace dudar.')), boton: 'Enviar', aviso: 'La supervisión recibió tu duda.', enviar: function (v) { return api('preguntarMigTrabFila', { fila_id: f.fila_id, version: f.version, asunto: 'Duda: ' + f.nombre, texto: v.q, interna: true }); }, listo: function () { siguiente('Sigue con otra tarea mientras te responden.'); } }); pintar(); return window.scrollTo(0, 0); }
-    if (es('js-mt-todook')) { guardarNombres(); p_.cat.datos.forEach(function (q) { borr()['chk_' + q.id] = 'OK'; }); return repintarFoco(); }
+    if (es('js-mt-mano')) { guardarNombres(); borr().mano = '1'; return repintarFoco(); }
+    if ((b = es('js-mt-pegado'))) { var pg = raiz_.querySelector('[name=listado]').value; if (!pg.trim()) return aviso('Pega el listado primero.', 'error'); return verCruce(pg); }
+    if ((b = es('js-mt-cruce-ok'))) return guardarCruce(b);
     if ((b = es('js-mt-decidir'))) { guardarNombres(); return guardarDecision(b); }
     if ((b = es('js-mt-lst'))) return enviarFoco(b, 'guardarMigTrabEmpresa', { empresa_id: t.empresa_id, listado: at('v') }, 'Listo.');
     if ((b = es('js-mt-aplicada'))) return enviarFoco(b, 'moverMigTrabConsulta', { consulta_id: t.consulta_id, accion: 'APLICAR' }, 'Listo.');
@@ -495,8 +597,8 @@
       (cerrada ? '<p>Cerrada el ' + U.esc(hora_(e.cerrada_en)) + ' por ' + U.esc(quien(e.cerrada_por)) + '.</p>' : e.falta.length ? '<p>Para cerrarla falta:</p><ul>' + e.falta.map(function (x) { return '<li>' + U.esc(x) + '</li>'; }).join('') + '</ul>' : '<p>' + muestra + '</p>') +
       (e.decision === 'DEVUELTA' && !cerrada ? '<div class="mt-nota mt-nota--critico"><b>Devuelta por la supervisión:</b> ' + U.esc(e.decision_obs) + (sup() ? '' : ' ' + U.boton({ texto: 'Ya lo corregí', sm: true, clase: 'js-mt-corregida' })) + '</div>' : '') +
       (e.nota ? '<p class="mt-nota">' + U.esc(e.nota) + '</p>' : '') + '</section>';
-    h += '<div class="mt-nav">' + U.segmento([{ id: 'filas', texto: 'Trabajadores (' + e.total + ')' }, { id: 'consultas', texto: 'Consultas (' + emp_.consultas.length + ')' }, { id: 'fuera', texto: 'Fuera de planilla (' + emp_.fuera.length + ')' }, { id: 'historial', texto: 'Historial' }], tab_, 'js-mt-tab') + '</div>';
-    return h + (tab_ === 'consultas' ? tConsultas(cerrada) : tab_ === 'fuera' ? tFuera(cerrada) : tab_ === 'historial' ? tHistorial() : tFilas(cerrada));
+    h += '<div class="mt-nav">' + U.segmento([{ id: 'filas', texto: 'Trabajadores (' + e.total + ')' }, { id: 'cruce', texto: 'Cruce' }, { id: 'consultas', texto: 'Consultas (' + emp_.consultas.length + ')' }, { id: 'fuera', texto: 'Fuera de planilla (' + emp_.fuera.length + ')' }, { id: 'historial', texto: 'Historial' }], tab_, 'js-mt-tab') + '</div>';
+    return h + (tab_ === 'cruce' ? tCruce(cerrada) : tab_ === 'consultas' ? tConsultas(cerrada) : tab_ === 'fuera' ? tFuera(cerrada) : tab_ === 'historial' ? tHistorial() : tFilas(cerrada));
   }
   function tFilas(cerrada) {
     var todas = emp_.filas, q = busca_.toLowerCase();
@@ -523,6 +625,22 @@
       (cerrada ? '' : U.boton({ texto: 'Agregar filas', icono: 'nueva', sm: true, clase: 'js-mt-planilla' })) + '</div>' +
       U.card({ sinRelleno: true, cuerpo: tabla(['Trabajador', 'Centro', 'Qué se encontró', 'Qué hacer o qué se hizo', 'Estado y avisos'], filas, 'Nadie con ese filtro.') });
   }
+  function tCruce(cerrada) {
+    var e = emp_.empresa, x = e.cruce, bt = cerrada || !e.total ? '' : U.boton({ texto: x ? 'Cruzar de nuevo' : 'Cruzar con GDE', icono: 'subir', sm: true, clase: 'js-mt-cruzar' });
+    if (!x) return U.card({ cuerpo: U.vacio({ icono: 'tabla', titulo: 'Todavía no se cruza con GDE', texto: e.total ? 'Carga el listado de personal que se baja de GDE.' : 'Primero carga la planilla.' }) + (bt ? '<div class="mt-centro">' + bt + '</div>' : '') });
+    var fs = emp_.filas.filter(function (f) { return f.gde; }), sin = emp_.filas.length - fs.length, O = { DIFIERE: 0, NO_ESTA: 1, FALTA_CONTRATO: 1, COINCIDE: 2 }, cen = {};
+    fs.forEach(function (f) { var c = f.gde.dif.filter(function (y) { return y.id === 'centro'; })[0]; if (c && f.gde.por === 'RUT' && !f.gde.dif.some(function (y) { return y.id === 'fecha'; })) { var k = c.excel + '|' + c.gde; cen[k] = cen[k] || { e: c.excel, g: c.gde, n: 0 }; cen[k].n += 1; } });
+    var cs = Object.keys(cen).map(function (k) { return cen[k]; }), n = function (r) { return fs.filter(function (f) { return r.indexOf(f.gde.r) !== -1; }).length; }, act = emp_.fuera.filter(function (y) { return y.gde; });
+    return '<div class="mt-barra"><span class="mt-crece">Cruce del <b>' + U.esc(hora_(e.cruce_en)) + '</b> por ' + U.esc(quien(e.cruce_por)) + (sin ? ' · ' + cuantas(sin, 'fila se agregó', 'filas se agregaron') + ' después' : '') + '</span>' + bt + '</div>' +
+      '<div class="mt-cifras">' + cifra(n(['COINCIDE']), 'coinciden') + cifra(n(['DIFIERE']), 'con datos distintos') + cifra(n(['NO_ESTA', 'FALTA_CONTRATO']), 'no están o les falta el contrato') + cifra(act.length, 'activos fuera de la planilla') + '</div>' +
+      (cs.length || e.obras.length ? U.card({ titulo: '¿Es la misma obra con otro nombre?', icono: 'empresa', sinRelleno: true, cuerpo: tabla(['Planilla', 'GDE', 'Trabajadores', ''], cs.map(function (c) { return '<tr><td>' + U.esc(c.e) + '</td><td>' + U.esc(c.g || 'Vacío') + '</td><td>' + c.n + '</td><td>' + (sup() && !cerrada && c.g ? U.boton({ texto: 'Es la misma obra', sm: true, clase: 'js-mt-obra', datos: { excel: c.e, gde: c.g } }) : '<span class="sx2-tenue">Lo decide la supervisión</span>') + '</td></tr>'; }).join('') +
+        e.obras.map(function (o) { return '<tr><td>' + U.esc(o[0]) + '</td><td>' + U.esc(o[1]) + '</td><td>' + U.badge('Misma obra', 'ok', true) + '</td><td>' + (sup() && !cerrada ? U.boton({ texto: 'Deshacer', sm: true, variante: 'fantasma', clase: 'js-mt-obra', datos: { excel: o[0], gde: o[1], quitar: '1' } }) : '') + '</td></tr>'; }).join('')) }) : '') +
+      U.card({ sinRelleno: true, cuerpo: tabla(['Trabajador', 'Resultado', 'Qué es distinto', 'Estado'], fs.slice().sort(function (a, b) { return O[a.gde.r] - O[b.gde.r] || a.orden - b.orden; }).map(function (f) {
+        return '<tr class="mt-clic js-mt-fila" tabindex="0" data-id="' + U.esc(f.fila_id) + '"><td class="mt-persona"><b>' + U.esc(f.nombre) + '</b><span class="sx2-tenue dp-nota">' + U.esc(f.planilla.rut + '-' + f.planilla.dv) + '</span></td><td>' + resBadge(f.gde) + '</td><td class="mt-largo">' + (f.gde.dif.length ? f.gde.dif.map(function (y) { return '<span class="mt-d">' + U.esc(DIF[y.id] || y.id) + ': planilla «' + U.esc(f_(y.excel) || 'vacío') + '», GDE «' + U.esc(f_(y.gde) || 'vacío') + '»</span>'; }).join('') : f.gde.sug.salida === 'NADA' ? '<span class="sx2-tenue">—</span>' : U.esc(f.gde.sug.regla)) + '</td><td>' + U.badge(cat('estados', f.estado), TONO[f.estado]) + (f.gde.por_comprobar ? '<span class="mt-avisos">' + U.badge('Por comprobar', 'info', true) + '</span>' : '') + (f.decision === 'DEVUELTA' ? '<span class="mt-avisos">' + U.badge('Devuelta', 'critico', true) + '</span>' : '') + '</td></tr>';
+      }).join('') + act.map(function (y) { return '<tr><td class="mt-persona"><b>' + U.esc(y.nombre) + '</b><span class="sx2-tenue dp-nota">' + U.esc(y.rut) + '</span></td><td>' + U.badge('No viene en la planilla', 'alerta') + '</td><td class="mt-largo">' + U.esc(y.est_gde + ' en GDE' + (y.gde.con ? ' desde el ' + f_(y.gde.con) : '') + (y.centro ? ', ' + y.centro : '')) + '</td><td>' + U.badge(cat('fuera', y.estado), y.estado === 'RESUELTA' ? 'ok' : y.estado === 'INFORMADA' ? 'info' : 'alerta') + '</td></tr>'; }).join('')) }) +
+      (x.sobran_cerrados ? '<p class="sx2-tenue">Además hay ' + cuantas(x.sobran_cerrados, 'persona terminada en GDE que no viene', 'personas terminadas en GDE que no vienen') + ' en la planilla. No hay que hacer nada.</p>' : '');
+  }
+  var DIF = { rut: 'RUT', nombre: 'Nombre', estado: 'Estado', fecha: 'Fecha de contrato', centro: 'Centro', finiquito: 'Finiquito', causal: 'Causal', plazo: 'Fin de plazo', cargo: 'Cargo', sueldo: 'Sueldo' };
   function tConsultas(cerrada) {
     var nom = {}; emp_.filas.forEach(function (f) { nom[f.fila_id] = f.nombre; });
     return (cerrada ? '' : '<div class="mt-barra"><span class="sx2-tenue mt-crece">Una consulta por tema, con todas las personas juntas. Se envía desde tu correo y aquí se anota.</span>' + U.boton({ texto: 'Nueva consulta', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-mt-cons-nueva' }) + '</div>') +
@@ -551,7 +669,7 @@
       }).join(''), 'Nadie anotado.') });
   }
   function tHistorial() {
-    var A = { ASIGNADA: 'Asignada', EMPRESA: 'Datos de la empresa', PLANILLA: 'Planilla', FILA: 'Ficha', AUTORIZADA: 'Autorizada', RECHAZADA: 'No autorizada', APROBADA: 'Aprobada', DEVUELTA: 'Devuelta', QUITADA: 'Fila quitada', CONSULTA: 'Consulta', FUERA: 'Fuera de planilla', CERRADA: 'Empresa cerrada', EMPRESA_DEVUELTA: 'Empresa devuelta', REABIERTA: 'Empresa reabierta', CORREGIDA: 'Corregida', RESPALDO: 'Respaldo descargado', CARGA: 'Carga inicial' };
+    var A = { ASIGNADA: 'Asignada', CRUCE: 'Cruce con GDE', EMPRESA: 'Datos de la empresa', PLANILLA: 'Planilla', FILA: 'Ficha', AUTORIZADA: 'Autorizada', RECHAZADA: 'No autorizada', APROBADA: 'Aprobada', DEVUELTA: 'Devuelta', QUITADA: 'Fila quitada', CONSULTA: 'Consulta', FUERA: 'Fuera de planilla', CERRADA: 'Empresa cerrada', EMPRESA_DEVUELTA: 'Empresa devuelta', REABIERTA: 'Empresa reabierta', CORREGIDA: 'Corregida', RESPALDO: 'Respaldo descargado', CARGA: 'Carga inicial' };
     return U.card({ sinRelleno: true, cuerpo: tabla(['Cuándo', 'Quién', 'Qué', 'Detalle'], emp_.historial.map(function (h) {
       return '<tr><td class="mt-nowrap">' + U.esc(hora_(h.fecha)) + '</td><td>' + U.esc(h.quien) + '</td><td>' + U.esc(A[h.accion] || h.accion) + '</td><td class="mt-largo">' + (h.persona ? '<b>' + U.esc(h.persona) + '</b> ' : '') + U.esc(h.texto) + '</td></tr>';
     }).join('')) });
@@ -602,7 +720,7 @@
     var dato = { nombre: f.nombre + ' · ' + p.rut + '-' + p.dv, centro: p.cc, tipo: /^\d{4}/.test(p.fin || '') ? 'Hasta ' + f_(p.fin) : p.fin, fecha: f_(p.con), sueldo: plata(p.su), cargo: p.car, afp: '', cuenta: '' };
     var chk = p_.cat.datos.map(function (d) {
       return '<fieldset class="mt-chk"><legend><b>' + U.esc(d.nombre) + '</b><span class="sx2-tenue">' + (d.id === 'afp' || d.id === 'cuenta' ? U.esc(FIJARSE[d.id]) : 'Planilla: <strong>' + U.esc(dato[d.id] || 'no viene') + '</strong> · ' + U.esc(FIJARSE[d.id])) + '</span></legend><span class="mt-ops">' +
-        p_.cat.chk.map(function (c) { return '<label class="mt-op mt-op--' + c.id + '"><input type="radio" name="chk_' + d.id + '" value="' + c.id + '"' + (f.chk[d.id] === c.id ? ' checked' : '') + ' /><span>' + U.esc(c.nombre) + '</span></label>'; }).join('') + '</span></fieldset>';
+        p_.cat.chk.filter(function (c) { return c.id !== 'SIN_VER' || f.chk[d.id] === 'SIN_VER'; }).map(function (c) { return '<label class="mt-op mt-op--' + c.id + '"><input type="radio" name="chk_' + d.id + '" value="' + c.id + '"' + (f.chk[d.id] === c.id ? ' checked' : '') + ' /><span>' + U.esc(c.nombre) + '</span></label>'; }).join('') + '</span></fieldset>';
     }).join('');
     var ges = p_.cat.gestiones.map(function (g) { return '<label class="dp-jef"><input type="checkbox" class="js-mt-ges" value="' + g.id + '"' + (f.gestiones.indexOf(g.id) !== -1 ? ' checked' : '') + ' /><span><b>' + U.esc(g.nombre) + '</b>' + (g.autoriza ? '<span class="sx2-tenue">Pide autorización</span>' : '') + '</span></label>'; }).join('');
     var pl = p_.cat.campos.map(function (c) { var fe = c.id === 'con' || c.id === 'fin' || c.id === 'fq'; return U.campo(c.nombre, entrada('p_' + c.id, fe ? f_(p[c.id]) : p[c.id], 'maxlength="160"' + (fe ? ' placeholder="dd-mm-aaaa"' : ''))); }).join('');
@@ -743,8 +861,9 @@
   }
   function fFuera(x) {
     var n = !x; x = x || { nombre: '', rut: '', centro: '', est_gde: 'Activo', observacion: '', estado: 'POR_INFORMAR', resultado: '' };
+    var estF = ['ACTIVO', 'POSTERGADO', 'TRASLADO_PENDIENTE', 'FINIQUITADO', 'SIN_INGRESO'].map(function (k) { return cat('est_gde', k); }); if (x.est_gde && estF.indexOf(x.est_gde) === -1) estF.unshift(x.est_gde);
     U.formulario({ titulo: n ? 'Persona fuera de planilla' : x.nombre,
-      campos: U.campo('Nombre', entrada('nombre', x.nombre, 'maxlength="160"')) + U.campo('RUT', entrada('rut', x.rut, 'maxlength="14"')) + U.campo('Centro de costo en GDE', entrada('centro', x.centro, 'maxlength="160"')) + U.campo('Estado en GDE', entrada('est_gde', x.est_gde, 'maxlength="60"')) + U.campo('Observación', area('observacion', x.observacion, 2)) +
+      campos: U.campo('Nombre', entrada('nombre', x.nombre, 'maxlength="160"')) + U.campo('RUT', entrada('rut', x.rut, 'maxlength="14"')) + U.campo('Centro de costo en GDE', entrada('centro', x.centro, 'maxlength="160"')) + U.campo('Estado en GDE', '<select class="sx2-input" name="est_gde">' + estF.map(function (y) { return '<option' + (y === x.est_gde ? ' selected' : '') + '>' + U.esc(y) + '</option>'; }).join('') + '</select>') + '<label class="mt-incl"><input type="checkbox" name="aunque" value="1" /><span><b>Así figura en GDE</b><span class="sx2-tenue">Para anotar un RUT no válido o una segunda ficha con el mismo RUT.</span></span></label>' + U.campo('Observación', area('observacion', x.observacion, 2)) +
         (n ? '' : U.campo('Estado', '<select class="sx2-input" name="estado">' + ops(p_.cat.fuera, x.estado) + '</select>') + U.campo('En qué quedó', area('resultado', x.resultado, 2)) + '<p><button type="button" class="pf-eliminar js-mt-fuera-quitar" data-id="' + U.esc(x.fuera_id) + '">Quitar de la lista</button></p>'),
       aviso: 'Guardado.', enviar: function (v) { if (n) v.empresa_id = emp_.empresa.empresa_id; else v.fuera_id = x.fuera_id; return api('guardarMigTrabFuera', v); }, listo: function () { trasForm(); } });
   }
@@ -814,6 +933,8 @@
     if (es('js-mt-importar')) return fImportar();
     if (es('js-mt-exportar')) return exportar(at('id'));
     if (es('js-mt-planilla')) { if (foco_) emp_ = foco_.d; return fPlanilla(); }
+    if (es('js-mt-cruzar')) return abrirFoco({ id: 'CRUZAR:' + emp_.empresa.empresa_id, tipo: 'CRUZAR', empresa_id: emp_.empresa.empresa_id, empresa: emp_.empresa.nombre, responsable_email: emp_.empresa.responsable_email });
+    if (es('js-mt-obra')) { b.disabled = true; return hacer('guardarMigTrabEmpresa', { empresa_id: emp_.empresa.empresa_id, obra: { excel: at('excel'), gde: at('gde'), quitar: at('quitar') === '1' } }, at('quitar') ? 'Deshecho.' : 'Guardado: se comparó de nuevo.'); }
     if (es('js-mt-emp-editar')) return fEmpresa();
     if (es('js-mt-emp-dec')) return decidirEmpresa(at('accion'));
     if (es('js-mt-corregida')) return hacer('avisarMigTrabCorregida', { empresa_id: emp_.empresa.empresa_id }, 'La supervisión puede volver a revisarla.');
@@ -843,10 +964,11 @@
   });
   document.addEventListener('change', function (ev) {
     var i = ev.target;
+    if (foco_ && i.classList && i.classList.contains('js-mt-archivo')) { var ar = i.files[0]; if (!ar) return; leerArchivo(ar).then(function (x) { return verCruce(x, ar.name); }, function (er) { aviso(er.message || 'No se pudo leer el archivo.', 'error'); }); return; }
     if (!foco_ || !raiz_ || !i.closest || !raiz_.contains(i) || !i.closest('.mt-foco')) return;
     var k = i.getAttribute('data-k'), b = borr();
     if (i.classList.contains('js-mt-ok')) { guardarNombres(); b['ok_' + k] = i.checked ? '1' : ''; }
-    else if (i.classList.contains('js-mt-g')) { b['g_' + k] = i.checked ? '1' : ''; return; }
+    else if (i.classList.contains('js-mt-g')) { guardarNombres(); b['g_' + k] = i.checked ? '1' : ''; }
     else if (i.classList.contains('js-mt-incl')) { b['no_' + k] = i.checked ? '' : '1'; delete b.texto; }
     else if (i.classList.contains('js-mt-re')) guardarNombres();
     else return guardarNombres();
