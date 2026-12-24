@@ -1,4 +1,5 @@
 'use strict';
+process.env.SIGSO_CORREOS_PERMITIDOS = '*'; // esta prueba mira el correo de su módulo, no qué correos están encendidos
 
 /**
  * 2026-12-04: al crear una cuenta (o generar una clave temporal nueva) las

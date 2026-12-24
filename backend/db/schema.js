@@ -177,7 +177,9 @@ const COLUMNAS = {
   CONFIG_SLA: ['prioridad', 'sla_horas'],
   LOG_NOTIFICACIONES: [
     'log_id', 'timestamp', 'solicitud_id', 'canal',
-    'destinatario', 'evento', 'resultado', 'reintentos', 'asunto', 'cuerpo'
+    'destinatario', 'evento', 'resultado', 'reintentos', 'asunto', 'cuerpo',
+    // 2026-12-23: la visual propia de un correo, solo mientras espera un reintento (se vacía al salir).
+    'html'
   ],
   // P7: dedup diario de alertas de patron (Dashboard.calcularAlertasPatron_)
   // -- distinta de LOG_NOTIFICACIONES porque el aviso no es "una solicitud",

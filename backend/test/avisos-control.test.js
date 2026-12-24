@@ -1,4 +1,5 @@
 'use strict';
+process.env.SIGSO_CORREOS_PERMITIDOS = '*'; // esta prueba mira el correo de su módulo, no qué correos están encendidos
 
 /**
  * Avisos de control programados (Plan de control, P8): estado de cada aviso

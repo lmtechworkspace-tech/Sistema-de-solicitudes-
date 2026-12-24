@@ -1,4 +1,5 @@
 'use strict';
+process.env.SIGSO_CORREOS_PERMITIDOS = '*'; // esta prueba mira el correo de su módulo, no qué correos están encendidos
 
 /**
  * Prueba de portabilidad: los escenarios de backend/test/estado-publico.test.js

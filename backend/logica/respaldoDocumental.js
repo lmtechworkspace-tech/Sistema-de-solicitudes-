@@ -797,6 +797,7 @@ function gestionarPedido(db, data, ctx) {
 /** Manda el enlace por correo al cliente (Resend), con la marca de HomePymes. */
 async function enviarCorreo(db, data, ctx) {
   if (!puede_(ctx)) return sinAcceso_();
+  if (!require('./correosPermitidos').correoPermitido('RESPALDO_DOCUMENTAL')) return errorValidacion('correo', 'SIGSO no está enviando este correo. Copia el enlace y mándalo tú al cliente.');
   data = data || {};
   const p = pedidoPorId_(db, data.pedido_id);
   if (!p) return errorValidacion('pedido_id', 'Ese pedido no existe.');

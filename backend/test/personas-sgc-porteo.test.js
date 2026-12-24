@@ -1,4 +1,5 @@
 'use strict';
+process.env.SIGSO_CORREOS_PERMITIDOS = '*'; // esta prueba mira el correo de su módulo, no qué correos están encendidos
 
 /**
  * Prueba de portabilidad: SGC ISO 9001 Fase 2a + 2b (PRO-02) -- escenarios

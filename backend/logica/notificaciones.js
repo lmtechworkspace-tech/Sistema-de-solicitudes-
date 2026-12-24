@@ -37,6 +37,7 @@ const { agregarFila_, leerFilas_, actualizarFilaPorId_ } = require('../db/sqlite
 const { COLUMNAS } = require('../db/schema');
 const { EMAIL_DESARROLLO, ETIQUETA_ESTADO, estadoVisible_, etiquetaVisible_ } = require('./constantesSolicitudes');
 const Resend = require('./resend');
+const { correoPermitido } = require('./correosPermitidos');
 const { claveDia_, sumarDiasHabiles_ } = require('./utils');
 const Jefatura = require('./jefatura');
 const Dashboard = require('./dashboard');
@@ -110,6 +111,7 @@ function canalCorreoActivo_(db, clave) {
 }
 
 function correoActivoParaEvento_(db, evento) {
+  if (!correoPermitido(evento)) return false;
   const clave = categoriaDeEvento_(evento);
   if (!clave) return true;
   return canalCorreoActivo_(db, clave);
@@ -122,7 +124,9 @@ function listarCanalesAlerta(db, data, contexto) {
   return {
     canales: CANALES_ALERTA.map((c) => ({
       clave: c.clave, nombre: c.nombre, descripcion: c.descripcion,
-      tiene_en_vivo: c.tiene_en_vivo, correo_activo: canalCorreoActivo_(db, c.clave)
+      tiene_en_vivo: c.tiene_en_vivo, correo_activo: correoPermitido(c.prefijos[0]) && canalCorreoActivo_(db, c.clave),
+      // 2026-12-23: solo salen Cumplimiento de jefaturas y el podcast (correosPermitidos.js).
+      bloqueado: !correoPermitido(c.prefijos[0])
     }))
   };
 }
@@ -132,9 +136,14 @@ function guardarCanalAlerta(db, data, contexto) {
     return { _forbidden: true, message: 'Solo un Administrador puede configurar los canales de alerta.' };
   }
   const clave = data && data.clave;
-  const conocido = CANALES_ALERTA.some((c) => c.clave === clave);
+  const canal = CANALES_ALERTA.find((c) => c.clave === clave);
+  const conocido = !!canal;
   if (!conocido) return { _validationError: true, message: 'Canal de alerta desconocido.', fields: [{ campo: 'clave', mensaje: 'Canal de alerta desconocido.' }] };
   const valor = (data.activo === true || data.activo === 'true' || data.activo === 1 || data.activo === '1');
+  if (valor && !correoPermitido(canal.prefijos[0])) {
+    const m = 'Por ahora SIGSO solo envía los correos de Cumplimiento de jefaturas y del podcast.';
+    return { _validationError: true, message: m, fields: [{ campo: 'activo', mensaje: m }] };
+  }
   const notifId = 'CANAL_CORREO_' + clave;
   const actualizado = actualizarFilaPorId_(db, 'CONFIG_NOTIFICACIONES', 'notif_id', notifId, { activo: valor });
   if (!actualizado) {
@@ -147,14 +156,15 @@ function guardarCanalAlerta(db, data, contexto) {
 // enviarCorreo_): es la reserva sincrona que evita que dos llamadas casi
 // simultaneas pasen ambas este chequeo antes de que ninguna haya
 // terminado de enviar.
-function yaNotificadoRecientemente_(db, solicitudId, evento, destinatario, ventanaMinutos) {
+function yaNotificadoRecientemente_(db, solicitudId, evento, destinatario, ventanaMinutos, resultados) {
+  const cuentan = resultados || ['ENVIADO', 'ENVIANDO'];
   const ventana = ventanaMinutos || VENTANA_DEDUP_MINUTOS;
   const ahora = Date.now();
   return leerFilas_(db, 'LOG_NOTIFICACIONES', COLUMNAS.LOG_NOTIFICACIONES).some((fila) => {
     if (
       fila.solicitud_id !== solicitudId || fila.evento !== evento ||
       fila.destinatario !== destinatario ||
-      (fila.resultado !== 'ENVIADO' && fila.resultado !== 'ENVIANDO')
+      cuentan.indexOf(fila.resultado) === -1
     ) {
       return false;
     }
@@ -224,6 +234,17 @@ function htmlAutoDesdeTexto_(asunto, textoPlano) {
   return plantillaCorreoHtml_(titulo, cuerpoHtml);
 }
 
+// Un correo que hoy no sale (correosPermitidos.js) queda anotado como APAGADO, sin su
+// texto, y una sola vez por ventana: varios módulos mandan la campana solo cuando el correo
+// no es repetido, y sin esta marca la repetirían.
+function noSale_(db, { solicitudId, destinatario, evento, asunto, ventanaMinutos }) {
+  if (yaNotificadoRecientemente_(db, solicitudId, evento, destinatario, ventanaMinutos, ['APAGADO', 'ENVIADO', 'ENVIANDO'])) {
+    return { enviado: false, motivo: 'deduplicado' };
+  }
+  registrar_(db, { solicitudId, destinatario, evento, resultado: 'APAGADO', asunto });
+  return { enviado: false, motivo: 'canal_desactivado' };
+}
+
 function registrar_(db, { solicitudId, destinatario, evento, resultado, reintentos, asunto, cuerpo }, logId) {
   agregarFila_(db, 'LOG_NOTIFICACIONES', {
     log_id: logId || crypto.randomUUID(),
@@ -243,12 +264,13 @@ function registrar_(db, { solicitudId, destinatario, evento, resultado, reintent
 // intenta un envio real de inmediato; si Resend responde bien, ENVIADO; si
 // falla (cuota, dominio, o la API key todavia no esta configurada),
 // PENDIENTE_REINTENTO, para que procesarColaCorreo lo reintente despues.
-async function enviarCorreo_(db, { solicitudId, destinatario, evento, asunto, cuerpo, cc, ventanaMinutos }) {
+async function enviarCorreo_(db, { solicitudId, destinatario, evento, asunto, cuerpo, html, cc, ventanaMinutos }) {
   if (!destinatario) return { enviado: false, motivo: 'sin_destinatario' };
   // Portal de clientes (2026-10-07): un contratista sin correo queda con una
   // dirección «@portal.invalid» (dominio reservado, RFC 2606). Sus avisos van
   // por el portal; aquí no se intenta enviar ni se cuenta como falla.
   if (/\.invalid$/i.test(String(destinatario).trim())) return { enviado: false, motivo: 'sin_correo' };
+  if (!correoPermitido(evento)) return noSale_(db, { solicitudId, destinatario, evento, asunto, ventanaMinutos });
   // v7.5: si el Admin apago el correo de la categoria de este evento, no se
   // manda (la alerta en vivo, si la hay, es una cola aparte y no se toca).
   if (!correoActivoParaEvento_(db, evento)) {
@@ -272,13 +294,13 @@ async function enviarCorreo_(db, { solicitudId, destinatario, evento, asunto, cu
       to: [destinatario],
       cc: cc ? [cc] : undefined,
       subject: asunto,
-      html: htmlAutoDesdeTexto_(asunto, cuerpo),
+      html: html || htmlAutoDesdeTexto_(asunto, cuerpo),
       text: cuerpo
     });
     actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', logId, { resultado: 'ENVIADO' });
     return { enviado: true };
   } catch (err) {
-    actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', logId, { resultado: 'PENDIENTE_REINTENTO', reintentos: 1 });
+    actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', logId, { resultado: 'PENDIENTE_REINTENTO', reintentos: 1, html: html || '' });
     registrarErrorCorreo_(db, err, destinatario);
     return { enviado: false, motivo: 'error_envio' };
   }
@@ -311,6 +333,7 @@ function registrarErrorCorreo_(db, err, destinatario) {
 // despues.
 function encolarCorreo_(db, { solicitudId, destinatario, evento, asunto, cuerpo }) {
   if (!destinatario) return { enviado: false, motivo: 'sin_destinatario' };
+  if (!correoPermitido(evento)) return noSale_(db, { solicitudId, destinatario, evento, asunto });
   if (!correoActivoParaEvento_(db, evento)) {
     return { enviado: false, motivo: 'canal_desactivado' };
   }
@@ -812,6 +835,8 @@ async function enviarCredencialesCuenta(db, { destinatario, nombre, usuario, cla
     'Al entrar, SIGSO te pedirá elegir tu propia clave (mínimo 8 caracteres).\n\n' +
     'La clave es personal: no la compartas.' + pieCorreo_();
   const evento = (nueva ? 'CUENTA_CREADA:' : 'CLAVE_TEMPORAL:') + usuario;
+  // Apagado: la pantalla le dice a la administración que entregue la clave por otro canal.
+  if (!correoPermitido(evento)) return Object.assign(noSale_(db, { solicitudId: usuario, destinatario, evento, asunto, ventanaMinutos: 1 }), { a: destinatario, motivo: 'canal_desactivado' });
   const tapado = texto.split(clave).join('(clave oculta)');
   const logId = crypto.randomUUID();
   registrar_(db, { solicitudId: usuario, destinatario, evento, resultado: 'ENVIANDO', reintentos: 0, asunto, cuerpo: tapado }, logId);
@@ -1019,6 +1044,12 @@ async function procesarColaCorreo(db) {
 
   const resultados = [];
   for (const n of pendientes) {
+    // Lo que quedó en cola antes de apagarse tampoco sale.
+    if (!correoPermitido(n.evento)) {
+      actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', n.log_id, { resultado: 'APAGADO', html: '' });
+      resultados.push({ log_id: n.log_id, resultado: 'APAGADO' });
+      continue;
+    }
     try {
       const asunto = n.asunto || ('[Reintento] ' + n.evento);
       const cuerpo = n.cuerpo || ('Reintento de notificación para ' + n.solicitud_id);
@@ -1026,10 +1057,10 @@ async function procesarColaCorreo(db) {
         from: remitente_(),
         to: [n.destinatario],
         subject: asunto,
-        html: htmlAutoDesdeTexto_(asunto, cuerpo),
+        html: n.html || htmlAutoDesdeTexto_(asunto, cuerpo),
         text: cuerpo
       });
-      actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', n.log_id, { resultado: 'ENVIADO' });
+      actualizarFilaPorId_(db, 'LOG_NOTIFICACIONES', 'log_id', n.log_id, { resultado: 'ENVIADO', html: '' });
       resultados.push({ log_id: n.log_id, resultado: 'ENVIADO' });
     } catch (err) {
       registrarErrorCorreo_(db, err, n.destinatario);
@@ -1053,7 +1084,8 @@ function listarLogs(db, data, contexto) {
   return leerFilas_(db, 'LOG_NOTIFICACIONES', COLUMNAS.LOG_NOTIFICACIONES)
     .slice()
     .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
-    .slice(0, limite);
+    .slice(0, limite)
+    .map((l) => { const r = Object.assign({}, l); delete r.html; return r; });
 }
 
 // Envio de correo generico para otros modulos (Novedades, etc.): mismo
