@@ -92,6 +92,12 @@ function perfilPublico(cuenta, db) {
   if (db && deptoPlataformasDe_(db, cuenta)) perfil.depto_plataformas = true;
   // Control de trabajadores (22-12-2026): entrada propia en el menú para su equipo. Solo pinta el menú.
   if (db && controlTrabajadoresDe_(db, cuenta)) perfil.control_trabajadores = true;
+  // 23-12-2026: lo que se le quitó a esta persona. El menú lo resta al final y el router lo hace cumplir.
+  const ocultos = require('./modulosOcultos').ocultosDe_(cuenta);
+  if (ocultos.length) {
+    perfil.modulos_ocultos = ocultos;
+    perfil.modulos = perfil.modulos.filter((m) => ocultos.indexOf(m) === -1);
+  }
   return perfil;
 }
 function contextoDe_(cuenta) {

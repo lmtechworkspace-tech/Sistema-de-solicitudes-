@@ -244,8 +244,7 @@
       U.avatar(per, 'sm') +
       '<span class="sx2-apilado" style="gap:3px;min-width:0;flex:1"><strong class="sx2-cortar">' + U.esc(c.nombre || c.usuario) + '</strong>' +
         '<span class="sx2-tenue sx2-cortar" style="font-size:.75rem">' + U.esc([c.cargo, c.usuario, (c.emails || []).join(', ')].filter(Boolean).join(' · ')) + '</span></span>' +
-      '<span class="ad2-cuenta__rol">' + U.badge(rolTxt(c.rol), c.rol === 'ADM' ? 'critico' : (c.rol === 'GERENCIA' ? 'hito' : 'neutro'), true) +
-        '<small class="sx2-tenue">' + (c.modulos || []).length + ' módulos</small></span>' +
+      '<span class="ad2-cuenta__rol">' + U.badge(rolTxt(c.rol), c.rol === 'ADM' ? 'critico' : (c.rol === 'GERENCIA' ? 'hito' : 'neutro'), true) + '</span>' +
       '<span class="ad2-cuenta__estado">' + U.badge(a.txt, a.tono) + (c.activo && c.debe_cambiar_password ? U.badge('Clave temporal', 'alerta', true) : '') + '</span>' +
       '<span class="ad2-cuenta__prob">' + (probs.length ? U.badge(probs.length + (probs.length === 1 ? ' problema' : ' problemas'), 'critico', true) : '') + '</span>' +
       U.ico('derecha', 16) + '</li>';
@@ -318,9 +317,12 @@
               return '<option value="' + r[0] + '"' + ((c ? c.rol : 'DEV') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>';
             }).join('') + '</select>') +
             PY.campo('Empresa (código)', '<input class="sx2-input" name="empresa_id" value="' + U.esc(c ? c.empresa_id || '' : '') + '">') + '</div>' +
-          '<div class="sx2-campo"><span class="sx2-campo__et">Módulos que ve</span><div class="sx2-chips">' + MODULOS.map(function (m) {
+          // 23-12-2026: los módulos se dan y se quitan en un solo lugar (la ficha), donde están todos.
+          (!nueva && window.SigsoAdminPersonas ? '<div class="sx2-campo"><span class="sx2-campo__et">Módulos que ve</span><div>' +
+            U.boton({ texto: 'Elegir qué módulos ve', icono: 'ajustes', sm: true, clase: 'js-ad2c-accesos' }) + '</div><small class="sx2-tenue">Se abre su ficha con todos los módulos de SIGSO, para dárselos o quitárselos uno por uno. Guarda antes lo que hayas cambiado aquí.</small></div>'
+          : '<div class="sx2-campo"><span class="sx2-campo__et">Módulos que ve</span><div class="sx2-chips">' + MODULOS.map(function (m) {
             return U.chip({ texto: m[1], activo: mods.indexOf(m[0]) !== -1, clase: 'js-ad2c-mod', datos: { mod: m[0] } });
-          }).join('') + '</div><small class="sx2-tenue">Novedades lo ven todos. ' + (nueva ? 'Si no eliges ninguno, se usan los del rol.' : '') + '</small></div>' +
+          }).join('') + '</div><small class="sx2-tenue">Si no eliges ninguno, se usan los del rol. Los que tienen todos (Novedades, Reuniones, Biblioteca…) se quitan después, en su ficha.</small></div>') +
           (nueva ? '<label class="ad2-enviar"><input type="checkbox" name="enviar_correo" checked> <span><strong>Enviarle el usuario y la clave por correo</strong><br><small class="sx2-tenue">Le llega al primer correo de la lista, con el botón para entrar. Al entrar, SIGSO le pide cambiar la clave.</small></span></label>' : '') +
           '<p class="sx2-campo__error js-ad2c-error" hidden></p>' +
         '</form>');
@@ -356,6 +358,7 @@
         b.setAttribute('aria-pressed', k === -1 ? 'true' : 'false');
         return;
       }
+      if (t.closest('.js-ad2c-accesos')) { d.cerrar(true); SigsoAdminPersonas.abrirAccesos(c.cuenta_id); return; }
       if (t.closest('.js-ad2c-guardar')) {
         var form = d.el.querySelector('.js-ad2c-form'), x = {};
         new FormData(form).forEach(function (v, k2) { x[k2] = String(v).trim(); });
@@ -363,8 +366,7 @@
         if (!x.emails) return error('Indica al menos un correo.');
         var datos = { operacion: nueva ? 'crear' : 'actualizar', nombre: x.nombre, cargo: x.cargo, emails: x.emails, rol: x.rol, empresa_id: x.empresa_id };
         if (nueva) { datos.usuario = x.usuario; datos.enviar_correo = !!form.querySelector('[name=enviar_correo]:checked'); } else datos.cuenta_id = c.cuenta_id;
-        if (mods.length) datos.modulos = mods;
-        else if (!nueva) return error('Deja al menos un módulo marcado.');
+        if (nueva && mods.length) datos.modulos = mods;
         var bt = t.closest('.js-ad2c-guardar'); bt.disabled = true;
         gestionar(datos).then(function (r) {
           bt.disabled = false;

@@ -41,6 +41,8 @@
     otros: { titulo: 'Compromisos, formación y pedidos', icono: 'diana', tono: 'info' }
   };
 
+  // A estos destinos solo se ofrece ir si la persona los tiene (se le pueden quitar, 23-12-2026).
+  var QUITABLES = ['novedades', 'proyectos', 'calidad', 'cumplimiento_jefaturas', 'reuniones', 'pausas_coordinacion', 'depto_plataformas'];
   function tiene(m) { return (ctx_.modulos || []).indexOf(m) !== -1; }
   function api(accion, datos) {
     return llamarApi(window.SIGSO_CONFIG.BACKOFFICE_URL, accion, datos || {}).catch(function (e) {
@@ -108,7 +110,7 @@
     if (bandejaOk) bloques.push('bandeja');
     if (tiene('jefatura')) bloques.push('jefatura');
     if (tiene('pausas')) bloques.push('pausas');
-    bloques.push('novedades_devueltas'); // Novedades es módulo base: todos lo tienen
+    if (tiene('novedades')) bloques.push('novedades_devueltas');
 
     // Se pinta apenas llega lo principal (getInicio); Mis solicitudes y
     // Novedades (llamadas aparte) completan después: ninguna fuente sola frena
@@ -116,7 +118,7 @@
     // estado dice qué se está revisando y nunca "Todo al día".
     var parcial = { base: null, solicitudes: undefined, novedades: undefined, cumplimiento: null };
     var esperaSolicitudes = tiene('mis_solicitudes');
-    var esperaNovedades = !!(window.SigsoNovedades && SigsoNovedades.resumenPendientes);
+    var esperaNovedades = tiene('novedades') && !!(window.SigsoNovedades && SigsoNovedades.resumenPendientes);
     function aplicar(silencioso) {
       if (g !== generacion_ || !parcial.base) return;
       var d = parcial.base;
@@ -444,7 +446,7 @@
           '<span class="inicio2-grupo__ico sx2-tono-' + o.tono + '">' + U.ico(o.icono, 18) + '</span>' +
           '<span class="sx2-apilado" style="gap:2px;min-width:0;flex:1"><strong>' + U.esc(o.titulo) + '</strong>' +
             '<span class="sx2-tenue" style="font-size:.8125rem">' + U.esc(g.resumen) + '</span></span>' +
-          (g.ir !== 'mi_trabajo' || puedeIrAMiTrabajo() ? U.boton({ texto: g.cta, sm: true, clase: 'js-in2-ir', datos: { ir: g.ir } }) : '') +
+          ((g.ir === 'mi_trabajo' ? puedeIrAMiTrabajo() : g.ir === 'videos' ? tiene('biblioteca') : (QUITABLES.indexOf(g.ir) === -1 || tiene(g.ir))) ? U.boton({ texto: g.cta, sm: true, clase: 'js-in2-ir', datos: { ir: g.ir } }) : '') +
         '</div>' +
         (g.top && g.top.length ? '<ul class="sx2-py-mt-lista inicio2-grupo__top">' + g.top.map(filaTarea).join('') + '</ul>' : '') +
         (g.items && g.items.length ? '<ul class="sx2-py-mt-lista inicio2-grupo__top">' + g.items.map(window.SigsoBandejaV2.filaMia).join('') + '</ul>' : '') +

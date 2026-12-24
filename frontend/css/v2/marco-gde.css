@@ -428,6 +428,8 @@
 .ap2-alerta p { margin: 0; } .ap2-alerta p + p { margin-top: 4px; }
 .ap2-equipo { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); }
 .ap2-plant { margin-bottom: 12px; }
+.ap2-solo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; font-size: .875rem; }
+.ap2-solo > span { flex: 1 1 240px; }
 .ap2-grilla { border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
 .ap2-grilla__g { padding: 7px 14px; background: var(--superficie-2); border-bottom: 1px solid var(--borde); font: 700 11px/1.4 var(--fuente); letter-spacing: .05em; text-transform: uppercase; color: var(--texto-3); }
 .ap2-grilla__f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--borde); }

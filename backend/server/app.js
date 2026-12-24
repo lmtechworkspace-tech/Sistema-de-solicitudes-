@@ -17,6 +17,7 @@
 
 const http = require('node:http');
 const { ejecutarAccion, resolverContextoPortal_ } = require('./router');
+const { vetada_ } = require('../logica/modulosOcultos');
 const OficinaVirtual = require('../logica/oficinaVirtual');
 const { VERSION_BACKEND } = require('../logica/sistema');
 const ArchivosSolicitud = require('../logica/archivosSolicitud');
@@ -141,6 +142,8 @@ async function manejar(req, res, db) {
     const cuerpo = await leerCuerpo_(req);
     const contexto = resolverContextoPortal_(db, cuerpo.portal_token);
     if (!contexto) return responderJson(res, 403, { ok: false, error: 'forbidden', message: 'Sesión inválida o expirada. Ingresa de nuevo.' });
+    const quitado = vetada_('presenciaOficina', contexto);
+    if (quitado) return responderJson(res, 403, { ok: false, error: 'forbidden', message: quitado.message });
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -265,6 +268,8 @@ async function manejar(req, res, db) {
     try { cuerpo = await leerCuerpo_(req); } catch (e) { return responderJson(res, 400, { ok: false, error: 'validation', message: 'Petición inválida.' }); }
     const contexto = resolverContextoPortal_(db, cuerpo.portal_token);
     if (!contexto) return responderJson(res, 403, { ok: false, error: 'forbidden', message: 'Sesión inválida o expirada. Ingresa de nuevo.' });
+    const quitado = vetada_('respaldoExpediente', contexto);
+    if (quitado) return responderJson(res, 403, { ok: false, error: 'forbidden', message: quitado.message });
     const r = await Respaldo.armarZip(db, cuerpo.data || {}, contexto);
     if (r && r._forbidden) return responderJson(res, 403, { ok: false, error: 'forbidden', message: r.message });
     if (r && r._validationError) return responderJson(res, 400, { ok: false, error: 'validation', message: r.message });

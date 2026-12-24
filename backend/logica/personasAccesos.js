@@ -18,15 +18,21 @@
  * nunca muestra algo que no pasa de verdad. Cada cambio queda en
  * ACCESOS_HISTORIAL.
  *
- * Lo que NO se cambia desde aquí, a propósito (decisiones del dueño):
- *  - Finanzas y Credenciales: bóvedas con su segunda llave (E1-b).
- *  - Cumplimiento de jefaturas: su lista es «a quién se mide» y la maneja el
- *    Director del módulo.
- *  - Mi trabajo y Novedades: los tienen todos.
+ * 23-12-2026 (dueño): TODO módulo de la barra se le puede quitar a una persona,
+ * también los que tienen todos o los que da su rol. Donde el módulo no tiene una
+ * fuente propia para quitarlo, se anota en `modulos_ocultos` de la cuenta
+ * (modulosOcultos.js), que manda sobre lo demás y se cumple en el servidor.
+ * También se pueden DAR Cumplimiento de jefaturas, Dpto. de Plataformas y
+ * Control de trabajadores (se suma a la lista de cada uno).
+ *
+ * Lo único que no se DA desde aquí son las bóvedas (Finanzas y Credenciales):
+ * tienen su propia lista y su segunda llave (E1-b). Quitarlas sí se puede.
  *
  * Niveles: 0 No ve · 1 Ve · 2 Edita · 3 Administra. `de` explica de dónde sale
  * el nivel; `op` son los niveles a los que se puede llevar desde la grilla
- * (vacío = se ve, pero se cambia en otro lado o no se cambia).
+ * (vacío = se ve, pero se cambia en otro lado o no se cambia). `base` son los
+ * niveles que cambia la fuente del módulo, sin contar el «quitar» general: las
+ * plantillas de cargo solo mueven esos. `oculto` = se le quitó a esta persona.
  */
 
 const crypto = require('node:crypto');
@@ -34,6 +40,7 @@ const { leerFilas_, agregarFila_, actualizarFilaPorId_ } = require('../db/sqlite
 const { COLUMNAS } = require('../db/schema');
 const { errorForbidden, errorValidacion } = require('./errores');
 const { parsearListaPortal } = require('./portal');
+const { OCULTABLES, ocultosDe_ } = require('./modulosOcultos');
 
 // Orden y grupos = barra lateral (plataforma.js).
 const MODULOS = [
@@ -44,7 +51,10 @@ const MODULOS = [
   { id: 'checklist', grupo: 'Gestión' },
   { id: 'proyectos', grupo: 'Gestión' },
   { id: 'calidad', grupo: 'Gestión' },
+  { id: 'depto_plataformas', grupo: 'Gestión' },
+  { id: 'control_trabajadores', grupo: 'Gestión' },
   { id: 'biblioteca', grupo: 'Gestión' },
+  { id: 'respaldo_documental', grupo: 'Gestión' },
   { id: 'pausas_coordinacion', grupo: 'Gestión' },
   { id: 'podcast', grupo: 'Comunicación' },
   { id: 'hompy', grupo: 'Comunicación' },
@@ -79,13 +89,15 @@ function ayuda_(db) {
     Cumplimiento: intentar_(() => require('./cumplimientoJefaturas'), {}),
     Calidad: intentar_(() => require('./calidadSgc'), {}),
     Biblioteca: intentar_(() => require('./biblioteca'), {}),
+    Depto: intentar_(() => require('./deptoPlataformas'), {}),
+    Trabajadores: intentar_(() => require('./migracionTrabajadores'), {}),
     Finanzas: intentar_(() => require('./finanzasBoveda'), {}),
     Credenciales: intentar_(() => require('./credenciales'), {})
   };
 }
 
 // Acceso real por módulo. Cada regla replica (o llama a) la del módulo.
-function accesos_(db, c, ctx, ayuda) {
+function accesosNaturales_(db, c, ctx, ayuda) {
   const mods = ctx.modulos, tiene = (m) => mods.indexOf(m) !== -1;
   const adm = ctx.rol === 'ADM', ger = ctx.rol === 'GERENCIA', mios = ayuda.correos(ctx.emails);
   const a = {};
@@ -101,10 +113,10 @@ function accesos_(db, c, ctx, ayuda) {
 
   const cmp = intentar_(() => ayuda.Cumplimiento.roles_(db, ctx), null);
   if (cmp && cmp.gestiona) pon('cumplimiento_jefaturas', 3, cmp.director ? 'Es el Director en el módulo' : 'Administrador del módulo (Ajustes)');
-  else if (cmp && cmp.jefatura) pon('cumplimiento_jefaturas', 2, 'Jefatura en la lista del módulo');
-  else if (cmp && cmp.persona) pon('cumplimiento_jefaturas', 1, 'Está en la lista de personas del módulo');
+  else if (cmp && cmp.jefatura) pon('cumplimiento_jefaturas', 2, 'Jefatura en la lista del módulo', [1, 2]);
+  else if (cmp && cmp.persona) pon('cumplimiento_jefaturas', 1, 'Está en la lista de personas del módulo', [1, 2]);
   else if (intentar_(() => ayuda.Cumplimiento.accesoMenu_(db, ctx), false)) pon('cumplimiento_jefaturas', 3, 'Administrador de SIGSO (el módulo aún no tiene administradores)');
-  else pon('cumplimiento_jefaturas', 0, 'No está en la lista del módulo');
+  else pon('cumplimiento_jefaturas', 0, 'No está en la lista del módulo', ctx.email ? [0, 1, 2] : []);
 
   if (adm) pon('proyectos', 3, 'Administrador de SIGSO');
   else if (ger) pon('proyectos', tiene('proyectos') ? 2 : 0, tiene('proyectos') ? 'Gerencia: ve y edita todos' : 'Sin el módulo en su cuenta', [0, 2]);
@@ -122,6 +134,17 @@ function accesos_(db, c, ctx, ayuda) {
   if (intentar_(() => ayuda.Biblioteca.administra_(db, ctx), false)) pon('biblioteca', 3, adm ? 'Administrador de SIGSO' : 'Gobierna Calidad o es de Marketing');
   else if (ayuda.platEquipo.some((e) => mios.has(correo_(e.usuario_email)))) pon('biblioteca', 2, 'Equipo del Departamento de Plataformas', [1, 2]);
   else pon('biblioteca', 1, 'Todos ven Plataformas', [1, 2]);
+
+  const dep = intentar_(() => ayuda.Depto.acceso_(db, ctx), { ve: false });
+  if (dep.ve) pon('depto_plataformas', dep.depto ? 3 : (dep.direccion ? 1 : 2), dep.rol === 'ADMIN' ? 'Administra la Biblioteca y el departamento' : dep.direccion ? 'Gerencia lo ve siempre' : dep.depto ? 'Encargada del departamento' : 'Está en el equipo del departamento');
+  else pon('depto_plataformas', 0, 'No está en el equipo del departamento', ctx.email ? [0, 2] : []);
+
+  const mt = intentar_(() => ayuda.Trabajadores.acceso_(db, ctx), { ve: false });
+  if (mt.ve) pon('control_trabajadores', mt.sup ? 3 : 2, mt.sup ? 'Supervisión de la Migración GDE' : 'Revisa las empresas que tiene asignadas');
+  else pon('control_trabajadores', 0, 'No está en el equipo de la Migración GDE', ctx.email ? [0, 2] : []);
+
+  if (adm || ctx.super_admin) pon('respaldo_documental', 3, 'Administrador de SIGSO');
+  else pon('respaldo_documental', tiene('respaldo_documental') ? 2 : 0, tiene('respaldo_documental') ? 'Módulo en su cuenta: pide documentos y los revisa' : 'Sin el módulo en su cuenta', [0, 2]);
 
   const opPausa = c.empresa_id ? [0, 1, 2] : [0, 1];
   if (adm) pon('pausas_coordinacion', 3, 'Administrador de SIGSO');
@@ -141,6 +164,22 @@ function accesos_(db, c, ctx, ayuda) {
   else pon('credenciales', 0, 'Sin categorías en Credenciales');
 
   pon('administracion', adm ? 3 : 0, adm ? 'Cuenta de tipo Administrador' : 'Solo administradores', [0, 3]);
+  return a;
+}
+// Lo natural de cada módulo, menos lo que se le quitó a esta persona.
+function accesos_(db, c, ctx, ayuda) {
+  const a = accesosNaturales_(db, c, ctx, ayuda), ocultos = ocultosDe_(c);
+  Object.keys(a).forEach((id) => {
+    const x = a[id];
+    x.base = x.op;
+    if (OCULTABLES.indexOf(id) === -1) return;
+    const niveles = x.op.concat(x.n > 0 ? [0, x.n] : []);
+    x.op = [0, 1, 2, 3].filter((n) => niveles.indexOf(n) !== -1);
+    if (ocultos.indexOf(id) === -1) return;
+    x.oculto = true;
+    x.de = 'Se le quitó a esta persona';
+    x.n = 0;
+  });
   return a;
 }
 
@@ -216,6 +255,8 @@ function personaPorId_(db, id) {
 function conModulo_(c, modulo, poner) {
   const lista = parsearListaPortal(c.modulos).filter((m) => m !== modulo);
   if (poner) lista.push(modulo);
+  // La cuenta no admite una lista vacía: Mi trabajo la sostiene (lo tienen todos; si se le quitó, manda modulos_ocultos).
+  if (!lista.length) lista.push('mi_trabajo');
   return lista;
 }
 function actualizarCuenta_(db, cuentaId, cambios) {
@@ -229,7 +270,7 @@ function aplicar_(db, c, modulo, nivel, contexto) {
   const mios = new Set(emails);
   const modulos = (poner) => actualizarCuenta_(db, c.cuenta_id, { modulos: conModulo_(c, modulo, poner) });
   switch (modulo) {
-    case 'proyectos': case 'podcast': case 'hompy': case 'oficina': case 'checklist': {
+    case 'proyectos': case 'podcast': case 'hompy': case 'oficina': case 'checklist': case 'respaldo_documental': {
       const r = modulos(nivel > 0);
       return fallo_(r) ? r : (nivel > 0 ? 'Se agregó el módulo a su cuenta' : 'Se quitó el módulo de su cuenta');
     }
@@ -251,6 +292,21 @@ function aplicar_(db, c, modulo, nivel, contexto) {
     case 'biblioteca': {
       const r = require('./plataformas').guardarEquipo(db, { usuario_email: email, nombre: c.nombre || '', activo: nivel === 2 }, contexto);
       return fallo_(r) ? r : (nivel === 2 ? 'Se sumó al equipo de Plataformas' : 'Salió del equipo de Plataformas');
+    }
+    case 'cumplimiento_jefaturas': {
+      const previa = leer_(db, 'CMP_PERSONAS').find((x) => mios.has(correo_(x.persona_email)));
+      const r = require('./cumplimientoJefaturas').guardarPersona(db, Object.assign({ persona_email: previa ? previa.persona_email : email, es_jefatura: nivel === 2, activo: true },
+        previa ? {} : { nombre: c.nombre || c.usuario, cargo: c.cargo || '' }), contexto, true);
+      return fallo_(r) ? r : (nivel === 2 ? 'Entró a la lista de Cumplimiento como jefatura' : 'Entró a la lista de Cumplimiento como integrante');
+    }
+    case 'depto_plataformas': {
+      const previo = leer_(db, 'PLAT_EQUIPO').find((x) => mios.has(correo_(x.usuario_email)));
+      const r = require('./plataformas').guardarEquipo(db, { usuario_email: previo ? previo.usuario_email : email, nombre: c.nombre || '', rol: previo && previo.rol !== 'ENCARGADA' ? previo.rol : 'APOYO', activo: true }, contexto);
+      return fallo_(r) ? r : 'Se sumó al equipo de Plataformas';
+    }
+    case 'control_trabajadores': {
+      const r = require('./migracionTrabajadores').guardarAcceso(db, { usuario_email: email, nombre: c.nombre || '', rol: 'REVISOR', activo: true }, contexto, true);
+      return fallo_(r) ? r : 'Se sumó al equipo de la Migración GDE como revisor (ve solo las empresas que le asignen)';
     }
     case 'pausas_coordinacion': {
       const Pausas = require('./pausas');
@@ -282,6 +338,35 @@ function aplicar_(db, c, modulo, nivel, contexto) {
   }
 }
 
+function ponerOculto_(db, cuentaId, modulo, poner) {
+  const lista = ocultosDe_(cuentaPorId_(db, cuentaId)).filter((m) => m !== modulo);
+  if (poner) lista.push(modulo);
+  actualizarFilaPorId_(db, 'CUENTAS_PORTAL', 'cuenta_id', cuentaId, { modulos_ocultos: JSON.stringify(lista) });
+}
+// Lleva el módulo al nivel pedido: primero por la fuente del módulo y, si ella no lo
+// quita, con el «quitar» general. Si algo falla, lo quitado queda como estaba.
+function llevar_(db, c, modulo, nivel, actual, contexto) {
+  const nivelDe = () => personaPorId_(db, c.cuenta_id).accesos[modulo];
+  if (nivel === 0) {
+    let detalle = 'Se le quitó el módulo';
+    if (actual.base.indexOf(0) !== -1) {
+      const r = aplicar_(db, c, modulo, 0, contexto);
+      if (typeof r !== 'string') return r;
+      detalle = r;
+      if (nivelDe().n === 0) return detalle;
+    }
+    ponerOculto_(db, c.cuenta_id, modulo, true);
+    return detalle;
+  }
+  if (actual.oculto) {
+    ponerOculto_(db, c.cuenta_id, modulo, false);
+    if (nivelDe().n === nivel) return 'Se le devolvió el módulo';
+  }
+  const r = aplicar_(db, c, modulo, nivel, contexto);
+  if (typeof r !== 'string' && actual.oculto) ponerOculto_(db, c.cuenta_id, modulo, true);
+  return r;
+}
+
 // data: { cuenta_id, cambios: [{ modulo, nivel }] } — se aplican en orden; si uno
 // falla se detiene y dice cuál (los anteriores ya quedaron y están en el historial).
 function guardar(db, data, contexto) {
@@ -311,7 +396,7 @@ function guardar(db, data, contexto) {
     if (cambio.modulo === 'administracion' && c.cuenta_id === contexto.cuenta_id && nivel < 3) {
       return errorValidacion('nivel', 'No puedes quitarte a ti mismo la administración.');
     }
-    const detalle = aplicar_(db, c, cambio.modulo, nivel, contexto);
+    const detalle = llevar_(db, c, cambio.modulo, nivel, actual, contexto);
     if (typeof detalle !== 'string') return detalle;
     const despues = personaPorId_(db, data.cuenta_id).accesos[cambio.modulo].n;
     agregarFila_(db, 'ACCESOS_HISTORIAL', {

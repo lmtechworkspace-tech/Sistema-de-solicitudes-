@@ -376,9 +376,10 @@ function getEmpresa(db, data, contexto) {
 }
 
 // --- Equipo ------------------------------------------------------------------------------------------
-function guardarAcceso(db, data, contexto) {
+// desdeAccesos: lo pasa solo personasAccesos.js (ya verificó que es un Administrador de SIGSO); el router nunca.
+function guardarAcceso(db, data, contexto, desdeAccesos) {
   const a = acceso_(db, contexto);
-  if (!a.da_acceso) return prohibido_('El acceso lo da la supervisión.');
+  if (!a.da_acceso && desdeAccesos !== true) return prohibido_('El acceso lo da la supervisión.');
   data = data || {};
   const email = correo_(data.usuario_email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return invalido_('Escribe el correo de su cuenta de SIGSO.');

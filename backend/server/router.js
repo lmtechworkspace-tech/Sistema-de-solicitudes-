@@ -28,6 +28,7 @@ const Catalogos = require('../logica/catalogos');
 const Portal = require('../logica/portal');
 const CuentasPortal = require('../logica/cuentasPortal');
 const PersonasAccesos = require('../logica/personasAccesos');
+const ModulosOcultos = require('../logica/modulosOcultos');
 const Sesiones = require('../logica/sesiones');
 const Solicitudes = require('../logica/solicitudes');
 const SolicitudesBO = require('../logica/solicitudesBackoffice');
@@ -1398,7 +1399,8 @@ function resolverContextoPortal_(db, token) {
   const cuenta = Sesiones.resolverCuentaPorToken(db, token);
   if (!cuenta) return null;
   const emails = Portal.parsearListaPortal(cuenta.emails);
-  const modulos = Portal.parsearListaPortal(cuenta.modulos);
+  const ocultos = ModulosOcultos.ocultosDe_(cuenta);
+  const modulos = Portal.parsearListaPortal(cuenta.modulos).filter((m) => ocultos.indexOf(m) === -1);
   return {
     email: emails[0] || '',
     // Todos los correos de la cuenta: para reconocer «lo suyo» aunque haya
@@ -1407,6 +1409,7 @@ function resolverContextoPortal_(db, token) {
     rol: cuenta.rol === 'SOLICITANTE' ? 'DEV' : cuenta.rol,
     rol_origen: cuenta.rol,
     modulos: modulos,
+    modulos_ocultos: ocultos,
     via_portal: true,
     cuenta_id: cuenta.cuenta_id,
     empresa_id: cuenta.empresa_id,
@@ -1452,6 +1455,9 @@ async function ejecutarAccion(db, action, data, meta) {
   }
   // La IP (que fija Caddy) solo la usa hoy la bitácora de Finanzas.
   contexto.ip = meta.ip || '';
+  // 23-12-2026: un módulo que se le quitó a la persona tampoco responde en el servidor.
+  const quitado = ModulosOcultos.vetada_(action, contexto);
+  if (quitado) return responderResultado_(quitado);
   // Finanzas v5.9: apartados por persona (SIGSO_FINANZAS_AREAS). Solo para quien ya está en la lista de la bóveda;
   // a los demás la acción les sigue respondiendo «no existe».
   if (action.indexOf('finanzas') === 0 && FinanzasBoveda.tieneAcceso(db, contexto)) {

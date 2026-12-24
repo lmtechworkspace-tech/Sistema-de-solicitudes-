@@ -1490,7 +1490,10 @@
     if (cuenta.rol === 'ADM' && propios.indexOf('pausas_coordinacion') === -1) propios.push('pausas_coordinacion');
     // Oficina virtual: ya no se fuerza; es un módulo de la cuenta (activo en
     // todas desde el 26-11 y el Admin lo pone o lo quita en Administración).
-    return propios.filter(function (m) { return MODULOS_RETIRADOS.indexOf(m) === -1; });
+    // 23-12-2026: lo que la administración le quitó a esta persona manda sobre todo lo anterior
+    // (Personas y accesos). El servidor también rechaza sus acciones.
+    var quitados = cuenta.modulos_ocultos || [];
+    return propios.filter(function (m) { return MODULOS_RETIRADOS.indexOf(m) === -1 && quitados.indexOf(m) === -1; });
   }
   // 2026-12-16: el dueño retiró los módulos que no se ocupan. Desaparecen de la
   // barra, del buscador Ctrl K, de Inicio y de los avisos; sus datos y su código
@@ -1850,9 +1853,9 @@
     var barra = document.getElementById('shell-barra');
     if (!barra) return;
     var segundo = puedeAbrirModulo_('mi_trabajo') ? { id: 'mi_trabajo', texto: 'Mi trabajo', icono: 'tareas' }
-      : { id: 'novedades', texto: 'Novedades', icono: 'periodico' };
+      : puedeAbrirModulo_('novedades') ? { id: 'novedades', texto: 'Novedades', icono: 'periodico' } : null;
     var items = [{ id: 'home', texto: 'Inicio', icono: 'inicio' }, segundo,
-      { id: 'buscar', texto: 'Buscar', icono: 'lupa' }, { id: 'menu', texto: 'Menú', icono: 'menu' }];
+      { id: 'buscar', texto: 'Buscar', icono: 'lupa' }, { id: 'menu', texto: 'Menú', icono: 'menu' }].filter(Boolean);
     barra.innerHTML = items.map(function (it) {
       var on = it.id === activo;
       return '<button type="button" class="shell-barra__item' + (on ? ' shell-barra__item--activo' : '') + '" data-barra="' + it.id + '"' +
@@ -1884,6 +1887,12 @@
   }, 15000);
 
   function mostrarModulo_(id) {
+    // Un aviso o un atajo puede apuntar a un módulo que se le quitó a esta persona.
+    if (((sesion && sesion.cuenta && sesion.cuenta.modulos_ocultos) || []).indexOf(id) !== -1) {
+      if (window.Componentes && Componentes.aviso) Componentes.aviso({ texto: 'No tienes activado ' + MODULOS_SHELL[id].nombre + '. Pídelo a la administración de SIGSO.', tipo: 'info' });
+      if (moduloActivo_ && moduloActivo_ !== id) return;
+      id = 'home';
+    }
     usoAlCambiar_(id);
     moduloActivo_ = id;
     pintarBarraInferior_(id);

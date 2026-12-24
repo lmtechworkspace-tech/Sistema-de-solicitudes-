@@ -96,7 +96,10 @@ const COLUMNAS = {
     // escritura directa a la fila, fuera de cualquier acción del API. Así,
     // ningún Admin (ni siquiera otro ADM) puede otorgársela a otra cuenta
     // por accidente ni a propósito vía la UI de gestión de cuentas.
-    'super_admin'
+    'super_admin',
+    // modulos_ocultos (23-12-2026): módulos que se le quitaron a esta persona aunque
+    // los tengan todos o se los dé su rol. Solo resta (ver logica/modulosOcultos.js).
+    'modulos_ocultos'
   ],
   SESIONES_PORTAL: ['token', 'cuenta_id', 'expira', 'creada'],
   // Fase "Recuperar contraseña" (documento "Arquitectura de Accesos",

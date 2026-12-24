@@ -489,9 +489,10 @@ function guardarAjustes(db, data, ctx) {
   return { director_email: ajuste_(db, 'director_email'), administradores: arreglo_(ajuste_(db, 'administradores')), aviso_fechas_hasta: fecha_(ajuste_(db, 'aviso_fechas_hasta')) };
 }
 
-function guardarPersona(db, data, ctx) {
+// desdeAccesos: lo pasa solo personasAccesos.js (ya verificó que es un Administrador de SIGSO); el router nunca.
+function guardarPersona(db, data, ctx, desdeAccesos) {
   const r = roles_(db, ctx);
-  if (!r.admin) return errorForbidden('Solo el administrador del módulo edita las personas.');
+  if (!r.admin && desdeAccesos !== true) return errorForbidden('Solo el administrador del módulo edita las personas.');
   const email = norm_(data.persona_email);
   if (!email || email.indexOf('@') === -1) return errorValidacion('persona_email', 'Indica el correo de la persona.');
   const previa = leer_(db, 'CMP_PERSONAS').find((p) => norm_(p.persona_email) === email);
