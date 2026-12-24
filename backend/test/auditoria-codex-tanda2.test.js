@@ -1,4 +1,5 @@
 'use strict';
+process.env.SIGSO_CORREOS_PERMITIDOS = '*'; // esta prueba mira el correo de su módulo, no qué correos están encendidos
 
 /**
  * D-005 (auditoría de Codex del ecosistema de clientes), tanda 2: defectos P2 del

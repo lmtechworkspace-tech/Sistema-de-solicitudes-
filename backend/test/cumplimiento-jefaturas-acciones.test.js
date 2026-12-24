@@ -294,13 +294,13 @@ test('A10 · recordatorios de las 08:00: vence hoy, en 2 días y venció ayer; u
     C.cerrarCompromiso(db, { compromiso_id: cerrado.compromiso_id, evidencia: { tipo: 'enlace', contenido: 'https://drive/x' } }, ctx(LIS));
     C.procesoDiario(db, enChile('2026-12-15T00:10:00')());
     const r = C.recordatoriosDiarios(db, enChile('2026-12-15T08:00:00')());
-    assert.deepEqual(r.enviados.map((x) => x.email).sort(), [ANA, PEDRO].sort(), 'solo quien tiene algo que vence o venció');
-    const ana = enviados.find((o) => o.destinatario === ANA);
+    assert.deepEqual(r.enviados.map((x) => x.email).sort(), [LIS, HER].sort(), 'lo de Ana y Pedro (no son jefatura) le llega a su jefatura');
+    const ana = enviados.find((o) => o.destinatario === LIS && o.evento === 'CMP_RECORDATORIO');
     assert.match(ana.cuerpo, /Vence hoy:[\s\S]*Matriz de riesgos/);
     assert.match(ana.cuerpo, /Vence en 2 días:[\s\S]*Informe de visitas/);
-    assert.equal(ana.solicitudId, 'CMP_RECORDATORIO:' + ANA + ':2026-12-15', 'clave diaria: repetirlo el mismo día no duplica');
-    assert.match(enviados.find((o) => o.destinatario === PEDRO).cuerpo, /Venció ayer[\s\S]*Planilla de turnos/);
-    assert.ok(!enviados.some((o) => o.destinatario === LIS || o.destinatario === HER));
+    assert.equal(ana.solicitudId, 'CMP_RECORDATORIO:' + LIS + ':2026-12-15', 'clave diaria: repetirlo el mismo día no duplica');
+    assert.match(enviados.find((o) => o.destinatario === HER && o.evento === 'CMP_RECORDATORIO').cuerpo, /Venció ayer[\s\S]*Planilla de turnos/);
+    assert.ok(!enviados.some((o) => o.destinatario === ANA || o.destinatario === PEDRO));
   } finally {
     N.enviarCorreoModulo = original;
   }
@@ -361,7 +361,7 @@ test('A13 · agregar las tareas de una reunión: valida todo antes, crea todas y
   assert.equal(ok.creadas[2].estado, 'borrador', 'sin fecha queda en borrador');
   const lista = C.listarCompromisos(db, {}, ctx(ADMIN)).compromisos;
   assert.ok(lista.every((v) => v.origen_ref === 'Reunión semanal 18-12'));
-  assert.deepEqual(enviados.map((o) => o.destinatario).sort(), [ANA, HER, LIS].sort(), 'un correo por persona');
+  assert.deepEqual(enviados.map((o) => o.destinatario).sort(), [LIS, HER, LIS].sort(), 'lo de Ana le llega a su jefatura');
   assert.match(enviados.find((o) => o.destinatario === LIS).asunto, /2 tareas nuevas/);
 }));
 

@@ -41,6 +41,10 @@ const MINUTOS_VIGENCIA_TOKEN = 45;
 const MAX_SOLICITUDES_POR_CUENTA = 3;
 const VENTANA_LIMITE_MINUTOS = 60;
 
+const RESPUESTA_SIN_CORREO = {
+  ok: true,
+  message: 'Por ahora la recuperación por correo no está disponible. Pídele una clave nueva a la administración de SIGSO.'
+};
 const RESPUESTA_GENERICA = {
   ok: true,
   message: 'Si el usuario o correo existe, te llegará un enlace para restablecer tu contraseña. Revisa tu bandeja (y spam).'
@@ -91,6 +95,8 @@ async function solicitarRecuperacion(db, data) {
 
 async function solicitarRecuperacionInterna_(db, data) {
   const identificador = normalizarIdentificador_(data && data.identificador);
+  // 2026-12-23: con este correo apagado no se promete un enlace que no va a llegar.
+  if (!require('./correosPermitidos').correoPermitido('RESET_PASSWORD')) return RESPUESTA_SIN_CORREO;
   if (!identificador) return RESPUESTA_GENERICA;
 
   const cuenta = buscarCuentaPorIdentificador_(db, identificador);

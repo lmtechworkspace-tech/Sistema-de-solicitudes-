@@ -182,6 +182,10 @@ const intervaloTriggersDiarios = setInterval(() => {
     // vence hoy, en 2 días o venció ayer. Un correo por persona y día (dedup).
     try { require('../logica/cumplimientoJefaturas').recordatoriosDiarios(db); } catch (err) { console.error('error en los recordatorios de cumplimiento:', err); }
   }
+  if (enVentanaDiaria_(ahora, 16)) {
+    // Cierre de la semana de las jefaturas: felicitaciones y marcador (decide sola si hoy toca; uno por semana).
+    try { require('../logica/cumplimientoJefaturas').felicitacionesSemana(db); } catch (err) { console.error('error en las felicitaciones de jefaturas:', err); }
+  }
   // % de cumplimiento de jefaturas (2026-12-14): a las 00:05 recalcula los estados
   // (lo que venció ayer pasa a «vencido», con bitácora) y desde las 09:00 del día 1
   // congela el mes anterior si nadie lo cerró (2026-12-15: el % es por mes). Idempotente: repetirlo no duplica.

@@ -174,7 +174,8 @@ async function programado(db, ahora) {
     fs.readdirSync(dir).filter((n) => /^Respaldo Finanzas .*\.html$/.test(n)).sort().reverse().slice(12).forEach((n) => { try { fs.unlinkSync(path.join(dir, n)); } catch (e) { /* */ } });
     let enviado = false, motivo = '';
     const correo = String(process.env.SIGSO_FINANZAS_RESPALDO_CORREO || '').trim();
-    if (correo) {
+    if (correo && !require('./correosPermitidos').correoPermitido('FINANZAS_RESPALDO')) motivo = 'correo_apagado'; // queda en el servidor
+    else if (correo) {
       const avisos = avisoCuentaPaso_(db, ahora);
       const texto = 'Respaldo semanal de Finanzas (' + semana + ').\n\nAdjunto va el archivo cifrado: se abre con doble clic y pide la clave de respaldo. Sin la clave no se puede leer.\n' +
         (avisos.length ? '\nControl de la cuenta de paso:\n- ' + avisos.join('\n- ') + '\n' : '') + '\nEste correo no lleva cifras. SIGSO · Finanzas';
@@ -186,7 +187,7 @@ async function programado(db, ahora) {
     }
     db_().prepare('INSERT OR REPLACE INTO FIN_AJUSTES (clave, datos, actualizado_en, actualizado_por) VALUES (?,?,?,?)')
       .run('respaldo|' + semana, I.cif_({ archivo: r.nombre, enviado, motivo }), Base.ahora_(), 'sistema');
-    try { B.registrar_ && B.registrar_({ cuenta_id: 'sistema', nombre: 'Sistema', accion: 'RESPALDO_SEMANAL', detalle: r.nombre + (correo ? (enviado ? ' · enviado' : ' · correo no salió') : ' · solo en el servidor') }); } catch (e) { /* */ }
+    try { B.registrar_ && B.registrar_({ cuenta_id: 'sistema', nombre: 'Sistema', accion: 'RESPALDO_SEMANAL', detalle: r.nombre + (correo ? (enviado ? ' · enviado' : motivo === 'correo_apagado' ? ' · solo en el servidor (correos apagados)' : ' · correo no salió') : ' · solo en el servidor') }); } catch (e) { /* */ }
     return { hecho: true, archivo: r.nombre, enviado, motivo };
   } catch (e) {
     console.error('error en el respaldo semanal de Finanzas:', e);

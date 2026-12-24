@@ -788,15 +788,16 @@
   }
   function pintarCanales(silencioso) {
     if (vista_ !== 'CANALES_ALERTA' || !canales_) return;
-    pagina(cabecera('Canales de alerta', 'Qué alertas salen también por correo. Las que llegan "en vivo" (campana y aviso en pantalla) son seguras de apagar; las de solo correo, si las apagas, no llegan por ningún medio.') +
+    pagina(cabecera('Canales de alerta', (canales_.some(function (c) { return c.bloqueado; }) ? 'Por ahora SIGSO solo envía los correos de Cumplimiento de jefaturas y del podcast; el resto está apagado y sigue llegando a la campana. ' : '') + 'Qué alertas salen también por correo. Las que llegan "en vivo" (campana y aviso en pantalla) son seguras de apagar; las de solo correo, si las apagas, no llegan por ningún medio.') +
       '<div class="av2-canales">' + canales_.map(function (c, i) {
         var riesgo = !c.tiene_en_vivo && c.correo_activo;
+        if (c.bloqueado) c.correo_activo = false;
         return '<section class="sx2-card av2-canal sx2-entra' + (riesgo ? ' sx2-tono-alerta av2-canal--riesgo' : '') + '" style="--i:' + (i + 1) + '">' +
           '<span class="sx2-apilado" style="gap:4px;flex:1;min-width:0"><span class="sx2-flex" style="gap:8px;flex-wrap:wrap;align-items:center"><strong>' + U.esc(c.nombre) + '</strong>' +
             (c.tiene_en_vivo ? U.badge('En vivo', 'ok', true) + U.badge('Correo', 'info', true) : U.badge('Solo correo', 'alerta', true)) + '</span>' +
             '<span class="sx2-tenue" style="font-size:.8125rem">' + U.esc(c.descripcion || '') + '</span>' +
             (riesgo ? '<span class="av2-riesgo">' + U.ico('alerta', 14) + 'Hoy solo existe por correo: si la apagas, nadie se enterará.</span>' : '') + '</span>' +
-          '<label class="av2-switch" title="Enviar por correo"><input type="checkbox" class="js-av2-canal" data-clave="' + U.esc(c.clave) + '"' + (c.correo_activo ? ' checked' : '') + '><span></span><small>Correo</small></label></section>';
+          '<label class="av2-switch" title="Enviar por correo"><input type="checkbox" class="js-av2-canal" data-clave="' + U.esc(c.clave) + '"' + (c.correo_activo ? ' checked' : '') + (c.bloqueado ? ' disabled' : '') + '><span></span><small>' + (c.bloqueado ? 'Apagado' : 'Correo') + '</small></label></section>';
       }).join('') + '</div>', silencioso);
   }
   function cambiarCanal(el) {

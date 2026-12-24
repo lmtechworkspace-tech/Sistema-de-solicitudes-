@@ -1,4 +1,5 @@
 'use strict';
+process.env.SIGSO_CORREOS_PERMITIDOS = '*'; // esta prueba mira el correo de su módulo, no qué correos están encendidos
 
 /**
  * Solicitudes, etapa 3 (2026-10-05): cinco estados visibles (Nueva → En curso

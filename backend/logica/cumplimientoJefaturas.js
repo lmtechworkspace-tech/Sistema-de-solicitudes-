@@ -30,6 +30,7 @@ const { COLUMNAS } = require('../db/schema');
 const { errorValidacion, errorForbidden } = require('./errores');
 const Utils = require('./utils');
 const M = require('./cumplimientoJefaturasMotor');
+const Correo = require('./correoJefaturas');
 const { analizarImportacion } = require('./cumplimientoJefaturasImportar');
 const Almacenamiento = require('./almacenamiento');
 const ArchivosSolicitud = require('./archivosSolicitud');
@@ -1492,8 +1493,8 @@ function derivarCompromiso(db, data, ctx) {
   bitacora_(db, 'compromiso', b.fila.compromiso_id, 'derivar', de, a + ' · ' + motivo, r.email);
   recalcularEstado_(db, b.fila.compromiso_id, r.email);
   if (d.cuentas[a]) {
-    enviar_(db, {
-      solicitudId: 'CMP_DERIVADA:' + b.fila.compromiso_id + ':' + a, destinatario: a, evento: 'CMP_DERIVADA',
+    enviarAJefatura_(db, d, a, {
+      solicitudId: 'CMP_DERIVADA:' + b.fila.compromiso_id + ':' + a, evento: 'CMP_DERIVADA',
       asunto: 'SIGSO — Te derivaron una tarea: ' + b.fila.codigo,
       cuerpo: (d.nombres[de] || de) + ' te derivó esta tarea:\n\n' + b.fila.codigo + ' — ' + b.fila.texto + '\nFecha límite: ' + (b.c.fecha_limite || 'sin fecha') +
         '\nMotivo: ' + motivo + '\n\nDesde hoy cuenta en tu cumplimiento. La ves en SIGSO > Cumplimiento > Mis tareas.',
@@ -1559,8 +1560,8 @@ function avisarNuevas_(db, d, creadas, origen) {
   creadas.forEach((v) => v.responsables.forEach((x) => { if (d.cuentas[x.email]) (porPersona[x.email] = porPersona[x.email] || []).push(v); }));
   Object.keys(porPersona).forEach((e) => {
     const l = porPersona[e];
-    enviar_(db, {
-      solicitudId: 'CMP_NUEVAS:' + e + ':' + l.map((v) => v.codigo).join(','), destinatario: e, evento: 'CMP_NUEVAS',
+    enviarAJefatura_(db, d, e, {
+      solicitudId: 'CMP_NUEVAS:' + e + ':' + l.map((v) => v.codigo).join(','), evento: 'CMP_NUEVAS',
       asunto: 'SIGSO — ' + (l.length === 1 ? 'Tienes una tarea nueva' : 'Tienes ' + l.length + ' tareas nuevas') + (origen ? ' (' + origen + ')' : ''),
       cuerpo: 'Quedaron a tu cargo' + (origen ? ' en «' + origen + '»' : '') + ':\n\n' +
         l.map((v) => '- ' + v.codigo + ' — ' + v.texto + ' (' + (v.fecha_limite ? 'para el ' + v.fecha_limite : 'sin fecha todavía') + ')').join('\n') +
@@ -2269,9 +2270,35 @@ function anularOcurrenciasFuturas_(db, plantillaId, por, motivo) {
 }
 
 function notificaciones_() { return require('./notificaciones'); }
+/**
+ * 2026-12-23 (pedido del dueño): los correos llegan a las JEFATURAS y al
+ * Director. La jefatura de una persona es ella misma si lo es; si no, la
+ * primera hacia arriba en el organigrama. '' = no tiene (solo la ve el Director).
+ */
+function jefaturaDe_(d, email) {
+  const porId = personasPorId_(d.personas);
+  let e = norm_(email);
+  for (let i = 0; e && i < 6; i++) {
+    const p = porId[e];
+    if (!p) return '';
+    if (p.es_jefatura) return e;
+    e = p.jefatura_id;
+  }
+  return '';
+}
+/** Un aviso sobre `email`: le llega a su jefatura (o al Director si es suyo). */
+function enviarAJefatura_(db, d, email, opciones) {
+  const dest = email === norm_(ajuste_(db, 'director_email')) ? email : jefaturaDe_(d, email);
+  if (!dest || !d.cuentas[dest]) return null;
+  if (dest === email) return enviar_(db, Object.assign({}, opciones, { destinatario: dest }));
+  const nombre = d.nombres[email] || email;
+  return enviar_(db, Object.assign({}, opciones, { destinatario: dest, asunto: opciones.asunto + ' · ' + nombre,
+    cuerpo: 'Este aviso es por ' + nombre + ', de tu equipo.\n\n' + opciones.cuerpo.replace(/^Hola [^\n]+,\n+/, '') }));
+}
 function enviar_(db, opciones) {
   try {
-    const p = notificaciones_().enviarCorreoModulo(db, opciones);
+    const o = opciones.html ? opciones : Object.assign({ html: Correo.htmlAviso({ asunto: opciones.asunto, cuerpo: opciones.cuerpo, hoy: hoy_() }) }, opciones);
+    const p = notificaciones_().enviarCorreoModulo(db, o);
     if (p && typeof p.catch === 'function') p.catch((e) => console.error('correo de cumplimiento:', e && e.message));
     return p;
   } catch (e) { console.error('correo de cumplimiento:', e && e.message); return null; }
@@ -2296,9 +2323,10 @@ function avisarNoCuadra_(db, periodoId, errores) {
 }
 
 /**
- * §10 Recordatorios (diario, 08:00): a cada responsable con cuenta, un correo
- * con lo suyo que vence hoy, lo que vence en 2 días y lo que venció ayer. Un
- * correo por persona y día (dedup), nada si no tiene nada de eso.
+ * §10 Recordatorios (diario, 08:00): a cada jefatura con cuenta, un correo con
+ * lo suyo y lo de su gente que vence hoy, en 2 días o venció ayer. Al Director,
+ * uno solo con todas las jefaturas. Uno por persona y día (dedup), nada si no
+ * hay nada de eso.
  */
 function recordatoriosDiarios(db, ahora) {
   if (ahora) _fijarReloj(() => ahora);
@@ -2317,34 +2345,130 @@ function recordatoriosDiarios(db, ahora) {
       else if ((est === 'pendiente' || est === 'en_curso') && c.fecha_limite === en2) tipo = 'en2';
       else if (est === 'vencido' && c.fecha_limite === ayer) tipo = 'ayer';
       if (!tipo) return;
+      const vistas = {};
       c.responsables_principales.forEach((e) => {
-        if (!d.cuentas[e]) return;
-        const p = (porPersona[e] = porPersona[e] || { hoy: [], en2: [], ayer: [] });
-        p[tipo].push(f.codigo + ' — ' + f.texto);
+        const j = jefaturaDe_(d, e) || e;
+        if (vistas[j]) return; // de dos responsables del mismo equipo, una vez
+        vistas[j] = true;
+        const p = (porPersona[j] = porPersona[j] || { hoy: [], en2: [], ayer: [] });
+        p[tipo].push({ codigo: f.codigo, texto: f.texto, fecha: c.fecha_limite, quien: j === e ? '' : d.nombres[e] || e });
       });
     });
+    const director = norm_(ajuste_(db, 'director_email'));
+    const { marcador, mesDe, siCierra } = marcadorDe_(db, d, hoy);
+    const linea = (t) => t.codigo + ' — ' + t.texto + (t.quien ? ' (' + t.quien + ')' : '');
     const enviados = [];
     Object.keys(porPersona).forEach((email) => {
       const p = porPersona[email];
+      // Sin jefatura en el módulo (o el propio Director): va solo en el resumen del Director.
+      if (email === director || jefaturaDe_(d, email) !== email || !d.cuentas[email]) return;
       const partes = [];
-      if (p.ayer.length) partes.push('Venció ayer y sigue abierto (resta puntaje hasta cerrarlo):\n- ' + p.ayer.join('\n- '));
-      if (p.hoy.length) partes.push('Vence hoy:\n- ' + p.hoy.join('\n- '));
-      if (p.en2.length) partes.push('Vence en 2 días:\n- ' + p.en2.join('\n- '));
+      if (p.ayer.length) partes.push('Venció ayer y sigue abierto (resta puntaje hasta cerrarlo):\n- ' + p.ayer.map(linea).join('\n- '));
+      if (p.hoy.length) partes.push('Vence hoy:\n- ' + p.hoy.map(linea).join('\n- '));
+      if (p.en2.length) partes.push('Vence en 2 días:\n- ' + p.en2.map(linea).join('\n- '));
       const n = p.ayer.length + p.hoy.length + p.en2.length;
       const nombre = String(d.nombres[email] || '').split(' ')[0];
       const cuerpo = (nombre ? 'Hola ' + nombre + ',\n\n' : '') + partes.join('\n\n') +
         '\n\nPara marcarla cumplida cuenta qué hiciste y deja la prueba: un enlace (Drive, correo, plataforma), una foto o un archivo. Si no alcanzas, pide más plazo antes de que venza: después ya no se puede.' +
         '\n\nEntra a SIGSO > Cumplimiento de jefaturas > Mis tareas.';
       const asunto = 'SIGSO — ' + (p.ayer.length ? 'Tienes ' + (p.ayer.length === 1 ? 'un compromiso vencido' : p.ayer.length + ' compromisos vencidos') : p.hoy.length ? (p.hoy.length === 1 ? 'Un compromiso vence hoy' : p.hoy.length + ' compromisos vencen hoy') : (p.en2.length === 1 ? 'Un compromiso vence en 2 días' : p.en2.length + ' compromisos vencen en 2 días'));
-      enviar_(db, { solicitudId: 'CMP_RECORDATORIO:' + email + ':' + hoy, destinatario: email, evento: 'CMP_RECORDATORIO', asunto, cuerpo, ventanaMinutos: 24 * 60 });
+      const html = Correo.htmlPersona({ nombre: d.nombres[email], hoy, p, mes: mesDe(email), marcador, yo: marcador.find((x) => x.email === email),
+        meta: siCierra(email, [].concat(p.ayer, p.hoy, p.en2).map((t) => t.codigo)) });
+      enviar_(db, { solicitudId: 'CMP_RECORDATORIO:' + email + ':' + hoy, destinatario: email, evento: 'CMP_RECORDATORIO', asunto, cuerpo, html, ventanaMinutos: 24 * 60 });
       enviados.push({ email, compromisos: n });
     });
+    const alDirector = director && Object.keys(porPersona).length ? avisarDirector_(db, d, hoy, director, porPersona, marcador, linea) : 0;
     const sin_fecha = avisarSinFecha_(db, d, hoy);
     const semanal = M.diaSemana(hoy) === 5 ? resumenSemanalPruebas_(db, d, hoy) : 0;
-    return { fecha: hoy, enviados, sin_fecha, semanal };
+    return { fecha: hoy, enviados, director: alDirector, sin_fecha, semanal };
   } finally {
     if (ahora) _fijarReloj(null);
   }
+}
+
+/**
+ * El marcador de las jefaturas (2026-12-23, pedido del dueño: incentivar la
+ * competencia): % del mes, puesto (los empates lo comparten) y lo cerrado en la
+ * semana. Mismo % que el tablero; si el mes no cuadra no se publica, y queda vacío.
+ */
+function marcadorDe_(db, d, hoy) {
+  const entrada = entradaMotor_(db, d, M.periodoDe(hoy).id);
+  const publicable = M.tablero(entrada).publicable;
+  const lunes = M.sumarDias(hoy, -((M.diaSemana(hoy) + 6) % 7));
+  const mesDe = (e) => {
+    const n = conteoTareas_(d, e), r = M.resultadoPersona(e, entrada), pct = publicable ? r.pct_total_mostrado : null;
+    return { pct: pct === undefined ? null : pct, semaforo: publicable ? r.semaforo : 'sin_medicion', a_tiempo: n.q_a_tiempo, con_atraso: n.q_con_atraso, atrasadas: n.q_atrasadas, pendientes: n.q_pendientes, total: n.q_total };
+  };
+  const marcador = !publicable ? [] : d.personas.filter((p) => p.es_jefatura && p.en_modulo).map((p) => {
+    const mes = mesDe(p.id);
+    const cerradas = tareasDe_(d, p.id).filter((v) => CUMPLIDOS_.indexOf(v.estado) !== -1 && v.fecha_cierre_real >= lunes && v.fecha_cierre_real <= hoy);
+    return { email: p.id, nombre: p.nombre, pct: mes.pct, atrasadas: mes.atrasadas, lugar: null, orden: p.orden,
+      semana: { cerradas: cerradas.length, a_tiempo: cerradas.filter((v) => v.estado === 'cumplido_a_tiempo').length } };
+  }).sort((a, b) => ((b.pct === null ? -1 : b.pct) - (a.pct === null ? -1 : a.pct)) || (a.orden - b.orden));
+  marcador.forEach((x) => { if (x.pct !== null) x.lugar = 1 + marcador.filter((y) => y.pct !== null && y.pct > x.pct).length; });
+  // «Si cierras hoy estas tareas, subes a…»: el mismo cálculo, con esas tareas cerradas hoy.
+  const siCierra = (e, codigos) => {
+    if (!publicable) return null;
+    const suyas = d.motor.filter((c) => codigos.indexOf(c.codigo) !== -1 && c.responsables_principales.indexOf(e) !== -1).map((c) => c.id);
+    if (!suyas.length) return null;
+    const d2 = Object.assign({}, d, { motor: d.motor.map((c) => (suyas.indexOf(c.id) === -1 ? c : Object.assign({}, c, { fecha_cierre_real: hoy }))) });
+    const antes = mesDe(e).pct, pct = M.resultadoPersona(e, entradaMotor_(db, d2, M.periodoDe(hoy).id)).pct_total_mostrado;
+    if (pct === null || pct === undefined || antes === null || pct <= antes) return null;
+    return { pct, tareas: suyas.length, lugar: 1 + marcador.filter((y) => y.email !== e && y.pct !== null && y.pct > pct).length };
+  };
+  return { marcador, mesDe, siCierra };
+}
+
+/** ¿Hoy cierra la semana laboral? El viernes o, si es feriado, el último día hábil antes. */
+function cierraSemana_(db, hoy) {
+  const feriados = feriados_(db);
+  if (!M.esHabil(hoy, feriados)) return false;
+  for (let f = M.sumarDias(hoy, 1); M.diaSemana(f) >= 1 && M.diaSemana(f) <= 5; f = M.sumarDias(f, 1)) if (M.esHabil(f, feriados)) return false;
+  return true;
+}
+
+/** Cierre de la semana (16:00): felicitaciones y marcador a cada jefatura y al Director. Uno por semana. */
+function felicitacionesSemana(db, ahora) {
+  if (ahora) _fijarReloj(() => ahora);
+  try {
+    const hoy = hoy_();
+    if (!cierraSemana_(db, hoy)) return { fecha: hoy, enviados: 0 };
+    const d = datos_(db);
+    const { marcador } = marcadorDe_(db, d, hoy);
+    // Con menos de dos jefaturas medidas (primeros días del mes) no hay marcador que mostrar.
+    if (marcador.filter((x) => x.lugar !== null).length < 2) return { fecha: hoy, enviados: 0 };
+    const director = norm_(ajuste_(db, 'director_email'));
+    const lista = marcador.map((x) => (x.lugar ? x.lugar + '.º ' : '- ') + x.nombre + ': ' + (x.pct === null ? 'aún sin tareas medidas' : x.pct + ' %')).join('\n');
+    const premios = Correo.reconocimientos(marcador).map((x) => x[0] + ': ' + x[1] + ' (' + x[2] + ')').join('\n');
+    const destinos = marcador.filter((x) => d.cuentas[x.email] && x.email !== director).map((x) => ({ email: x.email, yo: x }));
+    if (director) destinos.push({ email: director, yo: null });
+    destinos.forEach(({ email, yo }) => {
+      const titulo = Correo.tituloViernes(yo);
+      enviar_(db, { solicitudId: 'CMP_FELICITACIONES:' + hoy, destinatario: email, evento: 'CMP_FELICITACIONES', asunto: titulo,
+        cuerpo: titulo + '\n\nMarcador de ' + nombreMes_(M.periodoDe(hoy).id) + ':\n' + lista + (premios ? '\n\nReconocimientos de la semana:\n' + premios : '') + '\n\nEntra a SIGSO > Cumplimiento de jefaturas.',
+        html: Correo.htmlViernes({ hoy, marcador, yo }), ventanaMinutos: 24 * 60 });
+    });
+    return { fecha: hoy, enviados: destinos.length };
+  } finally {
+    if (ahora) _fijarReloj(null);
+  }
+}
+
+/** El correo del Director: todas las jefaturas (y quien no tenga una) con lo que venció ayer, vence hoy o en 2 días. */
+function avisarDirector_(db, d, hoy, director, porPersona, marcador, linea) {
+  const vacio = { ayer: [], hoy: [], en2: [] };
+  const personas = d.personas.filter((p) => p.es_jefatura || porPersona[p.id])
+    .sort((a, b) => (Number(b.es_jefatura) - Number(a.es_jefatura)) || (a.orden - b.orden) || (a.nombre < b.nombre ? -1 : 1))
+    .map((p) => ({ nombre: p.nombre, area: p.area, p: porPersona[p.id] || vacio }));
+  const suma = (k) => personas.reduce((s, x) => s + x.p[k].length, 0);
+  const con = personas.filter((x) => x.p.ayer.length || x.p.hoy.length || x.p.en2.length);
+  const cuerpo = 'Tareas de las jefaturas que vencieron ayer, vencen hoy o vencen en 2 días:\n\n' + con.map((x) => x.nombre + ':\n' +
+    [].concat(x.p.ayer.map((t) => '- Venció ayer: ' + linea(t)), x.p.hoy.map((t) => '- Vence hoy: ' + linea(t)), x.p.en2.map((t) => '- Vence en 2 días: ' + linea(t))).join('\n')).join('\n\n') +
+    '\n\nEntra a SIGSO > Cumplimiento de jefaturas > Resumen.';
+  enviar_(db, { solicitudId: 'CMP_DIRECTOR:' + hoy, destinatario: director, evento: 'CMP_DIRECTOR',
+    asunto: 'SIGSO — Jefaturas hoy: ' + Correo.resumenTxt({ ayer: suma('ayer'), hoy: suma('hoy'), en2: suma('en2') }),
+    cuerpo, html: Correo.htmlDirector({ hoy, personas, marcador }), ventanaMinutos: 24 * 60 });
+  return con.length;
 }
 
 // ================================================================= REINICIO, FECHAS Y AVISOS (2026-12-21)
@@ -2435,8 +2559,8 @@ function reiniciarSinPrueba(db, data, ctx) {
   Object.keys(porCorreo).forEach((e) => {
     const l = porCorreo[e];
     const nombre = String(d.nombres[e] || '').split(' ')[0];
-    enviar_(db, {
-      solicitudId: 'CMP_REINICIO:' + e + ':' + q.id, destinatario: e, evento: 'CMP_REINICIO',
+    enviarAJefatura_(db, d, e, {
+      solicitudId: 'CMP_REINICIO:' + e + ':' + q.id, evento: 'CMP_REINICIO',
       asunto: 'SIGSO — ' + (l.length === 1 ? 'Una tarea cumplida necesita su prueba' : l.length + ' tareas cumplidas necesitan su prueba'),
       cuerpo: (nombre ? 'Hola ' + nombre + ',\n\n' : '') + 'Estas tareas se marcaron cumplidas sin prueba y quedaron en «Falta la prueba» (valen 0 en tu % de ' + nombreMes_(q.id) + '):\n\n' +
         l.map((f) => '- ' + f.codigo + ' — ' + f.texto).join('\n') +
@@ -2504,8 +2628,8 @@ function avisarSinFecha_(db, d, hoy) {
   Object.keys(porPersona).forEach((e) => {
     const l = porPersona[e];
     const nombre = String(d.nombres[e] || '').split(' ')[0];
-    enviar_(db, {
-      solicitudId: 'CMP_SIN_FECHA:' + e + ':' + hoy.slice(0, 7), destinatario: e, evento: 'CMP_SIN_FECHA',
+    enviarAJefatura_(db, d, e, {
+      solicitudId: 'CMP_SIN_FECHA:' + e + ':' + hoy.slice(0, 7), evento: 'CMP_SIN_FECHA',
       asunto: 'SIGSO — ' + (l.length === 1 ? 'Una tarea tuya no tiene fecha' : l.length + ' tareas tuyas no tienen fecha'),
       cuerpo: (nombre ? 'Hola ' + nombre + ',\n\n' : '') + 'Estas tareas no tienen fecha y por eso no cuentan en tu %' + (hasta ? '. Ponles fecha antes del ' + hasta : '') + ':\n\n' +
         l.map((f) => '- ' + f.codigo + ' — ' + f.texto).join('\n') +
@@ -2574,7 +2698,7 @@ module.exports = {
   crearCompromiso, actualizarCompromiso, registrarAvance, cerrarCompromiso, objetarCierre,
   solicitarReprogramacion, resolverReprogramacion, marcarBloqueado, resolverBloqueo, anularCompromiso,
   listarCompromisos, getCompromiso, misCompromisos, proximosVencimientos,
-  tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, promedioTrimestral, bitacora,
+  tablero, detalleJefatura, importarCompromisos, derivarCompromiso, reuniones, crearVarios, traerMinuta, medirCompromisoMinuta, medicionDeMinuta_, cerrarPeriodo, procesoDiario, recordatoriosDiarios, felicitacionesSemana, promedioTrimestral, bitacora,
   plantillasFijas, guardarPlantillaFija, resolverPlantillaFija, bajaPlantillaFija, generarFijas_,
   descriptores, crearDesdeDescriptor, cerrarVarios, reglaSugerida_, marcarFuncion, origenActividad, claveFuncion_,
   subirEvidencia, cambiarFecha, cambiarEstado, vincularFicha, reiniciarSinPrueba, ponerFechas, avisosDe_, enRegularizacion_,
