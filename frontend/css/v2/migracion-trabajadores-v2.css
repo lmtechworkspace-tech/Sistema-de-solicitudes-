@@ -214,3 +214,39 @@ td .mt-avisos { margin-top: 6px; }
   .bb-tabla.mt-lados th[scope=row] { white-space: normal; }
   .bb-tabla.mt-lados :is(th, td) { padding-inline: 8px; font-size: .8125rem; }
 }
+
+/* Checklist (25-12-2026): una fila por persona y sus cuatro etapas. */
+.mt-cifras--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.mt-cuadre { display: flex; flex-direction: column; gap: 10px; }
+.mt-cuadre > .mt-linea { font-size: .8125rem; }
+.mt-check td { vertical-align: middle; }
+.mt-et { display: inline-flex; align-items: flex-start; gap: 7px; font-size: .8125rem; line-height: 1.35; color: var(--sx-texto); }
+.mt-et > i { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--sx-tono-suave); color: var(--sx-tono); }
+.mt-et--no { color: var(--sx-texto-2); }
+.mt-et--no > i { border: 1px solid var(--sx-borde); background: none; }
+.mt-et small { display: block; max-width: 190px; font-size: .75rem; color: var(--sx-texto-2); }
+.mt-acc { text-align: right; }
+.mt-acc .sx2-boton { margin: 2px 0 2px 6px; }
+.mt-ya { display: flex; flex-direction: column; gap: 8px; }
+.mt-ya h3 { margin: 0; font: 600 .875rem var(--fuente); }
+.mt-ya p { margin: 0; }
+.mt-ya .mt-linea { margin-top: 6px; }
+@media (max-width: 860px) {
+  .mt-cifras--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mt-cifras--5 > div:nth-child(odd) { border-left: 0; }
+  .mt-cifras--5 > div:nth-child(n+3) { border-top: 1px solid var(--sx-borde-suave); }
+  .mt-cifras--5 > div:last-child { grid-column: 1 / -1; }
+  .mt-check thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mt-check, .mt-check tbody { display: block; min-width: 0; }
+  .mt-check tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--sx-borde-suave); }
+  .mt-check td { display: block; min-width: 0; padding: 0; border: 0; }
+  .mt-check td[data-et]::before { content: attr(data-et); display: block; margin-bottom: 4px; font-size: .75rem; color: var(--sx-texto-2); }
+  .mt-check .mt-persona, .mt-check td[data-et="Estado"], .mt-check .mt-acc { grid-column: 1 / -1; }
+  .mt-check td[data-et="Estado"]::before { display: none; }
+  .mt-acc { text-align: left; } .mt-acc:empty { display: none !important; } .mt-acc .sx2-boton { margin: 0 6px 0 0; }
+}
+/* Amarillo de «duda»: el sistema solo trae naranjo, que aquí significa «esperando». */
+:root { --mt-duda: #7A5C00; --mt-duda-suave: #FFF0A3; }
+@media (prefers-color-scheme: dark) { :root:not([data-tema="claro"]) { --mt-duda: #F2D14B; --mt-duda-suave: rgba(242, 209, 75, .16); } }
+:root[data-tema="oscuro"] { --mt-duda: #F2D14B; --mt-duda-suave: rgba(242, 209, 75, .16); }
+.sx2-tono-duda { --sx-tono: var(--mt-duda); --sx-tono-suave: var(--mt-duda-suave); }

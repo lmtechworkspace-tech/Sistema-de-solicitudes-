@@ -135,7 +135,7 @@ function sugerir_(p, r) {
     const falta = [!p.car && 'el cargo', !p.cc && 'el centro de costo', !iso_(p.con) && 'la fecha de contrato'].filter(Boolean);
     if (falta.length) return preg('No está en GDE y la planilla no trae ' + falta.join(', ') + '. No la ingreses ni lo inventes.', 'Datos para ingresar', 'Para ingresar a ' + quien + ' falta ' + falta.join(', ') + '. ¿Nos lo pueden enviar?');
     if (esp === 'FINIQUITADO' && !(iso_(p.fq) && causal_(p.cau))) return preg('No está en GDE y la planilla dice que terminó, sin fecha o causal.', 'Término sin datos', quien + ' no está en GDE y la planilla dice que terminó. ¿Con qué fecha y causal?');
-    return hacer(esp === 'FINIQUITADO' ? ['INGRESAR', 'FINIQUITAR'] : ['INGRESAR'], 'No está en GDE por RUT ni por nombre. Confirma que el Excel traiga AFP y salud: si no, pregunta.', 'Ingresar con contrato del ' + f(p.con) + ' en ' + p.cc + ', cargo ' + p.car + '.' + (esp === 'FINIQUITADO' ? ' Después finiquitar el ' + f(p.fq) + ' por ' + causal_(p.cau) + '.' : ''));
+    return hacer(esp === 'FINIQUITADO' ? ['INGRESAR', 'FINIQUITAR'] : ['INGRESAR'], 'No está en GDE por RUT ni por nombre. Si el Excel no trae AFP o salud, ingrésala con el dato provisorio y márcalo.', 'Ingresar con contrato del ' + f(p.con) + ' en ' + p.cc + ', cargo ' + p.car + '.' + (esp === 'FINIQUITADO' ? ' Después finiquitar el ' + f(p.fq) + ' por ' + causal_(p.cau) + '.' : ''));
   }
   if (r.r === 'FALTA_CONTRATO') {
     const act = r.otros.find((x) => VIGENTES.includes(x.est));
@@ -206,7 +206,7 @@ function cruzar_(filas, contratos, o) {
     // Un contrato que terminó antes de que empezara el de la planilla es otro, aunque sea en la misma obra.
     if (c.fq && iso_(p.con) && c.fq < p.con) return;
     if ((cols.includes('con') && p.con && c.con === p.con) || (cols.includes('cc') && p.cc && mismoCentro_(p.cc, c.cc, alias)) || !(cols.includes('con') && p.con) && !(cols.includes('cc') && p.cc)) { toma[k] = i; usados.add(i); } } });
-  const porNombre = new Set();
+  const porNombre = new Set(), porNombreP = new Set();
   filas.forEach((f, k) => {
     const p = f.planilla, suyos = porRut[p.rut] || [], nombre = [p.n, p.a1, p.a2].filter(Boolean).join(' ');
     let i = toma[k], por = 'RUT';
@@ -214,7 +214,7 @@ function cruzar_(filas, contratos, o) {
     if (cols.includes('nom')) {
       const l = contratos.map((c, j) => j).filter((j) => !ruts.has(contratos[j].rut) && mismoNombre_(nombre, contratos[j].nom));
       if (l.length && suyos.length) doble = contratos[l[0]];
-      else if (l.length && i === undefined && new Set(l.map((j) => contratos[j].rut)).size === 1) { i = l.sort((x, y) => puntaje_(p, contratos[y], alias) - puntaje_(p, contratos[x], alias))[0]; por = 'NOMBRE'; porNombre.add(contratos[i].rut); }
+      else if (l.length && i === undefined && new Set(l.map((j) => contratos[j].rut)).size === 1) { i = l.sort((x, y) => puntaje_(p, contratos[y], alias) - puntaje_(p, contratos[x], alias))[0]; por = 'NOMBRE'; porNombre.add(contratos[i].rut); porNombreP.add(p.rut); }
     }
     const c = i === undefined ? null : contratos[i], rut = c ? c.rut : p.rut;
     const otros = (porRut[rut] || []).filter((j) => j !== i).map((j) => ({ est: contratos[j].est, con: contratos[j].con, cc: contratos[j].cc, fq: contratos[j].fq, cau: contratos[j].cau, j }));
@@ -234,9 +234,12 @@ function cruzar_(filas, contratos, o) {
   });
   const cc = {};
   Object.keys(res).forEach((id) => { const r = res[id], d = r.dif.find((x) => x.id === 'centro'); if (d && r.por === 'RUT' && !r.dif.some((x) => x.id === 'fecha')) { const k = norm_(d.excel) + '|' + norm_(d.gde); cc[k] = cc[k] || { excel: d.excel, gde: d.gde, n: 0 }; cc[k].n += 1; } });
+  // El cuadre cuenta personas, no contratos: lo de GDE y lo de la planilla tienen que sumar por los dos lados.
+  const enc = [...ruts].filter((x) => porRut[x]).length, solo = Object.keys(porRut).filter((x) => !ruts.has(x) && !porNombre.has(x)), act = solo.filter((x) => porRut[x].some((i) => !contratos[i].est || VIGENTES.includes(contratos[i].est))).length;
+  const cuadre = { gde: Object.keys(porRut).length, planilla: ruts.size, ambos: enc + porNombreP.size, solo_planilla: ruts.size - enc - porNombreP.size, solo_gde: solo.length, solo_gde_activos: act, solo_gde_cerrados: solo.length - act };
   const sobran = Object.keys(personas).map((k) => personas[k]), cuenta = (t) => Object.keys(res).filter((k) => res[k].r === t).length;
   return { filas: res, sobran, centros: Object.keys(cc).map((k) => cc[k]).sort((a, b) => b.n - a.n),
-    resumen: { filas: filas.length, coinciden: cuenta('COINCIDE'), difieren: cuenta('DIFIERE'), no_estan: cuenta('NO_ESTA'), falta_contrato: cuenta('FALTA_CONTRATO'), por_nombre: Object.keys(res).filter((k) => res[k].por === 'NOMBRE').length,
+    resumen: { cuadre, filas: filas.length, coinciden: cuenta('COINCIDE'), difieren: cuenta('DIFIERE'), no_estan: cuenta('NO_ESTA'), falta_contrato: cuenta('FALTA_CONTRATO'), por_nombre: Object.keys(res).filter((k) => res[k].por === 'NOMBRE').length,
       sobran_abiertos: sobran.filter((x) => x.abierto).length, sobran_cerrados: sobran.filter((x) => !x.abierto).length, personas_gde: Object.keys(porRut).length, contratos: contratos.length,
       encontrados: [...ruts].filter((x) => porRut[x]).length, ruts: ruts.size } };
 }
