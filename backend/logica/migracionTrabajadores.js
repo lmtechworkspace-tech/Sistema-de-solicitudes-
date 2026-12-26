@@ -14,6 +14,10 @@
  * Checklist (25-12-2026): cada fila lleva sus etapas (comparado, duda, hecho en GDE, comprobado) y un solo color, que calcula
  * el sistema (etapas_). Una fila con una pregunta sin responder nunca figura como lista.
  *
+ * Entrada ordenada (25-12-2026): cada correo de Administración es un lote (MT_LOTES) con sus empresas. SIGSO valida los Excel,
+ * la supervisión asigna por cantidad de filas y envía un solo correo con las preguntas de todas las empresas: es el único
+ * canal con Administración. Del Excel se guardan las filas, no el archivo.
+ *
  * PRIVACIDAD. Hay RUT, sueldos y causales de término:
  *   - Entra solo quien está en MT_ACCESO. El revisor ve únicamente las empresas que tiene asignadas.
  *   - El resto del departamento y Dirección ven el avance por empresa, sin personas (resumenPublico_).
@@ -27,10 +31,11 @@ const { COLUMNAS } = require('../db/schema');
 const cruce_ = require('./cruceGde');
 
 const TABLAS = {
+  MT_LOTES: ['lote_id', 'numero', 'recibido', 'remitente', 'remitente_email', 'asunto', 'nota', 'empresas', 'pedido_en', 'pedido_por', 'activo', 'creado_en', 'creado_por', 'actualizado_en'],
   MT_ACCESO: ['acceso_id', 'usuario_email', 'nombre', 'rol', 'activo', 'creado_en', 'creado_por'],
   MT_EMPRESAS: ['empresa_id', 'cliente_id', 'nombre', 'rut', 'responsable_email', 'asignada', 'limite', 'filas_planilla', 'listado', 'decision', 'decision_obs',
     'cerrada_en', 'cerrada_por', 'nota', 'activo', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por', 'contacto_nombre', 'contacto_email',
-    'cruce_en', 'cruce_por', 'cruce', 'obras'],
+    'cruce_en', 'cruce_por', 'cruce', 'obras', 'lote_id', 'archivo', 'avisos'],
   MT_FILAS: ['fila_id', 'empresa_id', 'orden', 'planilla', 'est_gde', 'chk', 'hallazgo', 'hacer', 'quien', 'prioridad', 'gestiones', 'aut', 'aut_por', 'aut_en',
     'estado', 'hecho', 'gestion_en', 'revisado_por', 'revisado_en', 'decision', 'decision_obs', 'decision_por', 'decision_en', 'version', 'activo', 'creado_en', 'actualizado_en', 'gde', 'prov'],
   MT_CONSULTAS: ['consulta_id', 'numero', 'empresa_id', 'prioridad', 'asunto', 'texto', 'filas', 'personas', 'interna', 'estado', 'enviada_por', 'enviada_en', 'insistida_en',
@@ -60,7 +65,8 @@ const SEMAFORO = [['DEVUELTO', 'Devuelto'], ['DUDA', 'Con duda'], ['ESPERANDO', 
 const LISTADO = [['', 'Falta'], ['ENTREGADO', 'Entregado'], ['NO_HAY', 'No hay']];
 const FUERA = [['POR_INFORMAR', 'Por informar'], ['INFORMADA', 'Informada'], ['RESUELTA', 'Resuelta']];
 const CAMPOS = [['rut', 'RUT'], ['dv', 'DV'], ['a1', 'Primer apellido'], ['a2', 'Segundo apellido'], ['n', 'Nombres'], ['con', 'Fecha de contrato'], ['su', 'Sueldo base'],
-  ['cc', 'Centro de costo'], ['car', 'Cargo'], ['fin', 'Fin de plazo'], ['fq', 'Finiquito'], ['cau', 'Causal']];
+  ['cc', 'Centro de costo'], ['car', 'Cargo'], ['fin', 'Fin de plazo'], ['fq', 'Finiquito'], ['cau', 'Causal'], ['nac', 'Nacimiento'], ['afp', 'AFP'], ['sal', 'Salud']];
+const OPCIONALES = ['nac', 'afp', 'sal']; // que no vengan no es un problema de la planilla
 
 const DIAS_AVISO = 10;       // un contrato por vencer se avisa con esta anticipación
 const DIAS_INSISTIR = 2;     // días hábiles sin respuesta antes de insistir
@@ -199,7 +205,7 @@ function filaDe_(x, consultas, repetidos, hoy) {
 }
 function consultaDe_(x, hoy, fer) {
   const c = { consulta_id: x.consulta_id, numero: x.numero, empresa_id: x.empresa_id, prioridad: x.prioridad || 'MEDIA', asunto: x.asunto || '', texto: x.texto || '', filas: json_(x.filas, []), personas: x.personas || '',
-    interna: v_(x.interna), estado: x.estado || 'POR_ENVIAR', enviada_por: x.enviada_por || '', enviada_en: x.enviada_en || '', insistida_en: x.insistida_en || '', respuesta: x.respuesta || '', respondida_en: x.respondida_en || '', motivo: x.motivo || '', regla: v_(x.regla) };
+    interna: v_(x.interna), estado: x.estado || 'POR_ENVIAR', enviada_por: x.enviada_por || '', enviada_en: x.enviada_en || '', insistida_en: x.insistida_en || '', respuesta: x.respuesta || '', respondida_en: x.respondida_en || '', motivo: x.motivo || '', regla: v_(x.regla), creado_por: x.creado_por || '', creado_en: x.creado_en || '' };
   const desde = dia_(c.insistida_en || c.enviada_en);
   c.esperando = c.estado === 'ENVIADA' && desde ? habilesEntre_(desde, hoy, fer) : 0;
   c.insistir = c.estado === 'ENVIADA' && c.esperando >= DIAS_INSISTIR;
@@ -239,7 +245,7 @@ function armar_(db, filtro) {
     if (porInformar) falta.push(porInformar + ' fuera de planilla sin resolver');
     if (devueltas) falta.push(devueltas + (devueltas === 1 ? ' fila devuelta' : ' filas devueltas'));
     if (e.decision === 'DEVUELTA') falta.push('Corregir lo que devolvió la supervisión');
-    const cerrada = !!e.cerrada_en, muestra = muestra_(total);
+    const cerrada = !!e.cerrada_en, muestra = muestra_(total), av = json_(e.avisos, {});
     const estado = cerrada ? 'CERRADA' : !total ? 'SIN_PLANILLA' : !falta.length ? (aprobadas >= muestra ? 'POR_CERRAR' : 'EN_REVISION')
       : n.SIN_REVISAR === total ? 'SIN_EMPEZAR' : n.ESPERANDO && !n.SIN_REVISAR && !n.POR_HACER && !n.POR_CONSULTAR ? 'ESPERANDO' : 'EN_CURSO';
     const empresa = { empresa_id: e.empresa_id, cliente_id: e.cliente_id || '', nombre: e.nombre, rut: e.rut || '', responsable_email: correo_(e.responsable_email), asignada: e.asignada || '', limite: e.limite || '',
@@ -247,7 +253,8 @@ function armar_(db, filtro) {
       total, n, listas, pct: total ? Math.floor(listas * 100 / total) : 0, incompletas, aprobadas, devueltas, muestra, falta, estado,
       atrasada: !cerrada && !!e.limite && e.limite < hoy && estado !== 'EN_REVISION' && estado !== 'POR_CERRAR',
       vencidos: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCIDO').length, por_vencer: filas.filter((f) => f.plazo && f.plazo.tipo === 'VENCE').length, fuera: fuera.length, consultas_abiertas: abiertas,
-      cruce_en: e.cruce_en || '', cruce_por: e.cruce_por || '', cruce: json_(e.cruce, null), obras: json_(e.obras, []), por_comprobar: porComprobar };
+      cruce_en: e.cruce_en || '', cruce_por: e.cruce_por || '', cruce: json_(e.cruce, null), obras: json_(e.obras, []), por_comprobar: porComprobar,
+      lote_id: e.lote_id || '', archivo: e.archivo || '', avisos_ok: !!av.ok, avisos: cerrada || av.ok ? [] : revisar_(filas.filter((f) => !lista_(f)).map((f) => f.planilla), av.sin_rut) };
     return { empresa, filas, consultas, fuera };
   });
 }
@@ -269,22 +276,20 @@ function terminada_(f) { return lista_(f) && f.etapas.duda !== 'ABIERTA' && f.et
 function lista_(f) { return f.estado === 'HECHO' || f.estado === 'CORRECTO'; }
 function tareas_({ empresa: e, filas, consultas, fuera }) {
   const ahora = [], espera = [], sup = [];
-  if (e.estado === 'CERRADA') return { ahora, espera, sup };
+  if (e.estado === 'CERRADA' || !e.responsable_email) return { ahora, espera, sup };
   const base = { empresa_id: e.empresa_id, empresa: e.nombre, responsable_email: e.responsable_email, limite: e.limite };
   const pon = (lista, tipo, fase, orden, d) => lista.push(Object.assign({ id: [tipo, d.fila_id || d.consulta_id || e.empresa_id].join(':'), tipo, fase, orden, n: 1, urgente: false }, base, d));
   const deFila = (f) => ({ fila_id: f.fila_id, titulo: f.nombre, urgente: f.prioridad === 'URGENTE' || !!(f.plazo && f.plazo.tipo === 'VENCIDO') });
   const gest = (f) => f.gestiones.map((g) => nombreDe_(GESTIONES, g)).join(' y ');
   if (e.decision === 'DEVUELTA') pon(ahora, 'EMPRESA_DEVUELTA', 'gde', 0, { titulo: 'Corrige lo que devolvió la supervisión', detalle: e.decision_obs });
   if (!e.total) { pon(ahora, 'PLANILLA', 'gde', 1, { titulo: 'Carga la planilla de la empresa', detalle: 'Se copia desde Excel y se pega.' }); return { ahora, espera, sup }; }
-  // Preguntas: una empresa, un correo.
+  // Preguntas: las envía la supervisión, todas las empresas en un correo (generales_). Aquí solo se espera.
   const externas = consultas.filter((c) => !c.interna), porEnviar = externas.filter((c) => c.estado === 'POR_ENVIAR'), enviadas = externas.filter((c) => c.estado === 'ENVIADA');
   const informar = fuera.filter((x) => x.estado === 'POR_INFORMAR'), informadas = fuera.filter((x) => x.estado === 'INFORMADA');
   if (porEnviar.length || informar.length) {
     const urg = porEnviar.filter((c) => c.prioridad === 'URGENTE');
-    pon(ahora, 'CORREO', 'preguntar', urg.length ? 1 : 3, { titulo: 'Escribe a ' + e.nombre, n: porEnviar.length, fuera: informar.length, urgente: urg.length > 0, vence: vence_(urg, filas), detalle: urg.length ? urg.map((c) => c.asunto).join(' · ') : '' });
+    pon(espera, 'CORREO', 'espera', 0, { titulo: e.nombre, n: porEnviar.length, fuera: informar.length, urgente: urg.length > 0, vence: vence_(urg, filas) });
   }
-  const insistir = enviadas.filter((c) => c.insistir);
-  if (insistir.length) pon(ahora, 'INSISTIR', 'preguntar', 4, { titulo: 'Insiste a ' + e.nombre, n: insistir.length, dias: Math.max(...insistir.map((c) => c.esperando)) });
   if (!e.cruce_en && !e.listado) pon(ahora, 'CRUZAR', 'gde', 2.5, { titulo: 'Cruza la planilla con GDE', detalle: 'Carga el listado de personal que se baja de GDE.' });
   else if (!e.listado) pon(ahora, 'LISTADO', 'gde', 2.5, { titulo: '¿Sobra alguien en GDE?', detalle: 'Compara los activos de GDE con la planilla.' });
   // Con todo hecho, un segundo cruce comprueba que los cambios quedaron guardados.
@@ -331,6 +336,32 @@ function vence_(cs, filas) {
 }
 function ordenar_(l) { return l.sort((x, y) => (y.urgente - x.urgente) * (Math.min(x.orden, y.orden) >= 1 ? 1 : 0) || x.orden - y.orden || (x.vence || '9').localeCompare(y.vence || '9') || (x.limite || '9').localeCompare(y.limite || '9') || x.empresa.localeCompare(y.empresa, 'es')); }
 
+/** Lo de la supervisión que no es de una empresa: el correo recibido, el reparto y las preguntas a Administración. */
+function generales_(todo, lotes) {
+  const l = [], pon = (tipo, ir, orden, d) => l.push(Object.assign({ id: tipo + ':' + (d.lote_id || 'todas'), tipo, ir, fase: 'decidir', orden, n: 1, urgente: false, empresa_id: '', empresa: '', responsable_email: '', limite: '' }, d));
+  lotes.filter((x) => x.falta && (!x.pedido_en || x.insistir)).forEach((x) => pon(x.pedido_en ? 'INSISTIR_FALTA' : 'PEDIR_FALTA', 'recepcion', 0.5, { lote_id: x.lote_id, n: x.falta, dias: x.dias, detalle: 'Correo del ' + x.recibido.split('-').reverse().join('-') + ' · ' + x.remitente }));
+  const sin = todo.filter((x) => porAsignar_(x.empresa));
+  if (sin.length) pon('ASIGNAR', 'asignar', 0.6, { n: sin.length, detalle: sin.reduce((n, x) => n + x.empresa.total, 0) + ' trabajadores por repartir' });
+  const pr = todo.map(preguntas_).filter(Boolean), van = pr.filter((x) => x.por_enviar && (!x.por_comparar || x.urgente)), ins = pr.filter((x) => x.insistir);
+  if (van.length) pon('PREGUNTAR', 'preguntas', 1.5, { n: van.reduce((n, x) => n + x.por_enviar, 0), empresas: van.length, urgente: van.some((x) => x.urgente), detalle: van.map((x) => x.empresa).join(', ') });
+  if (ins.length) pon('INSISTIR', 'preguntas', 1.6, { n: ins.reduce((n, x) => n + x.insistir, 0), empresas: ins.length, detalle: ins.map((x) => x.empresa).join(', ') });
+  return l;
+}
+function porAsignar_(e) { return !e.responsable_email && e.total > 0 && e.estado !== 'CERRADA'; }
+/** Las preguntas a Administración de una empresa. null si no hay ninguna por enviar ni en espera. */
+function preguntas_({ empresa: e, filas, consultas, fuera }) {
+  if (e.estado === 'CERRADA') return null;
+  const nom = {}; filas.forEach((f) => { nom[f.fila_id] = f.nombre; });
+  const O = { URGENTE: 0, ALTA: 1, MEDIA: 2, BAJA: 3 };
+  const cs = consultas.filter((c) => !c.interna && (c.estado === 'POR_ENVIAR' || c.estado === 'ENVIADA')).sort((x, y) => O[x.prioridad] - O[y.prioridad] || x.numero - y.numero)
+    .map((c) => ({ consulta_id: c.consulta_id, numero: Number(c.numero), asunto: c.asunto, texto: c.texto, prioridad: c.prioridad, estado: c.estado, enviada_en: c.enviada_en, esperando: c.esperando, insistir: c.insistir, personas: c.filas.map((x) => nom[x]).filter(Boolean) }));
+  const fs = fuera.filter((x) => x.estado === 'POR_INFORMAR' || x.estado === 'INFORMADA').map((x) => ({ fuera_id: x.fuera_id, nombre: x.nombre, rut: x.rut, centro: x.centro, est_gde: x.est_gde, estado: x.estado }));
+  if (!cs.length && !fs.length) return null;
+  const n = (l, est) => l.filter((x) => x.estado === est).length;
+  return { empresa_id: e.empresa_id, empresa: e.nombre, lote_id: e.lote_id, responsable_email: e.responsable_email, por_comparar: e.n.SIN_REVISAR, consultas: cs, fuera: fs, por_enviar: n(cs, 'POR_ENVIAR') + n(fs, 'POR_INFORMAR'), esperando: n(cs, 'ENVIADA') + n(fs, 'INFORMADA'),
+    insistir: cs.filter((c) => c.insistir).length, urgente: cs.some((c) => c.estado === 'POR_ENVIAR' && c.prioridad === 'URGENTE') };
+}
+
 // --- Lectura ----------------------------------------------------------------------------------------
 function catalogos_() {
   const o = (l) => l.map((x) => ({ id: x[0], nombre: x[1], autoriza: x[2] === true }));
@@ -368,7 +399,8 @@ function getPanel(db, data, contexto) {
   });
   venc.sort((x, y) => x.faltan - y.faltan);
   const cola = todo.map(tareas_), junta = (k) => ordenar_([].concat(...cola.map((x) => x[k])));
-  const tareas = { ahora: junta('ahora'), espera: junta('espera'), sup: a.sup ? junta('sup') : [] };
+  const lotes = a.sup ? lotes_(db, todo) : [];
+  const tareas = { ahora: junta('ahora'), espera: junta('espera'), sup: a.sup ? ordenar_(junta('sup').concat(generales_(todo, lotes))) : [] };
   const personas = equipo.filter((x) => a.sup ? x.rol === 'REVISOR' || todo.some((t) => t.empresa.responsable_email === x.usuario_email) : a.mios.has(x.usuario_email));
   const dentro = (x, email) => x.empresa.responsable_email === email;
   const avance = personas.map((p) => {
@@ -388,12 +420,13 @@ function getPanel(db, data, contexto) {
       const r = { fecha: d, usuario_email: p.usuario_email, nombre: p.nombre, asignadas: suyas.filter((x) => x.empresa.asignada === d).length,
         revisadas: fs.filter((f) => correo_(f.revisado_por) === p.usuario_email && dia_(f.revisado_en) === d).length,
         gestiones: fs.filter((f) => f.estado === 'HECHO' && correo_(f.revisado_por) === p.usuario_email && f.gestion_en === d).length,
-        consultas: cs.filter((c) => correo_(c.enviada_por) === p.usuario_email && dia_(c.enviada_en) === d).length, nota: nota ? nota.texto : '' };
+        consultas: cs.filter((c) => correo_(c.creado_por) === p.usuario_email && dia_(c.creado_en) === d).length, nota: nota ? nota.texto : '' };
       if (r.asignadas || r.revisadas || r.gestiones || r.consultas || r.nota || (d === hoy && !a.sup)) dias.push(r);
     });
   }
   const suma = (k) => todo.reduce((n, x) => n + x.empresa.n[k], 0);
   return { yo: { rol: a.rol, email: a.email, nombre: a.nombre, da_acceso: a.da_acceso }, hoy, cat, equipo, empresas: todo.map((x) => x.empresa).sort((x, y) => (x.asignada || '9').localeCompare(y.asignada || '9') || x.nombre.localeCompare(y.nombre, 'es')),
+    lotes, preguntas: a.sup ? todo.map(preguntas_).filter(Boolean).sort((x, y) => x.empresa.localeCompare(y.empresa, 'es')) : [],
     tareas, decidir, consultas, vencimientos: venc, avance, dias,
     total: { empresas: todo.length, cerradas: todo.length - vivas.length, atrasadas: vivas.filter((x) => x.empresa.atrasada).length, filas: todo.reduce((n, x) => n + x.empresa.total, 0),
       listas: todo.reduce((n, x) => n + x.empresa.listas, 0), por_hacer: suma('POR_HACER'), por_consultar: suma('POR_CONSULTAR'), esperando: suma('ESPERANDO'), sin_revisar: suma('SIN_REVISAR'), vencidos: venc.filter((x) => x.faltan < 0).length } };
@@ -443,8 +476,8 @@ function guardarAcceso(db, data, contexto, desdeAccesos) {
   } else {
     if (!actual) return { ok: true };
     if (actual.rol === 'SUPERVISOR' && vivas_(db, 'MT_ACCESO').filter((x) => x.rol === 'SUPERVISOR').length <= 1) return invalido_('Tiene que quedar al menos una persona en la supervisión.');
-    const suyas = vivas_(db, 'MT_EMPRESAS').filter((e) => !e.cerrada_en && correo_(e.responsable_email) === email).length;
-    if (suyas) return invalido_('Tiene ' + suyas + (suyas === 1 ? ' empresa abierta.' : ' empresas abiertas.') + ' Asígnalas a otra persona primero.');
+    const suyas = require('./encargos').abiertosDe_(db, email);
+    if (suyas) return invalido_('Tiene ' + suyas + (suyas === 1 ? ' encargo abierto.' : ' encargos abiertos.') + ' Asígnalos a otra persona primero.');
   }
   if (actual && activo && v_(actual.activo) && actual.rol === 'SUPERVISOR' && rol !== 'SUPERVISOR' && vivas_(db, 'MT_ACCESO').filter((x) => x.rol === 'SUPERVISOR').length <= 1) return invalido_('Tiene que quedar al menos una persona en la supervisión.');
   if (actual) actualizarFilaPorId_(db, 'MT_ACCESO', 'acceso_id', actual.acceso_id, { nombre: texto_(data.nombre, 120) || actual.nombre, rol, activo: activo ? 'TRUE' : 'FALSE' });
@@ -452,6 +485,7 @@ function guardarAcceso(db, data, contexto, desdeAccesos) {
   hist_(db, a, '', '', activo ? 'ACCESO' : 'SIN_ACCESO', email + ' · ' + rol);
   return { ok: true };
 }
+function equipo_(db) { return vivas_(db, 'MT_ACCESO').map((x) => ({ usuario_email: correo_(x.usuario_email), nombre: x.nombre || x.usuario_email, rol: x.rol })); }
 function esDelEquipo_(db, email) { return vivas_(db, 'MT_ACCESO').some((x) => correo_(x.usuario_email) === email); }
 
 // --- Empresas ------------------------------------------------------------------------------------------
@@ -459,10 +493,10 @@ function clientes_(db) { try { return require('./plataformas').clientesPublicos_
 function soloRut_(x) { return String(x || '').replace(/[^0-9kK]/g, '').toUpperCase(); }
 function clienteDe_(lista, nombre, rut) { return (rut && lista.find((c) => soloRut_(c.rut) === soloRut_(rut))) || lista.find((c) => norm_(c.nombre) === norm_(nombre)) || null; }
 function nuevaEmpresa_(db, a, d) {
-  const e = { empresa_id: id_('me'), cliente_id: d.cliente_id || '', nombre: d.nombre, rut: d.rut || '', responsable_email: d.responsable_email, asignada: d.asignada || '', limite: d.limite || '', filas_planilla: 0, listado: '',
+  const e = { empresa_id: id_('me'), cliente_id: d.cliente_id || '', nombre: d.nombre, rut: d.rut || '', responsable_email: d.responsable_email, asignada: d.asignada || '', limite: d.limite || '', lote_id: d.lote_id || '', archivo: '', filas_planilla: 0, listado: '',
     decision: '', decision_obs: '', cerrada_en: '', cerrada_por: '', nota: texto_(d.nota, 1000), activo: 'TRUE', creado_en: ahora_(), creado_por: a.email, actualizado_en: ahora_(), actualizado_por: a.email };
   agregarFila_(db, 'MT_EMPRESAS', e);
-  hist_(db, a, e.empresa_id, '', 'ASIGNADA', d.responsable_email + (d.asignada ? ' · ' + d.asignada : ''));
+  if (d.responsable_email) hist_(db, a, e.empresa_id, '', 'ASIGNADA', d.responsable_email + (d.asignada ? ' · ' + d.asignada : ''));
   return e;
 }
 /** Empresas que faltan: los clientes de Migración GDE sin control de trabajadores. */
@@ -480,7 +514,7 @@ function repartir(db, data, contexto) {
   const personas = [...new Set([].concat(data.personas || []).map(correo_))].filter(Boolean);
   if (!personas.length) return invalido_('Elige quién las va a revisar.');
   if (personas.some((p) => !esDelEquipo_(db, p))) return invalido_('Hay una persona que no está en el equipo.');
-  const porDia = Number(data.por_dia), plazo = Number(data.dias_limite || DIAS_LIMITE);
+  const porDia = Number(data.por_dia), plazo = Number(data.dias_limite === undefined || data.dias_limite === '' ? DIAS_LIMITE : data.dias_limite);
   if (!Number.isInteger(porDia) || porDia < 1 || porDia > 20) return invalido_('Las empresas por día van de 1 a 20.');
   if (!Number.isInteger(plazo) || plazo < 1 || plazo > 30) return invalido_('El plazo va de 1 a 30 días hábiles.');
   if (!esFecha_(data.desde)) return invalido_('Indica desde qué día.');
@@ -597,42 +631,71 @@ function controlada_(db, clienteId) { try { return vivas_(db, 'MT_EMPRESAS').som
 
 // --- Planilla --------------------------------------------------------------------------------------------
 const CABECERAS = [['rut', /^(rut|rut trabajador|r u t)$/], ['dv', /^(dv|d v|digito|digito verificador)$/], ['a1', /^(a|ap|apellido|1er|1|primer) ?(apellido )?(paterno)?$|^paterno$|^1er apellido$|^primer apellido$/],
-  ['a2', /materno|^2do apellido$|^2 apellido$|^segundo apellido$/], ['n', /^nombres?$/], ['con', /fecha.*contrato|^contrato$|fecha.*ingreso|^inicio/], ['su', /sueldo/], ['cc', /centro|obra|^c ?costos?$/],
-  ['car', /^cargo/], ['fin', /plazo|vencimiento|termino.*contrato|fecha.*termino/], ['fq', /finiquito/], ['cau', /causal/]];
+  ['a2', /materno|^2do apellido$|^2 apellido$|^segundo apellido$/], ['n', /^nombres?$/], ['con', /fecha.*contrato|^contrato$|fecha.*ingreso|^inicio/], ['nac', /nacimiento/], ['afp', /^afp$|^a f p$/], ['sal', /^(salud|fonasa|isapre|prevision de salud)$/], ['est', /^estado$/], ['su', /sueldo/], ['cc', /centro|obra|^c ?costos?$/],
+  ['car', /^cargo/], ['fin', /plazo|vencimiento|termino.*contrato|fecha.*termino/], ['fq', /finiquito/], ['cau', /causal?|^art(iculo)?$/], ['mar', /^(modificacion|marca|revision)$/], ['jus', /^(justificacion|observacion(es)?|comentarios?)$/]];
+/** Un año como 2925 es un error de tipeo, aunque la fecha exista. */
+function posible_(iso) { const y = Number(String(iso).slice(0, 4)); return y >= 1920 && y <= Number(hoy_().slice(0, 4)) + 10; }
 function fechaChile_(x) {
   const s = texto_(x, 40);
   if (!s) return { v: '' };
   let m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/);
   let iso = m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : (m = s.match(/^(\d{4}-\d{2}-\d{2})/)) ? m[1] : '';
-  return esFecha_(iso) ? { v: iso } : { v: s, mala: /\d/.test(s) };
+  // Excel guarda las fechas como un número: 46357 es el 01-12-2026.
+  if (!iso && /^\d{5}(\.\d+)?$/.test(s)) iso = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000).toISOString().slice(0, 10);
+  return esFecha_(iso) ? { v: iso, mala: !posible_(iso) } : { v: s, mala: /\d/.test(s) };
 }
 /** Texto pegado desde Excel (con tabulaciones) → filas de la planilla. */
 function leerPlanilla_(txt) {
-  const filas = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.split('\t').map((c) => c.trim().replace(/^"(.*)"$/, '$1').replace(/\s+/g, ' ')));
-  let mapa = null, desde = 0;
-  for (let i = 0; i < Math.min(filas.length, 15); i++) {
-    const m = {};
-    filas[i].forEach((c, j) => { const k = CABECERAS.find(([id, re]) => m[id] === undefined && re.test(norm_(c))); if (k) m[k[0]] = j; });
-    if (m.rut !== undefined && Object.keys(m).length >= 4) { mapa = m; desde = i + 1; break; }
-  }
+  const filas = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.split('\t').map((c) => cruce_.celda_(c.trim().replace(/^"(.*)"$/, '$1').replace(/\s+/g, ' '))));
+  const titulos = (f) => {
+    const m = {}; f.forEach((c, j) => { const k = CABECERAS.find(([id, re]) => m[id] === undefined && re.test(norm_(c))); if (k) m[k[0]] = j; });
+    if (m.rut === undefined || Object.keys(m).length < 4) return null;
+    // Hay planillas con «Fecha de término» y «Causal» en vez de finiquito: es el mismo dato.
+    if (m.fq === undefined && m.fin !== undefined && m.cau !== undefined && /termino/.test(norm_(f[m.fin])) && !/plazo|contrato/.test(norm_(f[m.fin]))) { m.fq = m.fin; delete m.fin; }
+    return m;
+  };
+  let mapa = null, desde = 0, otras = 0;
+  for (let i = 0; i < Math.min(filas.length, 15) && !mapa; i++) { mapa = titulos(filas[i]); desde = mapa ? i + 1 : 0; }
   const conCab = !!mapa;
   if (!mapa) { mapa = {}; CAMPOS.forEach(([k], j) => { mapa[k] = j; }); }
-  const out = [], problemas = [];
+  const out = [], problemas = [], sinRut = [];
   filas.slice(desde).forEach((c) => {
     if (!c.some(Boolean)) return;
+    // Los mismos títulos repetidos más abajo parten otra tabla.
+    const otra = conCab && titulos(c); if (otra) { mapa = otra; return; }
     const g = (k) => (mapa[k] === undefined ? '' : texto_(c[mapa[k]], 160));
-    const p = { rut: g('rut').replace(/[.\s]/g, ''), dv: g('dv').toUpperCase(), a1: g('a1'), a2: g('a2'), n: g('n'), cc: g('cc'), car: g('car'), cau: g('cau') };
+    const p = { rut: g('rut').replace(/[.\s]/g, ''), dv: g('dv').toUpperCase(), a1: g('a1'), a2: g('a2'), n: g('n'), cc: g('cc'), car: g('car'), cau: g('cau'), afp: g('afp'), sal: g('sal') };
     if (/-/.test(p.rut) || (!p.dv && /^\d{7,9}[\dkK]?$/.test(p.rut) && mapa.dv === undefined)) { const r = partirRut_(p.rut); p.rut = r.rut; p.dv = r.dv; }
     p.rut = p.rut.replace(/^0+/, '');
     const quien = [p.n, p.a1].filter(Boolean).join(' ') || 'fila ' + (out.length + 1);
-    if (!/^\d+$/.test(p.rut)) { problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); return; }
-    for (const [k, et] of [['con', 'contrato'], ['fin', 'fin de plazo'], ['fq', 'finiquito']]) { const f = fechaChile_(g(k)); p[k] = f.v; if (f.mala) problemas.push({ fila: quien, texto: 'Fecha de ' + et + ' que no se entiende: ' + f.v }); }
+    // Tablas de apoyo pegadas bajo la planilla: en la columna RUT viene otra cosa.
+    if (conCab && p.rut && !/^\d{6,}$/.test(p.rut)) { otras += 1; problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); return; }
+    if (!/^\d+$/.test(p.rut)) { problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); if (p.n && (p.a1 || p.cc || p.car)) sinRut.push(quien); return; }
+    for (const [k, et] of [['con', 'contrato'], ['fin', 'fin de plazo'], ['fq', 'finiquito'], ['nac', 'nacimiento']]) { const f = fechaChile_(g(k)); p[k] = f.v; if (f.mala) problemas.push({ fila: quien, texto: 'Fecha de ' + et + (esFecha_(f.v) ? ' que no puede ser: ' + f.v.split('-').reverse().join('-') : ' que no se entiende: ' + f.v) }); }
+    if (!p.fq) { const m = norm_(g('est')).match(/^(sin ingreso|finiquitad[oa]|activ[oa])$/); if (m) p.fq = { s: 'Sin ingreso', f: 'Finiquitado', a: 'Activo' }[m[1][0]]; }
     p.su = g('su').replace(/[^\d,]/g, '').split(',')[0];
+    // Lo que quien revisa ya había anotado en la planilla.
+    if (g('mar')) p.mar = g('mar'); if (g('jus')) p.jus = g('jus');
     if (!rutOk_(p.rut, p.dv)) problemas.push({ fila: quien, texto: 'RUT no válido: ' + p.rut + '-' + p.dv });
     if (!p.fin && !p.con && !p.cc) problemas.push({ fila: quien, texto: 'Viene casi vacía' });
     out.push(p);
   });
-  return { filas: out, problemas, cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined).map((x) => x[1]) };
+  return { filas: out, problemas, sinRut, otras, cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined && !OPCIONALES.includes(k)).map((x) => x[1]) };
+}
+/** Lo que hay que pedir antes de empezar. `pide` false: solo se avisa. */
+function revisar_(filas, sinRut) {
+  const r = [], nom = (p) => [p.n, p.a1, p.a2].filter(Boolean).join(' ') || p.rut + '-' + p.dv, fecha = (x) => (esFecha_(x) ? !posible_(x) : /\d/.test(x || ''));
+  const veces = {}; filas.forEach((p) => { veces[p.rut] = (veces[p.rut] || 0) + 1; });
+  const mira = (id, uno, varios, todas, fn, pide, dato) => { const l = filas.filter(fn); if (l.length) r.push({ id, n: l.length, texto: todas && l.length === filas.length && l.length > 1 ? todas : l.length + ' ' + (l.length === 1 ? uno : varios), personas: [...new Set(l.map((p) => nom(p) + (dato ? ' (' + dato(p) + ')' : '')))].slice(0, 60), pide: pide !== false }); };
+  if (sinRut && sinRut.length) r.push({ id: 'SIN_RUT', n: sinRut.length, texto: sinRut.length + (sinRut.length === 1 ? ' persona sin RUT: no se cargó' : ' personas sin RUT: no se cargaron'), personas: sinRut, pide: true });
+  mira('RUT', 'RUT no válido', 'RUT no válidos', '', (p) => !rutOk_(p.rut, p.dv));
+  mira('FECHA', 'fecha imposible', 'con fechas imposibles', '', (p) => fecha(p.con) || fecha(p.fin) || fecha(p.fq), true, (p) => [p.con, p.fin, p.fq].filter(fecha).map((x) => (esFecha_(x) ? x.split('-').reverse().join('-') : x)).join(', '));
+  mira('CONTRATO', 'sin fecha de contrato', 'sin fecha de contrato', 'Ninguna trae fecha de contrato', (p) => !p.con);
+  mira('CENTRO', 'sin centro de costo', 'sin centro de costo', 'Ninguna trae centro de costo', (p) => !p.cc);
+  mira('CARGO', 'sin cargo', 'sin cargo', 'Ninguna trae cargo', (p) => !p.car);
+  mira('CAUSAL', 'finiquito sin causal', 'finiquitos sin causal', '', (p) => (esFecha_(p.fq) || /finiquit/i.test(p.fq || '')) && !p.cau);
+  mira('REPETIDA', 'fila de una persona repetida', 'filas de personas repetidas', '', (p) => veces[p.rut] > 1, false);
+  return r;
 }
 function clave_(p) { return [p.rut, p.con, norm_(p.cc)].join('|'); }
 function nuevaFila_(empresaId, orden, p, extra) {
@@ -666,6 +729,142 @@ function cargarPlanilla(db, data, contexto) {
     hist_(db, a, e.empresa_id, '', 'PLANILLA', nuevas.length + ' filas cargadas');
   });
   return { ok: true, cargadas: nuevas.length };
+}
+
+// --- Recepción y reparto (25-12-2026) ------------------------------------------------------------------------------
+const SUP_LOTE = 'Los correos los registra la supervisión.';
+function lotes_(db, todo) {
+  const hoy = hoy_(), fer = feriados_(db), por = {}; todo.forEach((x) => { por[x.empresa.empresa_id] = x.empresa; });
+  return vivas_(db, 'MT_LOTES').map((l) => {
+    const es = json_(l.empresas, []).map((x) => { const e = por[x.empresa_id]; return e ? { empresa_id: e.empresa_id, nombre: e.nombre, archivo: x.archivo || '', filas: e.total, responsable_email: e.responsable_email, limite: e.limite, estado: e.estado, listas: e.listas, avisos: e.lote_id === l.lote_id ? e.avisos : [], falta_archivo: !e.total && e.estado !== 'CERRADA' } : null; }).filter(Boolean);
+    const falta = es.filter((e) => e.falta_archivo || e.avisos.some((v) => v.pide)).length, dias = l.pedido_en ? habilesEntre_(dia_(l.pedido_en), hoy, fer) : 0;
+    return { lote_id: l.lote_id, numero: Number(l.numero), recibido: l.recibido, remitente: l.remitente, remitente_email: l.remitente_email || '', asunto: l.asunto || '', nota: l.nota || '', pedido_en: l.pedido_en || '', dias, insistir: !!l.pedido_en && falta > 0 && dias >= DIAS_INSISTIR, empresas: es, falta, sin_asignar: es.filter((e) => e.filas && !e.responsable_email && e.estado !== 'CERRADA').length };
+  }).sort((x, y) => y.recibido.localeCompare(x.recibido) || y.numero - x.numero);
+}
+const COMUNES = new Set('spa sa ltda limitada eirl e i r l s a y de del la las los el constructora construcciones construccion empresa empresas servicios servicio obras montajes ingenieria inversiones sociedad comercial'.split(' '));
+/** «Kraken» y «Construcciones Kraken SpA»: puede ser la misma. Se avisa, no se decide. */
+function parecida_(nombre, lista) {
+  const p = (s) => norm_(s).split(' ').filter((w) => w.length > 2 && !COMUNES.has(w)), x = p(nombre);
+  return x.length ? lista.find((e) => { const y = p(e.nombre), c = x.length <= y.length ? x : y, o = c === x ? y : x; return y.length && c.every((w) => o.includes(w)); }) || null : null;
+}
+/** Nadie ha trabajado en ella: se puede cambiar el Excel completo sin perder nada. */
+function intacta_(db, id) {
+  const de = (t) => vivas_(db, t).filter((x) => x.empresa_id === id), fs = de('MT_FILAS');
+  return fs.length > 0 && fs.every((f) => f.estado === 'SIN_REVISAR' && !f.gde && Number(f.version) === 1) && !de('MT_CONSULTAS').length && !de('MT_FUERA').length;
+}
+/** Registra un correo con sus empresas y Excel, o suma archivos a uno ya registrado (lote_id). Primero muestra y después guarda. */
+function registrarLote(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_(SUP_LOTE);
+  data = data || {};
+  const lote = data.lote_id ? vivas_(db, 'MT_LOTES').find((x) => x.lote_id === data.lote_id) : null;
+  if (data.lote_id && !lote) return invalido_('Ese correo ya no está.');
+  const d = { recibido: String(data.recibido || ''), remitente: texto_(data.remitente, 120), remitente_email: correo_(data.remitente_email), asunto: texto_(data.asunto, 200), nota: texto_(data.nota, 1000) };
+  if (!lote) {
+    if (!esFecha_(d.recibido) || d.recibido > hoy_()) return invalido_('Revisa la fecha en que llegó el correo.');
+    if (!d.remitente) return invalido_('Escribe quién envió el correo.');
+    if (d.remitente_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.remitente_email)) return invalido_('Revisa el correo de quien lo envió.');
+  }
+  const items = [].concat(data.empresas || []).filter((x) => x && (texto_(x.nombre, 160) || x.texto));
+  if (!items.length) return invalido_('Agrega al menos una empresa.');
+  if (items.length > 60) return invalido_('Son muchas empresas para un correo (máximo 60).');
+  const cli = clientes_(db), ya = vivas_(db, 'MT_EMPRESAS'), vistos = new Set(), plan = [];
+  for (const x of items) {
+    const nombre = texto_(x.nombre, 160);
+    if (!nombre) return invalido_('Falta el nombre de la empresa de ' + (texto_(x.archivo, 160) || 'un archivo') + '.');
+    const c = clienteDe_(cli, nombre, ''), e = ya.find((y) => norm_(y.nombre) === norm_(nombre)) || (c && ya.find((y) => y.cliente_id === c.cliente_id)) || null, k = e ? e.empresa_id : norm_(nombre);
+    if (vistos.has(k)) return invalido_(nombre + ' está dos veces. Deja un solo archivo por empresa.');
+    vistos.add(k);
+    const l = x.texto ? leerPlanilla_(x.texto) : null, r = { nombre: e ? e.nombre : c ? c.nombre : nombre, archivo: texto_(x.archivo, 160), existe: !!e, cerrada: !!(e && e.cerrada_en), responsable_email: e ? correo_(e.responsable_email) : '', leidas: 0, nuevas: 0, ya_cargadas: 0, puede_reemplazar: false, reemplaza: false, avisos: [], faltan: [], problema: '', parecida: '' };
+    if (!e && !c) { const p = parecida_(nombre, ya.concat(cli)); if (p) r.parecida = p.nombre; }
+    if (r.cerrada) r.problema = 'Está cerrada. Reábrela primero o quítala de este correo.';
+    else if (l && !l.filas.length) r.problema = l.problemas.length ? 'La columna «RUT» no trae números de RUT. Revisa que cada título esté sobre su dato.' : 'No se encontró ninguna fila con RUT.';
+    else if (l && !l.cabecera) r.problema = 'No se reconocen los títulos. Tienen que estar RUT, nombre, contrato, centro y cargo.';
+    else if (l && l.filas.length > MAX_FILAS) r.problema = 'Trae demasiadas filas.';
+    else if (l) {
+      const act = e ? vivas_(db, 'MT_FILAS').filter((f) => f.empresa_id === e.empresa_id) : [];
+      r.puede_reemplazar = !!e && intacta_(db, e.empresa_id); r.reemplaza = r.puede_reemplazar && x.modo === 'REEMPLAZAR';
+      if (x.modo === 'REEMPLAZAR' && !r.puede_reemplazar) r.problema = 'Ya empezaron a revisarla: solo se pueden sumar filas.';
+      const claves = new Set(r.reemplaza ? [] : act.map((f) => clave_(json_(f.planilla, {}))));
+      l.filas.forEach((p) => { const q = clave_(p); if (claves.has(q)) r.ya_cargadas += 1; else { claves.add(q); r.nuevas += 1; } });
+      r.leidas = l.filas.length; r.avisos = revisar_(l.filas, l.sinRut); r.faltan = l.faltan; r.actuales = act.length; r.quedan = (r.reemplaza ? 0 : act.length) + r.nuevas;
+    }
+    plan.push({ r, e, c, x, l });
+  }
+  const mal = plan.filter((p) => p.r.problema);
+  if (!v_(data.confirmar)) return { vista_previa: true, empresas: plan.map((p) => p.r), filas: plan.reduce((n, p) => n + p.r.nuevas, 0), sin_archivo: plan.filter((p) => !p.l).length, con_problemas: mal.length };
+  if (mal.length) return invalido_(mal[0].r.nombre + ': ' + mal[0].r.problema);
+  return todoONada_(db, (ok) => {
+    const id = lote ? lote.lote_id : id_('ml'), lista = lote ? json_(lote.empresas, []) : [];
+    plan.forEach(({ r, e, c, x, l }) => {
+      const emp = e || nuevaEmpresa_(db, a, { nombre: r.nombre, cliente_id: c ? c.cliente_id : '', rut: (c && c.rut) || '', responsable_email: '', lote_id: id }), cambio = { lote_id: id, actualizado_en: ahora_(), actualizado_por: a.email };
+      if (l) {
+        if (r.reemplaza) { vivas_(db, 'MT_FILAS').filter((f) => f.empresa_id === emp.empresa_id).forEach((f) => actualizarFilaPorId_(db, 'MT_FILAS', 'fila_id', f.fila_id, { activo: 'FALSE', actualizado_en: ahora_() })); hist_(db, a, emp.empresa_id, '', 'PLANILLA', 'Se reemplazaron ' + r.actuales + ' filas que nadie había revisado'); }
+        ok(cargarPlanilla(db, { empresa_id: emp.empresa_id, texto: x.texto, esperadas: r.quedan, confirmar: true }, contexto));
+        Object.assign(cambio, { archivo: r.archivo, avisos: JSON.stringify({ sin_rut: l.sinRut }) });
+      }
+      actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', emp.empresa_id, cambio);
+      hist_(db, a, emp.empresa_id, '', 'RECIBIDA', l ? (r.archivo || 'Pegada desde Excel') + ' · ' + r.leidas + ' filas' : 'Nombrada en el correo, sin archivo');
+      const y = lista.find((z) => z.empresa_id === emp.empresa_id);
+      if (!y) lista.push({ empresa_id: emp.empresa_id, archivo: r.archivo }); else if (l) y.archivo = r.archivo;
+    });
+    if (lote) actualizarFilaPorId_(db, 'MT_LOTES', 'lote_id', id, { empresas: JSON.stringify(lista), actualizado_en: ahora_() });
+    else agregarFila_(db, 'MT_LOTES', Object.assign({ lote_id: id, numero: leer_(db, 'MT_LOTES').reduce((n, x) => Math.max(n, Number(x.numero) || 0), 0) + 1, empresas: JSON.stringify(lista), pedido_en: '', pedido_por: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email, actualizado_en: ahora_() }, d));
+    return { ok: true, lote_id: id, empresas: plan.length, filas: plan.reduce((n, p) => n + p.r.nuevas, 0) };
+  });
+}
+/** PEDIDO: ya se pidió lo que falta. RESUELTO: los avisos de una empresa ya no importan. QUITAR: una empresa que se anotó por error. */
+function moverLote(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_(SUP_LOTE);
+  data = data || {};
+  const l = vivas_(db, 'MT_LOTES').find((x) => x.lote_id === data.lote_id);
+  if (!l) return invalido_('Ese correo ya no está.');
+  if (data.accion === 'PEDIDO') { actualizarFilaPorId_(db, 'MT_LOTES', 'lote_id', l.lote_id, { pedido_en: ahora_(), pedido_por: a.email, actualizado_en: ahora_() }); return { ok: true }; }
+  const lista = json_(l.empresas, []), e = lista.some((x) => x.empresa_id === data.empresa_id) && empresaDe_(db, a, data.empresa_id);
+  if (!e) return invalido_('Esa empresa no es de este correo.');
+  return junto_(db, () => {
+    if (data.accion === 'RESUELTO') { actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { avisos: JSON.stringify(Object.assign(json_(e.avisos, {}), { ok: true })) }); hist_(db, a, e.empresa_id, '', 'RECIBIDA', 'Avisos de la planilla resueltos'); return { ok: true }; }
+    if (data.accion !== 'QUITAR') return invalido_('Esa acción no existe.');
+    if (vivas_(db, 'MT_FILAS').some((f) => f.empresa_id === e.empresa_id)) return invalido_('Ya tiene trabajadores cargados: no se puede quitar.');
+    actualizarFilaPorId_(db, 'MT_LOTES', 'lote_id', l.lote_id, { empresas: JSON.stringify(lista.filter((x) => x.empresa_id !== e.empresa_id)), actualizado_en: ahora_() });
+    // Solo se borra la que nació con este correo; una que ya se controlaba antes sigue en su lugar.
+    if (e.lote_id === l.lote_id && !e.responsable_email) actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', e.empresa_id, { activo: 'FALSE', actualizado_en: ahora_(), actualizado_por: a.email });
+    hist_(db, a, e.empresa_id, '', 'RECIBIDA', 'Quitada del correo'); return { ok: true };
+  });
+}
+/** Reparte por cantidad de trabajadores: la empresa más grande a quien tiene menos pendiente. */
+function reparto_(empresas, personas) {
+  const carga = personas.map((p) => ({ email: p.email, n: p.pendientes }));
+  return empresas.slice().sort((x, y) => y.total - x.total || x.nombre.localeCompare(y.nombre, 'es')).map((e) => { const m = carga.reduce((x, y) => (y.n < x.n ? y : x)); m.n += e.total; return { empresa_id: e.empresa_id, responsable_email: m.email }; });
+}
+function asignar(db, data, contexto) {
+  const a = acceso_(db, contexto);
+  if (!a.sup) return prohibido_('Las empresas las reparte la supervisión.');
+  data = data || {};
+  const todo = armar_(db).map((x) => x.empresa);
+  if (v_(data.sugerir)) {
+    const ps = vivas_(db, 'MT_ACCESO').filter((x) => x.rol === 'REVISOR').map((x) => { const email = correo_(x.usuario_email); return { email, pendientes: todo.filter((e) => e.responsable_email === email && e.estado !== 'CERRADA').reduce((n, e) => n + e.total - e.listas, 0) }; });
+    if (!ps.length) return invalido_('Primero agrega en «Equipo» a quienes van a revisar.');
+    return { plan: reparto_(todo.filter(porAsignar_), ps) };
+  }
+  const l = [].concat(data.asignaciones || []).filter((x) => x && x.empresa_id && x.responsable_email), plazo = Number(data.dias_limite === undefined || data.dias_limite === '' ? DIAS_LIMITE : data.dias_limite);
+  if (!l.length) return invalido_('Elige quién revisa al menos una empresa.');
+  if (!Number.isInteger(plazo) || plazo < 1 || plazo > 30) return invalido_('El plazo va de 1 a 30 días hábiles.');
+  for (const x of l) {
+    const e = todo.find((y) => y.empresa_id === x.empresa_id);
+    if (!e) return invalido_('Hay una empresa que ya no está. Actualiza la página.');
+    if (e.estado === 'CERRADA') return invalido_(e.nombre + ' está cerrada.');
+    if (!e.total) return invalido_(e.nombre + ' todavía no tiene su archivo.');
+    if (!esDelEquipo_(db, correo_(x.responsable_email))) return invalido_('Hay una persona que no está en el equipo.');
+  }
+  const fer = feriados_(db), dia = enHabil_(hoy_(), fer), limite = sumarHabiles_(dia, plazo, fer);
+  junto_(db, () => l.forEach((x) => {
+    const r = correo_(x.responsable_email);
+    actualizarFilaPorId_(db, 'MT_EMPRESAS', 'empresa_id', x.empresa_id, { responsable_email: r, asignada: dia, limite, actualizado_en: ahora_(), actualizado_por: a.email });
+    hist_(db, a, x.empresa_id, '', 'ASIGNADA', r + ' · ' + dia);
+  }));
+  return { ok: true, asignadas: l.length, asignada: dia, limite };
 }
 
 // --- Cruce con GDE (24-12-2026) ------------------------------------------------------------------------------
@@ -942,10 +1141,13 @@ function guardarConsulta(db, data, contexto) {
   return { ok: true, consulta_id: fila.consulta_id, numero };
 }
 /** Enviar, insistir, responder, aplicar o anular. Mueve solas las filas que dependen de la respuesta. */
-function moverConsulta(db, data, contexto) {
+const CANAL = 'Las preguntas las envía y las responde la supervisión.';
+// yaRespondida: lo pasa solo preguntarFila, al reutilizar una respuesta; el router nunca.
+function moverConsulta(db, data, contexto, yaRespondida) {
   const a = acceso_(db, contexto);
   if (!a.ve) return prohibido_();
   data = data || {};
+  if (!a.sup && !yaRespondida && ['ENVIAR', 'INSISTIR', 'RESPONDER'].includes(data.accion)) return prohibido_(CANAL);
   const x = vivas_(db, 'MT_CONSULTAS').find((y) => y.consulta_id === data.consulta_id);
   const e = x && empresaDe_(db, a, x.empresa_id);
   if (!e) return prohibido_('Esa consulta no está entre las tuyas.');
@@ -956,7 +1158,7 @@ function moverConsulta(db, data, contexto) {
   else if (data.accion === 'INSISTIR') { if (est !== 'ENVIADA') return invalido_('No está esperando respuesta.'); c = { insistida_en: ahora }; txt = 'se insistió'; }
   else if (data.accion === 'RESPONDER') {
     if (est !== 'ENVIADA' && est !== 'POR_ENVIAR') return invalido_('Ya tiene respuesta.');
-    const r = texto_(data.respuesta, 4000); if (!r) return invalido_('Copia la respuesta de la empresa.');
+    const r = texto_(data.respuesta, 4000); if (!r) return invalido_('Copia la respuesta.');
     c = { estado: 'RESPONDIDA', respuesta: r, respondida_en: ahora }; txt = 'respondida';
     // Solo la supervisión convierte su respuesta en regla: la verá todo el equipo.
     if (v_(data.regla)) { if (!a.sup || !v_(x.interna)) return invalido_('Solo la supervisión puede dejar su respuesta como regla.'); if (!x.motivo || x.motivo === 'OTRO') return invalido_('Una regla necesita un motivo.'); c.regla = 'TRUE'; txt += ' y queda como regla'; }
@@ -993,7 +1195,7 @@ function todoONada_(db, fn) {
 /** Un correo por empresa: anota de una vez todas las preguntas y las personas fuera de planilla que iban en él. */
 function enviarCorreo(db, data, contexto) {
   const a = acceso_(db, contexto);
-  if (!a.ve) return prohibido_();
+  if (!a.sup) return prohibido_(CANAL);
   data = data || {};
   const e = empresaDe_(db, a, data.empresa_id);
   if (!e) return prohibido_(NO_ES);
@@ -1012,7 +1214,7 @@ function enviarCorreo(db, data, contexto) {
 /** Llegó la respuesta: se copia lo que contestaron a cada pregunta; lo que no contestaron sigue esperando. */
 function responderCorreo(db, data, contexto) {
   const a = acceso_(db, contexto);
-  if (!a.ve) return prohibido_();
+  if (!a.sup) return prohibido_(CANAL);
   data = data || {};
   const e = empresaDe_(db, a, data.empresa_id);
   if (!e) return prohibido_(NO_ES);
@@ -1026,6 +1228,34 @@ function responderCorreo(db, data, contexto) {
     fs.forEach((x) => ok(guardarFuera(db, { fuera_id: x.id, estado: 'RESUELTA', resultado: x.texto }, contexto)));
     return { ok: true, respuestas: cs.length + fs.length, movidas };
   });
+}
+/** El correo a Administración: las preguntas de varias empresas a la vez. Todo o nada. */
+function deVarias_(db, grupos, contexto, fn) {
+  return todoONada_(db, (ok) => { const t = { ok: true, empresas: 0, preguntas: 0, fuera: 0, respuestas: 0, movidas: 0 };
+    grupos.forEach((g) => { const r = ok(fn(db, g, contexto)); t.empresas += 1; ['preguntas', 'fuera', 'respuestas', 'movidas'].forEach((k) => { t[k] += r[k] || 0; }); }); return t; });
+}
+/** Junta por empresa lo que viene suelto; null si algo no existe. */
+function porEmpresa_(db, consultas, fuera, id) {
+  const C = vivas_(db, 'MT_CONSULTAS'), U = vivas_(db, 'MT_FUERA'), g = {}; let falta = false;
+  const mete = (l, T, k, campo) => l.forEach((x) => { const y = T.find((z) => z[k] === id(x)); if (!y) { falta = true; return; } g[y.empresa_id] = g[y.empresa_id] || { empresa_id: y.empresa_id, consultas: [], fuera: [] }; g[y.empresa_id][campo].push(x); });
+  mete(consultas, C, 'consulta_id', 'consultas'); mete(fuera, U, 'fuera_id', 'fuera');
+  return falta ? null : Object.keys(g).map((k) => g[k]);
+}
+function enviarPreguntas(db, data, contexto) {
+  if (!acceso_(db, contexto).sup) return prohibido_(CANAL);
+  data = data || {};
+  const g = porEmpresa_(db, [...new Set([].concat(data.consultas || []))], [...new Set([].concat(data.fuera || []))], (x) => x);
+  if (!g) return invalido_('Hay una pregunta que ya no está. Actualiza la página.');
+  if (!g.length) return invalido_('Elige al menos una pregunta.');
+  return deVarias_(db, g.map((x) => Object.assign(x, { accion: data.accion === 'INSISTIR' ? 'INSISTIR' : 'ENVIAR' })), contexto, enviarCorreo);
+}
+function responderPreguntas(db, data, contexto) {
+  if (!acceso_(db, contexto).sup) return prohibido_(CANAL);
+  data = data || {};
+  const con = (l) => [].concat(l || []).filter((x) => x && texto_(x.texto, 4000)), g = porEmpresa_(db, con(data.respuestas), con(data.fuera), (x) => x.id);
+  if (!g) return invalido_('Hay una respuesta de una pregunta que ya no está. Actualiza la página.');
+  if (!g.length) return invalido_('Copia al menos una respuesta.');
+  return deVarias_(db, g.map((x) => ({ empresa_id: x.empresa_id, respuestas: x.consultas, fuera: x.fuera })), contexto, responderCorreo);
 }
 /** Falta un dato: crea la pregunta (a la empresa o, si es interna, a la supervisión) y deja a la persona esperando. */
 function preguntarFila(db, data, contexto) {
@@ -1042,7 +1272,7 @@ function preguntarFila(db, data, contexto) {
     const d = { fila_id: m.x.fila_id, version: data.version, estado: 'POR_CONSULTAR' };
     ['est_gde', 'chk', 'hallazgo', 'hacer'].forEach((k) => { if (data[k] !== undefined) d[k] = data[k]; });
     ok(guardarFila(db, d, contexto));
-    if (usa) ok(moverConsulta(db, { consulta_id: q.consulta_id, accion: 'RESPONDER', respuesta: (usa.numero ? 'Igual que en ' + 'C-' + String(usa.numero).padStart(3, '0') : 'Regla de la supervisión') + ': ' + usa.respuesta }, contexto));
+    if (usa) ok(moverConsulta(db, { consulta_id: q.consulta_id, accion: 'RESPONDER', respuesta: (usa.numero ? 'Igual que en ' + 'C-' + String(usa.numero).padStart(3, '0') : 'Regla de la supervisión') + ': ' + usa.respuesta }, contexto, true));
     return { ok: true, consulta_id: q.consulta_id, numero: q.numero };
   });
 }
@@ -1114,7 +1344,7 @@ function guardarFuera(db, data, contexto) {
     c.rut = r.rut + '-' + r.dv;
     if (!rutOk_(r.rut, r.dv) && !asi && !(actual && actual.rut === c.rut)) return invalido_('Ese RUT no es válido.' + PIDE);
   }
-  if (data.estado !== undefined) { if (!vale_(FUERA, data.estado)) return invalido_('Ese estado no existe.'); c.estado = data.estado; }
+  if (data.estado !== undefined) { if (!vale_(FUERA, data.estado)) return invalido_('Ese estado no existe.'); if (data.estado === 'INFORMADA' && !a.sup && !(actual && actual.estado === 'INFORMADA')) return prohibido_(CANAL); c.estado = data.estado; }
   const f = Object.assign({ nombre: '', rut: '', resultado: '', estado: 'POR_INFORMAR' }, actual || {}, c);
   if (!f.nombre || !f.rut) return invalido_('Faltan el nombre y el RUT.');
   if (f.estado === 'RESUELTA' && !f.resultado) return invalido_('Escribe en qué quedó.');
@@ -1204,6 +1434,7 @@ function ve_(db, contexto) { try { const a = acceso_(db, contexto); return a.ve;
 module.exports = {
   getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, cruzarGde, guardarFila, decidirFila,
   guardarConsulta, moverConsulta, enviarCorreo, responderCorreo, preguntarFila, terminarFila, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
-  resumenPublico_, controlada_, ve_, acceso_, leerPlanilla_, rutOk_, dvDe_, ordenar_, vence_, TABLAS,
+  registrarLote, moverLote, asignar, enviarPreguntas, responderPreguntas,
+  resumenPublico_, controlada_, ve_, acceso_, equipo_, revisar_, clientes_, clienteDe_, marcarParte_, vivasMT_: vivas_, leerPlanilla_, rutOk_, dvDe_, ordenar_, vence_, TABLAS,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

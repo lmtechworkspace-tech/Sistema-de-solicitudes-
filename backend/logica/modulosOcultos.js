@@ -39,6 +39,7 @@ const DEPTO = ['getDeptoPlataformas', 'guardarPlataformaDepto', 'cambiarPasoDept
 const PATRONES = [
   [/^cmp[A-Z]/, ['cumplimiento_jefaturas']],
   [/MigTrab/, ['control_trabajadores']],
+  [/Encargos?$/, ['control_trabajadores']],
   [/Biblioteca$/, ['biblioteca']],
   [/(Plataformas|Plat)$/, PLAT],
   [/Novedad(es)?$/, ['novedades']],

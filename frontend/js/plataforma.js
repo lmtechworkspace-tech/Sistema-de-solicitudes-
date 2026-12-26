@@ -63,8 +63,8 @@
     // 19-12-2026: Departamento de Plataformas (depto-plataformas-v2.js). Solo su equipo, las jefaturas
     // que le entregan plataformas y Gerencia (cuenta.depto_plataformas lo calcula el servidor).
     depto_plataformas: { icono: 'capas', nombre: 'Dpto. de Plataformas', descripcion: 'Traspaso de plataformas, rutas, equipo y migración GDE' },
-    // 22-12-2026: Control de trabajadores de la Migración GDE con entrada propia (cuenta.control_trabajadores).
-    control_trabajadores: { icono: 'gafete', nombre: 'Dotación GDE', descripcion: 'Migración GDE: cada persona de la planilla contra su ficha' },
+    // 26-12-2026: Encargos reemplaza a «Dotación GDE»; conserva el id interno para no perder los accesos.
+    control_trabajadores: { icono: 'gafete', nombre: 'Encargos', descripcion: 'Listas que se reparten y se revisan fila por fila' },
     // v7.0 (Fase 2, modulo de Gestion Operacional): compromisos con
     // check-in de 1 clic (documentacion/SIGSO-v7.0-propuesta-modulo-
     // gestion-operacional.md §4.4/§5.1). No es core como 'novedades' --
@@ -722,7 +722,7 @@
         if (window.SigsoDeptoPlataformas) window.SigsoDeptoPlataformas.refrescar();
         break;
       case 'control_trabajadores':
-        if (window.SigsoMigTrab) window.SigsoMigTrab.refrescar();
+        if (window.SigsoEncargos) window.SigsoEncargos.refrescar();
         break;
       default:
         break; // nueva_solicitud / administracion: sin auto-refresco
@@ -1973,7 +1973,7 @@
     if (id === 'cumplimiento_jefaturas' && window.SigsoCumplimientoJefaturas) window.SigsoCumplimientoJefaturas.cargar();
     if (id === 'reuniones' && window.SigsoReuniones) window.SigsoReuniones.cargar();
     if (id === 'depto_plataformas' && window.SigsoDeptoPlataformas) window.SigsoDeptoPlataformas.cargar();
-    if (id === 'control_trabajadores' && window.SigsoMigTrab) window.SigsoMigTrab.abrir();
+    if (id === 'control_trabajadores' && window.SigsoEncargos) window.SigsoEncargos.abrir();
     if (id === 'pausas' && moduloImpl_('pausas')) {
       moduloImpl_('pausas').cargar();
     }

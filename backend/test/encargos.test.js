@@ -1,0 +1,155 @@
+'use strict';
+
+// Encargos: repartir listas, marcarlas fila por fila, dudas, control y reporte (26-12-2026). Todo ficticio.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { abrirDb_, sembrarTabla_, agregarFila_, leerFilas_ } = require('../db/sqliteRepo');
+const { COLUMNAS } = require('../db/schema');
+const M = require('../logica/migracionTrabajadores');
+const E = require('../logica/encargos');
+const { ACCIONES } = require('../server/router');
+
+const T = Object.keys(COLUMNAS).filter((h) => /^(DP_|PLAT_|BIBLIOTECA_)/.test(h)).concat(['CAT_CLIENTES', 'CUENTAS_PORTAL', 'CI_MIEMBROS', 'SGC_PERSONAS', 'SGC_ROLES', 'CONFIG_FERIADOS', 'LOG_SISTEMA']);
+const c_ = (email, mas) => Object.assign({ email, emails: [email], rol: 'DEV' }, mas || {});
+const ADM = c_('admin@ej.cl', { rol: 'ADM', super_admin: true }), SUP = c_('sup@ej.cl'), ANA = c_('ana@ej.cl'), BRU = c_('bruno@ej.cl'), OTRO = c_('otro@ej.cl');
+const bien = (r) => { assert.ok(r && !r._validationError && !r._forbidden, JSON.stringify(r)); return r; };
+const mal = (r, re) => { assert.equal(r._validationError, true, JSON.stringify(r)); if (re) assert.match(r.message, re); };
+const veta = (r) => assert.equal(r._forbidden, true, JSON.stringify(r).slice(0, 200));
+let t0; const hora = (iso) => { t0 = Date.parse(iso); [E, M].forEach((x) => x._fijarReloj(() => t0)); }, pasa = (seg) => { t0 += seg * 1000; };
+test.beforeEach(() => hora('2026-12-28T12:00:00Z')); test.after(() => [E, M].forEach((x) => x._fijarReloj(null)));
+
+const CAB = 'RUT\tDV\t1er Apellido\t2do Apellido\tNombres\tFecha Contrato\tSueldo Base\tC. Costos.\tCargo\tFecha Fin Plazo\tFecha Finiquito\tcausal';
+const li = (n, x) => { x = Object.assign({ con: '01-12-2026', cc: 'OBRA UNO', car: 'Jornal', fq: '', cau: '' }, x); return [n, M.dvDe_(n), 'Rojas', 'Soto', 'Persona' + n, x.con, '553553', x.cc, x.car, '', x.fq, x.cau].join('\t'); };
+const hoja = (...l) => ['Constructora X', CAB].concat(l).join('\n'), varias = (d, n) => hoja(...Array.from({ length: n }, (_, i) => li(d + i)));
+function mundo(items) {
+  const db = abrirDb_(); T.forEach((h) => sembrarTabla_(db, h, COLUMNAS[h], []));
+  [SUP, ANA, BRU].forEach((x, i) => agregarFila_(db, 'CUENTAS_PORTAL', { cuenta_id: 'c' + i, emails: JSON.stringify([x.email]), rol: 'DEV' }));
+  bien(M.guardarAcceso(db, { usuario_email: SUP.email, nombre: 'Marta', rol: 'SUPERVISOR' }, ADM));
+  [[ANA, 'Ana'], [BRU, 'Bruno']].forEach(([x, n]) => bien(M.guardarAcceso(db, { usuario_email: x.email, nombre: n, rol: 'REVISOR' }, SUP)));
+  const crea = (its, mas) => E.crearEncargos(db, Object.assign({ items: its, plazo: '2026-12-30', confirmar: true }, mas), SUP);
+  if (items) bien(crea(items));
+  const o = { db, crea, id: (n) => E.getEncargos(db, {}, SUP).encargos.find((e) => e.nombre === n).encargo_id, ver: (n, q) => bien(E.getEncargo(db, { encargo_id: o.id(n) }, q || SUP)),
+    marca: (n, i, marca, mas, q) => { const x = o.ver(n); return E.marcarEncargo(db, Object.assign({ encargo_id: x.encargo.encargo_id, filas: [].concat(i).map((j) => x.filas[j].fila_id), marca }, mas), q || ANA); } };
+  return o;
+}
+const A = (texto, mas) => Object.assign({ nombre: 'Alerce', texto, responsable_email: ANA.email }, mas);
+
+test('las acciones están en el router y nadie entra sin estar en el equipo', () => {
+  const x = mundo([A(varias(11111111, 2))]);
+  const as = Object.keys(ACCIONES).filter((k) => /Encargos?$/.test(k)); assert.equal(as.length, 20);
+  as.forEach((k) => veta(ACCIONES[k](x.db, { encargo_id: x.id('Alerce') }, OTRO)));
+});
+
+test('cada practicante ve solo lo suyo; la supervisión ve todo', () => {
+  const x = mundo([A(varias(11111111, 2)), A(varias(12222222, 2), { nombre: 'Boldo', responsable_email: BRU.email })]);
+  assert.deepEqual(E.getEncargos(x.db, {}, ANA).encargos.map((e) => e.nombre), ['Alerce']); assert.equal(E.getEncargos(x.db, {}, SUP).encargos.length, 2);
+  const b = x.id('Boldo'), f = x.ver('Boldo').filas[0].fila_id;
+  ['getEncargo', 'marcarEncargo', 'anotarEncargo', 'exportarEncargo', 'entregarEncargo', 'deshacerEncargo', 'agregarFilaEncargo', 'compararEncargo'].forEach((k) => veta(E[k](x.db, { encargo_id: b, filas: [f], fila_id: f, marca: 'R' }, ANA)));
+  ['crearEncargos', 'editarEncargo', 'getReporteEncargos', 'responderDudaEncargo', 'consultarDudasEncargo', 'decidirEncargo', 'controlarFilaEncargo', 'quitarReglaEncargo', 'ajustarEncargos', 'traerAnteriorEncargos'].forEach((k) => veta(E[k](x.db, { encargo_id: x.id('Alerce') }, ANA)));
+  veta(x.marca('Alerce', 0, 'R', {}, SUP)); assert.deepEqual(E.getEncargos(x.db, {}, ANA).equipo, []);
+});
+
+test('entregar: revisa antes de guardar, todo o nada, sin repetidos', () => {
+  const x = mundo(), v = bien(x.crea([A(varias(11111111, 3)), A('hola', { nombre: 'Boldo' })], { confirmar: false }));
+  assert.deepEqual(v.items.map((i) => [i.filas, !!i.problema]), [[3, false], [0, true]]);
+  mal(x.crea([A(varias(11111111, 3)), A('hola', { nombre: 'Boldo' })]), /Boldo/); assert.equal(E.getEncargos(x.db, {}, SUP).encargos.length, 0);
+  mal(x.crea([A(varias(11111111, 2), { responsable_email: '' })]), /quién/); mal(x.crea([A(varias(11111111, 2))], { plazo: '2026-12-01' }), /plazo/); mal(x.crea([A(varias(11111111, 2)), A(varias(11111111, 2))]), /Ya hay/);
+  bien(x.crea([A(varias(11111111, 2))])); mal(x.crea([A(varias(11111111, 2))]), /Ya hay/);
+});
+
+test('títulos corridos: los detecta y los acomoda si se le pide', () => {
+  const l = 'Estado\tCentro de Costo\tNombre\tRut\tFecha de termino\tCausal de termino', f = (n) => '\tActivo\tOBRA\tPersona ' + n + '\t' + n + '-' + M.dvDe_(n) + '\t\t';
+  const x = mundo(), t = [l, f(11111111), f(12222222), f(13333333)].join('\n');
+  const v = bien(x.crea([A(t)], { confirmar: false })).items[0]; assert.equal(v.corrido, true); assert.match(v.problema, /corridos/); mal(x.crea([A(t)]), /corridos/);
+  assert.equal(bien(x.crea([A(t, { acomodar: true })], { confirmar: false })).items[0].problema, ''); bien(x.crea([A(t, { acomodar: true })]));
+  assert.deepEqual(x.ver('Alerce').filas.map((q) => [q.nombre, q.datos.rut, q.datos.cc]), [['Persona 11111111', '11111111', 'OBRA'], ['Persona 12222222', '12222222', 'OBRA'], ['Persona 13333333', '13333333', 'OBRA']]);
+  assert.equal(bien(x.crea([A(varias(11111111, 3), { nombre: 'Normal' })], { confirmar: false })).items[0].corrido, false);
+});
+
+test('la planilla ya trabajada conserva sus marcas y justificaciones', () => {
+  const x = mundo(), t = [CAB + '\tModificacion\tJustificacion', li(11111111) + '\tRevisado\t', li(12222222) + '\tFiniquitado\tSe finiquita', li(13333333) + '\tConsulta\tNo me deja finiquitar', li(14444444) + '\t\t'].join('\n');
+  bien(x.crea([A(t)])); const v = x.ver('Alerce');
+  assert.deepEqual(v.filas.map((f) => [f.marca, f.obs]), [['R', ''], ['F', 'Se finiquita'], ['D', ''], ['', '']]); assert.equal(v.filas[2].duda.texto, 'No me deja finiquitar'); assert.equal(v.encargo.seg, 0); assert.equal(E.getEncargos(x.db, {}, SUP).dudas.length, 1);
+  assert.equal(v.filas[0].datos.mar, undefined);
+});
+
+test('marcar: finiquito toma lo del Excel o lo pide, varias juntas y deshacer', () => {
+  const x = mundo([A(hoja(li(11111111), li(12222222, { fq: '20-12-2026', cau: '159-4' }), li(13333333), li(14444444)))]);
+  mal(x.marca('Alerce', 0, 'F'), /fecha/); mal(x.marca('Alerce', 0, 'Z')); mal(x.marca('Alerce', 0, 'D'), /duda/); mal(x.marca('Alerce', [0, 1], 'F'), /uno/);
+  assert.equal(bien(x.marca('Alerce', 1, 'F')).filas[1].obs, 'Finiquito 20-12-2026, causal 159-4');
+  assert.equal(bien(x.marca('Alerce', 0, 'F', { finiquito: { fecha: '2026-12-15', causal: '159-5' } })).filas[0].obs, 'Finiquito 15-12-2026, causal 159-5');
+  const r = bien(x.marca('Alerce', [2, 3], 'R')); assert.equal(r.encargo.pendientes, 0); assert.equal(r.encargo.estado, 'COMPLETO');
+  const d = bien(E.deshacerEncargo(x.db, { encargo_id: r.encargo.encargo_id, eventos: r.eventos }, ANA)); assert.equal(d.encargo.pendientes, 2);
+  mal(E.deshacerEncargo(x.db, { encargo_id: r.encargo.encargo_id, eventos: r.eventos }, ANA), /deshacer/);
+});
+
+test('la duda va, vuelve a la misma fila y la respuesta puede quedar para siempre', () => {
+  const x = mundo([A(varias(11111111, 2))]); bien(x.marca('Alerce', 0, 'R'));
+  const r = bien(x.marca('Alerce', 1, 'D', { duda: { motivo: 'CONTRATO', texto: '¿Con qué fecha?' } })); assert.equal(r.encargo.estado, 'ESPERANDO'); mal(E.entregarEncargo(x.db, { encargo_id: r.encargo.encargo_id }, ANA), /dudas/);
+  let d = E.getEncargos(x.db, {}, SUP).dudas[0]; assert.deepEqual([d.encargo, d.de, d.motivo, d.estado], ['Alerce', ANA.email, 'CONTRATO', 'ABIERTA']);
+  bien(E.consultarDudasEncargo(x.db, { dudas: [d.duda_id] }, SUP)); assert.equal(E.getEncargos(x.db, {}, SUP).dudas[0].estado, 'CONSULTADA');
+  mal(E.responderDudaEncargo(x.db, { duda_id: d.duda_id }, SUP)); bien(E.responderDudaEncargo(x.db, { duda_id: d.duda_id, respuesta: 'Con el último día', siempre: true }, SUP));
+  const v = x.ver('Alerce', ANA); assert.deepEqual([v.encargo.estado, v.encargo.respondidas, v.filas[1].respondida, v.filas[1].duda.respuesta], ['EN_CURSO', 1, true, 'Con el último día']);
+  assert.equal(E.getEncargos(x.db, {}, ANA).reglas[0].texto, 'Con el último día'); assert.equal(E.getEncargos(x.db, {}, SUP).dudas.length, 0);
+  const y = bien(x.marca('Alerce', 1, 'C')); assert.equal(y.encargo.estado, 'COMPLETO'); assert.equal(bien(E.deshacerEncargo(x.db, { encargo_id: y.encargo.encargo_id, eventos: y.eventos }, ANA)).filas[1].respondida, true);
+});
+
+test('control: muestra, devolver, corregir y cerrar; quien revisa no ve la muestra', () => {
+  const x = mundo([A(varias(11111111, 10))]), id = x.id('Alerce'); mal(E.entregarEncargo(x.db, { encargo_id: id }, ANA), /10 por marcar/);
+  bien(x.marca('Alerce', [0, 1, 2, 3, 4, 5, 6, 7], 'R')); bien(x.marca('Alerce', 8, 'F', { finiquito: { fecha: '2026-12-15', causal: '159-5' } })); bien(x.marca('Alerce', 9, 'I')); bien(E.entregarEncargo(x.db, { encargo_id: id }, ANA)); mal(x.marca('Alerce', 0, 'C'), /entregaste/);
+  const v = x.ver('Alerce'), m = v.encargo.muestra; assert.equal(m.length, 3); assert.ok(m.includes(v.filas[8].fila_id) && m.includes(v.filas[9].fila_id), 'siempre mira un finiquito y un ingreso'); assert.deepEqual(x.ver('Alerce', ANA).encargo.muestra, []);
+  const ctl = (f, b, t) => E.controlarFilaEncargo(x.db, { encargo_id: id, fila_id: f, bien: b, texto: t }, SUP), dec = (accion) => E.decidirEncargo(x.db, { encargo_id: id, accion }, SUP);
+  mal(dec('CERRAR'), /3 personas/); mal(ctl(m[0], false), /corregir/); bien(ctl(m[0], false, 'Causal equivocada')); bien(ctl(m[1], true)); bien(ctl(m[2], true)); mal(dec('CERRAR'), /errores/); bien(dec('DEVOLVER'));
+  const w = x.ver('Alerce', ANA); assert.equal(w.encargo.estado, 'DEVUELTO'); const i = w.filas.findIndex((f) => f.corregir); assert.equal(w.filas[i].corregir, 'Causal equivocada');
+  bien(x.marca('Alerce', i, 'C')); bien(E.entregarEncargo(x.db, { encargo_id: id }, ANA)); mal(dec('CERRAR'), /1 persona/); bien(ctl(m[0], true)); bien(dec('CERRAR'));
+  assert.equal(x.ver('Alerce').encargo.estado, 'CERRADO'); const p = E.getReporteEncargos(x.db, {}, SUP).personas.find((q) => q.email === ANA.email); assert.deepEqual([p.comprobadas, p.bien, p.terminados, p.filas], [3, 2, 1, 10], 'el error sigue contando aunque se corrija');
+  bien(dec('REABRIR')); assert.equal(x.ver('Alerce').encargo.estado, 'COMPLETO');
+});
+
+test('tiempo: cuenta entre marcas, con tope, y no se reinicia al volver a entrar', () => {
+  const x = mundo([A(varias(11111111, 6))]), id = x.id('Alerce'), abre = () => bien(E.getEncargo(x.db, { encargo_id: id, abre: true }, ANA)); abre();
+  pasa(60); abre(); pasa(60); bien(x.marca('Alerce', 0, 'R')); assert.equal(x.ver('Alerce').encargo.seg, 120); pasa(5 * 3600); bien(x.marca('Alerce', 1, 'R')); assert.equal(x.ver('Alerce').encargo.seg, 1320, 'una pausa larga suma 20 minutos como máximo');
+  pasa(30); bien(x.marca('Alerce', 2, 'R')); pasa(300); bien(x.marca('Alerce', 3, 'I')); pasa(100); bien(x.marca('Alerce', [4, 5], 'R')); assert.equal(E.getEncargos(x.db, {}, ANA).mio.seg, 1750);
+  const r = E.getReporteEncargos(x.db, {}, SUP), p = r.personas[0]; assert.deepEqual(p.por_marca.find((m) => m.marca === 'R'), { marca: 'R', n: 3, seg: 450 }, 'las marcadas juntas no entran al promedio'); assert.equal(p.por_marca.find((m) => m.marca === 'I').seg, 300); assert.deepEqual(r.personas.map((q) => q.nombre), ['Ana', 'Bruno']);
+  assert.equal(E.getReporteEncargos(x.db, { desde: '2027-01-01' }, SUP).personas[0].filas, 0);
+});
+
+test('listado de GDE: muestra diferencias, suma a quien no está en el Excel y no marca a nadie', () => {
+  const x = mundo([A(hoja(li(11111111), li(12222222), li(13333333, { cc: 'OBRA DOS' }), li(15555555, { cc: 'OBRA DOS' })))]), id = x.id('Alerce'), g = (n, cc) => [n + '-' + M.dvDe_(n), 'Persona' + n + ' Rojas Soto', 'Activo', cc, '01-12-2026', ''].join('\t');
+  const l = ['RUT\tNombre\tEstado\tCentro de Costo\tFecha Contrato\tFecha Término', g(11111111, 'OBRA UNO'), g(13333333, 'OB. DOS'), g(15555555, 'OB. DOS'), g(14444444, 'OBRA UNO')].join('\n');
+  mal(E.compararEncargo(x.db, { encargo_id: id, texto: 'hola' }, ANA), /listado/); mal(E.compararEncargo(x.db, { encargo_id: id, texto: l.split('\n')[0] + '\n' + g(16666666, 'X') }, ANA), /Nadie/);
+  const r = bien(E.compararEncargo(x.db, { encargo_id: id, texto: l }, ANA)); assert.deepEqual(r.filas.map((f) => (f.gde ? f.gde.r : 'FUERA')), ['COINCIDE', 'NO_ESTA', 'DIFIERE', 'DIFIERE', 'FUERA']); assert.equal(r.encargo.marcados, 0); assert.equal(r.filas[0].gde.basta, true);
+  assert.deepEqual(r.centros, [{ excel: 'OBRA DOS', gde: 'OB. DOS', n: 2 }]); const o = bien(E.mismaObraEncargo(x.db, { encargo_id: id, excel: 'OBRA DOS', gde: 'OB. DOS' }, ANA)); assert.equal(o.filas.filter((f) => f.gde && f.gde.basta).length, 3);
+  assert.equal(bien(E.compararEncargo(x.db, { encargo_id: id, texto: l }, ANA)).filas.length, 5, 'repetir no duplica');
+});
+
+test('otra lista, agregar filas, editar y quitar', () => {
+  const x = mundo(); bien(x.crea([{ nombre: 'Contratos', texto: 'Uno\tcaja 1\n\nDos', responsable_email: BRU.email }], { tipo: 'L' })); const id = x.id('Contratos'), v = x.ver('Contratos');
+  assert.deepEqual(v.filas.map((f) => [f.nombre, f.datos.det]), [['Uno', 'caja 1'], ['Dos', '']]); mal(x.marca('Contratos', 0, 'I', {}, BRU)); bien(x.marca('Contratos', 0, 'F', {}, BRU)); mal(E.editarEncargo(x.db, { encargo_id: id, quitar: true }, SUP), /marcadas/);
+  mal(E.agregarFilaEncargo(x.db, { encargo_id: id, nombre: 'Tres', rut: '1-1' }, BRU), /RUT/); assert.equal(bien(E.agregarFilaEncargo(x.db, { encargo_id: id, nombre: 'Tres' }, BRU)).filas.length, 3);
+  mal(E.editarEncargo(x.db, { encargo_id: id, responsable_email: 'x@x.cl' }, SUP)); bien(E.editarEncargo(x.db, { encargo_id: id, responsable_email: ANA.email, plazo: '2027-01-04' }, SUP)); veta(E.getEncargo(x.db, { encargo_id: id }, BRU));
+  mal(M.guardarAcceso(x.db, { usuario_email: ANA.email, activo: false }, SUP), /1 encargo abierto/); bien(M.guardarAcceso(x.db, { usuario_email: BRU.email, activo: false }, SUP));
+});
+
+test('descarga: la planilla con marca y observación', () => {
+  const x = mundo([A(varias(11111111, 2))]); bien(x.marca('Alerce', 0, 'C', { obs: 'Se cambió el centro' })); const r = bien(E.exportarEncargo(x.db, { encargo_id: x.id('Alerce') }, ANA));
+  assert.ok(r.filas.every((f) => f.length === r.cabecera.length)); const c = (n) => r.filas[0][r.cabecera.indexOf(n)]; assert.deepEqual([c('Marca'), c('Observación'), c('Revisó'), c('Fecha Contrato')], ['Corregido', 'Se cambió el centro', 'Ana', '01-12-2026']); assert.equal(r.filas[1][r.cabecera.indexOf('Marca')], 'Pendiente');
+});
+
+test('trae lo del control anterior una sola vez y sin tocarlo', () => {
+  const x = mundo(); bien(M.repartir(x.db, { lista: 'Vieja', personas: [ANA.email], por_dia: 2, desde: '2026-12-28', confirmar: true }, SUP)); const id = M.getPanel(x.db, {}, SUP).empresas[0].empresa_id;
+  bien(M.cargarPlanilla(x.db, { empresa_id: id, texto: varias(11111111, 2), esperadas: 2, confirmar: true }, ANA)); const f = M.getEmpresa(x.db, { empresa_id: id }, SUP).filas[0]; bien(M.guardarConsulta(x.db, { empresa_id: id, asunto: 'Cargo', texto: '¿Cuál?', filas: [f.fila_id] }, ANA));
+  const antes = JSON.stringify(leerFilas_(x.db, 'MT_FILAS', M.TABLAS.MT_FILAS)); assert.equal(E.getEncargos(x.db, {}, SUP).anterior, 1); bien(E.traerAnteriorEncargos(x.db, {}, SUP)); mal(E.traerAnteriorEncargos(x.db, {}, SUP), /nada/);
+  const v = x.ver('Vieja'); assert.deepEqual(v.filas.map((q) => q.marca), ['D', '']); assert.equal(v.filas[0].duda.texto, '¿Cuál?'); assert.equal(v.encargo.responsable_email, ANA.email); assert.equal(JSON.stringify(leerFilas_(x.db, 'MT_FILAS', M.TABLAS.MT_FILAS)), antes);
+});
+
+test('el resto del departamento ve el avance, sin personas', () => {
+  const x = mundo([A(varias(11111111, 2))]); bien(x.marca('Alerce', 0, 'R')); const r = E.resumenPublico_(x.db); assert.deepEqual([r.total, r.cerradas, r.empresas[0].pct], [1, 0, 50]); assert.ok(!/Persona|11111111/.test(JSON.stringify(r)));
+});
+
+test('números como los guarda Google Sheets y tablas pegadas bajo la planilla', () => {
+  const x = mundo(), n = (r) => (r / 1e7) + 'E7', f = (r) => [n(r), M.dvDe_(r) + (M.dvDe_(r) === 'K' ? '' : '.0'), 'Rojas', 'Soto', 'Persona', '46357.0', '553553.0', 'OBRA', 'Jornal', '', '', ''].join('\t');
+  const t = [CAB, f(11111111), f(12222222), '', '1.1111111E7\t1.0', n(11111111) + '\t1.0\tPersona Uno\tActivo\tOBRA', '\t', 'N°\t5.0\tPersona Dos\tActivo\tOBRA'].join('\n');
+  const v = bien(x.crea([A(t)], { confirmar: false })).items[0]; assert.ok(!v.avisos.some((a) => /no válido/.test(a.texto)), JSON.stringify(v.avisos)); assert.ok(v.avisos.some((a) => /1 fila no trae un RUT/.test(a.texto)));
+  bien(x.crea([A(t)])); const d = x.ver('Alerce').filas[0].datos; assert.deepEqual([d.rut, d.dv, d.con, d.su], ['11111111', '1', '2026-12-01', '553553']);
+});

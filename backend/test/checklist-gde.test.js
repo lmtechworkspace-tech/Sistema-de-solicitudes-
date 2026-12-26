@@ -55,7 +55,7 @@ test('una fila con duda nunca queda como lista, ni en el color ni en el avance',
   bien(M.guardarConsulta(x.db, { empresa_id: x.ids.uno, asunto: 'Cargo', texto: '¿Cuál?', filas: [x.fila(B).fila_id] }, ANA));
   assert.equal(x.fila(B).estado, 'CORRECTO'); assert.equal(x.fila(B).etapas.color, 'DUDA'); assert.equal(x.ver().empresa.listas, 1);
   assert.equal(M.getPanel(x.db, {}, ANA).total.listas, 1);
-  bien(M.moverConsulta(x.db, { consulta_id: q.consulta_id, accion: 'ENVIAR' }, ANA)); assert.equal(x.fila(A).etapas.color, 'ESPERANDO');
+  bien(M.moverConsulta(x.db, { consulta_id: q.consulta_id, accion: 'ENVIAR' }, SUP)); assert.equal(x.fila(A).etapas.color, 'ESPERANDO');
   bien(x.responder(q.consulta_id, 'Sí')); f = x.fila(A); assert.equal(f.etapas.color, 'POR_HACER'); assert.equal(f.etapas.duda, 'RESPONDIDA');
   bien(M.guardarFila(x.db, { fila_id: f.fila_id, version: f.version, estado: 'CORRECTO' }, ANA)); assert.equal(x.fila(A).etapas.duda, 'RESUELTA'); assert.equal(x.fila(A).etapas.color, 'LISTO');
 });
@@ -106,5 +106,5 @@ test('respuestas: se reutilizan sin mostrar datos de empresas ajenas', () => {
   // Una regla la deja solo la supervisión, y sobre una duda que le hicieron a ella.
   const q = bien(x.dudar(A, { motivo: 'CARGO' }));
   mal(x.responder(q.consulta_id, 'x', { regla: true }), /Solo la supervisión/);
-  const z = bien(x.dudar(A, { motivo: 'DOBLE', interna: true })); mal(M.moverConsulta(x.db, { consulta_id: z.consulta_id, accion: 'RESPONDER', respuesta: 'x', regla: true }, ANA), /Solo la supervisión/);
+  const z = bien(x.dudar(A, { motivo: 'DOBLE', interna: true })); assert.equal(M.moverConsulta(x.db, { consulta_id: z.consulta_id, accion: 'RESPONDER', respuesta: 'x', regla: true }, ANA)._forbidden, true);
 });

@@ -377,7 +377,7 @@ function getDepto(db, data, contexto) {
   const hoyData = hoyDe_(a, plats, tareas, team, bitacora, actividad, hoy);
   return {
     hoy: hoyData,
-    trabajadores: { entra: !!mt, avance: MT_().resumenPublico_(db) },
+    trabajadores: { entra: !!mt, avance: require('./encargos').resumenPublico_(db) },
     yo: { email: a.email, nombre: a.nombre, rol: a.rol, puede: a.puede },
     pasos: PASOS.map(([n, titulo, sub]) => ({ n, titulo, sub })), roles: ROLES.map(([id, nombre]) => ({ id, nombre })), partes: PARTES.map(([id, nombre]) => ({ id, nombre })),
     plataformas: plats, tareas, equipo: team, bitacora, migracion: mig, nombres,
@@ -852,7 +852,7 @@ function guardarMigracion(db, data, contexto) {
   const partes = json_(actual && actual.partes, {});
   if (data.parte !== undefined) {
     if (!PARTES.some(([k]) => k === data.parte)) return invalido_('Esa parte no existe.');
-    if (data.parte === 'trabajadores' && MT_().controlada_(db, c.cliente_id)) return invalido_('«Trabajadores» se marca solo al cerrar la empresa en el control de trabajadores.');
+    if (data.parte === 'trabajadores' && (MT_().controlada_(db, c.cliente_id) || require('./encargos').controlada_(db, c.cliente_id))) return invalido_('«Trabajadores» se marca solo al cerrar la empresa en Encargos.');
     partes[data.parte] = esVerdadero_(data.lista);
   }
   const cambios = { partes: JSON.stringify(partes), actualizado_en: ahora_(), actualizado_por: a.email };

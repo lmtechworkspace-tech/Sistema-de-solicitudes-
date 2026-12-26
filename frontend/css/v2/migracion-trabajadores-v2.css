@@ -250,3 +250,20 @@ td .mt-avisos { margin-top: 6px; }
 @media (prefers-color-scheme: dark) { :root:not([data-tema="claro"]) { --mt-duda: #F2D14B; --mt-duda-suave: rgba(242, 209, 75, .16); } }
 :root[data-tema="oscuro"] { --mt-duda: #F2D14B; --mt-duda-suave: rgba(242, 209, 75, .16); }
 .sx2-tono-duda { --sx-tono: var(--mt-duda); --sx-tono-suave: var(--mt-duda-suave); }
+
+/* Recepción, reparto y preguntas (25-12-2026). */
+.mt-lote { display: flex; flex-direction: column; gap: 14px; } .mt-lote > p { margin: 0; } .mt-lote .mt-mensaje { height: auto; margin-top: 10px; }
+.mt-plazos > .mt-lote { padding: 14px 16px; }
+.mt-lis { margin-top: 14px; }
+.mt-li { display: flex; flex-direction: column; gap: 10px; } .mt-li p { margin: 0; }
+.mt-li__c { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; } .mt-li__c > span { overflow-wrap: anywhere; font-size: .8125rem; }
+.mt-avl { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; } .mt-avl li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: .8125rem; line-height: 1.4; }
+.mt-acc { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mt-carga { list-style: none; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; } .mt-carga li { display: grid; grid-template-columns: 170px minmax(0, 1fr) 190px; align-items: center; gap: 12px; font-size: .875rem; font-variant-numeric: tabular-nums; } .mt-carga .mt-seg { margin: 0; } .mt-carga .mt-carga__v { min-width: 0; background: transparent; }
+.mt-plazo { display: flex; align-items: center; gap: 8px; font-size: .875rem; } .mt-plazo .sx2-input { width: 64px; }
+.mt-grupo + .mt-grupo { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--sx-borde-suave); } .mt-grupo h3 { margin: 0 0 10px; font-size: 1rem; } .mt-grupo h3 span { font-size: .8125rem; font-weight: 400; } .mt-grupo__l { margin-left: 28px; }
+@media (max-width: 720px) {
+  .mt-li__c, .mt-carga li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .mt-li__c .sx2-boton { justify-self: start; }
+  .mt-grupo__l { margin-left: 12px; }
+}
+.mt--quieto .sx2-entra { animation: none; opacity: 1; transform: none; }

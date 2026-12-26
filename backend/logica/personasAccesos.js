@@ -140,8 +140,8 @@ function accesosNaturales_(db, c, ctx, ayuda) {
   else pon('depto_plataformas', 0, 'No está en el equipo del departamento', ctx.email ? [0, 2] : []);
 
   const mt = intentar_(() => ayuda.Trabajadores.acceso_(db, ctx), { ve: false });
-  if (mt.ve) pon('control_trabajadores', mt.sup ? 3 : 2, mt.sup ? 'Supervisión de la Migración GDE' : 'Revisa las empresas que tiene asignadas');
-  else pon('control_trabajadores', 0, 'No está en el equipo de la Migración GDE', ctx.email ? [0, 2] : []);
+  if (mt.ve) pon('control_trabajadores', mt.sup ? 3 : 2, mt.sup ? 'Supervisión de Encargos' : 'Trabaja los encargos que tiene asignados');
+  else pon('control_trabajadores', 0, 'No está en el equipo de Encargos', ctx.email ? [0, 2] : []);
 
   if (adm || ctx.super_admin) pon('respaldo_documental', 3, 'Administrador de SIGSO');
   else pon('respaldo_documental', tiene('respaldo_documental') ? 2 : 0, tiene('respaldo_documental') ? 'Módulo en su cuenta: pide documentos y los revisa' : 'Sin el módulo en su cuenta', [0, 2]);
@@ -306,7 +306,7 @@ function aplicar_(db, c, modulo, nivel, contexto) {
     }
     case 'control_trabajadores': {
       const r = require('./migracionTrabajadores').guardarAcceso(db, { usuario_email: email, nombre: c.nombre || '', rol: 'REVISOR', activo: true }, contexto, true);
-      return fallo_(r) ? r : 'Se sumó al equipo de la Migración GDE como revisor (ve solo las empresas que le asignen)';
+      return fallo_(r) ? r : 'Se sumó al equipo de Encargos (ve solo los que le asignen)';
     }
     case 'pausas_coordinacion': {
       const Pausas = require('./pausas');

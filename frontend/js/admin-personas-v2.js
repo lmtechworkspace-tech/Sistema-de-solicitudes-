@@ -21,7 +21,7 @@
   var VISTA = 'PERSONAS';
   var NOMBRE = {
     mi_trabajo: 'Mi trabajo', novedades: 'Novedades', reuniones: 'Reuniones', cumplimiento_jefaturas: 'Cumplimiento de jefaturas', proyectos: 'Proyectos',
-    calidad: 'Calidad', biblioteca: 'Biblioteca', depto_plataformas: 'Dpto. de Plataformas', control_trabajadores: 'Dotación GDE', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy', respaldo_documental: 'Respaldo documental', checklist: 'Checklist',
+    calidad: 'Calidad', biblioteca: 'Biblioteca', depto_plataformas: 'Dpto. de Plataformas', control_trabajadores: 'Encargos', pausas_coordinacion: 'Coordinación de pausas', podcast: 'Podcast', hompy: 'Hompy', respaldo_documental: 'Respaldo documental', checklist: 'Checklist',
     oficina: 'Oficina virtual', finanzas: 'Finanzas', credenciales: 'Credenciales', administracion: 'Administración'
   };
   var CORTO = { mi_trabajo: 'MT', novedades: 'NO', reuniones: 'RE', cumplimiento_jefaturas: 'CU', proyectos: 'PR', calidad: 'CA', biblioteca: 'BI', depto_plataformas: 'DP', control_trabajadores: 'CT',
@@ -33,7 +33,7 @@
     reuniones: 'Todos ven las suyas. Crean y editan Administrador, Gerencia y el Encargado del SGC (nivel Administra de Calidad).',
     cumplimiento_jefaturas: 'Ve = integrante · Edita = jefatura. Darlo la suma a la lista de personas que se miden; quitarlo la deja sin ver el módulo, pero sigue en esa lista (se saca en Cumplimiento › Ajustes).',
     depto_plataformas: 'Edita = equipo del departamento; al sumarla también edita en la Biblioteca. Su rol (encargada, practicante…) se da dentro del módulo.',
-    control_trabajadores: 'Edita = revisa las empresas de la Migración GDE que le asignen. La supervisión se da dentro del módulo.',
+    control_trabajadores: 'Edita = trabaja los encargos que le asignen y ve solo los suyos. La supervisión se da dentro del módulo.',
     mi_trabajo: 'Quitarlo saca la entrada del menú; sus tareas pendientes le siguen apareciendo en Inicio.',
     calidad: 'Administra = Encargado del SGC. Otros roles (Dirección, Auditor…) se dan en Calidad › Administración › Accesos.',
     biblioteca: 'Edita = equipo del Departamento de Plataformas.',

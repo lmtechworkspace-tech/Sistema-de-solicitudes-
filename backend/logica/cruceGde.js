@@ -56,8 +56,14 @@ const CAB = [
 ];
 function partir_(x) { const s = String(x || '').replace(/[^0-9kK]/g, '').toUpperCase(); return { rut: s.slice(0, -1).replace(/^0+/, ''), dv: s.slice(-1) }; }
 
+/** Google Sheets guarda los números como 553553.0 o 1.2345678E7: se dejan como se ven en la planilla. */
+function celda_(s) {
+  if (/^\d+\.0+$/.test(s)) return s.replace(/\.0+$/, '');
+  if (/^\d(\.\d+)?E\+?\d{1,2}$/i.test(s)) { const n = Number(s); if (Number.isSafeInteger(n)) return String(n); }
+  return s;
+}
 function leerListado_(txt) {
-  const filas = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.split('\t').map((c) => c.trim().replace(/^"(.*)"$/, '$1').replace(/\s+/g, ' ')));
+  const filas = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.split('\t').map((c) => celda_(c.trim().replace(/^"(.*)"$/, '$1').replace(/\s+/g, ' '))));
   let mapa = null, desde = 0;
   for (let i = 0; i < Math.min(filas.length, 20) && !mapa; i++) {
     const m = {};
@@ -244,4 +250,4 @@ function cruzar_(filas, contratos, o) {
       encontrados: [...ruts].filter((x) => porRut[x]).length, ruts: ruts.size } };
 }
 
-module.exports = { leerListado_, cruzar_, evaluar_, estado_, causal_, fecha_, esperado_, nombreEst_, norm_, EST };
+module.exports = { leerListado_, celda_, cruzar_, evaluar_, estado_, causal_, fecha_, esperado_, nombreEst_, norm_, EST };

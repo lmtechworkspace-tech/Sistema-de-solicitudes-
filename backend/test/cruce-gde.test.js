@@ -7,7 +7,6 @@ const { abrirDb_, sembrarTabla_, agregarFila_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const M = require('../logica/migracionTrabajadores');
 const C = require('../logica/cruceGde');
-const { ACCIONES } = require('../server/router');
 
 const T = Object.keys(COLUMNAS).filter((h) => /^(DP_|PLAT_|BIBLIOTECA_)/.test(h)).concat(['CAT_CLIENTES', 'CUENTAS_PORTAL', 'CI_MIEMBROS', 'SGC_PERSONAS', 'SGC_ROLES', 'CONFIG_FERIADOS', 'LOG_SISTEMA']);
 const c_ = (email, mas) => Object.assign({ email, emails: [email], rol: 'DEV' }, mas || {});
@@ -92,7 +91,6 @@ test('solo se da por igual lo que el listado trae', () => {
 
 test('cruce: vista previa sin guardar, permisos y listado equivocado', () => {
   const { db, id, ver } = db_([linea(11111111), linea(12222222)]);
-  assert.equal(typeof ACCIONES.cruzarMigTrabGde, 'function');
   const d = { empresa_id: id, texto: lst([gde(11111111), gde(14444444)]) };
   const v = bien(M.cruzarGde(db, d, ANA)); assert.equal(v.vista_previa, true); assert.equal(v.resumen.listas, 1); assert.equal(v.sobran.length, 1); assert.equal(ver().filas[0].gde, null); assert.equal(ver().fuera.length, 0);
   veta(M.cruzarGde(db, d, BRU));
@@ -109,7 +107,7 @@ test('primer cruce: lo que coincide queda listo, lo demás por revisar, y los qu
   assert.equal(a.estado, 'CORRECTO'); assert.equal(a.chk.sueldo, 'SIN_VER'); assert.equal(a.revisado_por, ANA.email); assert.deepEqual(a.falta, []);
   assert.equal(b.estado, 'SIN_REVISAR'); assert.equal(b.gde.gde.cc, 'OTRA OBRA'); assert.equal(b.chk.centro, 'DIFIERE'); assert.match(b.hallazgo, /OTRA OBRA/); assert.equal(c.est_gde, 'NO_ESTA');
   assert.equal(x.empresa.listado, 'ENTREGADO'); assert.deepEqual(x.fuera.map((f) => f.est_gde), ['Activo', 'Postergado']); assert.match(x.fuera[1].observacion, /no es válido/);
-  assert.ok(!tareas().includes('CRUZAR') && !tareas().includes('LISTADO')); assert.deepEqual(tareas(), ['COMPARAR', 'CORREO'], 'primero las diferencias: así sale un solo correo');
+  assert.ok(!tareas().includes('CRUZAR') && !tareas().includes('LISTADO')); assert.deepEqual(tareas(), ['COMPARAR'], 'las preguntas las envía la supervisión');
   // Repetir el mismo listado no duplica; si uno ya no sobra, sale de la lista.
   cruza([gde(11111111), gde(12222222, { cc: 'OTRA OBRA' }), gde(14444444)]); assert.deepEqual(ver().fuera.map((f) => f.rut), [R(14444444)]);
 });

@@ -23,7 +23,7 @@
     { id: 'informe', nombre: 'Informe semanal', icono: 'grafico', descripcion: 'Para Dirección: se copia o se imprime' },
     { id: 'bitacora', nombre: 'Bitácora', icono: 'documento', descripcion: 'Lo aprendido, paso a paso' },
     { id: 'migracion', nombre: 'Migración GDE', icono: 'empresa', descripcion: 'Los clientes al GDE nuevo' },
-    { id: 'trabajadores', nombre: 'Dotación GDE', icono: 'gafete', descripcion: 'Migración GDE: cada persona de la planilla contra su ficha' },
+    { id: 'trabajadores', nombre: 'Encargos', icono: 'gafete', descripcion: 'Listas que se reparten y se revisan fila por fila' },
     { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes', descripcion: 'Acceso y plataformas' }
   ];
   var NIVEL = { FORMACION: ['En formación', 'alerta'], HABILITADA: ['Habilitada', 'ok'], FORMADORA: ['Formadora', 'primario'] };
@@ -82,7 +82,7 @@
   function menu() {
     if (!datos_) return MENU.depto;
     // Control de trabajadores (21-12): quien solo está en él no ve el resto del departamento.
-    var ct = ['trabajadores', 'Dotación GDE'], tr = datos_.trabajadores || {};
+    var ct = ['trabajadores', 'Encargos'], tr = datos_.trabajadores || {};
     if (datos_.solo_trabajadores) return [ct];
     var m = jefaDepto() ? MENU.depto : rol() === 'JEFATURA' ? MENU.plat : practicante() ? MENU.prac : MENU.dir;
     if (!tr.entra && (practicante() || rol() === 'JEFATURA')) return m;
@@ -157,9 +157,9 @@
     if (!c || !datos_) return;
     var html;
     if (vista_ === 'trabajadores') {
-      var mt = c.querySelector('.mt');
-      if (!mt) { c.innerHTML = '<div class="sx2-pagina"><div class="mt"></div></div>'; mt = c.querySelector('.mt'); }
-      window.SigsoMigTrab.montar(mt, datos_.trabajadores || {});
+      var mt = c.querySelector('.en');
+      if (!mt) { c.innerHTML = '<div class="sx2-pagina"><div class="en"></div></div>'; mt = c.querySelector('.en'); }
+      window.SigsoEncargos.montar(mt, datos_.trabajadores || {});
       return;
     }
     if (vista_ === 'plataformas') html = vPlataformas();

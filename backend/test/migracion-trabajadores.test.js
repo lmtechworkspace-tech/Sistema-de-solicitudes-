@@ -47,9 +47,8 @@ function conFilas(db, lineas, n) {
 const filas = (db, id) => M.getEmpresa(db, { empresa_id: id }, SUP).filas;
 const guarda = (db, f, d, quien) => M.guardarFila(db, Object.assign({ fila_id: f.fila_id, version: M.getEmpresa(db, { empresa_id: f.empresa_id }, SUP).filas.find((x) => x.fila_id === f.fila_id).version }, d), quien || ANA);
 
-test('las acciones están en el router', () => {
-  ['getMigTrabPanel', 'getMigTrabEmpresa', 'getMigTrabPorAsignar', 'repartirMigTrab', 'guardarMigTrabEmpresa', 'decidirMigTrabEmpresa', 'avisarMigTrabCorregida', 'cargarMigTrabPlanilla', 'guardarMigTrabFila', 'decidirMigTrabFila',
-    'guardarMigTrabConsulta', 'moverMigTrabConsulta', 'guardarMigTrabFuera', 'guardarMigTrabDia', 'guardarMigTrabAcceso', 'exportarMigTrab', 'importarMigTrab', 'enviarMigTrabCorreo', 'responderMigTrabCorreo', 'preguntarMigTrabFila', 'terminarMigTrabFila'].forEach((a) => assert.equal(typeof ACCIONES[a], 'function', a));
+test('la pantalla anterior está retirada: solo queda la acción que da el acceso', () => {
+  assert.deepEqual(Object.keys(ACCIONES).filter((a) => /MigTrab/.test(a)), ['guardarMigTrabAcceso']);
 });
 
 test('privacidad: cada quien ve lo suyo y nadie más ve personas', () => {
@@ -70,25 +69,26 @@ test('privacidad: cada quien ve lo suyo y nadie más ve personas', () => {
 });
 
 test('privacidad: el departamento y Dirección ven solo el avance; el Panel de datos no lista las tablas', () => {
-  const db = db_(); conFilas(db, [linea(11111111)]);
+  const db = db_(); conFilas(db, [linea(11111111)]); bien(require('../logica/encargos').traerAnteriorEncargos(db, {}, SUP));
   [JEFA, GER].forEach((x) => {
     const r = D.getDepto(db, {}, x), s = JSON.stringify(r);
     assert.equal(r.trabajadores.entra, false); assert.equal(r.trabajadores.avance.total, 2);
     ['11111111', 'Persona', '553553'].forEach((t) => assert.equal(s.includes(t), false, t));
   });
-  Object.keys(M.TABLAS).forEach((t) => { assert.equal(COLUMNAS[t], undefined); assert.equal(Panel.listarFilasTabla(db, { tabla: t }, ADM)._validationError, true); });
+  Object.keys(M.TABLAS).concat(Object.keys(require('../logica/encargos').TABLAS)).forEach((t) => { assert.equal(COLUMNAS[t], undefined); assert.equal(Panel.listarFilasTabla(db, { tabla: t }, ADM)._validationError, true); });
   // Quien solo está en este control entra directo, sin datos del departamento.
   const ana = D.getDepto(db, {}, ANA); assert.equal(ana.solo_trabajadores, true); assert.equal(ana.equipo, undefined);
   assert.equal(D.veDepto_(db, ANA), true); assert.equal(D.veDepto_(db, OTRO), false);
 });
 
-test('equipo: pide cuenta, conserva una supervisión y no deja empresas huérfanas', () => {
+test('equipo: pide cuenta, conserva una supervisión y no deja encargos huérfanos', () => {
   const db = db_();
   mal(M.guardarAcceso(db, { usuario_email: 'nadie@ej.cl' }, SUP), /cuenta en SIGSO/);
   mal(M.guardarAcceso(db, { usuario_email: SUP.email, activo: false }, SUP), /al menos una/);
   mal(M.guardarAcceso(db, { usuario_email: SUP.email, rol: 'REVISOR' }, SUP), /al menos una/);
-  mal(M.guardarAcceso(db, { usuario_email: ANA.email, activo: false }, SUP), /1 empresa abierta/);
-  bien(M.guardarEmpresa(db, { empresa_id: emp(db, 'Empresa Uno SpA').empresa_id, responsable_email: BRU.email }, SUP));
+  const E = require('../logica/encargos'); bien(E.traerAnteriorEncargos(db, {}, SUP)); const suyo = E.getEncargos(db, {}, ANA).encargos;
+  mal(M.guardarAcceso(db, { usuario_email: ANA.email, activo: false }, SUP), /1 encargo abierto/);
+  bien(E.editarEncargo(db, { encargo_id: suyo[0].encargo_id, responsable_email: BRU.email }, SUP));
   bien(M.guardarAcceso(db, { usuario_email: ANA.email, activo: false }, SUP)); veta(M.getPanel(db, {}, ANA));
 });
 
@@ -162,13 +162,13 @@ test('consultas: al enviar y responder, las filas se mueven solas; a los 2 días
   assert.equal(b.numero, a.numero + 1); assert.equal(M.getPanel(db, {}, ANA).consultas[0].tipo, 'ENVIAR');
   mal(M.guardarConsulta(db, { empresa_id: id, asunto: 'x', texto: 'y', filas: ['otra'] }, ANA));
   const est = () => filas(db, id).map((x) => x.estado);
-  bien(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'ENVIAR' }, ANA)); assert.deepEqual(est(), ['ESPERANDO', 'POR_CONSULTAR']);
-  bien(M.moverConsulta(db, { consulta_id: b.consulta_id, accion: 'ENVIAR' }, ANA)); assert.deepEqual(est(), ['ESPERANDO', 'ESPERANDO']);
+  bien(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'ENVIAR' }, SUP)); assert.deepEqual(est(), ['ESPERANDO', 'POR_CONSULTAR']);
+  bien(M.moverConsulta(db, { consulta_id: b.consulta_id, accion: 'ENVIAR' }, SUP)); assert.deepEqual(est(), ['ESPERANDO', 'ESPERANDO']);
   mal(M.guardarConsulta(db, { consulta_id: a.consulta_id, texto: 'otra' }, ANA), /Ya se envió/);
   M._fijarReloj(() => Date.parse('2026-12-24T15:00:00Z')); assert.equal(M.getPanel(db, {}, ANA).consultas.filter((x) => x.tipo === 'INSISTIR').length, 2);
-  bien(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'INSISTIR' }, ANA)); assert.equal(M.getPanel(db, {}, ANA).consultas.filter((x) => x.tipo === 'INSISTIR').length, 1);
-  mal(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'APLICAR' }, ANA)); mal(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'RESPONDER' }, ANA));
-  bien(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'RESPONDER', respuesta: 'Modelo y Fonasa' }, ANA)); assert.deepEqual(est(), ['POR_HACER', 'ESPERANDO']);
+  bien(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'INSISTIR' }, SUP)); assert.equal(M.getPanel(db, {}, ANA).consultas.filter((x) => x.tipo === 'INSISTIR').length, 1);
+  mal(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'APLICAR' }, ANA)); mal(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'RESPONDER' }, SUP));
+  bien(M.moverConsulta(db, { consulta_id: a.consulta_id, accion: 'RESPONDER', respuesta: 'Modelo y Fonasa' }, SUP)); assert.deepEqual(est(), ['POR_HACER', 'ESPERANDO']);
   bien(M.moverConsulta(db, { consulta_id: b.consulta_id, accion: 'ANULAR' }, ANA)); assert.deepEqual(est(), ['POR_HACER', 'POR_HACER']);
 });
 
@@ -228,20 +228,20 @@ test('flujo: un correo por empresa, respuesta, decisión, autorización, GDE y c
   veta(M.preguntarFila(db, dosP, BRU)); bien(M.preguntarFila(db, dosP, ANA));
   mal(M.preguntarFila(db, { fila_id: f(3).fila_id, version: 99, asunto: 'x', texto: 'y' }, ANA)); assert.equal(M.getEmpresa(db, { empresa_id: id }, ANA).consultas.length, 2, 'si falla, no queda la pregunta suelta');
   bien(M.preguntarFila(db, { fila_id: f(3).fila_id, version: f(3).version, asunto: 'Duda', texto: '¿Qué hago?', interna: true }, ANA));
-  let c = cola(); assert.deepEqual(tipos(c.ahora), ['CORREO', 'HACER']); assert.equal(c.ahora[0].n, 2); assert.equal(c.ahora[0].urgente, true); assert.deepEqual(tipos(c.espera), ['SUPERVISION']);
-  assert.deepEqual(tipos(cola(SUP).sup), ['RESPONDER']); assert.deepEqual(cola(BRU).ahora.map((t) => t.empresa), ['Empresa Dos']);
+  let c = cola(); assert.deepEqual(tipos(c.ahora), ['HACER']); assert.equal(c.espera[0].n, 2); assert.equal(c.espera[0].urgente, true); assert.deepEqual(tipos(c.espera).sort(), ['CORREO', 'SUPERVISION']);
+  assert.deepEqual(tipos(cola(SUP).sup).sort(), ['PREGUNTAR', 'RESPONDER']); assert.deepEqual(cola(BRU).ahora.map((t) => t.empresa), ['Empresa Dos']);
   // 2. Hace en GDE lo que ya puede: no queda lista, porque falta la respuesta.
   const cons = () => M.getEmpresa(db, { empresa_id: id }, ANA).consultas, fin = (i, d) => M.terminarFila(db, Object.assign({ fila_id: f(i).fila_id, version: f(i).version, hecho: 'Hecho', gestion_en: HOY, verificado: true }, d), ANA);
   mal(fin(1, { verificado: false }), /Vuelve a abrir/); mal(fin(2), /Primero decide/); assert.equal(bien(fin(1)).estado, 'POR_CONSULTAR');
   // 3. Un solo correo.
   const ids = cons().filter((x) => !x.interna).map((x) => x.consulta_id), interna = cons().find((x) => x.interna).consulta_id;
-  veta(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, BRU)); mal(M.enviarCorreo(db, { empresa_id: id, consultas: ids.concat(interna) }, ANA)); mal(M.enviarCorreo(db, { empresa_id: id }, ANA));
-  assert.equal(cons().filter((x) => x.estado === 'ENVIADA').length, 0); bien(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, ANA)); mal(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, ANA));
+  veta(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, BRU)); mal(M.enviarCorreo(db, { empresa_id: id, consultas: ids.concat(interna) }, SUP)); mal(M.enviarCorreo(db, { empresa_id: id }, SUP));
+  assert.equal(cons().filter((x) => x.estado === 'ENVIADA').length, 0); bien(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, SUP)); mal(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, SUP));
   assert.deepEqual([f(1).estado, f(2).estado], ['ESPERANDO', 'ESPERANDO']); assert.deepEqual(tipos(cola().ahora), []); assert.deepEqual(tipos(cola().espera), ['RESPUESTA', 'SUPERVISION']);
-  M._fijarReloj(() => Date.parse('2026-12-28T15:00:00Z')); assert.deepEqual(tipos(cola().ahora), ['INSISTIR']); bien(M.enviarCorreo(db, { empresa_id: id, consultas: ids, accion: 'INSISTIR' }, ANA)); assert.deepEqual(tipos(cola().ahora), []);
+  M._fijarReloj(() => Date.parse('2026-12-28T15:00:00Z')); assert.deepEqual(tipos(cola().ahora), []); assert.ok(tipos(cola(SUP).sup).includes('INSISTIR')); bien(M.enviarCorreo(db, { empresa_id: id, consultas: ids, accion: 'INSISTIR' }, SUP)); assert.ok(!tipos(cola(SUP).sup).includes('INSISTIR')); veta(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, ANA));
   // 4. Llega la respuesta de una; la otra sigue esperando.
-  veta(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[1], texto: 'x' }] }, BRU)); mal(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[1], texto: ' ' }] }, ANA));
-  bien(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[0], texto: '' }, { id: ids[1], texto: 'Terminó el 15' }] }, ANA));
+  veta(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[1], texto: 'x' }] }, BRU)); mal(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[1], texto: ' ' }] }, SUP));
+  bien(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[0], texto: '' }, { id: ids[1], texto: 'Terminó el 15' }] }, SUP));
   assert.deepEqual(tipos(cola().ahora), ['DECIDIR']); assert.equal(f(1).estado, 'ESPERANDO');
   bien(M.moverConsulta(db, { consulta_id: interna, accion: 'RESPONDER', respuesta: 'Déjala' }, SUP)); assert.deepEqual(tipos(cola(SUP).sup), []); assert.deepEqual(tipos(cola().ahora), ['DECIDIR', 'DECIDIR']);
   bien(guarda(db, f(3), { est_gde: 'ACTIVO', chk: OKS, estado: 'CORRECTO' })); assert.equal(cons().find((x) => x.interna).estado, 'APLICADA', 'se aplica sola');
@@ -251,12 +251,12 @@ test('flujo: un correo por empresa, respuesta, decisión, autorización, GDE y c
   assert.equal(bien(fin(2)).por_aplicar, true, 'la respuesta todavía no se aplica'); assert.deepEqual(tipos(cola().ahora), ['DECIDIR']);
   bien(guarda(db, f(2), { gestiones: ['FINIQUITAR'], estado: 'POR_HACER' })); bien(M.decidirFila(db, { fila_id: f(2).fila_id, accion: 'AUTORIZAR' }, SUP));
   assert.equal(bien(fin(2, { respuesta_aplicada: true })).estado, 'HECHO'); assert.equal(f(2).est_gde, 'FINIQUITADO'); assert.equal(f(2).hecho, 'Hecho\nHecho');
-  bien(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[0], texto: 'Jornal' }] }, ANA)); assert.deepEqual(f(1).gestiones, []); bien(guarda(db, f(1), { gestiones: ['CORREGIR'], estado: 'POR_HACER' })); bien(fin(1, { respuesta_aplicada: true }));
+  bien(M.responderCorreo(db, { empresa_id: id, respuestas: [{ id: ids[0], texto: 'Jornal' }] }, SUP)); assert.deepEqual(f(1).gestiones, []); bien(guarda(db, f(1), { gestiones: ['CORREGIR'], estado: 'POR_HACER' })); bien(fin(1, { respuesta_aplicada: true }));
   assert.equal(f(1).chk.sueldo, 'OK'); assert.equal(cons().every((x) => x.estado === 'APLICADA'), true);
   // 6. Muestra y cierre.
   assert.deepEqual(tipos(cola().espera), ['CIERRE']); assert.deepEqual(tipos(cola(SUP).sup), ['REVISAR']);
   [0, 1, 2].forEach((i) => bien(M.decidirFila(db, { fila_id: f(i).fila_id, accion: 'APROBAR' }, SUP))); assert.deepEqual(tipos(cola(SUP).sup), ['CERRAR']);
-  bien(M.decidirEmpresa(db, { empresa_id: id, accion: 'CERRAR' }, SUP)); assert.deepEqual(cola(SUP).sup, []); mal(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, ANA));
+  bien(M.decidirEmpresa(db, { empresa_id: id, accion: 'CERRAR' }, SUP)); assert.deepEqual(cola(SUP).sup, []); mal(M.enviarCorreo(db, { empresa_id: id, consultas: ids }, SUP));
 });
 
 test('menú: el equipo tiene entrada propia y quien solo está ahí no ve el departamento', () => {
