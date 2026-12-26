@@ -515,6 +515,9 @@ function actualizar_(db, a, r, x) {
     const nota = c.nota === undefined ? f.nota : c.nota; if (dice && !String(nota).includes(dice)) c.nota = [nota, dice].filter(Boolean).join(' ');
     cambia_(db, 'EN_FILAS', f.fila_id, c);
   });
+  // Quien ya estaba como «en GDE y no en el Excel» sin pregunta también se consulta.
+  const calza = new Set(r.junta.con.filter((y) => y.f).map((y) => y.f.fila_id));
+  r.ya.filas.filter((f) => f.fuera && !f.marca && !calza.has(f.fila_id)).forEach((f) => consultaFuera_(db, { encargo_id: e.encargo_id, responsable_email: para }, f.fila_id));
   const hay = new Set(r.ya.filas.map((f) => f.datos.rut)); r.fuera = r.fuera.filter((p) => !hay.has(p.rut)); ponFuera_(db, { encargo_id: e.encargo_id, responsable_email: para }, r, orden);
   cambia_(db, 'EN_ENCARGOS', e.encargo_id, { apuntes: JSON.stringify([...new Set((e.apuntes || []).concat(r.apuntes))]), rut: e.rut || r.rut, columnas: JSON.stringify(r.columnas || []), archivo: texto_(x.archivo, 160), responsable_email: para });
   hist_(db, a, e.encargo_id, '', 'ACTUALIZA', r.junta.con.length + ' filas' + (para !== e.responsable_email ? ' · pasa a ' + para : ''));

@@ -293,3 +293,19 @@ test('lee el Excel antiguo (.xls), también con un texto partido entre dos regis
   const r = await LX.leer(ab(z)); assert.equal(r[0].hoja, 'Hoja1'); assert.deepEqual(r[0].filas.map((f) => Array.from(f, (c) => c || '')), [['RUT', '', 'Peñas'], ['11111111', '', '46357.5']]);
   const w = await LX.leer(ab(Buffer.from('<html><table><tr><th colspan=2>RUT</th><th>Nombre</th></tr><tr><td>1</td><td>9</td><td>Ana&nbsp;Paz</td></tr></table></html>'))); assert.deepEqual(w[0].filas, [['RUT', '', 'Nombre'], ['1', '9', 'Ana Paz']]);
 });
+
+test('al actualizar, quien ya estaba en GDE y no en el Excel sin marca pasa a Consultar una sola vez', () => {
+  const x = mundo([A(varias(11111111, 2), { nombre: 'Alerce' })]), id = x.id('Alerce'), sin = () => x.ver('Alerce').filas.filter((f) => f.fuera);
+  bien(E.agregarFilaEncargo(x.db, { encargo_id: id, nombre: 'Rita Sobra', rut: '14444444-' + M.dvDe_(14444444) }, ANA));
+  const f = sin()[0]; const du = () => leerFilas_(x.db, 'EN_DUDAS').filter((d) => d.fila_id === f.fila_id);
+  actualizarFilaPorId_(x.db, 'EN_FILAS', 'fila_id', f.fila_id, { marca: '', marcada_por: '' }); du().forEach((d) => actualizarFilaPorId_(x.db, 'EN_DUDAS', 'duda_id', d.duda_id, { estado: 'ANULADA' }));
+  assert.equal(sin()[0].marca, '');
+  for (let i = 0; i < 2; i++) bien(x.crea([A(varias(11111111, 2), { nombre: 'Alerce' })]));
+  const l = sin(); assert.equal(l.length, 1); assert.equal(l[0].marca, 'D'); assert.match(l[0].duda.texto, /no viene en el Excel/);
+  assert.equal(du().filter((d) => d.estado === 'ABIERTA').length, 1);
+});
+
+test('la pantalla no define dos veces la misma función', () => {
+  const s = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../frontend/js/encargos-v2.js'), 'utf8'), n = (s.match(/^ {2}function \w+/gm) || []);
+  assert.deepEqual(n.filter((x, i) => n.indexOf(x) !== i), []);
+});

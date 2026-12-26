@@ -199,7 +199,7 @@
     if (!f.pendiente && !todas && fl_ !== 'nt') return '';
     return (f.alertas || []).filter(function (a) { return todas || a.n !== 'I'; }).sort(function (x, y) { return 'CHI'.indexOf(x.n) - 'CHI'.indexOf(y.n); }).map(function (a) { return '<span class="en-al en-al-' + a.n + '">' + (a.n === 'C' ? '<b>Consultar.</b> ' : '') + e_(a.t) + '</span>'; }).join('');
   }
-  function preguntas(f) { return urgentes(f).map(function (a) { return a.q; }).filter(Boolean).join(' '); }
+  function porAviso(f) { return urgentes(f).map(function (a) { return a.q; }).filter(Boolean).join(' '); }
   function primera() { var l = h_.filas.filter(function (f) { return f.pendiente; }).sort(function (x, y) { return urgencia(x) - urgencia(y) || x.orden - y.orden; }); return l[0] ? l[0].fila_id : null; }
   function porMirar() { return h_.filas.filter(function (f) { return h_.encargo.muestra.indexOf(f.fila_id) !== -1 && !f.control; }); }
   function vHoja() {
@@ -300,8 +300,8 @@
   /** La planilla usa todo el alto que queda: así se ven más personas sin mover la página. */
   function medir() { var c = raiz_ && raiz_.querySelector('.en-plan'); if (!c) return; c.style.setProperty('--en-w', c.clientWidth + 'px'); c.style.setProperty('--en-alto', Math.max(340, window.innerHeight - Math.min(c.getBoundingClientRect().top + window.scrollY, window.innerHeight) - 46) + 'px'); }
   function cDuda(f, L) {
-    var rs = L ? [] : p_.reglas.filter(function (r) { return r.motivo === mot_; }), t = f.marca === 'D' && f.duda && !f.duda.respuesta ? f.duda.texto : mot_ === 'GDE' ? f.gde.pregunta : mot_ === 'AV' ? preguntas(f) : L ? '' : motivo(mot_)[2];
-    return '<div class="en-sub2">' + (L ? '' : '<div class="sx2-chips">' + (f.gde && f.gde.pregunta ? chip('Según el listado de GDE', 'mot', 'GDE', mot_ === 'GDE') : '') + (preguntas(f) ? chip('Según el Excel', 'mot', 'AV', mot_ === 'AV') : '') + p_.cat.motivos.map(function (x) { return chip(x[1], 'mot', x[0], mot_ === x[0]); }).join('') + '</div>') + rs.map(function (r) { return '<div class="en-avi en-k-ok"><span><b>Esto ya tiene respuesta:</b> ' + e_(r.texto) + '</span>' + b('Me sirve', 'sirve', { datos: { v: r.regla_id } }) + '</div>'; }).join('') +
+    var rs = L ? [] : p_.reglas.filter(function (r) { return r.motivo === mot_; }), t = f.marca === 'D' && f.duda && !f.duda.respuesta ? f.duda.texto : mot_ === 'GDE' ? f.gde.pregunta : mot_ === 'AV' ? porAviso(f) : L ? '' : motivo(mot_)[2];
+    return '<div class="en-sub2">' + (L ? '' : '<div class="sx2-chips">' + (f.gde && f.gde.pregunta ? chip('Según el listado de GDE', 'mot', 'GDE', mot_ === 'GDE') : '') + (porAviso(f) ? chip('Según el Excel', 'mot', 'AV', mot_ === 'AV') : '') + p_.cat.motivos.map(function (x) { return chip(x[1], 'mot', x[0], mot_ === x[0]); }).join('') + '</div>') + rs.map(function (r) { return '<div class="en-avi en-k-ok"><span><b>Esto ya tiene respuesta:</b> ' + e_(r.texto) + '</span>' + b('Me sirve', 'sirve', { datos: { v: r.regla_id } }) + '</div>'; }).join('') +
       U.campo('Tu duda', '<textarea class="sx2-input" id="en-tx" rows="2" maxlength="2000" placeholder="Escribe la duda">' + e_(t) + '</textarea>') + '<div>' + b('Enviar y seguir', 'duda', { variante: 'primario' }) + '</div></div>';
   }
   function vActa(e, n) {
@@ -338,7 +338,7 @@
   }
   function pedir(m) {
     var f = fila(aq_); if (!f) return; var p = f.datos;
-    if (m === 'D') { modo_ = 'D'; if (h_.encargo.tipo === 'L') mot_ = 'OTRO'; else mot_ = f.gde && f.gde.pregunta ? 'GDE' : f.duda && f.marca === 'D' && !f.respondida ? f.duda.motivo : preguntas(f) ? 'AV' : 'CONTRATO'; pintar('#en-tx'); return ver(); }
+    if (m === 'D') { modo_ = 'D'; if (h_.encargo.tipo === 'L') mot_ = 'OTRO'; else mot_ = f.gde && f.gde.pregunta ? 'GDE' : f.duda && f.marca === 'D' && !f.respondida ? f.duda.motivo : porAviso(f) ? 'AV' : 'CONTRATO'; pintar('#en-tx'); return ver(); }
     if (m === 'F' && h_.encargo.tipo === 'T' && !(/^\d{4}-/.test(p.fq || '') && p.cau)) { modo_ = 'F'; pintar('#en-ff'); if (p.cau) { var s = el_('en-fc'), o1; if (![].some.call(s.options, function (o) { return o.value === p.cau; })) { o1 = doc_().createElement('option'); o1.value = o1.textContent = p.cau; s.appendChild(o1); } s.value = p.cau; } return ver(); }
     marcar([aq_], m);
   }
