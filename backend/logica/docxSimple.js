@@ -70,6 +70,7 @@ function cuerpo_(bloques) {
     if (b.tipo === 'titulo') return parrafo_(runs_(b), '<w:pStyle w:val="Title"/>');
     if (b.tipo === 'h1') return parrafo_(runs_(b), '<w:pStyle w:val="Heading1"/>');
     if (b.tipo === 'eti') return parrafo_(runs_(b, { negrita: true, color: AZUL, tam: 17, mayus: true, espaciado: 20 }), '<w:keepNext/><w:spacing w:after="40"/>');
+    if (b.tipo === 'pregunta') return parrafo_(runs_(b, { negrita: true }), '<w:keepNext/><w:spacing w:before="200" w:after="80"/>');
     if (b.tipo === 'tenue') return parrafo_(runs_(b, { color: TENUE, tam: 19 }));
     if (b.tipo === 'tabla') return tabla_(b);
     if (b.tipo === 'espacio') return parrafo_('');

@@ -3,7 +3,7 @@
 // Encargos: repartir listas, marcarlas fila por fila, dudas, control y reporte (26-12-2026). Todo ficticio.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { abrirDb_, sembrarTabla_, agregarFila_, leerFilas_ } = require('../db/sqliteRepo');
+const { abrirDb_, sembrarTabla_, agregarFila_, leerFilas_, actualizarFilaPorId_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const M = require('../logica/migracionTrabajadores');
 const E = require('../logica/encargos');
@@ -53,8 +53,8 @@ test('entregar: revisa antes de guardar, todo o nada, sin repetidos', () => {
   const x = mundo(), v = bien(x.crea([A(varias(11111111, 3)), A('hola', { nombre: 'Boldo' })], { confirmar: false }));
   assert.deepEqual(v.items.map((i) => [i.filas, !!i.problema]), [[3, false], [0, true]]);
   mal(x.crea([A(varias(11111111, 3)), A('hola', { nombre: 'Boldo' })]), /Boldo/); assert.equal(E.getEncargos(x.db, {}, SUP).encargos.length, 0);
-  mal(x.crea([A(varias(11111111, 2), { responsable_email: '' })]), /quién/); mal(x.crea([A(varias(11111111, 2))], { plazo: '2026-12-01' }), /plazo/); mal(x.crea([A(varias(11111111, 2)), A(varias(11111111, 2))]), /Ya hay/);
-  bien(x.crea([A(varias(11111111, 2))])); mal(x.crea([A(varias(11111111, 2))]), /Ya hay/);
+  mal(x.crea([A(varias(11111111, 2), { responsable_email: '' })]), /quién/); mal(x.crea([A(varias(11111111, 2))], { plazo: '2026-12-01' }), /plazo/); mal(x.crea([A(varias(11111111, 2)), A(varias(12222222, 2))]), /Ya hay/);
+  bien(x.crea([A(varias(11111111, 2))])); mal(x.crea([A(varias(12222222, 2))]), /Ya hay/);
 });
 
 test('títulos corridos: los detecta y los acomoda si se le pide', () => {
@@ -114,11 +114,11 @@ test('tiempo: cuenta entre marcas, con tope, y no se reinicia al volver a entrar
   assert.equal(E.getReporteEncargos(x.db, { desde: '2027-01-01' }, SUP).personas[0].filas, 0);
 });
 
-test('listado de GDE: muestra diferencias, suma a quien no está en el Excel y no marca a nadie', () => {
+test('listado de GDE: muestra diferencias, consulta por quien no está en el Excel y no marca a nadie más', () => {
   const x = mundo([A(hoja(li(11111111), li(12222222), li(13333333, { cc: 'OBRA DOS' }), li(15555555, { cc: 'OBRA DOS' })))]), id = x.id('Alerce'), g = (n, cc) => [n + '-' + M.dvDe_(n), 'Persona' + n + ' Rojas Soto', 'Activo', cc, '01-12-2026', ''].join('\t');
   const l = ['RUT\tNombre\tEstado\tCentro de Costo\tFecha Contrato\tFecha Término', g(11111111, 'OBRA UNO'), g(13333333, 'OB. DOS'), g(15555555, 'OB. DOS'), g(14444444, 'OBRA UNO')].join('\n');
   mal(E.compararEncargo(x.db, { encargo_id: id, texto: 'hola' }, ANA), /listado/); mal(E.compararEncargo(x.db, { encargo_id: id, texto: l.split('\n')[0] + '\n' + g(16666666, 'X') }, ANA), /Nadie/);
-  const r = bien(E.compararEncargo(x.db, { encargo_id: id, texto: l }, ANA)); assert.deepEqual(r.filas.map((f) => (f.gde ? f.gde.r : 'FUERA')), ['COINCIDE', 'NO_ESTA', 'DIFIERE', 'DIFIERE', 'FUERA']); assert.equal(r.encargo.marcados, 0); assert.equal(r.filas[0].gde.basta, true);
+  const r = bien(E.compararEncargo(x.db, { encargo_id: id, texto: l }, ANA)); assert.deepEqual(r.filas.map((f) => (f.gde ? f.gde.r : 'FUERA')), ['COINCIDE', 'NO_ESTA', 'DIFIERE', 'DIFIERE', 'FUERA']); assert.deepEqual(r.filas.map((f) => f.marca), ['', '', '', '', 'D']); assert.equal(r.filas[0].gde.basta, true);
   assert.deepEqual(r.centros, [{ excel: 'OBRA DOS', gde: 'OB. DOS', n: 2 }]); const o = bien(E.mismaObraEncargo(x.db, { encargo_id: id, excel: 'OBRA DOS', gde: 'OB. DOS' }, ANA)); assert.equal(o.filas.filter((f) => f.gde && f.gde.basta).length, 3);
   assert.equal(bien(E.compararEncargo(x.db, { encargo_id: id, texto: l }, ANA)).filas.length, 5, 'repetir no duplica');
 });
@@ -166,7 +166,75 @@ test('documento: dudas y quienes están en GDE sin venir en el Excel, por empres
   const x = mundo([A(varias(11111111, 2)), A(varias(12222222, 1), { nombre: 'Boldo', responsable_email: BRU.email })]), id = x.id('Alerce'), doc = (d, q) => E.documentoEncargo(x.db, d, q || SUP);
   veta(doc({ encargos: [id] }, ANA)); mal(doc({ encargos: [id] }), /no tienen/); mal(doc({}), /Elige/);
   bien(x.marca('Alerce', 0, 'D', { duda: { motivo: 'CENTRO', texto: '¿Qué centro es?' } })); bien(E.agregarFilaEncargo(x.db, { encargo_id: id, nombre: 'Rita Sobra', rut: '14444444-' + M.dvDe_(14444444) }, ANA));
-  const r = bien(doc({ encargos: [id, x.id('Boldo')], formato: 'TEXTO' })); assert.match(r.texto, /ALERCE\nConsultas por responder:\n1\. Persona11111111.*¿Qué centro es\?\nEstán en GDE y no venían en el Excel:\n1\. Rita Sobra \(14444444/); assert.ok(!/BOLDO/.test(r.texto)); assert.equal(E.getEncargos(x.db, {}, SUP).dudas[0].estado, 'ABIERTA');
+  const r = bien(doc({ encargos: [id, x.id('Boldo')], formato: 'TEXTO' })); assert.match(r.texto, /ALERCE\n\n1\. ¿Qué centro es\?\n   - Persona11111111 Rojas Soto, RUT 11\.111\.111-1, OBRA UNO\n\n2\. Figuran en GDE.*\n   - Rita Sobra, RUT 14\.444\.444/); assert.ok(!/BOLDO/.test(r.texto)); assert.equal(E.getEncargos(x.db, {}, SUP).dudas[0].estado, 'ABIERTA');
   const w = bien(doc({ encargos: [id], consultar: true })), z = Buffer.from(w.contenido_base64, 'base64').toString('utf8'); assert.equal(w.nombre_archivo, 'Consultas Alerce 28-12-2026.docx'); assert.equal(Buffer.from(w.contenido_base64, 'base64').subarray(0, 2).toString(), 'PK'); assert.equal(z.length > 1000, true);
   const g = E.getEncargos(x.db, {}, SUP); assert.equal(g.dudas[0].estado, 'CONSULTADA'); assert.ok(g.encargos.find((e) => e.nombre === 'Alerce').enviado_en);
+});
+
+test('el Excel de quien revisa: marcas en «Estado» y varias empresas en una hoja', () => {
+  const cab = CAB + '\tEstado\tAFP', t = ['Tabla resumen', 'Construcciones Uno SPA    77111222-3', '', cab, li(11111111) + '\tRevisado\tUno', li(12222222) + '\tConsultar+C.costos\tModelo', li(13333333) + '\tIngresado y finiquitado\t', '\t\t\t', 'En el sistema\tNo están', 'Servicios Dos Ltda', cab, li(15555555) + '\tIngresar+consultar cargo\tUno', li(16666666) + '\t\tUno'].join('\n');
+  const x = mundo(), v = bien(x.crea([A(t, { nombre: '2112' })], { confirmar: false })).items[0];
+  assert.deepEqual(v.partes.map((p) => p.nombre), ['Construcciones Uno SPA', 'Servicios Dos Ltda']);
+  bien(x.crea(v.partes.map((p) => A(p.texto, { nombre: p.nombre, partida: true }))));
+  const a = x.ver('Construcciones Uno SPA').filas, b = x.ver('Servicios Dos Ltda').filas;
+  assert.deepEqual(a.map((f) => f.marca), ['R', 'D', 'F']); assert.equal(a[1].duda.motivo, 'CENTRO'); assert.ok(!(a[0].datos.mas || []).some((m) => m[1] === 'Revisado'));
+  assert.deepEqual(b.map((f) => f.marca), ['D', '']); assert.equal(b[0].duda.motivo, 'DATOS');
+  // Un «Estado» que dice si la persona está activa sigue siendo un dato, no una marca.
+  const w = mundo([A([cab, li(11111111) + '\tActivo\tUno', li(12222222) + '\tSin ingreso\tUno'].join('\n'))]); assert.deepEqual(w.ver('Alerce').filas.map((f) => f.marca), ['', '']);
+  assert.equal(bien(w.crea([A(varias(17777777, 2), { nombre: 'Normal' })], { confirmar: false })).items[0].partes.length, 1);
+});
+
+test('subir de nuevo el Excel actualiza la empresa sin pisar lo marcado en SIGSO', () => {
+  const x = mundo([A(varias(11111111, 4))]), F = () => leerFilas_(x.db, 'EN_FILAS').sort((p, q) => p.orden - q.orden), up = (id, c) => actualizarFilaPorId_(x.db, 'EN_FILAS', 'fila_id', id, c);
+  bien(x.marca('Alerce', 0, 'C', { obs: 'Cambié el cargo' })); bien(x.marca('Alerce', 1, 'D', { duda: { motivo: 'OTRO', texto: 'Mía' } }));
+  // Así quedaron las que trajo el control anterior: marcadas por él, no por una persona.
+  const f2 = F()[2]; up(f2.fila_id, { marca: 'D', marcada_por: 'Control 21-12' }); agregarFila_(x.db, 'EN_DUDAS', { duda_id: 'ed-c', encargo_id: f2.encargo_id, fila_id: f2.fila_id, usuario_email: ANA.email, motivo: 'OTRO', texto: 'Revisar plazo', estado: 'CONSULTADA', respuesta: '', activo: 'TRUE' });
+  const cab = CAB + '\tEstado\tComuna', t = [cab].concat([[11111111, 'Revisado'], [11111112, 'Revisado'], [11111113, 'Revisado'], [11111115, 'Ingresado']].map(([n, m]) => li(n) + '\t' + m + '\tMaipú')).join('\n'), it = A(t, { nombre: 'Otro nombre', responsable_email: BRU.email });
+  const p = bien(x.crea([it], { confirmar: false })).items[0]; assert.deepEqual(p.actualiza, { nombre: 'Alerce', responsable_email: ANA.email, calzan: 3, nuevas: 1, sobran: 1, notas: 1 });
+  const r = bien(x.crea([it])); assert.deepEqual([r.creados, r.actualizados], [0, 1]);
+  const v = x.ver('Alerce'); assert.equal(E.getEncargos(x.db, {}, SUP).encargos.length, 1); assert.equal(v.encargo.responsable_email, BRU.email);
+  assert.deepEqual(v.filas.map((f) => [f.marca, f.obs, f.nota]), [['C', 'Cambié el cargo', ''], ['D', '', ''], ['R', '', 'Revisar plazo'], ['', '', ''], ['I', '', '']]);
+  assert.equal(v.filas[1].duda.texto, 'Mía'); assert.deepEqual(v.filas[0].datos.mas, [['Comuna', 'Maipú']]); assert.equal(E.getEncargos(x.db, {}, SUP).dudas.length, 1);
+  mal(x.crea([it, Object.assign({}, it, { nombre: 'Copia' })]), /otro archivo/);
+});
+
+test('una respuesta sirve para todas las personas con la misma duda, y el documento la pregunta una vez', () => {
+  const x = mundo([A(varias(11111111, 3))]); [0, 1, 2].forEach((i) => bien(x.marca('Alerce', i, 'D', { duda: { motivo: 'CENTRO', texto: 'Consultar+C.costos' } })));
+  const ds = E.getEncargos(x.db, {}, SUP).dudas.map((d) => d.duda_id), t = bien(E.documentoEncargo(x.db, { encargos: [x.id('Alerce')], formato: 'TEXTO' }, SUP)).texto;
+  assert.equal(t.split('¿Cuál es el centro de costo correcto?').length, 2); assert.equal(t.split('   - ').length, 4); assert.ok(!/C\.costos/.test(t));
+  mal(E.responderDudaEncargo(x.db, { duda_id: ds.concat('otra'), respuesta: 'Bodega' }, SUP)); bien(E.responderDudaEncargo(x.db, { duda_id: ds, respuesta: 'Bodega' }, SUP));
+  assert.ok(x.ver('Alerce', ANA).filas.every((f) => f.respondida && f.duda.respuesta === 'Bodega')); assert.equal(E.getEncargos(x.db, {}, SUP).dudas.length, 0);
+});
+
+test('subir un Excel más nuevo pone al día lo anotado en el anterior', () => {
+  const cab = CAB + '\tEstado', ex = (l) => A([cab].concat(l.map(([n, m]) => li(n) + '\t' + m)).join('\n')), x = mundo([ex([[11111111, 'Revisado'], [12222222, 'Consultar cargo'], [13333333, ''], [15555555, 'Revisado']])]);
+  bien(x.marca('Alerce', 3, 'C', { obs: 'Lo cambié' })); const f = x.ver('Alerce').filas; bien(E.anotarEncargo(x.db, { encargo_id: x.id('Alerce'), fila_id: f[0].fila_id, obs: 'Mi nota' }, ANA));
+  bien(E.agregarFilaEncargo(x.db, { encargo_id: x.id('Alerce'), nombre: 'Rita Sobra', rut: '14444444-' + M.dvDe_(14444444) }, ANA));
+  bien(x.crea([ex([[11111111, 'Revisado'], [12222222, 'Ingresado'], [13333333, 'Consultar+C.costos'], [15555555, 'Revisado'], [14444444, '']])]));
+  const v = x.ver('Alerce').filas; assert.equal(v.length, 5);
+  assert.deepEqual(v.map((q) => [q.marca, q.obs, q.nota, q.fuera]), [['R', 'Mi nota', '', false], ['I', '', '', false], ['D', '', '', false], ['C', 'Lo cambié', '', false], ['', '', '', false]]);
+  assert.deepEqual(E.getEncargos(x.db, {}, SUP).dudas.map((d) => d.pregunta), ['¿Cuál es el centro de costo correcto?']);
+});
+
+test('quien está en GDE y no en el Excel se consulta, y cada persona puede tener su respuesta', () => {
+  const x = mundo([A(varias(11111111, 1))]), id = x.id('Alerce'); [14444444, 16666666].forEach((n) => bien(E.agregarFilaEncargo(x.db, { encargo_id: id, nombre: 'Persona ' + n, rut: n + '-' + M.dvDe_(n) }, ANA)));
+  const ds = E.getEncargos(x.db, {}, SUP).dudas; assert.equal(ds.length, 2); assert.match(ds[0].pregunta, /Sigue trabajando/);
+  mal(E.responderDudaEncargo(x.db, { respuestas: [{ duda_id: ds[0].duda_id, respuesta: 'Sí' }, { duda_id: ds[1].duda_id, respuesta: ' ' }] }, SUP), /Escribe/); mal(E.responderDudaEncargo(x.db, { respuestas: [] }, SUP));
+  assert.equal(bien(E.responderDudaEncargo(x.db, { respuestas: [{ duda_id: ds[0].duda_id, respuesta: 'Sigue' }] }, SUP)).n, 1);
+  const t = bien(E.documentoEncargo(x.db, { encargos: [id], formato: 'TEXTO', consultar: true }, SUP)).texto; assert.ok(!t.includes('14.444.444')); assert.ok(t.includes('16.666.666'));
+  bien(E.responderDudaEncargo(x.db, { respuestas: [{ duda_id: ds[1].duda_id, respuesta: 'Renunció el 10-12, 159-2' }] }, SUP));
+  assert.deepEqual(x.ver('Alerce', ANA).filas.slice(1).map((f) => [f.respondida, f.duda.respuesta]), [[true, 'Sigue'], [true, 'Renunció el 10-12, 159-2']]);
+});
+
+test('el Word del documento se vuelve a leer con su empresa, pregunta y respuesta', async () => {
+  const x = mundo([A(varias(11111111, 2))]); bien(x.marca('Alerce', 0, 'D', { duda: { motivo: 'CENTRO', texto: '¿Qué centro es?' } }));
+  const w = Buffer.from(bien(E.documentoEncargo(x.db, { encargos: [x.id('Alerce')] }, SUP)).contenido_base64, 'base64'), l = await require('../../frontend/js/lector-xlsx').word(w.buffer.slice(w.byteOffset, w.byteOffset + w.length));
+  assert.ok(l.some((b) => b.p === 'Alerce') && l.some((b) => b.p === '1. ¿Qué centro es?')); assert.deepEqual(l.filter((b) => b.fila).map((b) => b.fila), [['Trabajador', 'RUT', 'Centro de costo', 'Respuesta'], ['Persona11111111 Rojas Soto', '11.111.111-1', 'OBRA UNO', '']]);
+});
+
+test('lo marcado hoy se cuenta por encargo, y cada quien recibe solo los suyos', () => {
+  const x = mundo([A(varias(11111111, 3)), A(varias(12222222, 2), { nombre: 'Boldo', responsable_email: BRU.email })]), a = x.id('Alerce'), b = x.id('Boldo');
+  bien(x.marca('Alerce', 0, 'R')); bien(x.marca('Alerce', 0, 'C')); bien(x.marca('Alerce', 1, 'R')); bien(x.marca('Boldo', 0, 'R', {}, BRU));
+  assert.deepEqual(E.getEncargos(x.db, {}, SUP).hoy_en, { [a]: 2, [b]: 1 }); assert.deepEqual(E.getEncargos(x.db, {}, ANA).hoy_en, { [a]: 2 });
+  hora('2026-12-29T15:00:00Z'); assert.deepEqual(E.getEncargos(x.db, {}, SUP).hoy_en, {});
 });

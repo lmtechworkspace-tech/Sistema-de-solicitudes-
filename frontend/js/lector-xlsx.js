@@ -170,7 +170,26 @@
     });
   }
 
-  var api = { leer: leer };
+  /** El texto de una de las partes de un .docx o .xlsx (por ejemplo «word/document.xml»). */
+  function parte(fuente, nombre) {
+    return (fuente instanceof ArrayBuffer ? Promise.resolve(fuente) : fuente.arrayBuffer()).then(function (buf) { return leerEntrada_(buf, entradas_(buf), nombre); });
+  }
+  /**
+   * Un Word con tablas -> [{ p }] o [{ fila: [celdas] }], en orden. Lo borrado con control de cambios no se lee.
+   */
+  function word(fuente) {
+    return parte(fuente, 'word/document.xml').then(function (xml) {
+      var txt = function (x) { return dec_((x.match(/<w:t(?: [^>]*)?>[^<]*<\/w:t>|<w:br\/>|<w:tab\/>|<\/w:p>/g) || []).map(function (t) { return /^<w:t[ >]/.test(t) ? t.replace(/<[^>]+>/g, '') : ' '; }).join('')).replace(/\s+/g, ' ').trim(); };
+      var out = [], limpio = xml.replace(/<w:p(?: [^>]*)?\/>/g, '').replace(/<w:tr(?: [^>]*)?\/>/g, '');
+      (limpio.match(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach(function (b) {
+        if (b.indexOf('<w:tbl>') !== 0) { var t = txt(b); if (t) out.push({ p: t }); return; }
+        (b.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) || []).forEach(function (r) { out.push({ fila: (r.match(/<w:tc[ >][\s\S]*?<\/w:tc>/g) || []).map(txt) }); });
+      });
+      return out;
+    });
+  }
+
+  var api = { leer: leer, word: word };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.SigsoLectorXlsx = api;
 })(typeof window !== 'undefined' ? window : this);

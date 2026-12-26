@@ -630,6 +630,8 @@ function marcarParte_(db, a, clienteId, lista) {
 function controlada_(db, clienteId) { try { return vivas_(db, 'MT_EMPRESAS').some((e) => e.cliente_id && e.cliente_id === clienteId); } catch (e) { return false; } }
 
 // --- Planilla --------------------------------------------------------------------------------------------
+/** Lo que anotan quienes revisan. En algunas planillas va bajo «Estado», que en otras dice Activo o Sin ingreso. */
+const ANOTACION = /revisad|consult|ingre[sd]ad|ingresar|corregid|modificad/;
 const CABECERAS = [['rut', /^(rut|rut trabajador|r u t)$/], ['dv', /^(dv|d v|digito|digito verificador)$/], ['a1', /^(a|ap|apellido|1er|1|primer) ?(apellido )?(paterno)?$|^paterno$|^1er apellido$|^primer apellido$/],
   ['a2', /materno|^2do apellido$|^2 apellido$|^segundo apellido$/], ['n', /^nombres?$/], ['con', /fecha.*contrato|^contrato$|fecha.*ingreso|^inicio/], ['nac', /nacimiento/], ['afp', /^afp$|^a f p$/], ['sal', /^(salud|fonasa|isapre|prevision de salud)$/], ['est', /^estado$/], ['su', /sueldo/], ['cc', /centro|obra|^c ?costos?$/],
   ['car', /^cargo/], ['fin', /plazo|vencimiento|termino.*contrato|fecha.*termino/], ['fq', /finiquito/], ['cau', /causal?|^art(iculo)?$/], ['mar', /^(modificacion|marca|revision)$/], ['jus', /^(justificacion|observacion(es)?|comentarios?)$/]];
@@ -658,14 +660,17 @@ function leerPlanilla_(txt) {
   for (let i = 0; i < Math.min(filas.length, 15) && !mapa; i++) { mapa = titulos(filas[i]); desde = mapa ? i + 1 : 0; }
   const conCab = !!mapa;
   // Lo que no tiene campo propio (dirección, comuna, teléfono, correo…) se guarda con su mismo título: nada del Excel se pierde.
-  const resto_ = (f, m) => { const usa = new Set(Object.keys(m).filter((k) => k !== 'est' && k !== 'mar' && k !== 'jus').map((k) => m[k])), ya = {}; [m.mar, m.jus].forEach((j) => usa.add(j)); return f.map((t, j) => { if (usa.has(j) || !t) return null; ya[t] = (ya[t] || 0) + 1; return [j, texto_(t, 60) + (ya[t] > 1 ? ' ' + ya[t] : '')]; }).filter(Boolean); };
+  const resto_ = (f, m) => { const usa = new Set(Object.keys(m).filter((k) => k !== 'est' && k !== 'mar' && k !== 'jus').map((k) => m[k])), ya = {}; [m.mar, m.jus].forEach((j) => usa.add(j)); return f.map((t, j) => { if (usa.has(j) || !t || /^sel\.?$/i.test(t)) return null; ya[t] = (ya[t] || 0) + 1; return [j, texto_(t, 60) + (ya[t] > 1 ? ' ' + ya[t] : '')]; }).filter(Boolean); };
   const extras = []; let resto = conCab ? resto_(filas[desde - 1], mapa) : [], titulo = conCab ? filas[desde - 1] : [], sinTitulo = 0;
   if (!mapa) { mapa = {}; CAMPOS.forEach(([k], j) => { mapa[k] = j; }); }
-  const out = [], problemas = [], sinRut = [];
-  filas.slice(desde).forEach((c) => {
+  const out = [], problemas = [], sinRut = [], marcaEn = new Map();
+  /** ¿La columna «Estado» de esta tabla trae las anotaciones de quien revisó? Se decide por tabla, no por celda. */
+  const anota_ = (m) => { if (!marcaEn.has(m)) { let si = false, mio = mapa_(m); if (m.est !== undefined && m.mar === undefined) for (let i = mio + 1; i < filas.length && !titulos(filas[i]); i++) if (ANOTACION.test(norm_(filas[i][m.est]))) { si = true; break; } marcaEn.set(m, si); } return marcaEn.get(m); };
+  const donde = new Map([[mapa, desde - 1]]), mapa_ = (m) => donde.get(m);
+  filas.slice(desde).forEach((c, i0) => {
     if (!c.some(Boolean)) return;
     // Los mismos títulos repetidos más abajo parten otra tabla.
-    const otra = conCab && titulos(c); if (otra) { mapa = otra; resto = resto_(c, otra); titulo = c; return; }
+    const otra = conCab && titulos(c); if (otra) { mapa = otra; donde.set(otra, desde + i0); resto = resto_(c, otra); titulo = c; return; }
     const g = (k) => (mapa[k] === undefined ? '' : texto_(c[mapa[k]], 160));
     const p = { rut: g('rut').replace(/[.\s]/g, ''), dv: g('dv').toUpperCase(), a1: g('a1'), a2: g('a2'), n: g('n'), cc: g('cc'), car: g('car'), cau: g('cau'), afp: g('afp'), sal: g('sal') };
     if (/-/.test(p.rut) || (!p.dv && /^\d{7,9}[\dkK]?$/.test(p.rut) && mapa.dv === undefined)) { const r = partirRut_(p.rut); p.rut = r.rut; p.dv = r.dv; }
@@ -675,14 +680,16 @@ function leerPlanilla_(txt) {
     if (conCab && p.rut && !/^\d{6,}$/.test(p.rut)) { otras += 1; problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); return; }
     if (!/^\d+$/.test(p.rut)) { problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); if (p.n && (p.a1 || p.cc || p.car)) sinRut.push(quien); return; }
     for (const [k, et] of [['con', 'contrato'], ['fin', 'fin de plazo'], ['fq', 'finiquito'], ['nac', 'nacimiento']]) { const f = fechaChile_(g(k)); p[k] = f.v; if (f.mala) problemas.push({ fila: quien, texto: 'Fecha de ' + et + (esFecha_(f.v) ? ' que no puede ser: ' + f.v.split('-').reverse().join('-') : ' que no se entiende: ' + f.v) }); }
-    if (!p.fq) { const m = norm_(g('est')).match(/^(sin ingreso|finiquitad[oa]|activ[oa])$/); if (m) p.fq = { s: 'Sin ingreso', f: 'Finiquitado', a: 'Activo' }[m[1][0]]; }
+    const anota = conCab && anota_(mapa);
+    if (!p.fq && !anota) { const m = norm_(g('est')).match(/^(sin ingreso|finiquitad[oa]|activ[oa])$/); if (m) p.fq = { s: 'Sin ingreso', f: 'Finiquitado', a: 'Activo' }[m[1][0]]; }
     p.su = g('su').replace(/[^\d,]/g, '').split(',')[0];
-    const mas = resto.map(([j, t]) => { const v = texto_(c[j], 300), f = /fecha|nacimiento|vencimiento/.test(norm_(t)) && fechaChile_(v); return [t, f && esFecha_(f.v) ? f.v.split('-').reverse().join('-') : v]; }).filter((x) => x[1]);
+    const mas = resto.filter(([j]) => !(anota && j === mapa.est)).map(([j, t]) => { const v = texto_(c[j], 300), f = /fecha|nacimiento|vencimiento/.test(norm_(t)) && fechaChile_(v); return [t, f && esFecha_(f.v) ? f.v.split('-').reverse().join('-') : v]; }).filter((x) => x[1]);
     if (mas.length) p.mas = mas;
     mas.forEach(([t]) => { if (!extras.includes(t)) extras.push(t); });
     if (conCab && c.some((v, j) => v && !titulo[j])) sinTitulo += 1;
     // Lo que quien revisa ya había anotado en la planilla.
-    if (g('mar')) p.mar = g('mar'); if (g('jus')) p.jus = g('jus');
+    if (g('mar')) p.mar = g('mar'); else if (anota && g('est')) p.mar = g('est');
+    if (g('jus')) p.jus = g('jus');
     if (!rutOk_(p.rut, p.dv)) problemas.push({ fila: quien, texto: 'RUT no válido: ' + p.rut + '-' + p.dv });
     if (!p.fin && !p.con && !p.cc) problemas.push({ fila: quien, texto: 'Viene casi vacía' });
     out.push(p);

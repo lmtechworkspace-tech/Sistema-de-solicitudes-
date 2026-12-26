@@ -23,7 +23,7 @@ const cruce_ = require('./cruceGde');
 
 const TABLAS = {
   EN_ENCARGOS: ['encargo_id', 'tipo', 'nombre', 'rut', 'cliente_id', 'responsable_email', 'plazo', 'archivo', 'obras', 'columnas', 'enviado_en', 'cruce_en', 'muestra', 'entregado_en', 'cerrado_en', 'cerrado_por', 'devoluciones', 'origen', 'activo', 'creado_en', 'creado_por'],
-  EN_FILAS: ['fila_id', 'encargo_id', 'orden', 'datos', 'marca', 'obs', 'gde', 'fuera', 'corregir', 'pedido', 'control', 'primero', 'marcada_por', 'marcada_en', 'evento_id', 'activo'],
+  EN_FILAS: ['fila_id', 'encargo_id', 'orden', 'datos', 'marca', 'obs', 'gde', 'nota', 'fuera', 'corregir', 'pedido', 'control', 'primero', 'marcada_por', 'marcada_en', 'evento_id', 'activo'],
   EN_DUDAS: ['duda_id', 'encargo_id', 'fila_id', 'usuario_email', 'motivo', 'texto', 'estado', 'respuesta', 'creada_en', 'consultada_en', 'respondida_en', 'activo'],
   EN_EVENTOS: ['evento_id', 'usuario_email', 'encargo_id', 'fila_id', 'tipo', 'marca', 'fecha', 'seg', 'junta', 'antes', 'activo'],
   EN_REGLAS: ['regla_id', 'motivo', 'texto', 'activo', 'creada_en', 'creada_por'],
@@ -97,7 +97,7 @@ function soloSup_(db, contexto) { const a = acceso_(db, contexto); return a.sup 
 // --- Armar -----------------------------------------------------------------------------------------------
 function filaPublica_(x, dudas) {
   const p = json_(x.datos, {}), g = json_(x.gde, null), d = dudas[x.fila_id] || null;
-  const f = { fila_id: x.fila_id, orden: Number(x.orden) || 0, nombre: nombre_(p), datos: p, marca: x.marca || '', obs: x.obs || '', fuera: v_(x.fuera), corregir: x.corregir || '', pedido: x.pedido || '', control: x.control || '', primero: x.primero || '', marcada_por: x.marcada_por || '', marcada_en: x.marcada_en || '',
+  const f = { fila_id: x.fila_id, orden: Number(x.orden) || 0, nombre: nombre_(p), datos: p, marca: x.marca || '', obs: x.obs || '', nota: x.nota || '', fuera: v_(x.fuera), corregir: x.corregir || '', pedido: x.pedido || '', control: x.control || '', primero: x.primero || '', marcada_por: x.marcada_por || '', marcada_en: x.marcada_en || '',
     gde: g ? { r: g.r, dif: g.dif, basta: !!g.basta, regla: g.sug && g.sug.salida !== 'NADA' ? g.sug.regla : '', pregunta: g.sug && g.sug.texto ? g.sug.texto : '' } : null,
     duda: d ? { duda_id: d.duda_id, motivo: d.motivo, texto: d.texto, estado: d.estado, respuesta: d.respuesta || '' } : null };
   f.respondida = f.marca === 'D' && !!f.duda && f.duda.estado === 'RESPONDIDA';
@@ -125,7 +125,7 @@ function armar_(db, filtro) {
     filas.forEach((f) => { const k = f.corregir ? 'X' : f.marca || '-'; n[k] = (n[k] || 0) + 1; });
     return { crudo: e, filas, encargo: { encargo_id: e.encargo_id, tipo: e.tipo || 'T', nombre: e.nombre, rut: e.rut || '', responsable_email: correo_(e.responsable_email), plazo: e.plazo || '', estado: est, total: filas.length, marcados: filas.filter((f) => f.marca).length, pendientes: filas.filter((f) => f.pendiente).length,
       respondidas: filas.filter((f) => f.respondida).length, dudas: filas.filter((f) => f.marca === 'D' && !f.respondida).length, n, tira: filas.map((f) => (f.corregir ? 'X' : f.marca || '-')).join(''), seg: S[e.encargo_id] || 0,
-      atrasado: !e.entregado_en && !e.cerrado_en && !!e.plazo && e.plazo < hoy_(), entregado_en: e.entregado_en || '', cerrado_en: e.cerrado_en || '', cerrado_por: e.cerrado_por || '', muestra: json_(e.muestra, []), obras: json_(e.obras, []), columnas: json_(e.columnas, []), fuera: filas.filter((f) => f.fuera).length, enviado_en: e.enviado_en || '', cruce_en: e.cruce_en || '', creado_en: e.creado_en } };
+      atrasado: !e.entregado_en && !e.cerrado_en && !!e.plazo && e.plazo < hoy_(), entregado_en: e.entregado_en || '', cerrado_en: e.cerrado_en || '', cerrado_por: e.cerrado_por || '', muestra: json_(e.muestra, []), obras: json_(e.obras, []), columnas: json_(e.columnas, []), fuera: filas.filter((f) => f.fuera).length, fuera_abiertas: filas.filter((f) => f.fuera && f.pendiente && !f.marca).length, enviado_en: e.enviado_en || '', cruce_en: e.cruce_en || '', creado_en: e.creado_en } };
   });
 }
 function reglas_(db) { return vivas_(db, 'EN_REGLAS').map((r) => ({ regla_id: r.regla_id, motivo: r.motivo, texto: r.texto })); }
@@ -137,12 +137,16 @@ function getEncargos(db, data, contexto) {
   const yo = { email: a.email, nombre: a.nombre, rol: a.rol, da_acceso: a.da_acceso }, cat = { marcas: MARCAS, motivos: MOTIVOS };
   if (!a.ve) return { yo, cat, equipo: equipo_(db), encargos: [], dudas: [], reglas: [], hoy: hoy_() };
   const todo = armar_(db, (e) => a.sup || suyo_(a, e)), dudas = [];
-  if (a.sup) todo.forEach((x) => x.filas.forEach((f) => { if (f.marca === 'D' && f.duda && ABIERTAS.includes(f.duda.estado)) dudas.push(Object.assign({ encargo_id: x.encargo.encargo_id, encargo: x.encargo.nombre, tipo: x.encargo.tipo, de: x.encargo.responsable_email, nombre: f.nombre, rut: rut_(f.datos) }, f.duda)); }));
+  if (a.sup) todo.forEach((x) => x.filas.forEach((f) => { if (f.marca === 'D' && f.duda && ABIERTAS.includes(f.duda.estado)) dudas.push(Object.assign({ encargo_id: x.encargo.encargo_id, encargo: x.encargo.nombre, tipo: x.encargo.tipo, de: x.encargo.responsable_email, nombre: f.nombre, rut: rut_(f.datos), pregunta: pregunta_(f.duda) }, f.duda)); }));
   const r = { yo, cat, hoy: hoy_(), encargos: todo.map((x) => x.encargo), dudas, reglas: reglas_(db), equipo: a.sup || a.da_acceso ? equipo_(db) : [], meta: a.sup ? meta_(db) : 0 };
   if (a.sup) r.anterior = anteriores_(db).length;
   // Lo propio de hoy: es lo único que ve de sus tiempos quien revisa.
-  const ev = leer_(db, 'EN_EVENTOS').filter((x) => a.mios.has(correo_(x.usuario_email)) && dia_(x.fecha) === hoy_()), hechas = new Set(ev.filter((x) => x.tipo === 'MARCA' && v_(x.activo)).map((x) => x.fila_id)).size;
+  const dia = leer_(db, 'EN_EVENTOS').filter((x) => dia_(x.fecha) === hoy_()), marca = (x) => x.tipo === 'MARCA' && v_(x.activo), ev = dia.filter((x) => a.mios.has(correo_(x.usuario_email))), hechas = new Set(ev.filter(marca).map((x) => x.fila_id)).size;
   r.mio = { hoy: hechas, seg: ev.reduce((n, x) => n + (Number(x.seg) || 0), 0) };
+  // Filas marcadas hoy por encargo: sale de aquí el ritmo que pide cada plazo. Cada quien recibe solo sus encargos.
+  const suyos = new Set(todo.map((x) => x.encargo.encargo_id)), de = {};
+  dia.filter((x) => marca(x) && suyos.has(x.encargo_id)).forEach((x) => { (de[x.encargo_id] = de[x.encargo_id] || new Set()).add(x.fila_id); });
+  r.hoy_en = {}; Object.keys(de).forEach((k) => { r.hoy_en[k] = de[k].size; });
   return r;
 }
 const rut_ = (p) => (p.rut ? p.rut + '-' + (p.dv || '') : '');
@@ -246,7 +250,13 @@ function anotarEncargo(db, data, contexto) {
   cambia_(db, 'EN_FILAS', f.fila_id, { obs: texto_(data.obs, 1000) });
   return { ok: true };
 }
-function nuevaFila_(encargo, orden, datos, mas) { return Object.assign({ fila_id: id_('ef'), encargo_id: encargo, orden, datos: JSON.stringify(datos), marca: '', obs: '', gde: '', fuera: 'FALSE', corregir: '', pedido: '', control: '', primero: '', marcada_por: '', marcada_en: '', evento_id: '', activo: 'TRUE' }, mas || {}); }
+function nuevaFila_(encargo, orden, datos, mas) { return Object.assign({ fila_id: id_('ef'), encargo_id: encargo, orden, datos: JSON.stringify(datos), marca: '', obs: '', nota: '', gde: '', fuera: 'FALSE', corregir: '', pedido: '', control: '', primero: '', marcada_por: '', marcada_en: '', evento_id: '', activo: 'TRUE' }, mas || {}); }
+const FUERA_Q = 'Figura en GDE y no viene en el Excel. ¿Sigue trabajando? Si no, indicar fecha y causal de término.';
+/** Quien está en GDE y no en el Excel siempre se consulta: nace como duda y su respuesta vuelve a quien revisa. */
+function consultaFuera_(db, e, fila, estado) {
+  cambia_(db, 'EN_FILAS', fila, { marca: 'D', marcada_por: correo_(e.responsable_email), marcada_en: ahora_() });
+  pon_(db, 'EN_DUDAS', { duda_id: id_('ed'), encargo_id: e.encargo_id, fila_id: fila, usuario_email: correo_(e.responsable_email), motivo: 'OTRO', texto: FUERA_Q, estado: estado || 'ABIERTA', respuesta: '', creada_en: ahora_(), consultada_en: estado === 'CONSULTADA' ? ahora_() : '', respondida_en: '', activo: 'TRUE' });
+}
 /** Alguien que aparece en GDE y no en el Excel, o un ítem que faltaba. */
 function agregarFilaEncargo(db, data, contexto) {
   data = data || {};
@@ -258,6 +268,7 @@ function agregarFilaEncargo(db, data, contexto) {
   if (p.rut && fs.some((x) => json_(x.datos, {}).rut === p.rut)) return invalido_('Ese RUT ya está en la lista.');
   if (fs.length >= MAX_FILAS) return invalido_('La lista es demasiado larga.');
   const f = pon_(db, 'EN_FILAS', nuevaFila_(q.e.encargo_id, fs.reduce((n, x) => Math.max(n, Number(x.orden) || 0), 0) + 1, p, { fuera: 'TRUE' }));
+  if ((q.e.tipo || 'T') === 'T') consultaFuera_(db, q.e, f.fila_id);
   hist_(db, q.a, q.e.encargo_id, f.fila_id, 'AGREGA', nom);
   return Object.assign(entero_(db, q.a, q.e.encargo_id), { nueva: f.fila_id });
 }
@@ -279,7 +290,53 @@ function acomodar_(txt) {
   });
   return mejor;
 }
-const VIEJAS = [[/consult|duda|pregunt/, 'D'], [/finiquit/, 'F'], [/ingresad/, 'I'], [/corregid|modificad|actualizad/, 'C'], [/revisad|correct|listo|^ok$/, 'R']];
+const VIEJAS = [[/consult|duda|pregunt|^ingresar\b/, 'D'], [/finiquit/, 'F'], [/ingre[sd]ad/, 'I'], [/corregid|modificad|actualizad/, 'C'], [/revisad|correct|listo|^ok$/, 'R']];
+/** De qué trata la duda que ya venía escrita en la planilla. */
+function motivoDe_(t) { t = norm_(t); return /costo|centro|obra/.test(t) ? 'CENTRO' : /dupe|dos veces|repetid|duplicad/.test(t) ? 'REPETIDO' : /afp|salud|fonasa|cargo|dato/.test(t) ? 'DATOS' : /anterior|sin finiquitar/.test(t) ? 'CONTRATO' : 'OTRO'; }
+/** La marca, la observación y la duda que trae una fila de la planilla. */
+function anotado_(p) {
+  const mar = p.mar ? (VIEJAS.find(([re]) => re.test(norm_(p.mar))) || [])[1] || '' : '', jus = p.jus || '', solo = /^(revisad[oa]|finiquitad[oa]|ingre[sd]ad[oa]|corregid[oa]|modificad[oa]|actualizad[oa]|consulta|consultar|duda|listo|ok|correcto)$/.test(norm_(p.mar || ''));
+  return { mar, obs: mar === 'D' ? '' : [mar && solo ? '' : p.mar, jus].filter(Boolean).join('. '), duda: mar === 'D' ? texto_([solo ? '' : p.mar, jus].filter(Boolean).join('. ') || p.mar, 2000) : '' };
+}
+/**
+ * Una hoja con varias empresas, una debajo de otra: cada tabla parte con su nombre y repite los títulos.
+ * Devuelve [{ nombre, texto }], o null si no hay un nombre escrito sobre la tabla.
+ */
+function partir_(txt) {
+  const l = String(txt || '').replace(/\r/g, '').split('\n'), C = l.map((x) => x.split('\t').map((c) => c.trim())), cabs = [];
+  C.forEach((c, i) => { if (c.some((x) => /^(rut|r\.?u\.?t\.?)$/i.test(x)) && c.filter(Boolean).length >= 4) cabs.push(i); });
+  // Sobre la tabla puede haber nombre, RUT y dirección: gana lo que suena a empresa; si nada suena, lo más cercano.
+  const nom = (i) => {
+    let cerca = null;
+    for (let j = i - 1, v = 0; j >= 0 && v < 5 && !cabs.includes(j); j--) {
+      const k = C[j].findIndex(Boolean); if (k < 0 || k > 2) continue;
+      const x = C[j][k]; v += 1; if (x.length < 4 || /^[\d.\s]+(-\s?[\dkK])?$/.test(x) || /^(tabla|resumen|consulta|duda|nota|referencia)/i.test(x)) continue;
+      const t = { fila: j, nombre: texto_(x.replace(/\s+\d[\d.]{6,}-?\s?[\dkK]\s*$/, '').replace(/\s+/g, ' '), 160) };
+      if (/\b(spa|ltda|limitada|eirl|s\.?a\.?|construc\w*|ingenier\w*|empresa|servicios|inmobiliaria|pavimentos)(?=\W|$)/i.test(x)) return t;
+      if (!cerca) cerca = t;
+    }
+    return cerca;
+  };
+  const P = cabs.map((i) => ({ i, t: nom(i) })), con = P.filter((x) => x.t);
+  if (!con.length || (cabs.length > 1 && con.length < 2)) return null;
+  return con.map((x, k) => ({ nombre: x.t.nombre, texto: l.slice(x.i, con[k + 1] ? con[k + 1].t.fila : l.length).join('\n') }));
+}
+/** El encargo abierto que ya tiene a esta gente: el mismo Excel no puede quedar dos veces. */
+function yaEsta_(E, r) {
+  const m = new Set(r.filas.map((p) => p.rut)); let mejor = null;
+  E.forEach((x) => { const s = new Set(x.filas.filter((f) => !f.fuera && f.datos.rut).map((f) => f.datos.rut)), n = [...m].filter((y) => s.has(y)).length; if (s.size && n * 2 >= Math.min(m.size, s.size) && n * 2 >= m.size && (!mejor || n > mejor.n)) mejor = { x, n }; });
+  return mejor && mejor.x;
+}
+/** Junta el Excel nuevo con lo que ya estaba: calza por RUT y contrato, y nunca pisa lo que se marcó en SIGSO. */
+function juntar_(x, filas) {
+  const libres = x.filas.filter((f) => !f.fuera), usa = (fn) => { const i = libres.findIndex(fn); return i < 0 ? null : libres.splice(i, 1)[0]; };
+  const con = filas.map((p) => ({ p, f: usa((f) => f.datos.rut === p.rut && (f.datos.con || '') === (p.con || '') && (f.datos.fq || '') === (p.fq || '')) }));
+  con.forEach((y) => { if (!y.f) y.f = usa((f) => f.datos.rut === y.p.rut); });
+  // Quien estaba «en GDE y no en el Excel» y ahora sí viene, deja de estar fuera.
+  const fuera = x.filas.filter((f) => f.fuera);
+  con.forEach((y) => { if (!y.f) { const i = fuera.findIndex((f) => f.datos.rut && f.datos.rut === y.p.rut); if (i >= 0) y.f = fuera.splice(i, 1)[0]; } });
+  return { con, sobran: libres };
+}
 function leerItem_(tipo, x) {
   const nombre = texto_(x.nombre, 160), r = { nombre, filas: [], avisos: [], problema: '', corrido: false };
   if (!nombre) { r.problema = 'Escribe el nombre.'; return r; }
@@ -308,26 +365,64 @@ function crearEncargos(db, data, contexto) {
   const tipo = data.tipo === 'L' ? 'L' : 'T', items = [].concat(data.items || []), eq = new Set(equipo_(db).map((x) => x.usuario_email));
   if (!items.length || items.length > MAX_ARCHIVOS) return invalido_(items.length ? 'Son demasiados archivos de una vez.' : 'Falta la lista.');
   const ya = new Set(vivas_(db, 'EN_ENCARGOS').filter((e) => (e.tipo || 'T') === tipo && (tipo === 'T' || !e.cerrado_en)).map((e) => norm_(e.nombre)));
-  const L = items.map((x) => { const r = leerItem_(tipo, x || {}), k = norm_(r.nombre); if (!r.problema && ya.has(k)) r.problema = 'Ya hay un encargo con ese nombre.'; ya.add(k); return r; });
-  if (!v_(data.confirmar)) return { vista_previa: true, items: L.map((r) => ({ nombre: r.nombre, filas: r.filas.length, avisos: r.avisos, problema: r.problema, corrido: r.corrido, traen: r.traen || 0, columnas: r.cargadas || [] })) };
+  const E = tipo === 'T' ? armar_(db, (e) => (e.tipo || 'T') === 'T' && !e.cerrado_en) : [], usados = new Set();
+  const L = items.map((x) => {
+    const r = leerItem_(tipo, x || {}), k = norm_(r.nombre); if (r.problema) return r;
+    const y = r.filas.length ? yaEsta_(E, r) : null;
+    if (y) {
+      if (usados.has(y.encargo.encargo_id)) r.problema = 'Repite trabajadores de «' + y.encargo.nombre + '», que ya viene en otro archivo.';
+      else if (y.encargo.entregado_en) r.problema = '«' + y.encargo.nombre + '» ya está entregada: devuélvela antes de actualizarla.';
+      usados.add(y.encargo.encargo_id); r.ya = y; r.junta = juntar_(y, r.filas); return r;
+    }
+    if (ya.has(k)) r.problema = 'Ya hay un encargo con ese nombre.'; ya.add(k); return r;
+  });
+  if (!v_(data.confirmar)) return { vista_previa: true, items: L.map((r, i) => ({ nombre: r.nombre, filas: r.filas.length, avisos: r.avisos, problema: r.problema, corrido: r.corrido, traen: r.traen || 0, columnas: r.cargadas || [], partes: tipo === 'T' && !(items[i] || {}).partida ? partir_((items[i] || {}).texto) : null,
+    actualiza: r.ya ? { nombre: r.ya.encargo.nombre, responsable_email: r.ya.encargo.responsable_email, calzan: r.junta.con.filter((y) => y.f).length, nuevas: r.junta.con.filter((y) => !y.f).length, sobran: r.junta.sobran.length, notas: r.junta.con.filter((y) => y.f && delControl_(y.f)).length } : null })) };
   const malo = L.find((r) => r.problema); if (malo) return invalido_((malo.nombre ? malo.nombre + ': ' : '') + malo.problema);
   if (!esDia_(data.plazo) || data.plazo < hoy_()) return invalido_('Elige un plazo desde hoy.');
   if (items.some((x) => !eq.has(correo_(x.responsable_email)))) return invalido_('Falta elegir a quién va cada encargo.');
   const cli = tipo === 'T' ? MT.clientes_(db) : [];
   return junto_(db, () => {
     L.forEach((r, i) => {
+      if (r.ya) return actualizar_(db, a, r, items[i]);
       const x = items[i], c = tipo === 'T' ? MT.clienteDe_(cli, r.nombre, '') : null;
       const e = nuevo_(db, a, { tipo, nombre: r.nombre, rut: c ? c.rut || '' : '', cliente_id: c ? c.cliente_id : '', responsable_email: correo_(x.responsable_email), plazo: data.plazo, archivo: texto_(x.archivo, 160), columnas: JSON.stringify(r.columnas || []) });
       r.filas.forEach((p, j) => {
-        const mar = p.mar ? (VIEJAS.find(([re]) => re.test(norm_(p.mar))) || [])[1] : '', jus = p.jus || '', q = Object.assign({}, p); delete q.mar; delete q.jus;
+        const { mar, obs, duda } = anotado_(p), q = Object.assign({}, p); delete q.mar; delete q.jus;
         // Lo que ya venía anotado en la planilla se conserva; no cuenta para los tiempos.
-        const f = pon_(db, 'EN_FILAS', nuevaFila_(e.encargo_id, j + 1, q, { marca: mar || '', obs: mar === 'D' ? '' : [mar ? '' : p.mar, jus].filter(Boolean).join('. '), marcada_por: mar ? e.responsable_email : '', marcada_en: mar ? ahora_() : '' }));
-        if (mar === 'D') pon_(db, 'EN_DUDAS', { duda_id: id_('ed'), encargo_id: e.encargo_id, fila_id: f.fila_id, usuario_email: e.responsable_email, motivo: 'OTRO', texto: texto_(jus || p.mar, 2000), estado: 'ABIERTA', respuesta: '', creada_en: ahora_(), consultada_en: '', respondida_en: '', activo: 'TRUE' });
+        const f = pon_(db, 'EN_FILAS', nuevaFila_(e.encargo_id, j + 1, q, { marca: mar, obs, marcada_por: mar ? e.responsable_email : '', marcada_en: mar ? ahora_() : '' }));
+        if (mar === 'D') pon_(db, 'EN_DUDAS', { duda_id: id_('ed'), encargo_id: e.encargo_id, fila_id: f.fila_id, usuario_email: e.responsable_email, motivo: motivoDe_(duda), texto: duda, estado: 'ABIERTA', respuesta: '', creada_en: ahora_(), consultada_en: '', respondida_en: '', activo: 'TRUE' });
       });
       hist_(db, a, e.encargo_id, '', 'ENTREGA_A', e.responsable_email + ' · ' + r.filas.length + ' filas · plazo ' + data.plazo);
     });
-    return { ok: true, creados: L.length };
+    return { ok: true, creados: L.filter((r) => !r.ya).length, actualizados: L.filter((r) => r.ya).length };
   });
+}
+/** Marcas que no puso una persona del equipo en SIGSO: vienen del control anterior. */
+function delControl_(f) { return !!f.marca && !/@/.test(f.marcada_por); }
+function actualizar_(db, a, r, x) {
+  const e = r.ya.encargo, para = correo_(x.responsable_email) || e.responsable_email, F = {}; vivas_(db, 'EN_FILAS').forEach((f) => { F[f.fila_id] = f; });
+  let orden = r.ya.filas.reduce((n, f) => Math.max(n, f.orden), 0);
+  r.junta.con.forEach(({ p, f }) => {
+    const n = anotado_(p), q = Object.assign({}, p); delete q.mar; delete q.jus;
+    const duda = (fila) => pon_(db, 'EN_DUDAS', { duda_id: id_('ed'), encargo_id: e.encargo_id, fila_id: fila, usuario_email: para, motivo: motivoDe_(n.duda), texto: n.duda, estado: 'ABIERTA', respuesta: '', creada_en: ahora_(), consultada_en: '', respondida_en: '', activo: 'TRUE' });
+    const marca = { marca: n.mar, obs: n.obs, marcada_por: n.mar ? para : '', marcada_en: n.mar ? ahora_() : '' };
+    if (!f) { const y = pon_(db, 'EN_FILAS', nuevaFila_(e.encargo_id, ++orden, q, marca)); if (n.mar === 'D') duda(y.fila_id); return; }
+    const c = { datos: JSON.stringify(q) }, crudo = F[f.fila_id]; if (crudo.gde) c.gde = JSON.stringify(compara_(r.ya.crudo, { datos: c.datos }, json_(crudo.gde, {})));
+    // Lo que vino del control anterior pasa a nota; la marca es la de quien revisa. Una respuesta ya recibida no se toca.
+    if (f.fuera) c.fuera = 'FALSE';
+    const suya = f.fuera && f.duda && f.duda.texto === FUERA_Q, igual = f.marca === n.mar && (n.mar === 'D' ? !!f.duda && f.duda.texto === n.duda : !!f.obs || !n.obs);
+    // Sin marca nueva, lo que ya traía un Excel anterior se queda como estaba.
+    if ((!crudo.evento_id || suya) && !f.respondida && !(igual && f.marca && !delControl_(f)) && (delControl_(f) || !f.marca || suya || n.mar)) {
+      const d = f.marca === 'D' && f.duda && ABIERTAS.includes(f.duda.estado) ? f.duda : null, nota = !delControl_(f) ? '' : d ? d.texto : f.obs;
+      if (d) cambia_(db, 'EN_DUDAS', d.duda_id, { estado: 'ANULADA' });
+      Object.assign(c, marca, { nota: [f.nota, nota].filter(Boolean).join(' ') });
+      if (n.mar === 'D') duda(f.fila_id);
+    }
+    cambia_(db, 'EN_FILAS', f.fila_id, c);
+  });
+  cambia_(db, 'EN_ENCARGOS', e.encargo_id, { columnas: JSON.stringify(r.columnas || []), archivo: texto_(x.archivo, 160), responsable_email: para });
+  hist_(db, a, e.encargo_id, '', 'ACTUALIZA', r.junta.con.length + ' filas' + (para !== e.responsable_email ? ' · pasa a ' + para : ''));
 }
 function nuevo_(db, a, d) { return pon_(db, 'EN_ENCARGOS', Object.assign({ encargo_id: id_('en'), tipo: 'T', nombre: '', rut: '', cliente_id: '', responsable_email: '', plazo: '', archivo: '', obras: '[]', columnas: '[]', enviado_en: '', cruce_en: '', muestra: '[]', entregado_en: '', cerrado_en: '', cerrado_por: '', devoluciones: 0, origen: '', activo: 'TRUE', creado_en: ahora_(), creado_por: a.email }, d)); }
 
@@ -374,7 +469,7 @@ function compararEncargo(db, data, contexto) {
     mias.forEach((x) => cambia_(db, 'EN_FILAS', x.fila_id, { gde: JSON.stringify(z.filas[x.fila_id]) }));
     let n = xs.reduce((m, x) => Math.max(m, Number(x.orden) || 0), 0), nuevos = 0;
     const ya = new Set(con.map((x) => json_(x.datos, {}).rut));
-    z.sobran.filter((s) => s.abierto && !ya.has(s.rut)).forEach((s) => { nuevos += 1; pon_(db, 'EN_FILAS', nuevaFila_(e.encargo_id, ++n, { nom: s.nombre || s.rut + '-' + s.dv, rut: s.rut, dv: s.dv, cc: s.centro || '', con: s.con || '', estado: cruce_.nombreEst_(s.est) }, { fuera: 'TRUE' })); });
+    z.sobran.filter((s) => s.abierto && !ya.has(s.rut)).forEach((s) => { nuevos += 1; const y = pon_(db, 'EN_FILAS', nuevaFila_(e.encargo_id, ++n, { nom: s.nombre || s.rut + '-' + s.dv, rut: s.rut, dv: s.dv, cc: s.centro || '', con: s.con || '', estado: cruce_.nombreEst_(s.est) }, { fuera: 'TRUE' })); consultaFuera_(db, e, y.fila_id); });
     cambia_(db, 'EN_ENCARGOS', e.encargo_id, { cruce_en: ahora_() });
     hist_(db, a, e.encargo_id, '', 'COMPARA', z.resumen.coinciden + ' coinciden de ' + z.resumen.filas + ' · ' + nuevos + ' fuera del Excel');
     return Object.assign(entero_(db, a, e.encargo_id), { resumen: { coinciden: z.resumen.coinciden, filas: z.resumen.filas, nuevos, personas_gde: z.resumen.personas_gde } });
@@ -456,13 +551,15 @@ function decidirEncargo(db, data, contexto) {
 function responderDudaEncargo(db, data, contexto) {
   const s = soloSup_(db, contexto); if (s.no) return s.no;
   data = data || {};
-  const d = vivas_(db, 'EN_DUDAS').find((x) => x.duda_id === data.duda_id), t = texto_(data.respuesta, 2000);
-  if (!d || !ABIERTAS.includes(d.estado)) return invalido_('Esa duda ya no está abierta.');
-  if (!t) return invalido_('Escribe la respuesta.');
+  // Una respuesta para varias personas (duda_id, respuesta) o cada una con la suya (respuestas: [{ duda_id, respuesta }]).
+  const resp = new Map(Array.isArray(data.respuestas) ? data.respuestas.map((x) => [(x || {}).duda_id, texto_((x || {}).respuesta, 2000)]) : [].concat(data.duda_id || []).map((id) => [id, texto_(data.respuesta, 2000)]));
+  const l = vivas_(db, 'EN_DUDAS').filter((x) => resp.has(x.duda_id)), d = l[0];
+  if (!d || l.length !== resp.size || l.some((x) => !ABIERTAS.includes(x.estado))) return invalido_('Esa duda ya no está abierta.');
+  if ([...resp.values()].some((t) => !t)) return invalido_('Escribe la respuesta.');
   return junto_(db, () => {
-    cambia_(db, 'EN_DUDAS', d.duda_id, { estado: 'RESPONDIDA', respuesta: t, respondida_en: ahora_() });
-    if (v_(data.siempre)) pon_(db, 'EN_REGLAS', { regla_id: id_('er'), motivo: d.motivo, texto: t, activo: 'TRUE', creada_en: ahora_(), creada_por: s.a.email });
-    hist_(db, s.a, d.encargo_id, d.fila_id, 'RESPONDE', t); return { ok: true };
+    l.forEach((x) => cambia_(db, 'EN_DUDAS', x.duda_id, { estado: 'RESPONDIDA', respuesta: resp.get(x.duda_id), respondida_en: ahora_() }));
+    if (v_(data.siempre) && !data.respuestas) pon_(db, 'EN_REGLAS', { regla_id: id_('er'), motivo: d.motivo, texto: resp.get(d.duda_id), activo: 'TRUE', creada_en: ahora_(), creada_por: s.a.email });
+    l.forEach((x) => hist_(db, s.a, x.encargo_id, x.fila_id, 'RESPONDE', resp.get(x.duda_id))); return { ok: true, n: l.length };
   });
 }
 /** SIGSO no envía el correo: la supervisión lo copia, lo manda y aquí queda anotado. */
@@ -472,6 +569,18 @@ function consultarDudasEncargo(db, data, contexto) {
   if (!l.length) return invalido_('Elige al menos una duda.');
   return junto_(db, () => { l.forEach((d) => cambia_(db, 'EN_DUDAS', d.duda_id, { estado: 'CONSULTADA', consultada_en: ahora_() })); hist_(db, s.a, '', '', 'CONSULTA', l.length + ' dudas'); return { ok: true, n: l.length }; });
 }
+/** Una anotación corta («Consultar+C.costos») se entiende puertas adentro; hacia afuera va como pregunta. */
+function pregunta_(d) {
+  const t = String(d.texto || '').trim(), n = norm_(t);
+  if (t.length > 70 || /[?¿]/.test(t) || !/^(consult|ingresar|c ?costo)/.test(n)) return t;
+  if (/costo|centro/.test(n)) return '¿Cuál es el centro de costo correcto?';
+  if (/cargo/.test(n)) return '¿Cuál es el cargo correcto?';
+  if (/dupe|dos veces|repetid|duplicad/.test(n)) return 'La persona aparece con dos contratos. ¿Cuál queda vigente y con qué fecha y causal termina el otro?';
+  if (/anterior|sin finiquitar/.test(n)) return 'Tiene un contrato anterior sin finiquitar en GDE. ¿Con qué fecha y causal se cierra?';
+  return t;
+}
+/** Una pregunta, una vez, con todas las personas a las que se refiere. */
+function porPregunta_(l) { const g = new Map(); l.forEach((f) => { const t = pregunta_(f.duda), k = norm_(t); if (!g.has(k)) g.set(k, { texto: t, filas: [] }); g.get(k).filas.push(f); }); return [...g.values()].sort((x, y) => y.filas.length - x.filas.length); }
 /**
  * Lo que se responde a la empresa, por empresa y en un solo archivo: 1) las dudas sin respuesta y 2) quienes están en GDE y no
  * venían en el Excel (lo pide el manual). Word para adjuntar o texto para pegar. SIGSO no lo envía.
@@ -479,26 +588,30 @@ function consultarDudasEncargo(db, data, contexto) {
 function documentoEncargo(db, data, contexto) {
   const s = soloSup_(db, contexto); if (s.no) return s.no;
   data = data || {};
-  const ids = new Set([].concat(data.encargos || [])), rut = (f) => rut_(f.datos);
-  const E = armar_(db, (e) => ids.has(e.encargo_id)).map((x) => ({ id: x.encargo.encargo_id, nombre: x.encargo.nombre, L: x.encargo.tipo === 'L', dudas: x.filas.filter((f) => !f.fuera && f.marca === 'D' && f.duda && ABIERTAS.includes(f.duda.estado)), fuera: x.encargo.tipo === 'L' ? [] : x.filas.filter((f) => f.fuera), todas: x.filas.filter((f) => f.marca === 'D' && f.duda && f.duda.estado === 'ABIERTA') })).filter((x) => x.dudas.length || x.fuera.length).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+  const ids = new Set([].concat(data.encargos || []));
+  const abierta = (f) => f.marca === 'D' && !!f.duda && ABIERTAS.includes(f.duda.estado), deFuera = (f) => f.fuera && f.duda.texto === FUERA_Q;
+  const E = armar_(db, (e) => ids.has(e.encargo_id)).map((x) => ({ id: x.encargo.encargo_id, crudo: x.crudo, nombre: x.encargo.nombre, L: x.encargo.tipo === 'L', dudas: x.filas.filter((f) => abierta(f) && !deFuera(f)), fuera: x.encargo.tipo === 'L' ? [] : x.filas.filter((f) => f.fuera && (!f.marca || (abierta(f) && deFuera(f)))), todas: x.filas.filter((f) => f.marca === 'D' && f.duda && f.duda.estado === 'ABIERTA') })).filter((x) => x.dudas.length || x.fuera.length).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
   if (!E.length) return invalido_(ids.size ? 'Las empresas elegidas no tienen dudas ni personas fuera del Excel.' : 'Elige al menos una empresa.');
-  const det = (f) => (f.duda && f.marca === 'D' ? f.duda.texto : f.obs || (f.datos.estado ? 'En GDE figura: ' + f.datos.estado : '')), T1 = 'Consultas por responder', T2 = 'Están en GDE y no venían en el Excel', nd = E.reduce((n, x) => n + x.dudas.length, 0), nf = E.reduce((n, x) => n + x.fuera.length, 0);
+  E.forEach((x) => { x.preguntas = porPregunta_(x.dudas); });
+  const puntos = (f) => (f.datos.rut ? String(f.datos.rut).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + (f.datos.dv || '') : ''), suma = (fn) => E.reduce((n, x) => n + fn(x), 0), np = suma((x) => x.preguntas.length), nd = suma((x) => x.dudas.length), nf = suma((x) => x.fuera.length);
+  const T2 = 'Figuran en GDE y no vienen en el Excel', P2 = '¿Siguen trabajando? Si no, indicar fecha y causal de término.';
   const nombre = (E.length === 1 ? 'Consultas ' + E[0].nombre : 'Consultas de ' + E.length + ' empresas') + ' ' + fecha_(hoy_()), r = { ok: true, dudas: nd, fuera: nf };
   if (data.formato === 'TEXTO') {
-    r.texto = 'Hola, necesitamos su respuesta sobre lo siguiente:\n' + E.map((x) => '\n' + x.nombre.toUpperCase() + (x.dudas.length ? '\n' + T1 + ':\n' + x.dudas.map((f, i) => (i + 1) + '. ' + f.nombre + (rut(f) ? ' (' + rut(f) + ')' : '') + ': ' + f.duda.texto).join('\n') : '') + (x.fuera.length ? '\n' + T2 + ':\n' + x.fuera.map((f, i) => (i + 1) + '. ' + [f.nombre + (rut(f) ? ' (' + rut(f) + ')' : ''), f.datos.cc, det(f)].filter(Boolean).join(' · ')).join('\n') : '')).join('\n') + '\n\nGracias.';
+    const uno = (f) => '   - ' + [f.nombre + (puntos(f) ? ', RUT ' + puntos(f) : ''), f.datos.cc].filter(Boolean).join(', ');
+    r.texto = 'Hola:\n\nPara seguir con el ingreso del personal en GDE necesitamos su respuesta sobre lo siguiente.\n' + E.map((x) => '\n' + x.nombre.toUpperCase() + '\n' + x.preguntas.map((g, k) => '\n' + (k + 1) + '. ' + g.texto + '\n' + g.filas.map(uno).join('\n') + '\n').join('') + (x.fuera.length ? '\n' + (x.preguntas.length + 1) + '. ' + T2 + '. ' + P2 + '\n' + x.fuera.map(uno).join('\n') + '\n' : '')).join('') + '\nQuedamos atentos.\nSaludos.';
   } else {
-    const col = (l) => l.map(([titulo, ancho]) => ({ titulo, ancho })), b = [{ tipo: 'titulo', texto: E.length === 1 ? E[0].nombre : 'Consultas sobre el personal' }, { tipo: 'tenue', texto: 'Migración a GDE · ' + fecha_(hoy_()) + ' · Por favor completar la columna «Respuesta».' }];
-    if (E.length > 1) b.push({ tipo: 'tabla', columnas: col([['Empresa', 5038], ['Consultas', 1900], ['En GDE y no en el Excel', 2700]]), filas: E.map((x) => [x.nombre, x.dudas.length, x.fuera.length]).concat([['Total', nd, nf]]) });
+    const col = (l) => l.map(([titulo, ancho]) => ({ titulo, ancho })), b = [{ tipo: 'titulo', texto: E.length === 1 ? E[0].nombre : 'Consultas sobre el personal' }, { tipo: 'tenue', texto: 'Ingreso de personal en GDE · ' + fecha_(hoy_()) }, { tipo: 'p', texto: 'Para seguir con el ingreso necesitamos resolver ' + [np ? np + (np === 1 ? ' pregunta' : ' preguntas') : '', nf ? 'confirmar ' + nf + (nf === 1 ? ' persona que figura' : ' personas que figuran') + ' en GDE y no en el Excel' : ''].filter(Boolean).join(' y ') + '. Se puede responder en la última columna de cada tabla.' }];
+    if (E.length > 1) b.push({ tipo: 'tabla', columnas: col([['Empresa', 4638], ['Preguntas', 1500], ['Personas', 1500], ['En GDE y no en el Excel', 2000]]), filas: E.map((x) => [x.nombre, x.preguntas.length, x.dudas.length, x.fuera.length]).concat([['Total', np, nd, nf]]) });
     E.forEach((x) => {
       if (E.length > 1) b.push({ tipo: 'h1', texto: x.nombre });
-      if (x.dudas.length) b.push({ tipo: 'eti', texto: T1 + ' (' + x.dudas.length + ')' }, { tipo: 'tabla', columnas: col([['N.°', 560], [x.L ? 'Ítem' : 'Trabajador', 2350], [x.L ? 'Detalle' : 'Centro de costo', 1650], ['Consulta', 2878], ['Respuesta', 2200]]), filas: x.dudas.map((f, i) => [i + 1, f.nombre + (rut(f) ? '\n' + rut(f) : ''), x.L ? f.datos.det || '' : f.datos.cc || '', f.duda.texto, '']) });
-      if (x.fuera.length) b.push({ tipo: 'eti', texto: T2 + ' (' + x.fuera.length + ')' }, { tipo: 'tabla', columnas: col([['N.°', 560], ['Trabajador', 2350], ['Centro en GDE', 1650], ['Detalle', 2878], ['Respuesta', 2200]]), filas: x.fuera.map((f, i) => [i + 1, f.nombre + (rut(f) ? '\n' + rut(f) : ''), f.datos.cc || '', det(f) || 'No venía en el Excel. ¿Sigue trabajando?', '']) });
+      x.preguntas.forEach((g, k) => b.push({ tipo: 'pregunta', texto: (k + 1) + '. ' + g.texto }, { tipo: 'tabla', columnas: col([[x.L ? 'Ítem' : 'Trabajador', 3150], [x.L ? 'Detalle' : 'RUT', 1450], [x.L ? '' : 'Centro de costo', 2238], ['Respuesta', 2800]]), filas: g.filas.map((f) => [f.nombre, x.L ? f.datos.det || '' : puntos(f), f.datos.cc || '', '']) }));
+      if (x.fuera.length) b.push({ tipo: 'pregunta', texto: (x.preguntas.length + 1) + '. ' + T2 + '. ' + P2 }, { tipo: 'tabla', columnas: col([['Trabajador', 3150], ['RUT', 1450], ['Centro en GDE', 2238], ['Respuesta', 2800]]), filas: x.fuera.map((f) => [f.nombre, puntos(f), f.datos.cc || '', '']) });
     });
     const W = require('./docxSimple');
     Object.assign(r, { nombre_archivo: nombre.replace(/[\\/:*?"<>|]+/g, ' ') + '.docx', mime: W.MIME_DOCX, contenido_base64: W.construirDocx_({ titulo: nombre, bloques: b, pie: 'Contiene datos personales: compartir solo con quien corresponda' }).toString('base64') });
   }
   junto_(db, () => {
-    if (v_(data.consultar)) E.forEach((x) => { x.todas.forEach((f) => cambia_(db, 'EN_DUDAS', f.duda.duda_id, { estado: 'CONSULTADA', consultada_en: ahora_() })); cambia_(db, 'EN_ENCARGOS', x.id, { enviado_en: ahora_() }); });
+    if (v_(data.consultar)) E.forEach((x) => { x.fuera.filter((f) => !f.marca).forEach((f) => consultaFuera_(db, x.crudo, f.fila_id, 'CONSULTADA')); x.todas.forEach((f) => cambia_(db, 'EN_DUDAS', f.duda.duda_id, { estado: 'CONSULTADA', consultada_en: ahora_() })); cambia_(db, 'EN_ENCARGOS', x.id, { enviado_en: ahora_() }); });
     E.forEach((x) => hist_(db, s.a, x.id, '', 'DOCUMENTO', x.dudas.length + ' dudas · ' + x.fuera.length + ' fuera del Excel'));
   });
   return r;
@@ -539,7 +652,7 @@ function exportarEncargo(db, data, contexto) {
   const a = acceso_(db, contexto); if (!a.ve) return prohibido_();
   const e = encargo_(db, a, (data || {}).encargo_id); if (!e) return prohibido_(NO_ES);
   const x = armar_(db, (y) => y.encargo_id === e.encargo_id)[0], tipo = x.encargo.tipo, nom = {}; equipo_(db).forEach((p) => { nom[p.usuario_email] = p.nombre; });
-  const M = (k) => (MARCAS[tipo].find((y) => y[0] === k) || ['', 'Pendiente'])[1], fin = (f) => [M(f.marca), f.obs, f.duda ? f.duda.texto : '', f.duda ? f.duda.respuesta : '', f.marca ? nom[f.marcada_por] || f.marcada_por : '', f.marcada_en ? fecha_(dia_(f.marcada_en)) : ''];
+  const M = (k) => (MARCAS[tipo].find((y) => y[0] === k) || ['', 'Pendiente'])[1], fin = (f) => [M(f.marca), [f.obs, f.nota && 'Del control: ' + f.nota].filter(Boolean).join('. '), f.duda ? f.duda.texto : '', f.duda ? f.duda.respuesta : '', f.marca ? nom[f.marcada_por] || f.marcada_por : '', f.marcada_en ? fecha_(dia_(f.marcada_en)) : ''];
   const mas = x.encargo.columnas.filter((t) => !['nac', 'afp', 'sal'].includes(t)), de = (f, t) => ((f.datos.mas || []).find((y) => y[0] === t) || ['', ''])[1];
   const cab = tipo === 'L' ? ['Ítem', 'Detalle'] : COLS.map((c) => c[1]).concat(mas, 'En el Excel');
   hist_(db, a, e.encargo_id, '', 'DESCARGA', x.filas.length + ' filas');
