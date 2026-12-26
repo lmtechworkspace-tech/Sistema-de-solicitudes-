@@ -45,7 +45,7 @@ function parrafo_(contenido, ppr) { return '<w:p>' + (ppr ? '<w:pPr>' + ppr + '<
 function celda_(texto, ancho, o) {
   o = o || {};
   const tcpr = '<w:tcW w:w="' + ancho + '" w:type="dxa"/>' + (o.fondo ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fondo + '"/>' : '');
-  return '<w:tc><w:tcPr>' + tcpr + '</w:tcPr>' + parrafo_(run_(texto, { negrita: o.negrita, color: o.color, tam: o.tam }), '<w:spacing w:before="40" w:after="40"/>') + '</w:tc>';
+  return '<w:tc><w:tcPr>' + tcpr + '</w:tcPr>' + parrafo_(run_(texto, { negrita: o.negrita, color: o.color, tam: o.tam }), (o.junto ? '<w:keepNext/>' : '') + '<w:spacing w:before="40" w:after="40"/>') + '</w:tc>';
 }
 
 function tabla_(b) {
@@ -57,7 +57,7 @@ function tabla_(b) {
     '<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
     '<w:tblGrid>' + cols.map((c) => '<w:gridCol w:w="' + c.ancho + '"/>').join('') + '</w:tblGrid>';
   if (!b.clave) {
-    xml += '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + cols.map((c) => celda_(c.titulo, c.ancho, { negrita: true, color: 'FFFFFF', fondo: AZUL, tam: 19 })).join('') + '</w:tr>';
+    xml += '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + cols.map((c) => celda_(c.titulo, c.ancho, { negrita: true, color: 'FFFFFF', fondo: AZUL, tam: 19, junto: true })).join('') + '</w:tr>';
   }
   b.filas.forEach((f) => {
     xml += '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + cols.map((c, i) => celda_(f[i], c.ancho, b.clave && i === 0 ? { negrita: true, fondo: AZUL_SUAVE } : {})).join('') + '</w:tr>';
@@ -69,7 +69,7 @@ function cuerpo_(bloques) {
   return bloques.map((b) => {
     if (b.tipo === 'titulo') return parrafo_(runs_(b), '<w:pStyle w:val="Title"/>');
     if (b.tipo === 'h1') return parrafo_(runs_(b), '<w:pStyle w:val="Heading1"/>');
-    if (b.tipo === 'eti') return parrafo_(runs_(b, { negrita: true, color: AZUL, tam: 17, mayus: true, espaciado: 20 }), '<w:spacing w:after="40"/>');
+    if (b.tipo === 'eti') return parrafo_(runs_(b, { negrita: true, color: AZUL, tam: 17, mayus: true, espaciado: 20 }), '<w:keepNext/><w:spacing w:after="40"/>');
     if (b.tipo === 'tenue') return parrafo_(runs_(b, { color: TENUE, tam: 19 }));
     if (b.tipo === 'tabla') return tabla_(b);
     if (b.tipo === 'espacio') return parrafo_('');

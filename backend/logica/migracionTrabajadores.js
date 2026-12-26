@@ -657,12 +657,15 @@ function leerPlanilla_(txt) {
   let mapa = null, desde = 0, otras = 0;
   for (let i = 0; i < Math.min(filas.length, 15) && !mapa; i++) { mapa = titulos(filas[i]); desde = mapa ? i + 1 : 0; }
   const conCab = !!mapa;
+  // Lo que no tiene campo propio (dirección, comuna, teléfono, correo…) se guarda con su mismo título: nada del Excel se pierde.
+  const resto_ = (f, m) => { const usa = new Set(Object.keys(m).filter((k) => k !== 'est' && k !== 'mar' && k !== 'jus').map((k) => m[k])), ya = {}; [m.mar, m.jus].forEach((j) => usa.add(j)); return f.map((t, j) => { if (usa.has(j) || !t) return null; ya[t] = (ya[t] || 0) + 1; return [j, texto_(t, 60) + (ya[t] > 1 ? ' ' + ya[t] : '')]; }).filter(Boolean); };
+  const extras = []; let resto = conCab ? resto_(filas[desde - 1], mapa) : [], titulo = conCab ? filas[desde - 1] : [], sinTitulo = 0;
   if (!mapa) { mapa = {}; CAMPOS.forEach(([k], j) => { mapa[k] = j; }); }
   const out = [], problemas = [], sinRut = [];
   filas.slice(desde).forEach((c) => {
     if (!c.some(Boolean)) return;
     // Los mismos títulos repetidos más abajo parten otra tabla.
-    const otra = conCab && titulos(c); if (otra) { mapa = otra; return; }
+    const otra = conCab && titulos(c); if (otra) { mapa = otra; resto = resto_(c, otra); titulo = c; return; }
     const g = (k) => (mapa[k] === undefined ? '' : texto_(c[mapa[k]], 160));
     const p = { rut: g('rut').replace(/[.\s]/g, ''), dv: g('dv').toUpperCase(), a1: g('a1'), a2: g('a2'), n: g('n'), cc: g('cc'), car: g('car'), cau: g('cau'), afp: g('afp'), sal: g('sal') };
     if (/-/.test(p.rut) || (!p.dv && /^\d{7,9}[\dkK]?$/.test(p.rut) && mapa.dv === undefined)) { const r = partirRut_(p.rut); p.rut = r.rut; p.dv = r.dv; }
@@ -674,13 +677,17 @@ function leerPlanilla_(txt) {
     for (const [k, et] of [['con', 'contrato'], ['fin', 'fin de plazo'], ['fq', 'finiquito'], ['nac', 'nacimiento']]) { const f = fechaChile_(g(k)); p[k] = f.v; if (f.mala) problemas.push({ fila: quien, texto: 'Fecha de ' + et + (esFecha_(f.v) ? ' que no puede ser: ' + f.v.split('-').reverse().join('-') : ' que no se entiende: ' + f.v) }); }
     if (!p.fq) { const m = norm_(g('est')).match(/^(sin ingreso|finiquitad[oa]|activ[oa])$/); if (m) p.fq = { s: 'Sin ingreso', f: 'Finiquitado', a: 'Activo' }[m[1][0]]; }
     p.su = g('su').replace(/[^\d,]/g, '').split(',')[0];
+    const mas = resto.map(([j, t]) => { const v = texto_(c[j], 300), f = /fecha|nacimiento|vencimiento/.test(norm_(t)) && fechaChile_(v); return [t, f && esFecha_(f.v) ? f.v.split('-').reverse().join('-') : v]; }).filter((x) => x[1]);
+    if (mas.length) p.mas = mas;
+    mas.forEach(([t]) => { if (!extras.includes(t)) extras.push(t); });
+    if (conCab && c.some((v, j) => v && !titulo[j])) sinTitulo += 1;
     // Lo que quien revisa ya había anotado en la planilla.
     if (g('mar')) p.mar = g('mar'); if (g('jus')) p.jus = g('jus');
     if (!rutOk_(p.rut, p.dv)) problemas.push({ fila: quien, texto: 'RUT no válido: ' + p.rut + '-' + p.dv });
     if (!p.fin && !p.con && !p.cc) problemas.push({ fila: quien, texto: 'Viene casi vacía' });
     out.push(p);
   });
-  return { filas: out, problemas, sinRut, otras, cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined && !OPCIONALES.includes(k)).map((x) => x[1]) };
+  return { filas: out, problemas, sinRut, otras, extras, sinTitulo, titulos: conCab ? ['nac', 'afp', 'sal'].filter((k) => mapa[k] !== undefined) : [], cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined && !OPCIONALES.includes(k)).map((x) => x[1]) };
 }
 /** Lo que hay que pedir antes de empezar. `pide` false: solo se avisa. */
 function revisar_(filas, sinRut) {

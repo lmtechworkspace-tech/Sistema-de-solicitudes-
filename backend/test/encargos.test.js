@@ -36,7 +36,7 @@ const A = (texto, mas) => Object.assign({ nombre: 'Alerce', texto, responsable_e
 
 test('las acciones están en el router y nadie entra sin estar en el equipo', () => {
   const x = mundo([A(varias(11111111, 2))]);
-  const as = Object.keys(ACCIONES).filter((k) => /Encargos?$/.test(k)); assert.equal(as.length, 20);
+  const as = Object.keys(ACCIONES).filter((k) => /Encargos?$/.test(k)); assert.equal(as.length, 21);
   as.forEach((k) => veta(ACCIONES[k](x.db, { encargo_id: x.id('Alerce') }, OTRO)));
 });
 
@@ -152,4 +152,21 @@ test('números como los guarda Google Sheets y tablas pegadas bajo la planilla',
   const t = [CAB, f(11111111), f(12222222), '', '1.1111111E7\t1.0', n(11111111) + '\t1.0\tPersona Uno\tActivo\tOBRA', '\t', 'N°\t5.0\tPersona Dos\tActivo\tOBRA'].join('\n');
   const v = bien(x.crea([A(t)], { confirmar: false })).items[0]; assert.ok(!v.avisos.some((a) => /no válido/.test(a.texto)), JSON.stringify(v.avisos)); assert.ok(v.avisos.some((a) => /1 fila no trae un RUT/.test(a.texto)));
   bien(x.crea([A(t)])); const d = x.ver('Alerce').filas[0].datos; assert.deepEqual([d.rut, d.dv, d.con, d.su], ['11111111', '1', '2026-12-01', '553553']);
+});
+
+test('todas las columnas del Excel se guardan con su título, se ven y se descargan', () => {
+  const x = mundo(), t = [CAB + '\tEstado\tDirección Personal\tComuna Trabajo\tMóvil\tEmail\tFecha Nacimiento\tafp\tsalud\tFecha Examen\t', li(11111111) + '\tActivo\tCalle 1\tTalca\t9.11111111E8\teva@ej.cl\t33239.0\tModelo\tFonasa\t46357.0\tsuelto', li(12222222) + '\tSin ingreso\t\tCuricó\t\t\t\t\t\t\t'].join('\n');
+  const v = bien(x.crea([A(t)], { confirmar: false })).items[0]; assert.equal(v.columnas.length, 21); assert.ok(v.avisos.some((a) => /columna sin título/.test(a.texto)));
+  bien(x.crea([A(t)])); const e = x.ver('Alerce', ANA); assert.deepEqual(e.encargo.columnas, ['nac', 'afp', 'sal', 'Estado', 'Dirección Personal', 'Comuna Trabajo', 'Móvil', 'Email', 'Fecha Examen']);
+  assert.deepEqual(Object.fromEntries(e.filas[0].datos.mas), { Estado: 'Activo', 'Dirección Personal': 'Calle 1', 'Comuna Trabajo': 'Talca', 'Móvil': '911111111', Email: 'eva@ej.cl', 'Fecha Examen': '01-12-2026' }); assert.equal(e.filas[0].datos.nac, '1991-01-01');
+  const d = bien(E.exportarEncargo(x.db, { encargo_id: e.encargo.encargo_id }, ANA)); assert.equal(d.filas[1][d.cabecera.indexOf('Comuna Trabajo')], 'Curicó'); assert.ok(d.filas.every((f) => f.length === d.cabecera.length));
+});
+
+test('documento: dudas y quienes están en GDE sin venir en el Excel, por empresa', () => {
+  const x = mundo([A(varias(11111111, 2)), A(varias(12222222, 1), { nombre: 'Boldo', responsable_email: BRU.email })]), id = x.id('Alerce'), doc = (d, q) => E.documentoEncargo(x.db, d, q || SUP);
+  veta(doc({ encargos: [id] }, ANA)); mal(doc({ encargos: [id] }), /no tienen/); mal(doc({}), /Elige/);
+  bien(x.marca('Alerce', 0, 'D', { duda: { motivo: 'CENTRO', texto: '¿Qué centro es?' } })); bien(E.agregarFilaEncargo(x.db, { encargo_id: id, nombre: 'Rita Sobra', rut: '14444444-' + M.dvDe_(14444444) }, ANA));
+  const r = bien(doc({ encargos: [id, x.id('Boldo')], formato: 'TEXTO' })); assert.match(r.texto, /ALERCE\nConsultas por responder:\n1\. Persona11111111.*¿Qué centro es\?\nEstán en GDE y no venían en el Excel:\n1\. Rita Sobra \(14444444/); assert.ok(!/BOLDO/.test(r.texto)); assert.equal(E.getEncargos(x.db, {}, SUP).dudas[0].estado, 'ABIERTA');
+  const w = bien(doc({ encargos: [id], consultar: true })), z = Buffer.from(w.contenido_base64, 'base64').toString('utf8'); assert.equal(w.nombre_archivo, 'Consultas Alerce 28-12-2026.docx'); assert.equal(Buffer.from(w.contenido_base64, 'base64').subarray(0, 2).toString(), 'PK'); assert.equal(z.length > 1000, true);
+  const g = E.getEncargos(x.db, {}, SUP); assert.equal(g.dudas[0].estado, 'CONSULTADA'); assert.ok(g.encargos.find((e) => e.nombre === 'Alerce').enviado_en);
 });

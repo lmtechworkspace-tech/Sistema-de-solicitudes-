@@ -633,6 +633,7 @@ const ACCIONES = {
   decidirEncargo: (db, data, contexto) => require('../logica/encargos').decidirEncargo(db, data, contexto),
   responderDudaEncargo: (db, data, contexto) => require('../logica/encargos').responderDudaEncargo(db, data, contexto),
   consultarDudasEncargo: (db, data, contexto) => require('../logica/encargos').consultarDudasEncargo(db, data, contexto),
+  documentoEncargo: (db, data, contexto) => require('../logica/encargos').documentoEncargo(db, data, contexto),
   quitarReglaEncargo: (db, data, contexto) => require('../logica/encargos').quitarReglaEncargo(db, data, contexto),
   getReporteEncargos: (db, data, contexto) => require('../logica/encargos').getReporteEncargos(db, data, contexto),
   exportarEncargo: (db, data, contexto) => require('../logica/encargos').exportarEncargo(db, data, contexto),

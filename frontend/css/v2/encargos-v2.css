@@ -137,3 +137,11 @@ button.en-fila:hover { background: var(--sx-superficie-hover); }
 @media (prefers-color-scheme: dark) { :root:not([data-tema="claro"]) .en-sig { --en-m: var(--sx-primario-suave); --en-mt: var(--sx-texto); } :root:not([data-tema="claro"]) .en-sig .sx2-boton { background: var(--sx-primario); border-color: var(--sx-primario); color: var(--sx-sobre-primario); } }
 :root[data-tema="oscuro"] .en-sig { --en-m: var(--sx-primario-suave); --en-mt: var(--sx-texto); }
 :root[data-tema="oscuro"] .en-sig .sx2-boton { background: var(--sx-primario); border-color: var(--sx-primario); color: var(--sx-sobre-primario); }
+
+/* Todo lo demás que trae el Excel, al abrir a la persona. */
+.en-ficha { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 18px; margin: 0 0 14px; padding: 12px 14px; background: var(--sx-superficie); border: 1px solid var(--sx-borde); border-radius: var(--sx-radio); }
+.en-ficha dt { color: var(--sx-texto-2); font-size: .75rem; } .en-ficha dd { margin: 0; font-size: .875rem; overflow-wrap: anywhere; }
+.en-ficha button { padding: 0; border: 0; background: none; color: var(--sx-texto); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.en-ficha button:hover { color: var(--sx-primario); text-decoration: underline; }
+.en-elige { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; } .en-elige legend { margin-bottom: 6px; font-weight: 600; font-size: .8125rem; }
+.en-elige label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; cursor: pointer; } .en-elige .en-t2 { display: block; }
