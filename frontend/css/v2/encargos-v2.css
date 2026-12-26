@@ -145,6 +145,8 @@ button.en-fila:hover { background: var(--sx-superficie-hover); }
 .sx2-pagina.en-ancha { max-width: none; }
 .en-f-ok { --q: var(--sx-ok); } .en-f-in { --q: var(--sx-primario); } .en-f-co { --q: var(--en-vi); } .en-f-fi { --q: var(--sx-texto-2); } .en-f-du { --q: var(--sx-alerta); } .en-f-re { --q: var(--sx-critico); } .en-f-no { --q: var(--sx-superficie); }
 .en-cn { display: block; margin-top: 4px; color: var(--sx-texto-2); font-size: .8125rem; } .en-cn b { color: var(--sx-alerta); }
+.en-al { display: block; margin-top: 4px; font-size: .8125rem; color: var(--sx-texto); } .en-al-C b { color: var(--sx-critico); } .en-al-I { color: var(--sx-texto-2); }
+.en-apuntes { margin: 0 0 10px; }
 .en-act { color: var(--sx-texto-2); font-size: .8125rem; } .en-act b { color: var(--sx-primario); }
 .en-av td { vertical-align: top; } .en-tot td { border-top: 1px solid var(--sx-borde-fuerte); font-weight: 600; } .en-av th { white-space: normal; vertical-align: bottom; }
 @media (min-width: 861px) {

@@ -633,8 +633,8 @@ function controlada_(db, clienteId) { try { return vivas_(db, 'MT_EMPRESAS').som
 /** Lo que anotan quienes revisan. En algunas planillas va bajo «Estado», que en otras dice Activo o Sin ingreso. */
 const ANOTACION = /revisad|consult|ingre[sd]ad|ingresar|corregid|modificad/;
 const CABECERAS = [['rut', /^(rut|rut trabajador|r u t)$/], ['dv', /^(dv|d v|digito|digito verificador)$/], ['a1', /^(a|ap|apellido|1er|1|primer) ?(apellido )?(paterno)?$|^paterno$|^1er apellido$|^primer apellido$/],
-  ['a2', /materno|^2do apellido$|^2 apellido$|^segundo apellido$/], ['n', /^nombres?$/], ['con', /fecha.*contrato|^contrato$|fecha.*ingreso|^inicio/], ['nac', /nacimiento/], ['afp', /^afp$|^a f p$/], ['sal', /^(salud|fonasa|isapre|prevision de salud)$/], ['est', /^estado$/], ['su', /sueldo/], ['cc', /centro|obra|^c ?costos?$/],
-  ['car', /^cargo/], ['fin', /plazo|vencimiento|termino.*contrato|fecha.*termino/], ['fq', /finiquito/], ['cau', /causal?|^art(iculo)?$/], ['mar', /^(modificacion|marca|revision)$/], ['jus', /^(justificacion|observacion(es)?|comentarios?)$/]];
+  ['a2', /materno|^2do apellido$|^2 apellido$|^segundo apellido$/], ['n', /^nombres?$/], ['con', /fecha.*contr|^contrato$|fecha.*ingreso|^inicio/], ['nac', /nacimiento/], ['afp', /^afp$|^a f p$/], ['sal', /^(salud|fonasa|isapre|prevision de salud)$/], ['est', /^estado$/], ['su', /sueldo/], ['cc', /centro|obra|^c ?costos?$/],
+  ['car', /^cargo/], ['fin', /plazo|vencimiento|termino.*contrato|fecha.*termino/], ['fq', /finiq/], ['cau', /causa|^art(iculo)?$/], ['mar', /^(modificacion|marca|revision)$/], ['jus', /^(justificacion|observacion(es)?|comentarios?)$/]];
 /** Un año como 2925 es un error de tipeo, aunque la fecha exista. */
 function posible_(iso) { const y = Number(String(iso).slice(0, 4)); return y >= 1920 && y <= Number(hoy_().slice(0, 4)) + 10; }
 function fechaChile_(x) {
@@ -642,9 +642,46 @@ function fechaChile_(x) {
   if (!s) return { v: '' };
   let m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/);
   let iso = m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : (m = s.match(/^(\d{4}-\d{2}-\d{2})/)) ? m[1] : '';
-  // Excel guarda las fechas como un número: 46357 es el 01-12-2026.
-  if (!iso && /^\d{5}(\.\d+)?$/.test(s)) iso = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000).toISOString().slice(0, 10);
+  // Excel guarda las fechas como un número: 46357 es el 01-12-2026 y 2958352, el relleno 09-09-9999.
+  if (!iso && (/^\d{5}(\.\d+)?$/.test(s) || (/^29\d{5}(\.0+)?$/.test(s) && Number(s) <= 2958465))) iso = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000).toISOString().slice(0, 10);
   return esFecha_(iso) ? { v: iso, mala: !posible_(iso) } : { v: s, mala: /\d/.test(s) };
+}
+const LISTA_AL_LADO = /^personas en el (excel|e[xc]+el|sis?te?ma)/;
+const EMPRESA_RE = /\b(spa|ltda|limitada|eirl)\b/;
+/**
+ * Lo que quien revisó dejó escrito debajo de la tabla: la lista de quienes están en GDE y no en el Excel, las referencias a una
+ * persona y las notas sueltas. `pie` son esas filas; `mios`, los RUT que sí vienen en la tabla.
+ */
+function leerPie_(pie, mios) {
+  const r = { fuera: [], tambien: [], de: {}, apuntes: [], dice: 0 }, rot = [], ya = new Set(), cerrada = (p) => /^finiquit/.test(norm_(p.estado));
+  // Una persona puede estar dos veces en GDE: es una sola consulta, con el contrato vigente adelante.
+  const suma = (p) => { const i = r.fuera.findIndex((x) => x.rut === p.rut); if (i < 0) { r.fuera.push(p); return; } const x = r.fuera[i], [a, b] = (cerrada(x) && !cerrada(p)) || (/^activ/.test(norm_(p.estado)) && !/^activ/.test(norm_(x.estado))) ? [p, x] : [x, p]; a.nota = [a.nota || b.nota, 'En GDE también figura' + (b.estado ? ' ' + b.estado.toLowerCase() : '') + (b.cc ? ' en ' + b.cc : '') + '.'].filter(Boolean).join(' '); r.fuera[i] = a; };
+  pie.forEach((c) => {
+    let hubo = false;
+    for (let j = 0; j < c.length; j++) {
+      const ref = c[j].match(/^(\d{1,2}\.?\d{3}\.?\d{3})-([\dkK])$/);
+      if (ref && /[a-z]{3}/i.test(c[j + 1] || '')) { const k = ref[1].replace(/\./g, ''); r.de[k] = [r.de[k], texto_(c[j + 1], 300)].filter(Boolean).join('. '); hubo = true; j += 1; continue; }
+      const rut = c[j].replace(/^[°º*\s]+/, '').replace(/\./g, '');
+      if (!/^\d{6,8}$/.test(rut) || !/^[\dkK]$/.test(c[j + 1] || '') || !/[a-z]{2}.*\s/i.test(c[j + 2] || '')) continue;
+      hubo = true;
+      const p = { rut, dv: c[j + 1].toUpperCase(), nom: texto_(c[j + 2], 160), estado: '', cc: '' }; let k = j + 3;
+      for (; k < Math.min(c.length, j + 6); k++) { const v = texto_(c[k], 120); if (!v) continue; if (/^\d{6,}$/.test(v)) break; const f = fechaChile_(v); if (esFecha_(f.v)) { p.estado = p.estado || 'Finiquitado'; p.fq = p.fq || f.v; } else if (!p.estado && /^(activ|finiquit|sin ingreso|sin registro|traslad|postergad)/.test(norm_(v))) p.estado = v; else if (/[a-z]{3}/i.test(v) && !p.cc) p.cc = v; }
+      // El rótulo más cercano hacia arriba, sobre la misma columna, dice qué lista es.
+      const t = rot.filter((x) => Math.abs(x.j - j) <= 1).pop(), sale = t ? t.sale : null, clave = p.rut + '|' + norm_(p.cc) + '|' + norm_(p.estado);
+      if (sale !== false && !ya.has(clave)) { ya.add(clave); if (!mios.has(p.rut)) suma(p); else if (sale && !/^finiquit/.test(norm_(p.estado))) r.tambien.push(p); }
+      if (sale && t.n) r.dice = t.n;
+      j = k - 1;
+    }
+    if (hubo) return;
+    const libres = [];
+    c.forEach((v, j) => {
+      const n = norm_(v); if (!/[a-z]{3}/.test(n)) return;
+      if (/(no .*|fuera .*)\be[xc]+[xce]*l\b/.test(n)) rot.push({ j, sale: true, n: Number((n.match(/^(\d+)/) || [])[1]) || 0 }); else if (/^\d+ .*\be[xc]+[xce]*l\b/.test(n)) rot.push({ j, sale: false }); else if (/^(no estan |en el )en el sistema$|^en el sistema$/.test(n)) return;
+      libres.push(texto_(v, 300));
+    });
+    const t = libres.join(': '); if (t && !/^total (hombres|mujeres)/.test(norm_(t)) && !/^(consultas?|dudas?|notas?|referencias?|totales|correcciones|correciones)$/.test(norm_(t))) r.apuntes.push(t);
+  });
+  return r;
 }
 /** Texto pegado desde Excel (con tabulaciones) → filas de la planilla. */
 function leerPlanilla_(txt) {
@@ -656,28 +693,37 @@ function leerPlanilla_(txt) {
     if (m.fq === undefined && m.fin !== undefined && m.cau !== undefined && /termino/.test(norm_(f[m.fin])) && !/plazo|contrato/.test(norm_(f[m.fin]))) { m.fq = m.fin; delete m.fin; }
     return m;
   };
+  // «Personas en el sistema»: una lista puesta al lado de la tabla. No es un dato de la persona de esa fila.
+  const alLado = (f, j) => LISTA_AL_LADO.test(norm_(f[j])) || (EMPRESA_RE.test(norm_(f[j])) && filas.some((c) => LISTA_AL_LADO.test(norm_(c[j]))));
+  const cabezas = [], pie = [], traeRut = (c) => c.some((v, j) => /^[°º*]?\d{6,8}$/.test(v) && /^[\dkK]$/.test(c[j + 1] || ''));
+  const suma_ = (f, m, res, anota) => { const por = {}; Object.keys(m).forEach((k) => { if (!['est', 'mar', 'jus'].includes(k)) por[m[k]] = k; }); f.forEach((t, j) => { const r = res.find((x) => x[0] === j), k = por[j] || ''; if (!t || (!k && !r) || (anota && j === m.est)) return; const x = { k, t: k ? texto_(t, 60) : r[1] }; if (!cabezas.some((y) => (k ? y.k === k : !y.k && y.t === x.t))) cabezas.push(x); }); };
   let mapa = null, desde = 0, otras = 0;
   for (let i = 0; i < Math.min(filas.length, 15) && !mapa; i++) { mapa = titulos(filas[i]); desde = mapa ? i + 1 : 0; }
   const conCab = !!mapa;
   // Lo que no tiene campo propio (dirección, comuna, teléfono, correo…) se guarda con su mismo título: nada del Excel se pierde.
-  const resto_ = (f, m) => { const usa = new Set(Object.keys(m).filter((k) => k !== 'est' && k !== 'mar' && k !== 'jus').map((k) => m[k])), ya = {}; [m.mar, m.jus].forEach((j) => usa.add(j)); return f.map((t, j) => { if (usa.has(j) || !t || /^sel\.?$/i.test(t)) return null; ya[t] = (ya[t] || 0) + 1; return [j, texto_(t, 60) + (ya[t] > 1 ? ' ' + ya[t] : '')]; }).filter(Boolean); };
+  const resto_ = (f, m) => { const usa = new Set(Object.keys(m).filter((k) => k !== 'est' && k !== 'mar' && k !== 'jus').map((k) => m[k])), ya = {}; [m.mar, m.jus].forEach((j) => usa.add(j)); return f.map((t, j) => { if (usa.has(j) || !t || /^sel\.?$/i.test(t) || alLado(f, j)) return null; ya[t] = (ya[t] || 0) + 1; return [j, texto_(t, 60) + (ya[t] > 1 ? ' ' + ya[t] : '')]; }).filter(Boolean); };
   const extras = []; let resto = conCab ? resto_(filas[desde - 1], mapa) : [], titulo = conCab ? filas[desde - 1] : [], sinTitulo = 0;
   if (!mapa) { mapa = {}; CAMPOS.forEach(([k], j) => { mapa[k] = j; }); }
   const out = [], problemas = [], sinRut = [], marcaEn = new Map();
   /** ¿La columna «Estado» de esta tabla trae las anotaciones de quien revisó? Se decide por tabla, no por celda. */
   const anota_ = (m) => { if (!marcaEn.has(m)) { let si = false, mio = mapa_(m); if (m.est !== undefined && m.mar === undefined) for (let i = mio + 1; i < filas.length && !titulos(filas[i]); i++) if (ANOTACION.test(norm_(filas[i][m.est]))) { si = true; break; } marcaEn.set(m, si); } return marcaEn.get(m); };
   const donde = new Map([[mapa, desde - 1]]), mapa_ = (m) => donde.get(m);
+  if (conCab) suma_(titulo, mapa, resto, anota_(mapa));
   filas.slice(desde).forEach((c, i0) => {
     if (!c.some(Boolean)) return;
     // Los mismos títulos repetidos más abajo parten otra tabla.
-    const otra = conCab && titulos(c); if (otra) { mapa = otra; donde.set(otra, desde + i0); resto = resto_(c, otra); titulo = c; return; }
+    const otra = conCab && titulos(c); if (otra) { mapa = otra; donde.set(otra, desde + i0); resto = resto_(c, otra); titulo = c; suma_(c, otra, resto, anota_(otra)); return; }
     const g = (k) => (mapa[k] === undefined ? '' : texto_(c[mapa[k]], 160));
     const p = { rut: g('rut').replace(/[.\s]/g, ''), dv: g('dv').toUpperCase(), a1: g('a1'), a2: g('a2'), n: g('n'), cc: g('cc'), car: g('car'), cau: g('cau'), afp: g('afp'), sal: g('sal') };
     if (/-/.test(p.rut) || (!p.dv && /^\d{7,9}[\dkK]?$/.test(p.rut) && mapa.dv === undefined)) { const r = partirRut_(p.rut); p.rut = r.rut; p.dv = r.dv; }
     p.rut = p.rut.replace(/^0+/, '');
     const quien = [p.n, p.a1].filter(Boolean).join(' ') || 'fila ' + (out.length + 1);
+    // Una lista copiada de GDE bajo la planilla trae el estado donde la planilla trae el nombre.
+    if (conCab && out.length && [p.a1, p.a2, p.n].some((v) => /^(activo|finiquitado|sin ingreso|sin registro|traslado|postergado)( |$)/.test(norm_(v)))) { if (p.rut && !traeRut(c)) otras += 1; pie.push(c); return; }
+    // Un RUT de la tabla repetido abajo, sin ningún otro dato, no es otro contrato.
+    if (conCab && c.filter(Boolean).length < 3 && out.some((q) => q.rut === p.rut)) return;
     // Tablas de apoyo pegadas bajo la planilla: en la columna RUT viene otra cosa.
-    if (conCab && p.rut && !/^\d{6,}$/.test(p.rut)) { otras += 1; problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); return; }
+    if (conCab && !/^\d{6,}$/.test(p.rut) && (p.rut || !(p.n && (p.a1 || p.cc || p.car)))) { if (p.rut && p.n && (p.a1 || p.cc || p.car) && !traeRut(c)) otras += 1; pie.push(c); problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); return; }
     if (!/^\d+$/.test(p.rut)) { problemas.push({ fila: quien, texto: 'No trae RUT: no se carga' }); if (p.n && (p.a1 || p.cc || p.car)) sinRut.push(quien); return; }
     for (const [k, et] of [['con', 'contrato'], ['fin', 'fin de plazo'], ['fq', 'finiquito'], ['nac', 'nacimiento']]) { const f = fechaChile_(g(k)); p[k] = f.v; if (f.mala) problemas.push({ fila: quien, texto: 'Fecha de ' + et + (esFecha_(f.v) ? ' que no puede ser: ' + f.v.split('-').reverse().join('-') : ' que no se entiende: ' + f.v) }); }
     const anota = conCab && anota_(mapa);
@@ -686,7 +732,7 @@ function leerPlanilla_(txt) {
     const mas = resto.filter(([j]) => !(anota && j === mapa.est)).map(([j, t]) => { const v = texto_(c[j], 300), f = /fecha|nacimiento|vencimiento/.test(norm_(t)) && fechaChile_(v); return [t, f && esFecha_(f.v) ? f.v.split('-').reverse().join('-') : v]; }).filter((x) => x[1]);
     if (mas.length) p.mas = mas;
     mas.forEach(([t]) => { if (!extras.includes(t)) extras.push(t); });
-    if (conCab && c.some((v, j) => v && !titulo[j])) sinTitulo += 1;
+    if (conCab && c.some((v, j) => v && !titulo[j] && !(j && titulo.slice(0, j).some((t, i) => alLado(titulo, i) && !titulo.slice(i + 1, j).some(Boolean))))) sinTitulo += 1;
     // Lo que quien revisa ya había anotado en la planilla.
     if (g('mar')) p.mar = g('mar'); else if (anota && g('est')) p.mar = g('est');
     if (g('jus')) p.jus = g('jus');
@@ -694,7 +740,13 @@ function leerPlanilla_(txt) {
     if (!p.fin && !p.con && !p.cc) problemas.push({ fila: quien, texto: 'Viene casi vacía' });
     out.push(p);
   });
-  return { filas: out, problemas, sinRut, otras, extras, sinTitulo, titulos: conCab ? ['nac', 'afp', 'sal'].filter((k) => mapa[k] !== undefined) : [], cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined && !OPCIONALES.includes(k)).map((x) => x[1]) };
+  const P = conCab ? leerPie_(pie, new Set(out.map((p) => p.rut))) : { fuera: [], tambien: [], de: {}, apuntes: [], dice: 0 };
+  // Una lista al lado, solo con nombres: se avisa quién sobra; sin RUT ni estado no se puede dar por fuera.
+  const G = []; if (conCab) filas.slice(0, desde).forEach((f) => f.forEach((t, j) => { if (/sis?te?ma/.test(norm_(t)) && LISTA_AL_LADO.test(norm_(t))) for (let k = j; k === j || (k < j + 3 && !f[k]); k++) filas.slice(desde).forEach((c) => { const v = c[k] || ''; if (/[a-z]{2,} [a-z]{2,}/.test(norm_(v)) && !LISTA_AL_LADO.test(norm_(v)) && !G.includes(v)) G.push(v); }); }));
+  const mias = out.map((p) => norm_([p.n, p.a1, p.a2].filter(Boolean).join(' ')).split(' ')), esMia = (v) => { const t = norm_(v).split(' '); return mias.some((m) => t.filter((w) => m.includes(w)).length >= Math.min(3, t.length)); }, solas = G.filter((v) => !esMia(v));
+  P.apuntes = P.apuntes.filter((t) => !t.split(': ').every((v) => G.includes(v) || (norm_(v).split(' ').length > 2 && esMia(v))));
+  if (solas.length) P.apuntes.push('Anotadas en el sistema y no en el Excel, sin RUT: ' + solas.join(', '));
+  return { cabezas, fuera: P.fuera, tambien: P.tambien, de: P.de, apuntes: P.apuntes, dice: P.dice, filas: out, problemas, sinRut, otras, extras, sinTitulo, titulos: conCab ? ['nac', 'afp', 'sal'].filter((k) => mapa[k] !== undefined) : [], cabecera: conCab, columnas: CAMPOS.filter(([k]) => mapa[k] !== undefined).map((x) => x[1]), faltan: CAMPOS.filter(([k]) => mapa[k] === undefined && !OPCIONALES.includes(k)).map((x) => x[1]) };
 }
 /** Lo que hay que pedir antes de empezar. `pide` false: solo se avisa. */
 function revisar_(filas, sinRut) {
@@ -1449,6 +1501,6 @@ module.exports = {
   getPanel, getEmpresa, getPorAsignar, repartir, guardarEmpresa, decidirEmpresa, avisarCorregida, cargarPlanilla, cruzarGde, guardarFila, decidirFila,
   guardarConsulta, moverConsulta, enviarCorreo, responderCorreo, preguntarFila, terminarFila, guardarFuera, guardarDia, guardarAcceso, exportar, importar,
   registrarLote, moverLote, asignar, enviarPreguntas, responderPreguntas,
-  resumenPublico_, controlada_, ve_, acceso_, equipo_, revisar_, clientes_, clienteDe_, marcarParte_, vivasMT_: vivas_, leerPlanilla_, rutOk_, dvDe_, ordenar_, vence_, TABLAS,
+  resumenPublico_, controlada_, ve_, acceso_, equipo_, revisar_, clientes_, clienteDe_, marcarParte_, vivasMT_: vivas_, leerPlanilla_, rutOk_, fechaBuena_: (x) => esFecha_(x) && posible_(x), dvDe_, ordenar_, vence_, TABLAS,
   _fijarReloj: (f) => { reloj_ = f || (() => Date.now()); }
 };

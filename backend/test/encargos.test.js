@@ -36,7 +36,7 @@ const A = (texto, mas) => Object.assign({ nombre: 'Alerce', texto, responsable_e
 
 test('las acciones están en el router y nadie entra sin estar en el equipo', () => {
   const x = mundo([A(varias(11111111, 2))]);
-  const as = Object.keys(ACCIONES).filter((k) => /Encargos?$/.test(k)); assert.equal(as.length, 21);
+  const as = Object.keys(ACCIONES).filter((k) => /Encargos?$/.test(k)); assert.equal(as.length, 22);
   as.forEach((k) => veta(ACCIONES[k](x.db, { encargo_id: x.id('Alerce') }, OTRO)));
 });
 
@@ -156,8 +156,8 @@ test('números como los guarda Google Sheets y tablas pegadas bajo la planilla',
 
 test('todas las columnas del Excel se guardan con su título, se ven y se descargan', () => {
   const x = mundo(), t = [CAB + '\tEstado\tDirección Personal\tComuna Trabajo\tMóvil\tEmail\tFecha Nacimiento\tafp\tsalud\tFecha Examen\t', li(11111111) + '\tActivo\tCalle 1\tTalca\t9.11111111E8\teva@ej.cl\t33239.0\tModelo\tFonasa\t46357.0\tsuelto', li(12222222) + '\tSin ingreso\t\tCuricó\t\t\t\t\t\t\t'].join('\n');
-  const v = bien(x.crea([A(t)], { confirmar: false })).items[0]; assert.equal(v.columnas.length, 21); assert.ok(v.avisos.some((a) => /columna sin título/.test(a.texto)));
-  bien(x.crea([A(t)])); const e = x.ver('Alerce', ANA); assert.deepEqual(e.encargo.columnas, ['nac', 'afp', 'sal', 'Estado', 'Dirección Personal', 'Comuna Trabajo', 'Móvil', 'Email', 'Fecha Examen']);
+  const v = bien(x.crea([A(t)], { confirmar: false })).items[0]; assert.equal(v.columnas.length, 21); assert.equal(v.columnas[0], 'RUT'); assert.ok(v.avisos.some((a) => /columna sin título/.test(a.texto)));
+  bien(x.crea([A(t)])); const e = x.ver('Alerce', ANA); assert.deepEqual(e.encargo.columnas.map((c) => c.t), t.split('\n')[0].split('\t').filter(Boolean)); assert.deepEqual(e.encargo.columnas.slice(-4), [{ k: 'nac', t: 'Fecha Nacimiento' }, { k: 'afp', t: 'afp' }, { k: 'sal', t: 'salud' }, { k: '', t: 'Fecha Examen' }]);
   assert.deepEqual(Object.fromEntries(e.filas[0].datos.mas), { Estado: 'Activo', 'Dirección Personal': 'Calle 1', 'Comuna Trabajo': 'Talca', 'Móvil': '911111111', Email: 'eva@ej.cl', 'Fecha Examen': '01-12-2026' }); assert.equal(e.filas[0].datos.nac, '1991-01-01');
   const d = bien(E.exportarEncargo(x.db, { encargo_id: e.encargo.encargo_id }, ANA)); assert.equal(d.filas[1][d.cabecera.indexOf('Comuna Trabajo')], 'Curicó'); assert.ok(d.filas.every((f) => f.length === d.cabecera.length));
 });
@@ -195,7 +195,7 @@ test('subir de nuevo el Excel actualiza la empresa sin pisar lo marcado en SIGSO
   const v = x.ver('Alerce'); assert.equal(E.getEncargos(x.db, {}, SUP).encargos.length, 1); assert.equal(v.encargo.responsable_email, BRU.email);
   assert.deepEqual(v.filas.map((f) => [f.marca, f.obs, f.nota]), [['C', 'Cambié el cargo', ''], ['D', '', ''], ['R', '', 'Revisar plazo'], ['', '', ''], ['I', '', '']]);
   assert.equal(v.filas[1].duda.texto, 'Mía'); assert.deepEqual(v.filas[0].datos.mas, [['Comuna', 'Maipú']]); assert.equal(E.getEncargos(x.db, {}, SUP).dudas.length, 1);
-  mal(x.crea([it, Object.assign({}, it, { nombre: 'Copia' })]), /otro archivo/);
+  assert.equal(bien(x.crea([it, Object.assign({}, it, { nombre: 'Copia' })], { confirmar: false })).items[1].unida, 'Otro nombre');
 });
 
 test('una respuesta sirve para todas las personas con la misma duda, y el documento la pregunta una vez', () => {
@@ -237,4 +237,59 @@ test('lo marcado hoy se cuenta por encargo, y cada quien recibe solo los suyos',
   bien(x.marca('Alerce', 0, 'R')); bien(x.marca('Alerce', 0, 'C')); bien(x.marca('Alerce', 1, 'R')); bien(x.marca('Boldo', 0, 'R', {}, BRU));
   assert.deepEqual(E.getEncargos(x.db, {}, SUP).hoy_en, { [a]: 2, [b]: 1 }); assert.deepEqual(E.getEncargos(x.db, {}, ANA).hoy_en, { [a]: 2 });
   hora('2026-12-29T15:00:00Z'); assert.deepEqual(E.getEncargos(x.db, {}, SUP).hoy_en, {});
+});
+
+test('el original y el anotado de la misma empresa se juntan: marcas de uno, columnas del otro', () => {
+  const ori = [CAB + '\tTeléfono\tMóvil\tEmail'].concat([11111111, 12222222].map((n) => li(n) + '\t\t911111111\ta@ej.cl')).join('\n'), ano = [CAB + '\tEstado\tEmail'].concat([11111111, 12222222].map((n) => li(n) + '\tRevisado\t')).join('\n');
+  const x = mundo(), l = [A(ori, { nombre: 'original' }), A(ano, { nombre: 'Alerce', responsable_email: BRU.email })], v = bien(x.crea(l, { confirmar: false })).items; assert.deepEqual(v.map((r) => r.unida), ['Alerce', '']);
+  assert.deepEqual(bien(x.crea(l)).creados, 1); const e = x.ver('Alerce'); assert.deepEqual(e.filas.map((f) => [f.marca, Object.fromEntries(f.datos.mas).Email]), [['R', 'a@ej.cl'], ['R', 'a@ej.cl']]);
+  assert.deepEqual(e.encargo.columnas.slice(-3).map((c) => c.t), ['Teléfono', 'Móvil', 'Email']);
+});
+
+test('el Excel de revisión deja cada respuesta y hallazgo en su trabajador, y no se repite ni se pisa', () => {
+  const x = mundo([A(varias(11111111, 4), { nombre: 'CONSTRUCTORA ALERCE SPA' })]), R = (n) => n + '-' + M.dvDe_(n), h = (hoja, l) => ({ hoja, texto: ['Título', '', ...l.map((c) => c.join('\t'))].join('\n') }), N = 'CONSTRUCTORA ALERCE SPA', ver = () => x.ver(N).filas;
+  bien(x.marca(N, 0, 'D', { duda: { motivo: 'OTRO', texto: 'Consultar' } })); bien(x.marca(N, 1, 'R')); bien(x.marca(N, 2, 'D', { duda: { motivo: 'OTRO', texto: '¿Y esta?' } }));
+  const hojas = [h('Control', [['N°', 'Empresa', 'Trabajador', 'RUT', 'Situación', 'Qué hacer o preguntar', 'Estado', 'Avance'], ['1', 'Alerce', 'Uno', R(11111111), 'Falta el contrato.', '¿Qué cargo tiene?', 'Falta un dato', 'Pendiente'], ['2', 'Alerce', 'Dos', R(11111112), 'Sigue activa.', 'Finiquitar.', 'Se puede hacer ya', 'Pendiente'], ['3', 'Alerce y Boldo', '9 trabajadores', '', 'Sin AFP.', 'Pedirla.', 'Falta un dato', ''], ['4', 'Pehuén', 'Otra', R(19999999), 'x', 'y', 'Falta un dato', '']]),
+    h('Reunión 24-12', [['Empresa', 'RUT', 'Trabajador', 'Respuesta', 'Qué falta'], [N, R(11111111), 'Uno', 'Va en Bodega', 'El cargo'], [N, R(11111113), 'Tres', 'Dejarla igual.', 'Nada']]), h('En GDE, no en Excel', [['Empresa', 'RUT', 'Trabajador', 'Estado en GDE (anotado)', 'Centro de costo en GDE', 'Observación'], [N, R(14444444), 'Rita Sobra', 'Activo', 'OBRA DOS', 'Desde marzo'], [N, R(15555555), 'Luis Ido', 'Finiquitado', 'OBRA DOS', '']]), h('Detalle', [['Empresa', 'RUT', 'Trabajador', 'Detalle GDE'], [N, R(11111114), 'Cuatro', 'Tiene dos fichas.']])];
+  const f = (d, q) => E.cargarRevisionEncargos(x.db, Object.assign({ hojas }, d), q || SUP); veta(f({}, ANA)); mal(E.cargarRevisionEncargos(x.db, { hojas: [] }, SUP), /no trae/);
+  const v = bien(f({})); assert.deepEqual([v.preguntas.length, v.respuestas.length, v.nuevas.length, v.notas.length, v.apuntes, v.sin_empresa], [1, 2, 1, 1, 1, ['Pehuén']]); assert.equal(v.respuestas[0].cambia, 'R'); assert.equal(ver().length, 4);
+  bien(f({ confirmar: true })); const l = ver(); assert.deepEqual(l.map((q) => [q.marca, q.respondida]), [['D', false], ['D', true], ['D', true], ['', false], ['D', false]]);
+  assert.equal(l[0].duda.texto, 'Falta el contrato. ¿Qué cargo tiene?'); assert.match(l[0].nota, /En la reunión: Va en Bodega/); assert.match(l[1].nota, /Antes estaba en «Revisado»/); assert.match(l[2].duda.respuesta, /Dejarla igual/); assert.match(l[3].nota, /dos fichas/); assert.ok(l[4].fuera);
+  assert.equal(bien(f({})).total, 0); mal(f({ confirmar: true }), /ya está cargado/);
+  bien(x.crea([A([CAB + '\tEstado'].concat([0, 1, 2, 3].map((i) => li(11111111 + i) + '\tRevisado')).join('\n'), { nombre: N })])); assert.deepEqual(ver().map((q) => q.marca), ['D', 'D', 'D', 'R', 'D']); assert.equal(x.ver(N).encargo.apuntes.length, 1);
+});
+
+test('al juntar dos Excel gana el RUT válido y las diferencias quedan a la vista', () => {
+  const a = li(11111111).split('\t'), b = a.slice(); b[1] = '9'; b[CAB.split('\t').findIndex((c) => /cargo/i.test(c))] = 'Capataz';
+  const x = mundo(); bien(x.crea([A([CAB, a.join('\t')].join('\n'), { nombre: 'Alerce' }), A([CAB + '\tEstado', b.join('\t') + '\tRevisado'].join('\n'), { nombre: 'Alerce' })]));
+  const f = x.ver('Alerce').filas[0]; assert.equal(f.datos.dv, '1'); assert.equal(f.datos.car, 'Capataz'); assert.match(f.nota, /se usa el válido; cargo «Capataz», en el otro/); assert.ok(!f.alertas.some((q) => /RUT no es válido/.test(q.t)));
+});
+
+test('lo anotado bajo la tabla: personas en GDE y no en el Excel, referencias y notas', () => {
+  const dv = (n) => M.dvDe_(n), t = [CAB, li(11111111), li(12222222), '', 'nota\tvan con Fonasa provisorio', '5 en el sistema pero no en el excel\t\t\t\t\t\t2 en el excel',
+    ['°14444444', dv(14444444), 'Rita Sobra Mora', 'Activo', 'OBRA DOS', '', '11111111', dv(11111111), 'Persona11111111 Rojas', 'Activo'].join('\t'), ['°14444444', dv(14444444), 'Rita Sobra Mora', 'SIn registro', 'OBRA TRES'].join('\t'), ['15555555', dv(15555555), 'Luis Ido Paz', 'Finiquitado', 'OBRA DOS'].join('\t'),
+    ['12222222', dv(12222222), 'Persona12222222 Rojas', 'Activo', 'OBRA DOS'].join('\t'), ['11111112', dv(11111112), 'Persona11111111 Rojas Soto', 'Activo', 'OBRA DOS'].join('\t'), 'Referencia\t11.111.111-' + dv(11111111) + '\tquedó como Jefe de Obra'].join('\n');
+  const x = mundo([A(t)]), e = x.ver('Alerce'), f = e.filas; assert.equal(f.length, 4); assert.match(f[0].nota, /Jefe de Obra/); assert.match(f[1].nota, /también figura activo en OBRA DOS/);
+  assert.deepEqual(f.slice(2).map((q) => [q.fuera, q.marca, q.datos.estado]), [[true, 'D', 'Activo'], [true, 'D', 'Activo']]); assert.match(f[2].nota, /sin registro en OBRA TRES/); assert.match(f[3].duda.texto, /11111112.*11111111.*misma persona/);
+  assert.ok(e.encargo.apuntes.some((a) => /Fonasa provisorio/.test(a))); assert.ok(e.encargo.apuntes.some((a) => /1 persona finiquitada/.test(a)));
+  bien(x.crea([A(t)])); assert.equal(x.ver('Alerce').filas.length, 4);
+});
+
+test('avisos por fila: lo que hay que consultar y lo que hay que hacer', () => {
+  const y = (o) => { const c = li(11111111).split('\t'); Object.keys(o).forEach((k) => { c[k] = o[k]; }); return c.join('\t'); }, al = (l) => { const x = mundo([A([CAB].concat(l).join('\n'))]); return x.ver('Alerce').filas.map((f) => f.alertas.map((a) => a.n + ' ' + a.t).join(' | ')); };
+  assert.match(al([y({ 1: '9' })])[0], /C El RUT no es válido/); const K = CAB.split('\t').map((c) => c.toLowerCase()), i = (re) => K.findIndex((c) => re.test(c)), fq = i(/finiquito/), cau = i(/causal/), con = i(/contrato/), car = i(/cargo/);
+  assert.match(al([y({ [fq]: '20/12/2026', [cau]: '' })])[0], /C Trae término sin causal/); assert.match(al([y({ [fq]: '20/12/2026', [cau]: '159-4' })])[0], /H Finiquitar en GDE con fecha 20-12-2026 y causal 159-4/);
+  assert.match(al([y({ [fq]: '01/01/2020', [cau]: '159-4' })])[0], /C El término es anterior/); ['', '.'].forEach((v) => assert.match(al([y({ [car]: v })])[0], /C Falta cargo/)); assert.match(al([y({ [fq]: 'Sin ingreso', [cau]: '' })])[0], /H El Excel dice «Sin ingreso»/);
+  const nac = mundo([A([CAB + '\tFecha Nacimiento', li(11111111) + '\t2958352.0'].join('\n'))]).ver('Alerce').filas[0]; assert.equal(nac.datos.nac, '9999-09-09'); assert.ok(nac.alertas.some((a) => /es un relleno/.test(a.t)));
+  const d = al([y({ [con]: '01/03/2025' }), y({ [con]: '01/12/2026' })]); assert.match(d[0], /más antiguo.*159-1.*C Falta la fecha/); assert.match(d[1], /más reciente: queda activo/);
+});
+
+test('lee el Excel antiguo (.xls), también con un texto partido entre dos registros, y el .xls que es una página web', async () => {
+  const LX = require('../../frontend/js/lector-xlsx.js'), n2 = (n) => [n & 255, n >> 8 & 255], n4 = (n) => [...n2(n), ...n2(n >>> 16)], reg = (t, d) => [...n2(t), ...n2(d.length), ...d], du = (n) => [...Buffer.from(new Float64Array([n]).buffer)], u = (s) => [...Buffer.from(s, 'utf16le')], bof = (t) => reg(0x809, [0, 6, ...n2(t), ...Array(12).fill(0)]);
+  const sst = [...reg(0xFC, [...n4(2), ...n4(2), ...n2(3), 0, ...Buffer.from('RUT'), ...n2(5), 1, ...u('Peñ')]), ...reg(0x3C, [0, ...Buffer.from('as')])], cab = (p) => [...bof(5), ...reg(0x85, [...n4(p), 0, 0, 5, 0, ...Buffer.from('Hoja1')]), ...sst, ...reg(0x0A, [])], ini = cab(0).length;
+  let wb = [...cab(ini), ...bof(0x10), ...reg(0xFD, [0, 0, 0, 0, 0, 0, ...n4(0)]), ...reg(0xFD, [0, 0, 2, 0, 0, 0, ...n4(1)]), ...reg(0x27E, [1, 0, 0, 0, 0, 0, ...n4((11111111 << 2 | 2) >>> 0)]), ...reg(0x203, [1, 0, 2, 0, 0, 0, ...du(46357.5)]), ...reg(0x0A, [])]; wb = wb.concat(Array(4608 - wb.length).fill(0));
+  const dir = (n, t, i, l) => { const b = Buffer.alloc(128); b.write(n, 'utf16le'); b.writeUInt16LE((n.length + 1) * 2, 64); b[66] = t; b.writeUInt32LE(i, 116); b.writeUInt32LE(l, 120); return b; }, h = Buffer.alloc(512, 255); Buffer.from('d0cf11e0a1b11ae1', 'hex').copy(h); h.writeUInt16LE(9, 30); h.writeUInt16LE(6, 32); h.writeUInt32LE(1, 48); h.writeUInt32LE(4096, 56); h.writeUInt32LE(0xFFFFFFFE, 60); h.writeUInt32LE(0xFFFFFFFE, 68); h.writeUInt32LE(0, 76);
+  const fat = Buffer.alloc(512, 255); [0xFFFFFFFD, 0xFFFFFFFE, 3, 4, 5, 6, 7, 8, 9, 10, 0xFFFFFFFE].forEach((v, i) => fat.writeUInt32LE(v, i * 4)); const z = Buffer.concat([h, fat, dir('Root Entry', 5, 0xFFFFFFFE, 0), dir('Workbook', 2, 2, 4608), Buffer.alloc(256), Buffer.from(wb)]), ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const r = await LX.leer(ab(z)); assert.equal(r[0].hoja, 'Hoja1'); assert.deepEqual(r[0].filas.map((f) => Array.from(f, (c) => c || '')), [['RUT', '', 'Peñas'], ['11111111', '', '46357.5']]);
+  const w = await LX.leer(ab(Buffer.from('<html><table><tr><th colspan=2>RUT</th><th>Nombre</th></tr><tr><td>1</td><td>9</td><td>Ana&nbsp;Paz</td></tr></table></html>'))); assert.deepEqual(w[0].filas, [['RUT', '', 'Nombre'], ['1', '9', 'Ana Paz']]);
 });

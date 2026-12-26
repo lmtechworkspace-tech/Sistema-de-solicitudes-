@@ -1,5 +1,5 @@
 /**
- * lector-xlsx.js — lee un .xlsx en el NAVEGADOR, sin librerías: el .xlsx es
+ * lector-xlsx.js — lee un .xlsx (y el .xls antiguo) en el NAVEGADOR, sin librerías: el .xlsx es
  * un ZIP con XML adentro. Se descomprime con DecompressionStream
  * ('deflate-raw', nativo en Chrome/Edge/Firefox/Safari actuales) y se sacan
  * las celdas con expresiones regulares (DOMParser choca con TrustedHTML en
@@ -136,6 +136,9 @@
     opciones = opciones || {};
     var bufP = fuente instanceof ArrayBuffer ? Promise.resolve(fuente) : fuente.arrayBuffer();
     return bufP.then(function (buf) {
+      var ini = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      if (ini[0] === 0xD0 && ini[1] === 0xCF) return xls_(buf, opciones);
+      if (ini[0] !== 0x50) { var web = html_(buf); if (web) return web; }
       var mapa = entradas_(buf);
       return Promise.all([
         leerEntrada_(buf, mapa, 'xl/sharedStrings.xml'),
@@ -168,6 +171,64 @@
         }, Promise.resolve()).then(function () { return salida; });
       });
     });
+  }
+
+  // --- Excel antiguo (.xls, 1997-2003): un contenedor OLE con registros BIFF8 --------------------------------------
+  function flujoXls_(buf) {
+    var dv = new DataView(buf), u8 = new Uint8Array(buf), tam = 1 << dv.getUint16(30, true), chico = 1 << dv.getUint16(32, true), FIN = 0xFFFFFFFA;
+    var pos = function (s) { return (s + 1) * tam; }, fat = [], dif = [], i, s;
+    for (i = 0; i < 109; i++) dif.push(dv.getUint32(76 + i * 4, true));
+    for (s = dv.getUint32(68, true); s < FIN && pos(s) + tam <= buf.byteLength && dif.length < 1e5;) { for (i = 0; i < tam / 4 - 1; i++) dif.push(dv.getUint32(pos(s) + i * 4, true)); s = dv.getUint32(pos(s) + tam - 4, true); }
+    dif.forEach(function (d) { if (d < FIN && pos(d) + tam <= buf.byteLength) for (var k = 0; k < tam / 4; k++) fat.push(dv.getUint32(pos(d) + k * 4, true)); });
+    var unir = function (ini, tabla, t, leerDe) { var l = [], n = 0, v = 0; for (var x = ini; x < FIN && v <= tabla.length; x = tabla[x], v++) { var p = leerDe(x, t); l.push(p); n += p.length; } var r = new Uint8Array(n), o = 0; l.forEach(function (p) { r.set(p, o); o += p.length; }); return r; };
+    var grande = function (x) { return u8.subarray(pos(x), pos(x) + tam); }, dir = unir(dv.getUint32(48, true), fat, tam, grande), dd = new DataView(dir.buffer), hay = null, raizD = null;
+    for (i = 0; i + 128 <= dir.length; i += 128) {
+      var n = '', ln = Math.max(0, dd.getUint16(i + 64, true) / 2 - 1); for (var k = 0; k < ln && k < 32; k++) n += String.fromCharCode(dd.getUint16(i + k * 2, true));
+      var x = { ini: dd.getUint32(i + 116, true), largo: dd.getUint32(i + 120, true) }; if (dir[i + 66] === 5) raizD = x; if (n === 'Workbook') hay = x;
+    }
+    if (!hay) throw new Error('Este .xls es muy antiguo o está protegido. Ábrelo en Excel y guárdalo como .xlsx.');
+    if (hay.largo >= dv.getUint32(56, true)) return unir(hay.ini, fat, tam, grande).subarray(0, hay.largo);
+    var mini = unir(raizD.ini, fat, tam, grande), mf = unir(dv.getUint32(60, true), fat, tam, grande), md = new DataView(mf.buffer), mt = []; for (i = 0; i + 4 <= mf.length; i += 4) mt.push(md.getUint32(i, true));
+    return unir(hay.ini, mt, chico, function (y) { return mini.subarray(y * chico, (y + 1) * chico); }).subarray(0, hay.largo);
+  }
+  function xls_(buf, opciones) {
+    var b = flujoXls_(buf), dv = new DataView(b.buffer, b.byteOffset, b.byteLength), R = [], p = 0;
+    while (p + 4 <= b.length) { var t = dv.getUint16(p, true), n = dv.getUint16(p + 2, true); if (p + 4 + n > b.length) break; R.push({ t: t, p: p, d: b.subarray(p + 4, p + 4 + n) }); p += 4 + n; }
+    var u16 = function (d, o) { return d[o] | d[o + 1] << 8; }, u32 = function (d, o) { return (u16(d, o) + u16(d, o + 2) * 65536); };
+    var rk = function (v) { var x; if (v & 2) x = v >> 2; else { var z = new DataView(new ArrayBuffer(8)); z.setInt32(4, v & ~3, true); x = z.getFloat64(0, true); } return v & 1 ? x / 100 : x; }, dbl = function (d, o) { return new DataView(d.buffer, d.byteOffset + o, 8).getFloat64(0, true); };
+    // Un texto puede quedar partido entre un registro y su continuación; ahí se repite el byte que dice cómo está escrito.
+    var texto = function (c, largo, op) { var s = ''; while (largo > 0) { if (c.o >= c.l[c.i].length) { c.i += 1; c.o = 0; if (!c.l[c.i]) break; op = c.l[c.i][c.o++]; } var d = c.l[c.i], a = op & 1; s += String.fromCharCode(a ? u16(d, c.o) : d[c.o]); c.o += a ? 2 : 1; largo -= 1; } return s; };
+    var pasa = function (c, k) { while (k > 0 && c.l[c.i]) { var q = Math.min(k, c.l[c.i].length - c.o); c.o += q; k -= q; if (k > 0) { c.i += 1; c.o = 0; } } }, junto = function (c) { if (c.l[c.i] && c.o >= c.l[c.i].length) { c.i += 1; c.o = 0; } };
+    var SS = [], hojas = [], porPos = {};
+    R.forEach(function (r, i) {
+      if (r.t === 0x85) { var h = { pos: u32(r.d, 0), oculta: (r.d[4] & 3) !== 0, tipo: r.d[5] }; h.nombre = texto({ l: [r.d], i: 0, o: 8 }, r.d[6], r.d[7]); if (h.tipo === 0) hojas.push(h); }
+      if (r.t === 0xFC) {
+        var l = [r.d], c = { l: l, i: 0, o: 8 }; for (var j = i + 1; R[j] && R[j].t === 0x3C; j++) l.push(R[j].d);
+        for (var k = u32(r.d, 4); k > 0; k--) { junto(c); var d = c.l[c.i]; if (!d) break; var ln = u16(d, c.o), op = d[c.o + 2], ri = 0, ex = 0; c.o += 3; if (op & 8) { ri = u16(d, c.o); c.o += 2; } if (op & 4) { ex = u32(d, c.o); c.o += 4; } SS.push(texto(c, ln, op)); pasa(c, ri * 4 + ex); }
+      }
+      porPos[r.p] = i;
+    });
+    return hojas.filter(function (h) { return !opciones.hojas || opciones.hojas(h.nombre); }).map(function (h) {
+      var F = [], pon = function (f, c, v) { if (v === '' || v === undefined) return; while (F.length <= f) F.push([]); F[f][c] = String(v); }, espera = null, hondo = 0;
+      for (var i = porPos[h.pos]; R[i]; i++) {
+        var r = R[i], d = r.d, f = u16(d, 0), c = u16(d, 2);
+        if (r.t === 0x809) hondo += 1; else if (r.t === 0x0A) { hondo -= 1; if (!hondo) break; } else if (hondo > 1) continue;
+        else if (r.t === 0xFD) pon(f, c, SS[u32(d, 6)]); else if (r.t === 0x27E) pon(f, c, rk(u32(d, 6) | 0)); else if (r.t === 0x203) pon(f, c, dbl(d, 6));
+        else if (r.t === 0xBD) { for (var k = 0; 4 + k * 6 + 6 <= d.length - 2; k++) pon(f, c + k, rk(u32(d, 6 + k * 6) | 0)); }
+        else if (r.t === 0x204) pon(f, c, texto({ l: [d], i: 0, o: 9 }, u16(d, 6), d[8]));
+        else if (r.t === 0x06) { if (u16(d, 12) !== 0xFFFF) pon(f, c, dbl(d, 6)); else espera = d[6] === 0 ? [f, c] : null; }
+        else if (r.t === 0x207 && espera) { pon(espera[0], espera[1], texto({ l: [d], i: 0, o: 3 }, u16(d, 0), d[2])); espera = null; }
+      }
+      return { hoja: h.nombre, filas: F, oculta: h.oculta };
+    });
+  }
+  /** Muchos sistemas bajan «.xls» que por dentro son una tabla de página web. */
+  function html_(buf) {
+    var t = new TextDecoder('utf-8').decode(buf); if (t.indexOf('\ufffd') !== -1) t = new TextDecoder('windows-1252').decode(buf);
+    if (!/<table/i.test(t)) return null;
+    return [{ hoja: 'Hoja1', oculta: false, filas: (t.match(/<tr[\s>][\s\S]*?<\/tr>/gi) || []).map(function (r) {
+      var f = []; (r.match(/<t[dh][\s>][\s\S]*?<\/t[dh]>/gi) || []).forEach(function (c) { var n = Number((c.match(/colspan="?(\d+)/i) || [])[1] || 1); f.push(dec_(c.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')).replace(/\s+/g, ' ').trim()); while (--n > 0) f.push(''); }); return f;
+    }) }];
   }
 
   /** El texto de una de las partes de un .docx o .xlsx (por ejemplo «word/document.xml»). */
