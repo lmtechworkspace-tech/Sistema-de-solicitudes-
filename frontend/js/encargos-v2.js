@@ -186,6 +186,8 @@
   function fila(id) { return h_.filas.filter(function (f) { return f.fila_id === id; })[0]; }
   function mia() { var e = h_.encargo; return e.responsable_email === p_.yo.email && !e.entregado_en && !e.cerrado_en; }
   function enControl() { return sup() && h_.encargo.estado === 'POR_REVISAR'; }
+  /** La supervisión mira la empresa de otra persona: ve los datos sobre GDE, sin marcar. */
+  function consulta() { return sup() && h_.encargo.tipo !== 'L' && !mia() && !enControl(); }
   function urgencia(f) { return f.corregir ? 0 : f.respondida ? 1 : 2; }
   function visibles() {
     var m = h_.encargo.muestra, q = bus_.toLowerCase(), l = h_.filas.filter(function (f) {
@@ -214,7 +216,7 @@
     var fs = visibles(), cs = columnas(), nn = h_.filas.filter(conAviso).length, ap = e.apuntes || [];
     if (sup() && !alDia(e) && !e.cerrado_en) av += franja('in', 'Esta empresa se cargó antes de guardar todas las columnas.', 'Vuelve a subir su Excel y se completan; lo marcado no cambia.', b('Subir el Excel', 'nuevo', {}));
     return '<div class="en-tope">' + U.boton({ icono: 'izquierda', soloIcono: true, sm: true, variante: 'fantasma', titulo: sup() ? 'Volver a Empresas' : 'Volver a mis encargos', datos: { en: 'v', v: 'ini' } }) + cab(e.nombre, (sup() ? e_(corto(e.responsable_email) || 'Sin asignar') + ' · ' : '') + 'plazo ' + dm(e.plazo) + ' · ' + hm(e.seg) + ' de trabajo',
-      (pu || (ct && !L) ? b(pip_ ? 'Cerrar la ventana chica' : 'Ventana sobre GDE', 'flota', { variante: pip_ ? 'secundario' : 'primario', clase: 'en-solo-pc' }) : '') + (pu && !L ? '<label class="sx2-boton sx2-boton--secundario en-arch">' + U.ico('subir', 16) + (e.cruce_en ? 'Actualizar listado de GDE' : 'Subir listado de GDE') + '<input type="file" accept=".xlsx,.xls,.csv,.txt" data-ec="gde"></label>' : '') + (sup() && !e.cerrado_en && (h_.filas.some(function (f) { return f.fuera && !L; }) || dud) ? b('Documento de consultas', 'doc', { datos: { id: e.encargo_id } }) : '') + (sup() && !e.cerrado_en ? b('Editar', 'editar', { icono: 'editar' }) : '') + (sup() && e.cerrado_en ? b('Reabrir', 'dec', { datos: { v: 'REABRIR' } }) : '') + b('Descargar', 'bajar', { icono: 'descargar' })) + '</div>' +
+      (pu || (ct && !L) || consulta() ? b(pip_ ? 'Cerrar la ventana chica' : 'Ventana sobre GDE', 'flota', { variante: pip_ ? 'secundario' : 'primario', clase: 'en-solo-pc' }) : '') + (pu && !L ? '<label class="sx2-boton sx2-boton--secundario en-arch">' + U.ico('subir', 16) + (e.cruce_en ? 'Actualizar listado de GDE' : 'Subir listado de GDE') + '<input type="file" accept=".xlsx,.xls,.csv,.txt" data-ec="gde"></label>' : '') + (sup() && !e.cerrado_en && (h_.filas.some(function (f) { return f.fuera && !L; }) || dud) ? b('Documento de consultas', 'doc', { datos: { id: e.encargo_id } }) : '') + (sup() && !e.cerrado_en ? b('Editar', 'editar', { icono: 'editar' }) : '') + (sup() && e.cerrado_en ? b('Reabrir', 'dec', { datos: { v: 'REABRIR' } }) : '') + b('Descargar', 'bajar', { icono: 'descargar' })) + '</div>' +
       '<div class="en-tira-c">' + tira(h_.filas.map(function (f) { return f.corregir ? 'X' : f.marca || '-'; }).join(''), { g: 1, txt: (h_.filas.length - (n['-'] || 0)) + ' de ' + h_.filas.length + ' marcados' }) + '</div>' + av + (e.cerrado_en ? vActa(e, n) : '') +
       '<section><div class="en-sp en-filtros"><div class="sx2-chips">' + (ct ? chip('Muestra', 'fl', 'mu', fl_ === 'mu', e.muestra.length) : '') + (pend ? chip('Pendientes', 'fl', 'pen', fl_ === 'pen', pend) : '') + chip('Todos', 'fl', '', fl_ === '', h_.filas.length) + marcas(e.tipo).filter(function (x) { return n[x[0]]; }).map(function (x) { return chip(x[1], 'fl', x[0], fl_ === x[0], n[x[0]]); }).join('') + (nn ? chip('Con aviso', 'fl', 'nt', fl_ === 'nt', nn) : '') + (res ? mk(pl(res, 'respuesta nueva', 'respuestas nuevas'), 'in') : '') + '</div><div class="en-fx">' + lk('Qué hago si…', 'guia') + (pu ? lk(L ? 'Agregar un ítem' : 'Agregar persona', 'mas') : '') + buscar(L ? 'Buscar' : 'Buscar nombre o RUT') + '</div></div>' + (ap.length ? '<details class="en-avisos en-apuntes"><summary>' + pl(ap.length, 'nota', 'notas') + ' del Excel</summary><ul class="en-lis">' + ap.map(function (t) { return '<li>' + e_(t) + '</li>'; }).join('') + '</ul></details>' : '') +
       '<div class="en-caja en-plan" tabindex="0" role="region" aria-label="Planilla de ' + e_(e.nombre) + '"><table class="en-hoja"><thead><tr><th class="en-c1">Marca</th><th class="en-c2">' + (L ? 'Ítem' : 'Trabajador') + '</th><th>Observación</th>' + cs.map(function (c) { return '<th>' + e_(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' + (fs.map(function (f) { return rFila(f, L, pu, ct, cs); }).join('') || '<tr><td colspan="' + (cs.length + 3) + '" class="en-t2">Nada con ese filtro.</td></tr>') + '</tbody></table></div>' +
@@ -270,6 +272,7 @@
   // --- La ventana chica, encima de GDE ------------------------------------------------------------------------------
   /** Quien revisa tiene una sola pantalla: aquí van los datos de la persona, listos para copiar, y las marcas. */
   function abrirFlota() {
+    if (consulta() && !fila(aq_)) aq_ = (visibles()[0] || {}).fila_id || null;
     var P = window.documentPictureInPicture, o = { width: 400, height: 680 };
     Promise.resolve(P ? P.requestWindow(o) : window.open('', 'sigso-encargos', 'popup,width=400,height=680')).then(function (w) {
       if (!w) return aviso('El navegador bloqueó la ventana. Permite las ventanas emergentes de SIGSO.', 'error');
@@ -289,11 +292,11 @@
   function vFlota(t) {
     var e = h_.encargo, L = e.tipo === 'L', f = fila(aq_), pend = h_.filas.filter(function (x) { return x.pendiente; }).length, ct = enControl(), mir = ct ? porMirar().length : 0, dud = h_.filas.some(function (x) { return x.marca === 'D' && !x.respondida; });
     var h = '<header class="en-fl-cab"><b>' + e_(e.nombre) + '</b><span class="en-num">' + (ct ? 'Faltan ' + mir : (h_.filas.length - pend) + ' de ' + h_.filas.length) + '</span></header>' + tira(h_.filas.map(function (x) { return x.corregir ? 'X' : x.marca || '-'; }).join('')) + '<p class="en-fl-av" role="status">' + e_(t) + '</p>';
-    if (!f) return h + (ct ? '<h2 class="en-h2">Muestra comprobada</h2><p>Vuelve a SIGSO para cerrar la empresa o devolverla.</p>' : pend ? '<p>Elige una fila en la planilla.</p>' : '<h2 class="en-h2">' + (dud ? 'Terminaste. Faltan respuestas.' : 'Todo listo') + '</h2><div>' + (dud ? b('Ir al siguiente encargo', 'sig', {}) : b('Entregar', 'entregar', { variante: 'primario' })) + '</div>');
+    if (!f) return h + (consulta() ? '<p>Elige una fila en la planilla.</p>' : ct ? '<h2 class="en-h2">Muestra comprobada</h2><p>Vuelve a SIGSO para cerrar la empresa o devolverla.</p>' : pend ? '<p>Elige una fila en la planilla.</p>' : '<h2 class="en-h2">' + (dud ? 'Terminaste. Faltan respuestas.' : 'Todo listo') + '</h2><div>' + (dud ? b('Ir al siguiente encargo', 'sig', {}) : b('Entregar', 'entregar', { variante: 'primario' })) + '</div>');
     var r = rutDe(f), vac = [];
     return h + '<div class="en-fl-per"><div><h2>' + e_(f.nombre) + '</h2>' + etMarca(f) + etiquetas(f, L) + '</div><div class="en-fx">' + U.boton({ texto: 'Anterior', sm: true, datos: { en: 'mover', v: -1 } }) + U.boton({ texto: 'Siguiente', sm: true, datos: { en: 'mover', v: 1 } }) + '</div></div>' +
       '<div class="en-fl-med" tabindex="0">' + (dicho(f) || alertas(f, true) ? '<div class="en-fl-di">' + dicho(f) + alertas(f, true) + '</div>' : '') + '<dl class="en-fl-dat">' + (r ? par('RUT', r, '') + par('RUT sin guion', r.replace('-', ''), '') : '') + columnas().map(function (c) { var v = valor(f, c), d = difs(f, c); if (!v && !d && !falta(f, c)) { vac.push(c.t); return ''; } return par(c.k === 'rut' && r ? 'RUT sin DV' : c.t, v, d || (v ? '' : '<span class="en-dif">Falta en el Excel</span>')); }).join('') + '</dl>' + (vac.length && !f.fuera ? '<p class="en-t2">Vacío en el Excel: ' + e_(vac.join(', ')) + '.</p>' : '') +
-      (L ? '' : '<details class="en-guia"><summary>Qué hago si…</summary><dl>' + GUIA.map(function (x) { return '<dt>' + e_(x[0]) + '</dt><dd>' + e_(x[1]) + '</dd>'; }).join('') + '</dl></details>') + '</div><div class="en-fl-pie">' + (ct ? panelCt() : panel(f, L)) + '</div>';
+      (L ? '' : '<details class="en-guia"><summary>Qué hago si…</summary><dl>' + GUIA.map(function (x) { return '<dt>' + e_(x[0]) + '</dt><dd>' + e_(x[1]) + '</dd>'; }).join('') + '</dl></details>') + '</div><div class="en-fl-pie">' + (consulta() ? '<p class="en-t2">Solo consulta: aquí no se marca.</p>' : ct ? panelCt() : panel(f, L)) + '</div>';
   }
   function par(t, v, x) { return '<div><dt>' + e_(t) + '</dt><dd>' + (v ? '<button type="button" data-en="copia" data-t="' + e_(t) + '" data-v="' + e_(v) + '" title="Copiar">' + e_(v) + '</button>' : '') + x + '</dd></div>'; }
   function mover(n) { var l = visibles(), i = l.map(function (f) { return f.fila_id; }).indexOf(aq_) + n; if (l[i]) { aq_ = l[i].fila_id; modo_ = ''; pintar(); ver(); } }
@@ -345,7 +348,7 @@
   function abrirEnc(id) {
     return api('getEncargo', { encargo_id: id, abre: true }).then(function (r) {
       if (!r || !r.ok) return mal(r);
-      h_ = r.data; v_ = 'hoja'; if (pip_ && !mia() && !enControl()) cerrarFlota(); modo_ = ''; bus_ = ''; fl_ = enControl() ? 'mu' : mia() ? 'pen' : ''; aq_ = enControl() ? (porMirar()[0] || {}).fila_id || null : mia() ? primera() : null; pintar(); window.scrollTo(0, 0);
+      h_ = r.data; v_ = 'hoja'; if (pip_ && !mia() && !enControl() && !consulta()) cerrarFlota(); modo_ = ''; bus_ = ''; fl_ = enControl() ? 'mu' : mia() ? 'pen' : ''; aq_ = enControl() ? (porMirar()[0] || {}).fila_id || null : mia() ? primera() : pip_ ? (h_.filas[0] || {}).fila_id || null : null; pintar(); window.scrollTo(0, 0);
     });
   }
   function ir(v) { cerrarFlota(); v_ = v; h_ = null; modo_ = ''; bus_ = ''; var a = document.querySelector('.en-des'); if (a) a.remove(); pintar(); window.scrollTo(0, 0); if (v === 'rep') cargarRep(); return cola_.then(function () { return cargar(); }); }
@@ -575,7 +578,7 @@
   function teclas(ev) {
     if (v_ !== 'hoja' || !h_ || !raiz_ || !raiz_.offsetParent || document.querySelector('.sx2-drawer, .sx2-dialogo') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === 'Escape' && modo_) { modo_ = ''; return pintar(); }
-    if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) || !(mia() || enControl())) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) || !(mia() || enControl() || (pip_ && consulta()))) return;
     var m = marcas(h_.encargo.tipo)[Number(ev.key) - 1];
     if (m && mia() && aq_ && !ev.repeat) { ev.preventDefault(); pedir(m[0]); } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); mover(ev.key === 'ArrowDown' ? 1 : -1); }
   }
