@@ -53,6 +53,11 @@ function cambiarPiezas(db, data, ctx) {
   if (c.estado) { if (!C.ESTADOS.some((s) => s[0] === c.estado)) return errorValidacion('estado', 'Elige el estado.'); fila.estado = c.estado; }
   if (c.acceso) { if (!C.ACCESOS[c.acceso]) return errorValidacion('acceso', 'Elige quién lo ve.'); C.aplicarAcceso_(fila, c.acceso); }
   if (c.privado === true || c.privado === false) fila.privado = c.privado;
+  if (c.detalle !== undefined) fila.detalle = C.texto_(c.detalle, 400);
+  if (c.titulo !== undefined) {
+    if (suyas.length !== 1) return errorValidacion('titulo', 'El nombre se cambia de a un material.');
+    fila.titulo = C.texto_(c.titulo, 160); if (!fila.titulo) return errorValidacion('titulo', 'Escribe el nombre.');
+  }
   if (!Object.keys(fila).length && c.rama === undefined) return errorValidacion('cambios', 'Elige qué cambiar.');
   const ramasDe = (id) => (empresas.find((e) => e.empresa_id === id) || { ramas: [] }).ramas.map((r) => r.id);
   if (c.rama && suyas.some((p) => ramasDe(fila.empresa_id || p.empresa_id).indexOf(c.rama) === -1)) return errorValidacion('rama', 'Esa versión no existe en todas las empresas elegidas.');
@@ -204,4 +209,22 @@ function marcarGuardado(db, data, ctx) {
   return { guardado: true };
 }
 
-Object.assign(module.exports, { info_, guardados_, cambiarPiezas, retirarEmpresa, guardarApartado, guardarMascota, getPapelera, restaurar, eliminar, marcarGuardado });
+// --- Lo más usado ----------------------------------------------------------------------------------
+/** Veces que se abrió cada material en este mes y los dos anteriores. */
+function usos_(db) {
+  const hoy = C.hoy_(), d = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 3, 1)).toISOString().slice(0, 7), r = {};
+  C.leer_(db, 'BIBLIOTECA_USOS').forEach((u) => { if (u.mes >= d) r[u.pieza_id] = (r[u.pieza_id] || 0) + (Number(u.veces) || 0); });
+  return r;
+}
+function registrarUso(db, data, ctx) {
+  if (!ctx || !ctx.email) return errorForbidden('Ingresa a SIGSO para usar la biblioteca.');
+  const yo = C.perfil_(db, ctx), p = activas_(db, 'BIBLIOTECA_PIEZAS').find((x) => x.pieza_id === (data && data.pieza_id));
+  if (!p || !C.puedeVer_(p, yo)) return errorValidacion('pieza_id', 'Ese material ya no está en la Biblioteca.');
+  if (yo.administra) return { contado: false }; // ordenar la Biblioteca no es usarla
+  const mes = C.hoy_().slice(0, 7), id = p.pieza_id + ':' + mes, antes = C.leer_(db, 'BIBLIOTECA_USOS').find((u) => u.uso_id === id);
+  if (antes) actualizarFilaPorId_(db, 'BIBLIOTECA_USOS', 'uso_id', id, { veces: (Number(antes.veces) || 0) + 1 });
+  else agregarFila_(db, 'BIBLIOTECA_USOS', { uso_id: id, pieza_id: p.pieza_id, mes, veces: 1 });
+  return { contado: true };
+}
+
+Object.assign(module.exports, { usos_, registrarUso, info_, guardados_, cambiarPiezas, retirarEmpresa, guardarApartado, guardarMascota, getPapelera, restaurar, eliminar, marcarGuardado });

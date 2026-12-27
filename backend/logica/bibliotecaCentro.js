@@ -198,7 +198,8 @@ function publica_(p, administra) {
   if (Number(p.orden)) r.o = Number(p.orden);
   if (p.estado && p.estado !== 'VIGENTE') r.x = p.estado;
   if (esVerdadero_(p.privado)) r.p = 1;
-  if (administra) { r.a = accesoId_(p); if (p.origen) r.or = p.origen; }
+  if (accesoId_(p) !== 'todos') r.i = 1; // de uso interno: se avisa antes de mandarlo a un cliente
+  if (administra) { if (p.actualizado_en) r.ed = String(p.actualizado_en).slice(0, 10); r.a = accesoId_(p); if (p.origen) r.or = p.origen; }
   return r;
 }
 
@@ -211,6 +212,7 @@ function getCentro(db, data, contexto) {
   const yo = perfil_(db, contexto);
   const piezas = leer_(db, 'BIBLIOTECA_PIEZAS').filter((p) => esVerdadero_(p.activa) && puedeVer_(p, yo)).map((p) => publica_(p, yo.administra))
     .sort((a, b) => (a.o || 0) - (b.o || 0) || a.t.localeCompare(b.t, 'es', { numeric: true }));
+  const usos = A.usos_(db); piezas.forEach((p) => { if (usos[p.id]) p.u = usos[p.id]; });
   return { empresas: empresas_(db), piezas, info: A.info_(db, yo.administra ? null : piezas), guardados: A.guardados_(db, yo), secciones: SECCIONES, redes: REDES, estados_red: ESTADOS_RED, estados: ESTADOS, grupos: GRUPOS, formatos: FORMATOS,
     mascotas: mascotas_(db), estados_catalogo: P.ESTADOS_CATALOGO, hoy: hoy_(),
     accesos: yo.administra ? Object.keys(ACCESOS).map((k) => [k, ACCESOS[k].nombre]) : [], puede_administrar: yo.administra };

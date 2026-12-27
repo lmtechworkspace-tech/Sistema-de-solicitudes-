@@ -572,6 +572,7 @@ const ACCIONES = {
   getPapeleraBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').getPapelera(db, data, contexto),
   restaurarBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').restaurar(db, data, contexto),
   eliminarBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').eliminar(db, data, contexto),
+  registrarUsoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').registrarUso(db, data, contexto),
   marcarGuardadoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').marcarGuardado(db, data, contexto),
   marcarVistoBiblioteca: (db, data, contexto) => Biblioteca.marcarVisto(db, data, contexto),
   // 17-12 (U1): tiempo con el video a la vista y «Lo vi completo» (la constancia).

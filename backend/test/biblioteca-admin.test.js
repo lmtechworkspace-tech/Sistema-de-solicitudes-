@@ -127,6 +127,22 @@ test('mascotas: se editan, se agregan y se pueden elegir en una empresa', () => 
   assert.equal(centro(db).mascotas[0].que, 'Otro');
 });
 
+test('nombre y descripción desde la lista, y lo más usado', () => {
+  const db = db_(), x = pieza(db, '1'), y = pieza(db, '2', { acceso: 'admin' });
+  assert.equal(a('cambiarPiezas', db, { ids: [x, y], cambios: { titulo: 'Igual' } })._validationError, true);
+  assert.equal(a('cambiarPiezas', db, { ids: [x], cambios: { titulo: ' ' } })._validationError, true);
+  a('cambiarPiezas', db, { ids: [x], cambios: { titulo: 'Pendón', detalle: 'Para ferias' } });
+  a('registrarUso', db, { pieza_id: x }, ANA); a('registrarUso', db, { pieza_id: x }, ANA);
+  assert.equal(a('registrarUso', db, { pieza_id: x }).contado, false, 'quien administra no suma');
+  assert.equal(a('registrarUso', db, { pieza_id: y }, ANA)._validationError, true);
+  const p = centro(db, ANA).piezas[0];
+  assert.deepEqual([p.t, p.d, p.u, p.i], ['Pendón', 'Para ferias', 2, undefined]);
+  assert.equal(centro(db).piezas.find((q) => q.id === y).i, 1);
+  a('cambiarPiezas', db, { ids: [x], cambios: { detalle: '' } });
+  assert.equal(centro(db).piezas.find((q) => q.id === x).d, undefined);
+  assert.equal(ACCIONES.registrarUsoBiblioteca(db, { pieza_id: x }, null)._forbidden, true);
+});
+
 test('guardados: cada persona los suyos, y solo de lo que puede ver', () => {
   const db = db_(), x = pieza(db, '1'), y = pieza(db, '2', { acceso: 'admin' });
   assert.equal(a('marcarGuardado', db, { pieza_id: x }, ANA).guardado, true);

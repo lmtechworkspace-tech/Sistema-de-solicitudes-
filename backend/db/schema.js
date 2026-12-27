@@ -541,6 +541,8 @@ const COLUMNAS = {
   // gru:gde:flyers:impresos), las mascotas que se cambiaron o agregaron y lo que cada persona guardó.
   BIBLIOTECA_APARTADOS: ['apartado_id', 'de_que', 'cuando', 'cuidado', 'responsable', 'actualizado_por', 'actualizado_en'],
   BIBLIOTECA_MASCOTAS: ['mascota_id', 'nombre', 'que', 'descripcion', 'imagen', 'color', 'empresas', 'redes', 'activa', 'actualizado_por', 'actualizado_en'],
+  // Cuántas veces se abrió cada material, por mes (no guarda quién).
+  BIBLIOTECA_USOS: ['uso_id', 'pieza_id', 'mes', 'veces'],
   BIBLIOTECA_GUARDADOS: ['guardado_id', 'usuario_email', 'pieza_id', 'fecha'],
   // 27-12 (logica/bibliotecaEspacios.js): lo que rodea al material. Comentarios de quien lo usa,
   // ideas y pedidos de material que falta, el calendario de publicaciones por red, los contactos de

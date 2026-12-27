@@ -304,13 +304,15 @@
     return lista.filter(function (p) { return !p.x && p.f !== 'dia' && reciente(p) && (!d_.hoy || reciente(p) <= d_.hoy); }).sort(function (a, b) { return reciente(b).localeCompare(reciente(a)); })
       .filter(function (p, i, l) { return l.slice(0, i).filter(function (q) { return q.g === p.g && q.e === p.e; }).length < 2; }).slice(0, n);
   }
+  /** Lo que más se abre (tres meses). Con pocos usos todavía no dice nada y no se muestra. */
+  function masUsados(lista, n) { var l = lista.filter(function (p) { return p.u >= 3 && !p.x && !p.p; }).sort(function (a, b) { return b.u - a.u; }); return l.length < 4 ? [] : l.slice(0, n); }
   function cuerpoPortada() {
     if (busca_.trim()) return resultados();
-    var l = empresas(), nuevos = ultimos(piezas(), 4);
+    var l = empresas(), nuevos = ultimos(piezas(), 4), usados = masUsados(piezas(), 4);
     return (window.SigsoBiblioAdmin ? SigsoBiblioAdmin.aviso() : '') + areas() + d_.grupos.map(function (g) {
       var es = l.filter(function (e) { return e.grupo === g[0]; });
       return es.length ? '<section class="bc-bloque"><h2>' + U.esc(g[1]) + '</h2><div class="bc-emps">' + es.map(tarjetaEmpresa).join('') + '</div></section>' : '';
-    }).join('') + tipos() + (nuevos.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Lo último que cambió</h2><button type="button" class="sx2-enlace js-bb-ir" data-vista="fechas">Ver todo por fecha' + U.ico('derecha', 14) + '</button></header>' + '<div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') +
+    }).join('') + tipos() + (usados.length ? '<section class="bc-bloque"><h2>Lo que más se usa</h2><div class="bc-rejilla" role="list">' + usados.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') + (nuevos.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Lo último que cambió</h2><button type="button" class="sx2-enlace js-bb-ir" data-vista="fechas">Ver todo por fecha' + U.ico('derecha', 14) + '</button></header>' + '<div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') +
       '<details class="bc-plegado" data-k="mapa"' + (abiertos_.mapa ? ' open' : '') + '><summary>Ver cuánto material hay de cada empresa</summary>' + tablaMapa(l) + '</details>';
   }
   function portada() {
@@ -417,7 +419,10 @@
     else if (/^https:\/\/(drive|docs)\.google\.com\//.test(p.l) && a && p.f !== 'web' && p.f !== 'zip') src = p.l.replace(/\/(view|edit)?$/, '') + '/preview';
     return src ? '<div class="bc-marco' + (c ? ' bc-marco--carpeta' : '') + '"><iframe src="' + U.esc(src) + '" title="' + U.esc(p.t) + '" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe></div>' : '';
   }
+  var vistos_ = {};
+  function contarUso(p) { if (p.video || admin() || vistos_[p.id]) return; vistos_[p.id] = 1; ctx_.api('registrarUsoBiblioteca', { pieza_id: p.id }); }
   function abrir(p) {
+    contarUso(p);
     var A = window.SigsoBiblioAdmin, ids = [].map.call(document.querySelectorAll('#biblioteca-v2 .bc [data-bc]'), function (x) { return x.getAttribute('data-bc'); }).filter(function (x, i, l) { return l.indexOf(x) === i && buscarPieza(x); }), pos = ids.indexOf(p.id);
     var salto = function (n, ico, t) { return ids[pos + n] ? U.boton({ soloIcono: true, icono: ico, titulo: t, clase: 'js-bcd-salto', datos: { id: ids[pos + n] } }) : ''; };
     var e = empresa(p.e) || {}, r = p.r ? (e.ramas || []).filter(function (x) { return x.id === p.r; })[0] : null;
@@ -425,14 +430,15 @@
     var d = U.drawer({ titulo: p.t, subtitulo: '<span class="sx2-tenue">' + U.esc([e.nombre, nombreDe(d_.secciones, p.s), p.g].filter(Boolean).join(' · ')) + '</span>',
       cuerpo: '<div class="bc-ficha">' + marco(p) + '<p>' + U.esc(p.d || queEs(p.g || '', p.s)) + '</p>' + (p.x ? '<p>' + marcaEstado({ x: p.x }) + '</p>' : '') +
         '<dl class="bb-ficha">' + dato('Qué es', (FORMATO[p.f] || FORMATO.archivo)[0] + (p.n ? ' con ' + plural(p.n, 'archivo', 'archivos') : '')) + dato('Versión', r && r.nombre) +
-        dato('Creado', fechaTexto(p.fc || p.fe)) + dato('Última modificación', fechaTexto(p.fm)) + dato('En la Biblioteca desde', fechaTexto(p.c)) +
+        dato('Creado', fechaTexto(p.fc || p.fe)) + dato('Última modificación', fechaTexto(p.fm)) + dato('En la Biblioteca desde', fechaTexto(p.c)) + dato('Uso', p.u ? 'Se abrió ' + plural(p.u, 'vez', 'veces') + ' en los últimos tres meses' : '') +
         (admin() ? dato('Quién lo ve', nombreDe(d_.accesos, p.a) || 'Personas elegidas a mano') + dato('Viene de', p.or) : '') + '</dl>' + (window.SigsoBiblioEspacios ? SigsoBiblioEspacios.comentariosDe('pieza', p.id) : '') + '</div>',
       pie: (pos !== -1 ? salto(-1, 'izquierda', 'Anterior') + salto(1, 'derecha', 'Siguiente') : '') + (A ? U.boton({ soloIcono: true, icono: 'estrella', titulo: A.guardado(p.id) ? 'Quitar de tus guardados' : 'Guardar para después', clase: 'js-bcd-guardar' + (A.guardado(p.id) ? ' es-guardado' : '') }) : '') +
-        (admin() ? U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', clase: 'js-bcd-editar' }) + U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar de la Biblioteca', clase: 'js-bcd-quitar' }) : '') + '<span style="flex:1"></span>' + U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bcd-copiar' }) +
+        (admin() ? U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', clase: 'js-bcd-editar' }) + U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar de la Biblioteca', clase: 'js-bcd-quitar' }) : '') + '<span style="flex:1"></span>' + U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bcd-copiar' }) + (A && !p.p ? U.boton({ texto: 'Enviar', icono: 'correo', clase: 'js-bcd-enviar' }) : '') +
         '<a class="sx2-boton sx2-boton--primario" href="' + U.esc(p.l) + '" target="_blank" rel="noopener">' + U.ico('enlace', 16) + (/google\.com/.test(p.l) ? 'Abrir en Drive' : 'Abrir') + '</a>' });
     d.el.classList.add('sx2-drawer--ancho');
     d.el.addEventListener('click', function (ev) {
       if (ev.target.closest('.js-bcd-copiar')) navigator.clipboard.writeText(p.l).then(function () { ctx_.aviso('Link copiado.'); }, function () { ctx_.aviso('No se pudo copiar el link.', 'error'); });
+      else if (ev.target.closest('.js-bcd-enviar')) { d.cerrar(); A.enviar([p.id]); }
       else if (ev.target.closest('.js-bcd-editar')) { d.cerrar(); editar(p); }
       else if (ev.target.closest('.js-bcd-quitar')) A.quitar([p.id], p.t).then(function (si) { if (si) d.cerrar(); });
       else if (ev.target.closest('.js-bcd-guardar')) { var b = ev.target.closest('.js-bcd-guardar'); A.guardar(p.id).then(function (si) { b.classList.toggle('es-guardado', !!si); b.title = si ? 'Quitar de tus guardados' : 'Guardar para después'; b.setAttribute('aria-label', b.title); }); }
