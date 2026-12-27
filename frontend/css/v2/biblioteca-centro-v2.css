@@ -27,6 +27,9 @@
 .bc-hero__vico { order: 1; height: 252px; margin-right: -26px; margin-bottom: -14px; }
 .bc-hero__hompy { order: 2; height: 296px; z-index: 1; margin-bottom: -14px; }
 .bc-hero__gestyn { order: 3; height: 138px; margin-left: -18px; margin-bottom: 8px; z-index: 2; }
+.bc-hero__mas { display: none !important; order: 0; height: 236px; margin: 0 -14px -14px 0; }
+@media (min-width: 1700px) { .bc-hero { grid-template-columns: minmax(440px, 1fr) 840px; } .bc-hero__trio { justify-content: flex-end; } .bc-hero__mas:nth-child(n+4) { display: block !important; } }
+@media (min-width: 2300px) { .bc-hero { grid-template-columns: minmax(440px, 1fr) 1340px; } .bc-hero__mas { display: block !important; } }
 
 .bc-buscar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--sx-borde); border-radius: var(--sx-radio); background: var(--sx-superficie); color: var(--sx-texto-3); }
 .bc-buscar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 11px 0; font: 400 1rem var(--fuente); color: var(--sx-texto); }
@@ -241,6 +244,13 @@ span.bc-catc .bc-catc__txt small { color: var(--sx-texto-3); font-weight: 400; }
 .bc-tarj footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 11px 10px; color: var(--sx-texto-2); font-size: .8125rem; }
 
 /* Mascotas */
+.bc-elenco { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; }
+.bc-elenco button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 12px 8px; border: 1px solid var(--sx-borde-suave); border-radius: var(--sx-radio-lg); background: var(--sx-superficie); color: var(--sx-texto); cursor: pointer; }
+.bc-elenco button:hover { border-color: var(--bc-c); box-shadow: var(--sx-sombra-2); }
+.bc-elenco img { width: 100%; height: 112px; margin-bottom: 6px; object-fit: contain; }
+.bc-elenco b { font: 700 1rem/1.2 var(--fuente); }
+.bc-elenco span { font: 400 .8125rem/1.3 var(--fuente); color: var(--sx-texto-2); text-align: center; }
+.bc-mas-f { scroll-margin-top: 72px; } .bc-mas-f:focus { outline: none; } .bc-mas-f:focus-visible { box-shadow: var(--sx-anillo-foco); }
 .bc-mas-f { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: end; gap: 28px; padding: 0 32px; border-radius: var(--sx-radio-xl); background: var(--bc-c); color: var(--bc-t); overflow: hidden; }
 .bc-mas-f + .bc-rejilla { margin-bottom: 16px; }
 .bc-mas-f__img { height: 280px; padding-top: 20px; } .bc-mas-f__img img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; }

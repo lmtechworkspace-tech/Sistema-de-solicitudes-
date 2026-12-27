@@ -251,8 +251,10 @@
     return '<label class="bc-buscar">' + U.ico('lupa', 18) + '<input id="bc-busca" class="js-bc-busca" type="search" autocomplete="off" placeholder="' + U.esc(texto) + '" aria-label="' + U.esc(texto) + '" value="' + U.esc(busca_) + '" /></label>';
   }
   function mascota(id) { return (d_.mascotas || []).filter(function (m) { return m.id === id; })[0]; }
+  /** La elegida en la empresa o, si no eligieron, la primera que la acompaña. */
+  function mascotaDe(e) { return mascota(e.pres.mascotas[0]) || (d_.mascotas || []).filter(function (m) { return m.empresas.indexOf(e.empresa_id) !== -1; })[0]; }
   function tarjetaEmpresa(e) {
-    var l = piezas().filter(function (p) { return p.e === e.empresa_id; }), c = cuenta(l), m = mascota(e.pres.mascotas[0]);
+    var l = piezas().filter(function (p) { return p.e === e.empresa_id; }), c = cuenta(l), m = mascotaDe(e);
     var partes = d_.secciones.filter(function (s) { return c[s[0]]; }).sort(function (a, b) { return c[b[0]] - c[a[0]]; }).slice(0, 3).map(function (s) { return s[1]; });
     return '<a class="bc-emp" style="' + vars(e) + '" href="' + hrefDe('empresa:' + e.empresa_id) + '" data-bcir="empresa:' + U.esc(e.empresa_id) + '">' +
       '<span class="bc-emp__cov">' + logo(e) + (m ? '<img class="bc-emp__mas" src="' + U.esc(m.imagen) + '" alt="" loading="lazy" referrerpolicy="no-referrer" />' : '') + '</span>' +
@@ -323,7 +325,8 @@
       buscador('Busca un pendón, un logo, un video…') +
       '<div class="bc-hero__acc">' + (admin() ? U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + U.boton({ texto: 'Opciones', icono: 'ajustes', clase: 'js-bc-opciones' }) : U.boton({ texto: 'Pedir un material', icono: 'bombilla', clase: 'js-bc-pedir' })) +
       U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' }) + '</div></div>' +
-      '<div class="bc-hero__trio" aria-hidden="true">' + ['vico', 'hompy', 'gestyn'].map(mascota).filter(Boolean).map(function (m) { return '<img class="bc-hero__' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') + '</div></header>' +
+      '<div class="bc-hero__trio" aria-hidden="true">' + ['kirko', 'renato', 'sigo', 'capi', 'toc'].map(mascota).filter(Boolean).map(function (m) { return '<img class="bc-hero__mas" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') +
+        ['vico', 'hompy', 'gestyn'].map(mascota).filter(Boolean).map(function (m) { return '<img class="bc-hero__' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') + '</div></header>' +
       '<div id="bc-cuerpo" class="bc-cuerpo">' + cuerpoPortada() + '</div>';
   }
 
@@ -342,7 +345,7 @@
     return { estado: c.estado, texto: nombreDe(d_.estados_catalogo, c.estado), url: c.estado === 'LISTO' || c.estado === 'GRUPO' ? url : '' };
   }
   function presentacion(e, l) {
-    var p = e.pres, m = mascota(p.mascotas[0]), cat = avisoCatalogo(e);
+    var p = e.pres, m = mascotaDe(e), cat = avisoCatalogo(e);
     var dato = function (t, h) { return h ? '<div class="bc-dato"><h3>' + t + '</h3>' + h + '</div>' : ''; };
     return '<header class="bc-pres" style="' + vars(e) + '"><div class="bc-pres__banda">' + migas(e) +
         '<div class="bc-pres__fila"><div class="bc-pres__txt">' + logo(e, 'bc-logo--placa') + '<h1>' + U.esc(p.frase || e.nombre) + '</h1><p><b>' + U.esc(e.nombre) + '</b>' + U.esc((p.tipo ? ', ' + p.tipo.charAt(0).toLowerCase() + p.tipo.slice(1) : '') + '. ' + (p.relacion || '')) + '</p><div class="bc-pres__acc">' +

@@ -122,9 +122,13 @@ test('mascotas: se editan, se agregan y se pueden elegir en una empresa', () => 
   a('guardarEmpresa', db, { empresa_id: 'rld', nombre: 'RLD', presentacion: { mascotas: [id] } });
   assert.deepEqual(centro(db).empresas.find((e) => e.empresa_id === 'rld').pres.mascotas, [id]);
   a('guardarMascota', db, { mascota_id: id, retirar: true });
-  assert.deepEqual([centro(db).mascotas.length, centro(db).empresas.find((e) => e.empresa_id === 'rld').pres.mascotas.length], [3, 0]);
+  assert.deepEqual([centro(db).mascotas.length, centro(db).empresas.find((e) => e.empresa_id === 'rld').pres.mascotas.length], [16, 0]);
   a('guardarMascota', db, { mascota_id: 'vico', nombre: 'Vico', imagen: 'assets/podcast/vico-saludo.webp', que: 'Otro' });
   assert.equal(centro(db).mascotas[0].que, 'Otro');
+  // Cada empresa (menos las que comparten) tiene mascota, y cada imagen existe en el sitio.
+  const fs = require('fs'), path = require('path'), c = centro(db_());
+  c.mascotas.forEach((m) => { assert.ok(fs.existsSync(path.join(__dirname, '../../frontend', m.imagen)), m.imagen); m.empresas.forEach((e) => assert.ok(c.empresas.some((x) => x.empresa_id === e), e)); });
+  c.empresas.forEach((e) => assert.ok(e.pres.mascotas.length, e.empresa_id));
 });
 
 test('nombre y descripción desde la lista, y lo más usado', () => {

@@ -3,7 +3,7 @@
  *
  *   comercial    catálogos (y los que faltan), presentaciones, brochures y flyers para vender
  *   marketing    calendario y tablero de publicaciones por red, redes de cada empresa y material
- *   mascotas     Vico, Hompy y Gestyn con sus stickers
+ *   mascotas     El personaje de cada empresa, con sus stickers
  *   ideas        lo que falta: cualquiera lo pide, los demás lo apoyan y quien revisa responde
  *   opiniones    los comentarios que la gente deja en el material
  *   contactos    personas por empresa, con su cargo, su correo y su credencial
@@ -228,11 +228,12 @@
 
   // --- Mascotas ---------------------------------------------------------------------------------------
   function mascotas() {
-    return cabecera('Mascotas y stickers', 'Quién es cada personaje, a qué empresa acompaña y todo su material.', (puede('administra') ? boton({ texto: 'Agregar mascota', icono: 'nueva', clase: 'js-ba-mascota' }) : '') + boton({ texto: 'Pedir un sticker', icono: 'bombilla', variante: 'primario', clase: 'js-bc-pedir', datos: { tipo: 'sticker' } }), 'mascotas') + (K.d().mascotas || []).map(function (m) {
+    return cabecera('Mascotas y stickers', 'Quién es cada personaje, a qué empresa acompaña y todo su material.', (puede('administra') ? boton({ texto: 'Agregar mascota', icono: 'nueva', clase: 'js-ba-mascota' }) : '') + boton({ texto: 'Pedir un sticker', icono: 'bombilla', variante: 'primario', clase: 'js-bc-pedir', datos: { tipo: 'sticker' } }), 'mascotas') +
+      '<div class="bc-elenco">' + (K.d().mascotas || []).map(function (m) { return '<button type="button" class="js-bc-irmas" data-m="' + U.esc(m.id) + '" style="' + K.vars({ color: m.color }) + '"><img src="' + U.esc(m.imagen) + '" alt="" loading="lazy" referrerpolicy="no-referrer" /><b>' + U.esc(m.nombre) + '</b><span>' + U.esc(m.empresas.map(nomEmp).join(', ')) + '</span></button>'; }).join('') + '</div>' + (K.d().mascotas || []).map(function (m) {
       var re = new RegExp('\\b' + K.slug(m.nombre).replace(/-/g, '\\W+') + '\\b'), l = K.piezas().filter(function (p) { return re.test(K.normal(p.t + ' ' + (p.g || '') + ' ' + (p.d || ''))) || (p.s === 'mascotas' && p.g === m.nombre); });
-      return '<section class="bc-mas-f" style="' + K.vars({ color: m.color }) + '"><div class="bc-mas-f__img"><img src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre) + '" referrerpolicy="no-referrer" /></div><div class="bc-mas-f__txt"><h2>' + U.esc(m.nombre) + '</h2><p class="bc-mas-f__que">' + U.esc(m.que) + '</p><p>' + U.esc(m.descripcion) + '</p>' +
-        '<p class="bc-mas-f__emp">' + m.empresas.map(function (id) { return K.empresa(id) ? '<a href="' + K.hrefDe('empresa:' + id) + '" data-bcir="empresa:' + id + '">' + U.esc(nomEmp(id)) + '</a>' : ''; }).join('') + m.redes.map(function (r) { return '<a href="' + U.esc(r.url) + '" target="_blank" rel="noopener">' + K.icoRed(r.red, 15) + U.esc(K.nombreDe(K.d().redes, r.red)) + '</a>'; }).join('') + (puede('administra') ? '<button type="button" class="js-ba-mascota" data-m="' + U.esc(m.id) + '">' + U.ico('editar', 15) + 'Editar</button><button type="button" class="js-ba-sticker" data-m="' + U.esc(m.id) + '">' + U.ico('nueva', 15) + 'Agregar material</button>' : '') + '</p></div></section>' +
-        (l.length ? '<div class="bc-rejilla" role="list">' + l.slice(0, 40).map(function (p) { return K.tarjeta(p); }).join('') + '</div>' : '<p class="bc-bloque__sub">Su material todavía no está en Drive. Cuando tenga link, aparecerá aquí.</p>');
+      return '<section class="bc-mas-f" id="bc-m-' + U.esc(m.id) + '" tabindex="-1" style="' + K.vars({ color: m.color }) + '"><div class="bc-mas-f__img"><img src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre) + '" referrerpolicy="no-referrer" /></div><div class="bc-mas-f__txt"><h2>' + U.esc(m.nombre) + '</h2><p class="bc-mas-f__que">' + U.esc(m.que) + '</p><p>' + U.esc(m.descripcion) + '</p>' +
+        '<p class="bc-mas-f__emp">' + m.empresas.map(function (id) { return K.empresa(id) ? '<a href="' + K.hrefDe('empresa:' + id) + '" data-bcir="empresa:' + id + '">' + U.esc(nomEmp(id)) + '</a>' : ''; }).join('') + m.redes.map(function (r) { return '<a href="' + U.esc(r.url) + '" target="_blank" rel="noopener">' + K.icoRed(r.red, 15) + U.esc(K.nombreDe(K.d().redes, r.red)) + '</a>'; }).join('') + (/^assets\/mascotas\//.test(m.imagen) ? '<a href="' + U.esc(m.imagen) + '" download="' + U.esc(m.nombre) + '.webp">' + U.ico('descargar', 15) + 'Descargar sticker</a>' : '') + (puede('administra') ? '<button type="button" class="js-ba-mascota" data-m="' + U.esc(m.id) + '">' + U.ico('editar', 15) + 'Editar</button><button type="button" class="js-ba-sticker" data-m="' + U.esc(m.id) + '">' + U.ico('nueva', 15) + 'Agregar material</button>' : '') + '</p></div></section>' +
+        (l.length ? '<div class="bc-rejilla" role="list">' + l.slice(0, 40).map(function (p) { return K.tarjeta(p); }).join('') + '</div>' : /^assets\/mascotas\//.test(m.imagen) ? '' : '<p class="bc-bloque__sub">Su material todavía no está en Drive. Cuando tenga link, aparecerá aquí.</p>');
     }).join('');
   }
 
@@ -392,6 +393,8 @@
   function quitar(t, texto, accion, datos) { U.confirmar({ titulo: t, texto: texto || 'Queda en la papelera.', boton: 'Quitar', peligro: true }).then(function (si) { if (si) hacer(accion, datos, 'Quitado.'); }); }
   function click(ev) {
     var x, id, t = ev.target; if (!e_ || e_.error) return false;
+    x = t.closest('.js-bc-irmas');
+    if (x) { var fm = document.getElementById('bc-m-' + x.getAttribute('data-m')); if (fm) { fm.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); fm.focus({ preventScroll: true }); } return true; }
     if ((x = t.closest('.js-be-op'))) { f_[x.getAttribute('data-f')] = x.getAttribute('data-v'); pintar(); return true; }
     if ((x = t.closest('.js-be-mes'))) { f_.mes = moverMes(f_.mes || hoy().slice(0, 7), Number(x.getAttribute('data-n'))); pintar(); return true; }
     if ((x = t.closest('.js-be-nuevapub'))) { editarPub(null, x.getAttribute('data-f')); return true; }
@@ -430,7 +433,7 @@
     vistas: Object.keys(VISTAS), cargar: cargar, datos: function () { return e_; }, puede: puede,
     pendientes: function (v) { return !puede('revisa') ? 0 : (v === 'ideas' ? e_.ideas.filter(function (i) { return i.estado === 'NUEVA'; }) : e_.comentarios.filter(function (c) { return c.estado === 'NUEVO'; })).length; },
     areas: function () {
-      return [['comercial', 'maletin', 'Comercial', 'Catálogos, presentaciones y flyers'], puede('publicaciones') ? ['marketing', 'megafono', 'Marketing', 'Calendario, campañas y redes'] : null, ['mascotas', 'corazon', 'Mascotas', (K.d().mascotas || []).slice(0, 3).map(function (m) { return m.nombre; }).join(', ') + ' y sus stickers'], ['capitulos', 'carpeta', 'Material del podcast', 'Episodios, reels y textos por capítulo'], ['guardados', 'estrella', 'Guardados', 'Lo que dejaste a mano'], ['ideas', 'bombilla', 'Ideas y pedidos', 'Pide lo que falta'],
+      return [['comercial', 'maletin', 'Comercial', 'Catálogos, presentaciones y flyers'], puede('publicaciones') ? ['marketing', 'megafono', 'Marketing', 'Calendario, campañas y redes'] : null, ['mascotas', 'corazon', 'Mascotas', 'El personaje de cada empresa y sus stickers'], ['capitulos', 'carpeta', 'Material del podcast', 'Episodios, reels y textos por capítulo'], ['guardados', 'estrella', 'Guardados', 'Lo que dejaste a mano'], ['ideas', 'bombilla', 'Ideas y pedidos', 'Pide lo que falta'],
         puede('contactos') ? ['contactos', 'gafete', 'Contactos', 'Quién es quién, con su credencial'] : null, ['fechas', 'calendario', 'Por fecha', 'Año, mes y última modificación']].filter(Boolean);
     },
     html: function (v) {

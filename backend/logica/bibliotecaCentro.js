@@ -76,6 +76,9 @@ const EMPRESAS_BASE = [
     descripcion: 'El portal de la construcción: contratistas, licitaciones y profesionales.', ramas: [],
     redes: red_(['inactivo', 'https://www.facebook.com/Econtratistaschile'], ['inactivo', 'https://www.instagram.com/econtratistas'],
       ['activo', 'https://www.linkedin.com/company/econtratistas/'], ['activo', 'https://www.econtratistas.cl/']) },
+  { empresa_id: 'portalasesor', nombre: 'Portal Asesor', grupo: 'plataformas', logo: 'assets/marcas/portalasesor.png', color: '#1c8840', marca_video: '',
+    descripcion: 'El portal de los asesores: prevención, legal y contabilidad.', ramas: [],
+    redes: red_(null, null, null, ['activo', 'https://portalasesor.cl/']) },
   { empresa_id: 'homepymes', nombre: 'HomePymes', grupo: 'homebusiness', logo: 'assets/homepymes/logo-homepymes.png', color: '#d98b10', marca_video: 'hp',
     descripcion: 'Asesoría integral a pymes: contabilidad, recursos humanos y prevención de riesgos.',
     ramas: [['digital', 'HomePymes Digital'], ['contabilidad', 'Contabilidad'], ['rrhh', 'Recursos Humanos'], ['prevencion', 'Prevención'], ['agricola', 'Agrícola']],
@@ -100,7 +103,7 @@ const EMPRESAS_BASE = [
   { empresa_id: 'vdc', nombre: 'Vida de Contratistas', grupo: 'otras', logo: 'assets/podcast/logo-vdc.webp', color: '#b0542a', marca_video: 'vdc',
     descripcion: 'El podcast: capítulos completos, reels de cada entrevista y sus portadas.', ramas: [], redes: [] },
   { empresa_id: 'faas', nombre: 'FAAS', grupo: 'otras', logo: '', color: '#4a5568', marca_video: '', descripcion: 'FAAS Ltda.', ramas: [], redes: [] },
-  { empresa_id: 'procae', nombre: 'Procae', grupo: 'otras', logo: '', color: '#4a5568', marca_video: '', descripcion: '', ramas: [],
+  { empresa_id: 'procae', nombre: 'Procae', grupo: 'otras', logo: '', color: '#1f2138', marca_video: '', descripcion: '', ramas: [],
     redes: red_(NO, ['inactivo', 'https://www.instagram.com/procaecl'], NO, NO) },
   { empresa_id: 'interno', nombre: 'SIGSO y procesos internos', grupo: 'interno', logo: '', color: '#0d6b86', marca_video: 'interno',
     descripcion: 'Cómo trabajamos por dentro. No se envía a clientes.', ramas: [], redes: [], solo_con_material: true }
