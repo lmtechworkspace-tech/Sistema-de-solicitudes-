@@ -99,7 +99,7 @@ const MASCOTAS = [
   { id: 'admi', nombre: 'Admi', que: 'El maletín inteligente', imagen: 'assets/mascotas/admi.webp', color: '#0f4a35', empresas: ['admgde'],
     descripcion: 'La cartera de clientes, literalmente. Es hermano de Gestyn: uno atiende hacia afuera y el otro ordena por dentro.', redes: [] },
   { id: 'hidri', nombre: 'Hidri', que: 'La hidra de tres cabezas', imagen: 'assets/mascotas/hidri.webp', color: '#1c8840', empresas: ['portalasesor'],
-    descripcion: 'Tres asesores en un solo cuerpo: prevención con su casco, legal con su corbatín y contabilidad con su visera. Siempre se ponen de acuerdo.', redes: [] },
+    descripcion: 'Tres asesores en un solo cuerpo: prevencionista con casco y antiparras, abogado con corbata y martillo, y contador con lápiz y calculadora. Siempre se ponen de acuerdo.', redes: [] },
   { id: 'renato', nombre: 'Renato', que: 'La ranita de Darwin', imagen: 'assets/mascotas/renato.webp', color: '#2f8f3a', empresas: ['homeprevise'],
     descripcion: 'En su especie el papá protege a las crías dentro del cuerpo: la mejor imagen de la prevención. Lleva chaleco, arnés y a su cría con casco.', redes: [] },
   { id: 'suma', nombre: 'Suma', que: 'La gata de almacén', imagen: 'assets/mascotas/suma.webp', color: '#1f2a44', empresas: ['homeconsulting'],
