@@ -17,7 +17,7 @@
 
   var U = UIv2, K = SigsoBiblioCentro.util;
   var e_ = null, pidiendo_ = null;
-  var f_ = { emp: '', red: '', tab: 'calendario', mes: '', estIdea: '', estCom: 'NUEVO', busca: '', modo: 'credenciales', fecha: 'fm' };
+  var f_ = { emp: '', red: '', tab: 'calendario', mes: '', estIdea: '', estCom: 'NUEVO', busca: '', falta: '', modo: 'credenciales', fecha: 'fm' };
   var DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
   function api(a, d) { return K.ctx().api(a, d); }
@@ -48,9 +48,10 @@
   }
 
   // --- Piezas comunes ---------------------------------------------------------------------------
-  function cabecera(t, sub, acc) {
+  function cabecera(t, sub, acc, area) {
+    var A = window.SigsoBiblioAdmin; if (area && K.infoDe(['area:' + area]).de_que) sub = K.infoDe(['area:' + area]).de_que;
     return '<header class="bc-area"><div><nav class="bc-migas" aria-label="Ruta"><a href="' + K.hrefDe('centro') + '" data-bcir="centro">Biblioteca</a>' + U.ico('derecha', 12) + '<span aria-current="page">' + U.esc(t) + '</span></nav><h1>' + U.esc(t) + '</h1><p>' + U.esc(sub) + '</p></div>' +
-      (acc ? '<div class="bc-area__acc">' + acc + '</div>' : '') + '</header>';
+      (acc ? '<div class="bc-area__acc">' + acc + '</div>' : '') + '</header>' + (area && A ? A.infoArea(area, t) : '');
   }
   function filtroEmpresa(ids) {
     var l = K.empresas().filter(function (e) { return !ids || ids.indexOf(e.empresa_id) !== -1; });
@@ -89,7 +90,7 @@
     }).join('') + '</div></section>';
   }
   function comercial() {
-    return cabecera('Comercial', 'Lo que necesitas para presentar, cotizar y vender, de todas las empresas.', boton({ texto: '¿Qué envío?', icono: 'diana', clase: 'js-bb-ir', datos: { vista: 'queenvio' } }) + boton({ texto: 'Pedir un material', icono: 'bombilla', variante: 'primario', clase: 'js-bc-pedir' })) +
+    return cabecera('Comercial', 'Lo que necesitas para presentar, cotizar y vender, de todas las empresas.', boton({ texto: '¿Qué envío?', icono: 'diana', clase: 'js-bb-ir', datos: { vista: 'queenvio' } }) + boton({ texto: 'Pedir un material', icono: 'bombilla', variante: 'primario', clase: 'js-bc-pedir' }), 'comercial') +
       '<div class="bc-filtros">' + filtroEmpresa() + '</div>' + catalogos() + puertas('Presentaciones y brochures', 'Para la reunión y para dejarle algo al cliente.', 'presentaciones') +
       puertas('Videos', 'Para mostrar qué hace cada una. Se envían desde aquí mismo.', 'videos') + puertas('Flyers e impresos', 'Para mandar por WhatsApp o llevar a imprenta.', 'flyers');
   }
@@ -125,17 +126,26 @@
       }).join('') + (suyas.length ? '' : '<p>Nada aquí.</p>') + '</section>';
     }).join('') + '</div>';
   }
-  function marketing() {
-    var cab = function (acc) { return cabecera('Marketing', 'Qué se publica, dónde y cuándo, y todo el material para hacerlo.', acc); };
-    if (!puede('publicaciones')) return cab('') + vacio('candado', 'Este espacio es de Marketing', 'Si lo necesitas, pídele acceso a quien administra la Biblioteca.');
-    var tabs = pestanas('tab', [['calendario', 'Calendario'], ['tablero', 'Tablero'], ['redes', 'Redes'], ['material', 'Material']], f_.tab);
-    var filtros = f_.tab === 'redes' ? '' : filtroEmpresa() + (f_.tab === 'material' ? '' : '<select class="sx2-input js-be-f" data-f="red" aria-label="Red">' + K.ops(lista('redes'), f_.red, 'Todas las redes') + '</select>');
-    return cab((f_.tab === 'calendario' || f_.tab === 'tablero') ? boton({ texto: 'Llevar a Metricool', icono: 'exportar', clase: 'js-be-metricool' }) + (puede('publica') ? boton({ texto: 'Nueva publicación', icono: 'nueva', variante: 'primario', clase: 'js-be-nuevapub' }) : '') : '') +
-      '<div class="bc-filtros">' + tabs + '<span class="bc-filtros__sep"></span>' + filtros + '</div>' +
-      (f_.tab === 'tablero' ? tablero() : f_.tab === 'redes' ? K.tablaRedes(K.empresas()) : f_.tab === 'material' ? puertas('Publicaciones', 'Reels, carruseles, historias y estados.', 'publicaciones') + puertas('Logos y marca', 'Siempre desde aquí, para no usar uno antiguo.', 'logos') + puertas('Fotos y capturas', 'Para armar piezas nuevas.', 'fotos') + puertas('Documentos', 'Textos, guías y programación.', 'documentos') : calendario());
+  /** Las publicaciones que comparten campaña, con cuánto llevan y qué sigue. */
+  function campanas() {
+    var por = {}, orden = []; pubs().forEach(function (p) { if (!p.campana) return; var k = K.normal(p.campana); if (!por[k]) { por[k] = { n: p.campana, l: [] }; orden.push(k); } por[k].l.push(p); });
+    if (!orden.length) return vacio('bandera', 'Todavía no hay campañas', 'Escribe el mismo nombre de campaña en varias publicaciones y aquí las verás juntas, con su avance.', puede('publica') ? boton({ texto: 'Nueva publicación', icono: 'nueva', variante: 'primario', clase: 'js-be-nuevapub' }) : '');
+    return '<div class="bc-camps">' + orden.map(function (k) {
+      var l = por[k].l, ya = l.filter(function (p) { return p.estado === 'PUBLICADA'; }).length, sig = l.filter(function (p) { return p.estado !== 'PUBLICADA' && p.fecha >= hoy(); })[0], fs = l.map(function (p) { return p.fecha; }).filter(Boolean).sort();
+      return '<section class="bc-camp"><header><div><h2>' + U.esc(por[k].n) + '</h2><p>' + (fs.length ? U.esc(cuando(fs[0]) + (fs.length > 1 ? ' al ' + cuando(fs[fs.length - 1]) : '')) : 'Sin fechas') + '</p></div><span><b>' + ya + ' de ' + l.length + '</b> publicadas</span></header>' + U.barra(ya / l.length * 100, 'ok') +
+        '<p>' + (sig ? 'Sigue: ' + U.esc(sig.titulo) + ', ' + U.esc(cuando(sig.fecha)) : ya === l.length ? 'Terminada.' : 'Lo que falta no tiene fecha o ya se pasó.') + '</p><div class="bc-sinfecha">' + l.map(chipPub).join('') + '</div></section>'; }).join('') + '</div>';
   }
-  function editarPub(p, fecha) {
-    var nueva = !p, solo = !puede('publica'); p = p || { empresa_id: f_.emp, redes: f_.red ? [f_.red] : [], formato: 'POST', estado: 'IDEA', fecha: fecha || '' };
+  function marketing() {
+    var cab = function (acc) { return cabecera('Marketing', 'Qué se publica, dónde y cuándo, y todo el material para hacerlo.', acc, 'marketing'); };
+    if (!puede('publicaciones')) return cab('') + vacio('candado', 'Este espacio es de Marketing', 'Si lo necesitas, pídele acceso a quien administra la Biblioteca.');
+    var tabs = pestanas('tab', [['calendario', 'Calendario'], ['tablero', 'Tablero'], ['campanas', 'Campañas'], ['redes', 'Redes'], ['material', 'Material']], f_.tab);
+    var filtros = f_.tab === 'redes' ? '' : filtroEmpresa() + (f_.tab === 'material' ? '' : '<select class="sx2-input js-be-f" data-f="red" aria-label="Red">' + K.ops(lista('redes'), f_.red, 'Todas las redes') + '</select>');
+    return cab((f_.tab === 'calendario' || f_.tab === 'tablero' || f_.tab === 'campanas') ? boton({ texto: 'Llevar a Metricool', icono: 'exportar', clase: 'js-be-metricool' }) + (puede('publica') ? boton({ texto: 'Nueva publicación', icono: 'nueva', variante: 'primario', clase: 'js-be-nuevapub' }) : '') : '') +
+      '<div class="bc-filtros">' + tabs + '<span class="bc-filtros__sep"></span>' + filtros + '</div>' +
+      (f_.tab === 'tablero' ? tablero() : f_.tab === 'campanas' ? campanas() : f_.tab === 'redes' ? K.tablaRedes(K.empresas()) : f_.tab === 'material' ? puertas('Publicaciones', 'Reels, carruseles, historias y estados.', 'publicaciones') + puertas('Logos y marca', 'Siempre desde aquí, para no usar uno antiguo.', 'logos') + puertas('Fotos y capturas', 'Para armar piezas nuevas.', 'fotos') + puertas('Documentos', 'Textos, guías y programación.', 'documentos') : calendario());
+  }
+  function editarPub(p, fecha, copia) {
+    var nueva = !p || !!copia, solo = !puede('publica'); p = p || { empresa_id: f_.emp, redes: f_.red ? [f_.red] : [], formato: 'POST', estado: 'IDEA', fecha: fecha || '' };
     var inp = function (n, v, x) { return '<input class="sx2-input" name="' + n + '" value="' + U.esc(v || '') + '"' + (x || '') + ' />'; };
     if (solo) {
       var r = function (k, v) { return v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : ''; }, ln = function (v) { return v ? '<a href="' + U.esc(v) + '" target="_blank" rel="noopener">Abrir</a>' : ''; };
@@ -153,9 +163,10 @@
         '<div class="pf-dos">' + U.campo('Etapa', '<select class="sx2-input" name="estado">' + K.ops(lista('estado_pub'), p.estado) + '</select>') + U.campo('A cargo', inp('responsable', p.responsable, ' maxlength="120"')) + '</div>' +
         '<div class="pf-dos">' + U.campo('Campaña', inp('campana', p.campana, ' maxlength="100" placeholder="Lanzamiento GDE"')) + U.campo('Link ya publicado', inp('link_publicado', p.link_publicado, ' inputmode="url" placeholder="https://…"')) + '</div>' +
         U.campo('Notas', '<textarea class="sx2-input" name="notas" rows="2" maxlength="1000">' + U.esc(p.notas || '') + '</textarea>') +
-        (nueva ? '' : '<p><button type="button" class="sx2-enlace bc-retirar js-bef-quitar">' + U.ico('basura', 14) + ' Quitar del calendario</button></p>'),
+        (nueva ? '' : '<p class="bc-enlaces"><button type="button" class="sx2-enlace js-bef-copia">' + U.ico('copiar', 14) + ' Duplicar para otra fecha o red</button><button type="button" class="sx2-enlace bc-retirar js-bef-quitar">' + U.ico('basura', 14) + ' Quitar del calendario</button></p>'),
       alMontar: function (form, d) {
-        var q = form.querySelector('.js-bef-quitar');
+        var q = form.querySelector('.js-bef-quitar'), dup = form.querySelector('.js-bef-copia');
+        if (dup) dup.addEventListener('click', function () { d.cerrar(true); editarPub(Object.assign({}, p, { fecha: '', hora: p.hora, estado: 'PREPARACION', link_publicado: '' }), '', true); });
         if (q) q.addEventListener('click', function () { U.confirmar({ titulo: '¿Quitar «' + p.titulo + '» del calendario?', texto: 'Lo que ya se publicó en las redes no cambia.', boton: 'Quitar', peligro: true }).then(function (si) { if (si) { d.cerrar(); hacer('moverPublicacionBiblioteca', { publicacion_id: p.id, retirar: true }, 'Quitada del calendario.'); } }); });
       },
       enviar: function (v, form) {
@@ -217,10 +228,10 @@
 
   // --- Mascotas ---------------------------------------------------------------------------------------
   function mascotas() {
-    return cabecera('Mascotas y stickers', 'Quién es cada personaje, a qué empresa acompaña y todo su material.', boton({ texto: 'Pedir un sticker', icono: 'bombilla', variante: 'primario', clase: 'js-bc-pedir', datos: { tipo: 'sticker' } })) + (K.d().mascotas || []).map(function (m) {
-      var re = new RegExp('\\b' + m.id + '\\b'), l = K.piezas().filter(function (p) { return re.test(K.normal(p.t + ' ' + (p.g || '') + ' ' + (p.d || ''))) || (p.s === 'mascotas' && p.g === m.nombre); });
-      return '<section class="bc-mas-f" style="' + K.vars({ color: m.color }) + '"><div class="bc-mas-f__img"><img src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre) + '" /></div><div class="bc-mas-f__txt"><h2>' + U.esc(m.nombre) + '</h2><p class="bc-mas-f__que">' + U.esc(m.que) + '</p><p>' + U.esc(m.descripcion) + '</p>' +
-        '<p class="bc-mas-f__emp">' + m.empresas.map(function (id) { return K.empresa(id) ? '<a href="' + K.hrefDe('empresa:' + id) + '" data-bcir="empresa:' + id + '">' + U.esc(nomEmp(id)) + '</a>' : ''; }).join('') + m.redes.map(function (r) { return '<a href="' + U.esc(r.url) + '" target="_blank" rel="noopener">' + K.icoRed(r.red, 15) + U.esc(K.nombreDe(K.d().redes, r.red)) + '</a>'; }).join('') + '</p></div></section>' +
+    return cabecera('Mascotas y stickers', 'Quién es cada personaje, a qué empresa acompaña y todo su material.', (puede('administra') ? boton({ texto: 'Agregar mascota', icono: 'nueva', clase: 'js-ba-mascota' }) : '') + boton({ texto: 'Pedir un sticker', icono: 'bombilla', variante: 'primario', clase: 'js-bc-pedir', datos: { tipo: 'sticker' } }), 'mascotas') + (K.d().mascotas || []).map(function (m) {
+      var re = new RegExp('\\b' + K.slug(m.nombre).replace(/-/g, '\\W+') + '\\b'), l = K.piezas().filter(function (p) { return re.test(K.normal(p.t + ' ' + (p.g || '') + ' ' + (p.d || ''))) || (p.s === 'mascotas' && p.g === m.nombre); });
+      return '<section class="bc-mas-f" style="' + K.vars({ color: m.color }) + '"><div class="bc-mas-f__img"><img src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre) + '" referrerpolicy="no-referrer" /></div><div class="bc-mas-f__txt"><h2>' + U.esc(m.nombre) + '</h2><p class="bc-mas-f__que">' + U.esc(m.que) + '</p><p>' + U.esc(m.descripcion) + '</p>' +
+        '<p class="bc-mas-f__emp">' + m.empresas.map(function (id) { return K.empresa(id) ? '<a href="' + K.hrefDe('empresa:' + id) + '" data-bcir="empresa:' + id + '">' + U.esc(nomEmp(id)) + '</a>' : ''; }).join('') + m.redes.map(function (r) { return '<a href="' + U.esc(r.url) + '" target="_blank" rel="noopener">' + K.icoRed(r.red, 15) + U.esc(K.nombreDe(K.d().redes, r.red)) + '</a>'; }).join('') + (puede('administra') ? '<button type="button" class="js-ba-mascota" data-m="' + U.esc(m.id) + '">' + U.ico('editar', 15) + 'Editar</button><button type="button" class="js-ba-sticker" data-m="' + U.esc(m.id) + '">' + U.ico('nueva', 15) + 'Agregar material</button>' : '') + '</p></div></section>' +
         (l.length ? '<div class="bc-rejilla" role="list">' + l.slice(0, 40).map(function (p) { return K.tarjeta(p); }).join('') + '</div>' : '<p class="bc-bloque__sub">Su material todavía no está en Drive. Cuando tenga link, aparecerá aquí.</p>');
     }).join('');
   }
@@ -250,7 +261,7 @@
     var todas = (e_.ideas || []).filter(function (i) { return !f_.emp || i.empresa_id === f_.emp; });
     var l = todas.filter(function (i) { return f_.estIdea ? i.estado === f_.estIdea : i.estado !== 'DESCARTADA'; });
     var nueva = boton({ texto: 'Pedir o proponer', icono: 'nueva', variante: 'primario', clase: 'js-bc-pedir' });
-    return cabecera('Ideas y pedidos', '¿Falta una capacitación, un flyer, un video? Pídelo aquí y apoya lo que otros ya pidieron.', nueva) +
+    return cabecera('Ideas y pedidos', '¿Falta una capacitación, un flyer, un video? Pídelo aquí y apoya lo que otros ya pidieron.', nueva, 'ideas') +
       '<div class="bc-filtros">' + pestanas('estIdea', [['', 'En marcha']].concat(lista('estado_idea').map(function (s) { return [s[0], s[1], todas.filter(function (i) { return i.estado === s[0]; }).length]; })), f_.estIdea) + '<span class="bc-filtros__sep"></span>' + filtroEmpresa() + '</div>' +
       (l.length ? '<div class="bc-ideas">' + l.map(function (i) {
         return '<article class="bc-idea"><button type="button" class="bc-idea__voto js-be-voto" data-id="' + U.esc(i.id) + '" aria-pressed="' + i.votada + '" aria-label="' + (i.votada ? 'Quitar tu apoyo' : 'Apoyar') + ': ' + U.esc(i.titulo) + '">' + U.ico('arriba', 16) + '<b>' + K.num(i.votos) + '</b></button><div class="bc-idea__c">' +
@@ -296,46 +307,52 @@
   // --- Contactos y credenciales ----------------------------------------------------------------------------
   function gente() {
     var w = K.normal(f_.busca).split(/\s+/).filter(Boolean);
-    return (e_.contactos || []).filter(function (c) { var t = K.normal([c.nombre, c.cargo, c.area, c.correo, c.telefono, c.empresa, nomEmp(c.empresa_id)].join(' ')); return (!f_.emp || c.empresa_id === f_.emp) && w.every(function (x) { return t.indexOf(x) !== -1; }); });
+    return (e_.contactos || []).filter(function (c) { var t = K.normal([c.nombre, c.cargo, c.area, c.correo, c.telefono, c.empresa, nomEmp(c.empresa_id)].join(' ')); return (!f_.emp || c.empresa_id === f_.emp) && (!f_.falta || !c[f_.falta]) && w.every(function (x) { return t.indexOf(x) !== -1; }); });
   }
   function credencial(c) {
     var e = K.empresa(c.empresa_id);
-    return '<article class="bc-cred" style="' + K.vars(e || { color: '#4a5568' }) + '"><header>' + (e ? K.logo(e) : '<b>' + U.esc(c.empresa || 'Sin empresa') + '</b>') + '</header><div class="bc-cred__c">' + U.avatar({ nombre: c.nombre, email: c.correo }, 'lg') + '<h3>' + U.esc(c.nombre) + '</h3><p>' + U.esc(c.cargo || 'Sin cargo anotado') + '</p>' + (c.area ? '<small>' + U.esc(c.area) + '</small>' : '') + '</div>' +
+    return '<article class="bc-cred" style="' + K.vars(e || { color: '#4a5568' }) + '"><header>' + (e ? K.logo(e) : '<b>' + U.esc(c.empresa || 'Sin empresa') + '</b>') + '</header><div class="bc-cred__c">' + U.avatar({ nombre: c.nombre, email: c.correo, foto: c.foto }, 'lg') + '<h3>' + U.esc(c.nombre) + '</h3><p>' + U.esc(c.cargo || 'Sin cargo anotado') + '</p>' + (c.area ? '<small>' + U.esc(c.area) + '</small>' : '') + '</div>' +
       '<footer>' + (c.correo ? '<button type="button" class="js-be-copiar" data-t="' + U.esc(c.correo) + '" title="Copiar correo">' + U.ico('correo', 14) + '<span>' + U.esc(c.correo) + '</span></button>' : '') + (c.telefono ? '<a href="tel:' + U.esc(c.telefono.replace(/[^+\d]/g, '')) + '">' + U.ico('comentario', 14) + '<span>' + U.esc(c.telefono) + '</span></a>' : '') +
-      (puede('administra') && c.id ? '<button type="button" class="bc-cred__ed js-be-contacto" data-id="' + U.esc(c.id) + '">' + U.ico('editar', 14) + '<span>Editar</span></button>' : '') + '</footer></article>';
+      (c.credencial_link ? '<a href="' + U.esc(c.credencial_link) + '" target="_blank" rel="noopener">' + U.ico('gafete', 14) + '<span>Ver su credencial</span></a>' : '') +
+      (puede('administra') ? '<div class="bc-cred__ed"><button type="button" class="js-be-contacto" data-id="' + U.esc(c.id) + '" aria-label="Editar a ' + U.esc(c.nombre) + '">' + U.ico('editar', 14) + 'Editar</button><button type="button" class="js-be-qcontacto" data-id="' + U.esc(c.id) + '" aria-label="Quitar a ' + U.esc(c.nombre) + '">' + U.ico('basura', 14) + 'Quitar</button></div>' : '') + '</footer></article>';
   }
   function filaContacto(c) {
-    return '<tr><th scope="row">' + U.esc(c.nombre) + '</th><td>' + U.esc(c.cargo) + '</td><td>' + U.esc(c.area) + '</td><td>' + (c.correo ? '<a href="mailto:' + U.esc(c.correo) + '">' + U.esc(c.correo) + '</a>' : '') + '</td><td>' + U.esc(c.telefono) + '</td><td>' + (puede('administra') && c.id ? '<button type="button" class="sx2-enlace js-be-contacto" data-id="' + U.esc(c.id) + '">Editar</button>' : '') + '</td></tr>';
+    return '<tr><th scope="row">' + U.esc(c.nombre) + '</th><td>' + U.esc(c.cargo) + '</td><td>' + U.esc(c.area) + '</td><td>' + (c.correo ? '<a href="mailto:' + U.esc(c.correo) + '">' + U.esc(c.correo) + '</a>' : '') + '</td><td>' + U.esc(c.telefono) + '</td><td>' + (puede('administra') ? '<button type="button" class="sx2-enlace js-be-contacto" data-id="' + U.esc(c.id) + '">Editar</button> <button type="button" class="sx2-enlace js-be-qcontacto" data-id="' + U.esc(c.id) + '">Quitar</button>' : '') + '</td></tr>';
   }
   function cuerpoContactos() {
     var l = gente(), por = {}, orden = [];
     l.forEach(function (c) { var k = c.empresa_id || c.empresa || ''; if (!por[k]) { por[k] = []; orden.push(k); } por[k].push(c); });
     orden.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1) || por[b].length - por[a].length; });
-    if (!l.length) return vacio('persona', (e_.contactos || []).length ? 'Nadie con ese filtro' : 'Todavía no hay contactos', puede('administra') ? 'Agrégalos uno por uno o cárgalos desde un archivo en Opciones.' : '');
+    if (!l.length) return vacio('persona', (e_.contactos || []).length ? 'Nadie con ese filtro' : 'Todavía no hay contactos', puede('administra') ? 'Agrégalos uno por uno o pega una lista desde Excel.' : '');
     var correos = l.filter(function (c) { return c.correo; }).length;
-    return '<p class="bc-cuenta" role="status">' + K.plural(l.length, 'persona', 'personas') + (correos ? ' <button type="button" class="sx2-enlace js-be-correos">' + U.ico('copiar', 14) + ' Copiar ' + (correos === 1 ? 'su correo' : 'los ' + correos + ' correos') + '</button>' : '') + '</p>' + orden.map(function (k) {
+    return '<p class="bc-cuenta" role="status">' + K.plural(l.length, 'persona', 'personas') + (correos ? ' <button type="button" class="sx2-enlace js-be-correos">' + U.ico('copiar', 14) + ' Copiar ' + (correos === 1 ? 'su correo' : 'los ' + correos + ' correos') + '</button><button type="button" class="sx2-enlace js-ba-escribir">' + U.ico('correo', 14) + ' Escribirles en copia oculta</button>' : '') + '<button type="button" class="sx2-enlace js-ba-bajar">' + U.ico('descargar', 14) + ' Descargar lista</button></p>' + orden.map(function (k) {
       return '<section class="bc-bloque"><h2>' + U.esc(nomEmp(k) || k || 'Sin empresa asignada') + '</h2>' + (f_.modo === 'lista' ? '<div class="bc-tabla bc-tabla--gente"><table><thead><tr><th scope="col">Nombre</th><th scope="col">Cargo</th><th scope="col">Área</th><th scope="col">Correo</th><th scope="col">Teléfono</th><th scope="col"><span class="sx2-oculto-visual">Acciones</span></th></tr></thead><tbody>' + por[k].map(filaContacto).join('') + '</tbody></table></div>'
         : '<div class="bc-creds">' + por[k].map(credencial).join('') + '</div>') + '</section>'; }).join('');
   }
   function contactos() {
-    var cab = function (a) { return cabecera('Contactos y credenciales', 'Quién trabaja en cada empresa, con su cargo y cómo ubicarlo.', a); };
+    var cab = function (a) { return cabecera('Contactos y credenciales', 'Quién trabaja en cada empresa, con su cargo y cómo ubicarlo.', a, 'contactos'); };
     if (!puede('contactos')) return cab('') + vacio('candado', 'Los contactos no están disponibles para tu cuenta', 'Son datos personales: los ven Marketing, jefaturas y gerencia.');
-    return cab(puede('administra') ? boton({ texto: 'Agregar contacto', icono: 'nueva', variante: 'primario', clase: 'js-be-contacto' }) : '') + '<div class="bc-filtros"><label class="bc-buscar">' + U.ico('lupa', 18) + '<input class="js-be-busca" type="search" placeholder="Nombre, cargo o correo" aria-label="Buscar contactos" value="' + U.esc(f_.busca) + '" /></label>' + filtroEmpresa() + '<span class="bc-filtros__sep"></span>' + pestanas('modo', [['credenciales', 'Credenciales'], ['lista', 'Lista']], f_.modo) + '</div><div id="be-cuerpo" class="bc-cuerpo">' + cuerpoContactos() + '</div>';
+    return cab(puede('administra') ? boton({ texto: 'Pegar una lista', icono: 'portapapeles', clase: 'js-ba-pegar' }) + boton({ texto: 'Agregar persona', icono: 'nueva', variante: 'primario', clase: 'js-be-contacto' }) : '') + '<div class="bc-filtros"><label class="bc-buscar">' + U.ico('lupa', 18) + '<input class="js-be-busca" type="search" placeholder="Nombre, cargo o correo" aria-label="Buscar contactos" value="' + U.esc(f_.busca) + '" /></label>' + filtroEmpresa() + (puede('administra') ? '<select class="sx2-input js-be-f" data-f="falta" aria-label="Qué le falta">' + K.ops([['correo', 'Sin correo'], ['cargo', 'Sin cargo'], ['telefono', 'Sin teléfono'], ['empresa_id', 'Sin empresa'], ['foto', 'Sin foto']], f_.falta, 'Con y sin datos') + '</select>' : '') + '<span class="bc-filtros__sep"></span>' + pestanas('modo', [['credenciales', 'Credenciales'], ['lista', 'Lista']], f_.modo) + '</div><div id="be-cuerpo" class="bc-cuerpo">' + cuerpoContactos() + '</div>';
   }
-  function editarContacto(c) {
-    var nuevo = !c; c = c || { empresa_id: f_.emp };
+  function quitarContacto(c) {
+    return U.confirmar({ titulo: '¿Quitar a ' + c.nombre + ' de los contactos?', texto: 'Queda en la papelera por si vuelve.' + (c.sigso ? ' Su cuenta de SIGSO no cambia.' : ''), boton: 'Quitar', peligro: true }).then(function (si) { if (si) hacer('guardarContactoBiblioteca', { contacto_id: c.id, retirar: true }, 'Persona quitada.'); return si; });
+  }
+  function editarContacto(c, emp) {
+    var nuevo = !c; c = c || { empresa_id: emp || f_.emp };
     var inp = function (n, v, x) { return '<input class="sx2-input" name="' + n + '" value="' + U.esc(v || '') + '"' + (x || '') + ' />'; };
-    U.formulario({ titulo: nuevo ? 'Agregar contacto' : 'Editar contacto', aviso: 'Contacto guardado.',
-      campos: U.campo('Empresa', '<select class="sx2-input" name="empresa_id" required>' + K.ops(K.empresas().map(function (e) { return [e.empresa_id, e.nombre]; }), c.empresa_id, 'Elige…') + '</select>') + U.campo('Nombre', inp('nombre', c.nombre, ' required maxlength="120"')) + U.campo('Cargo', inp('cargo', c.cargo, ' maxlength="120"')) + U.campo('Área', inp('area', c.area, ' maxlength="80"')) +
-        U.campo('Correo', inp('correo', c.correo, ' type="email"')) + U.campo('Teléfono', inp('telefono', c.telefono, ' inputmode="tel" placeholder="+56 9 …"')) + U.campo('Nota', inp('nota', c.nota, ' maxlength="400"')) + '<label class="bc-check"><input type="checkbox" name="credencial" value="true"' + (c.credencial ? ' checked' : '') + ' /> Tiene credencial impresa</label>' +
+    U.formulario({ titulo: nuevo ? 'Agregar persona' : 'Editar a ' + c.nombre, aviso: 'Persona guardada.',
+      campos: (c.sigso ? '<p class="bc-nota">Viene del directorio de SIGSO. Lo que cambies aquí vale solo para la Biblioteca.</p>' : '') + U.campo('Empresa', '<select class="sx2-input" name="empresa_id" required>' + K.ops(K.empresas().map(function (e) { return [e.empresa_id, e.nombre]; }), c.empresa_id, 'Elige…') + '</select>') + U.campo('Nombre', inp('nombre', c.nombre, ' required maxlength="120"')) + U.campo('Cargo', inp('cargo', c.cargo, ' maxlength="120"')) + U.campo('Área', inp('area', c.area, ' maxlength="80"')) +
+        U.campo('Correo', inp('correo', c.correo, ' type="email"')) + U.campo('Teléfono', inp('telefono', c.telefono, ' inputmode="tel" placeholder="+56 9 …"')) + U.campo('Foto', inp('foto', c.foto, ' inputmode="url" placeholder="https://drive.google.com/…"'), 'Link de la foto en Drive.') + U.campo('Su credencial', inp('credencial_link', c.credencial_link, ' inputmode="url" placeholder="https://drive.google.com/…"'), 'Link del diseño o PDF de su credencial.') + U.campo('Nota', inp('nota', c.nota, ' maxlength="400" placeholder="Asesorías que atiende, horario…"')) + '<label class="bc-check"><input type="checkbox" name="credencial" value="true"' + (c.credencial ? ' checked' : '') + ' /> Tiene credencial impresa</label>' +
         (nuevo ? '' : '<p><button type="button" class="sx2-enlace bc-retirar js-bef-quitar">' + U.ico('basura', 14) + ' Quitar de los contactos</button></p>'),
-      alMontar: function (form, d) { var q = form.querySelector('.js-bef-quitar'); if (q) q.addEventListener('click', function () { U.confirmar({ titulo: '¿Quitar a ' + c.nombre + ' de los contactos?', texto: 'Su cuenta de SIGSO, si tiene, no cambia.', boton: 'Quitar', peligro: true }).then(function (si) { if (si) { d.cerrar(); hacer('guardarContactoBiblioteca', { contacto_id: c.id, retirar: true }, 'Contacto quitado.'); } }); }); },
+      alMontar: function (form, d) { var q = form.querySelector('.js-bef-quitar'); if (q) q.addEventListener('click', function () { quitarContacto(c).then(function (si) { if (si) d.cerrar(); }); }); },
       enviar: function (v, form) { v.credencial = form.credencial.checked; if (!nuevo) v.contacto_id = c.id; return api('guardarContactoBiblioteca', v); }, listo: recargar });
   }
   function equipoDe(e) {
     if (!puede('contactos')) return '';
     var l = (e_.contactos || []).filter(function (c) { return c.empresa_id === e.empresa_id; });
-    return l.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Su equipo</h2><button type="button" class="sx2-enlace js-be-equipo" data-id="' + U.esc(e.empresa_id) + '">Ver ' + (l.length === 1 ? 'el contacto' : 'los ' + l.length + ' contactos') + U.ico('derecha', 14) + '</button></header><div class="bc-creds">' + l.slice(0, 4).map(credencial).join('') + '</div></section>' : '';
+    var adm = puede('administra') && e.grupo !== 'interno';
+    return l.length || adm ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Su equipo</h2>' + (l.length ? '<button type="button" class="sx2-enlace js-be-equipo" data-id="' + U.esc(e.empresa_id) + '">Ver ' + (l.length === 1 ? 'el contacto' : 'los ' + l.length + ' contactos') + U.ico('derecha', 14) + '</button>' : '') + '</header><div class="bc-creds">' + l.slice(0, adm ? 7 : 8).map(credencial).join('') +
+      (adm ? '<button type="button" class="bc-cred bc-cred--nueva js-be-contacto" data-emp="' + U.esc(e.empresa_id) + '">' + U.ico('nueva', 22) + '<b>Agregar persona</b><span>' + (l.length ? 'Alguien que falte en ' + U.esc(e.nombre) : 'Todavía no hay nadie de ' + U.esc(e.nombre)) + '</span></button>' : '') + '</div></section>' : '';
   }
 
   // --- Por fecha -----------------------------------------------------------------------------------------
@@ -344,7 +361,7 @@
     var base = K.piezas().filter(function (p) { return !f_.emp || p.e === f_.emp; }), l = base.filter(de).sort(function (a, b) { return de(b).localeCompare(de(a)); }), sin = base.length - l.length;
     var anos = {}, orden = [];
     l.forEach(function (p) { var a = de(p).slice(0, 4), m = de(p).slice(0, 7); if (!anos[a]) { anos[a] = { n: 0, m: {}, o: [] }; orden.push(a); } anos[a].n++; if (!anos[a].m[m]) { anos[a].m[m] = []; anos[a].o.push(m); } anos[a].m[m].push(p); });
-    return cabecera('Por fecha', 'Todo el material ordenado por año y mes.', '') + '<div class="bc-filtros">' + pestanas('fecha', [['fm', 'Modificado'], ['fc', 'Creado'], ['c', 'Agregado a la Biblioteca']], campo) + '<span class="bc-filtros__sep"></span>' + filtroEmpresa() + '</div>' +
+    return cabecera('Por fecha', 'Todo el material ordenado por año y mes.', '', 'fechas') + '<div class="bc-filtros">' + pestanas('fecha', [['fm', 'Modificado'], ['fc', 'Creado'], ['c', 'Agregado a la Biblioteca']], campo) + '<span class="bc-filtros__sep"></span>' + filtroEmpresa() + '</div>' +
       (l.length ? orden.map(function (a, i) {
         return '<section class="bc-ano"><h2>' + a + '<small>' + K.plural(anos[a].n, 'material', 'materiales') + '</small></h2><div>' + anos[a].o.map(function (m, j) {
           var suyas = anos[a].m[m], g = {}; suyas.forEach(function (p) { var k = p.e + '|' + p.s + '|' + (p.g || ''); (g[k] = g[k] || []).push(p); });
@@ -372,7 +389,7 @@
 
   // --- Eventos ----------------------------------------------------------------------------------------------
   function de(l, id) { return (l || []).filter(function (x) { return x.id === id; })[0]; }
-  function quitar(t, texto, accion, datos) { U.confirmar({ titulo: t, texto: texto, boton: 'Quitar', peligro: true }).then(function (si) { if (si) hacer(accion, datos, 'Quitado.'); }); }
+  function quitar(t, texto, accion, datos) { U.confirmar({ titulo: t, texto: texto || 'Queda en la papelera.', boton: 'Quitar', peligro: true }).then(function (si) { if (si) hacer(accion, datos, 'Quitado.'); }); }
   function click(ev) {
     var x, id, t = ev.target; if (!e_ || e_.error) return false;
     if ((x = t.closest('.js-be-op'))) { f_[x.getAttribute('data-f')] = x.getAttribute('data-v'); pintar(); return true; }
@@ -392,12 +409,13 @@
       else if (x.matches('.js-be-rcom')) responderCom(de(e_.comentarios, id));
       else if (x.matches('.js-be-qcom')) quitar('¿Quitar este comentario?', '', 'responderComentarioBiblioteca', { comentario_id: id, retirar: true });
       else if (x.matches('.js-be-vermat')) { var c = de(e_.comentarios, id); if (c.destino === 'video') K.ctx().ir('video:' + c.destino_id); else SigsoBiblioCentro.abrir(c.destino_id); }
-      else if (x.matches('.js-be-equipo')) { f_.emp = id; f_.busca = ''; K.ctx().ir('contactos'); }
+      else if (x.matches('.js-be-qcontacto')) quitarContacto(de(e_.contactos, id));
+      else if (x.matches('.js-be-equipo')) { f_.emp = id; f_.busca = f_.falta = ''; K.ctx().ir('contactos'); }
       else if (x.matches('.js-be-contacto')) editarContacto(de(e_.contactos, id));
       else return false;
       return true;
     }
-    if (t.closest('.js-be-contacto')) { editarContacto(null); return true; }
+    if ((x = t.closest('.js-be-contacto'))) { editarContacto(null, x.getAttribute('data-emp')); return true; }
     return false;
   }
   function entrada(ev) {
@@ -412,7 +430,7 @@
     vistas: Object.keys(VISTAS), cargar: cargar, datos: function () { return e_; }, puede: puede,
     pendientes: function (v) { return !puede('revisa') ? 0 : (v === 'ideas' ? e_.ideas.filter(function (i) { return i.estado === 'NUEVA'; }) : e_.comentarios.filter(function (c) { return c.estado === 'NUEVO'; })).length; },
     areas: function () {
-      return [['comercial', 'maletin', 'Comercial', 'Catálogos, presentaciones y flyers'], puede('publicaciones') ? ['marketing', 'megafono', 'Marketing', 'Calendario, redes y piezas'] : null, ['mascotas', 'corazon', 'Mascotas', 'Vico, Hompy y Gestyn'], ['ideas', 'bombilla', 'Ideas y pedidos', 'Pide lo que falta'],
+      return [['comercial', 'maletin', 'Comercial', 'Catálogos, presentaciones y flyers'], puede('publicaciones') ? ['marketing', 'megafono', 'Marketing', 'Calendario, campañas y redes'] : null, ['mascotas', 'corazon', 'Mascotas', (K.d().mascotas || []).slice(0, 3).map(function (m) { return m.nombre; }).join(', ') + ' y sus stickers'], ['guardados', 'estrella', 'Guardados', 'Lo que dejaste a mano'], ['ideas', 'bombilla', 'Ideas y pedidos', 'Pide lo que falta'],
         puede('contactos') ? ['contactos', 'gafete', 'Contactos', 'Quién es quién, con su credencial'] : null, ['fechas', 'calendario', 'Por fecha', 'Año, mes y última modificación']].filter(Boolean);
     },
     html: function (v) {
@@ -421,6 +439,9 @@
       return VISTAS[v]();
     },
     idea: function (o) { if (!e_ || e_.error) { cargar().then(function () { if (!e_.error) idea(o); else aviso(e_.error, 'error'); }); return; } idea(o); },
+    // biblioteca-admin-v2.js suma sus pantallas aquí (Todo el material, Guardados, Por completar, Papelera).
+    sumar: function (v) { Object.keys(v).forEach(function (k) { VISTAS[k] = v[k]; if (SigsoBiblioEspacios.vistas.indexOf(k) === -1) SigsoBiblioEspacios.vistas.push(k); }); },
+    util: { cabecera: cabecera, vacio: vacio, gente: gente, recargar: recargar, hacer: hacer, agregarPersona: function (emp) { editarContacto(null, emp); }, filtrarGente: function (falta) { f_.falta = falta; f_.emp = f_.busca = ''; } },
     comentar: comentar, comentariosDe: comentariosDe, equipoDe: equipoDe, permisos: permisos, click: click, entrada: entrada, cambio: cambio
   };
 })();

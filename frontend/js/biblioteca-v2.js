@@ -37,6 +37,8 @@
     // 27-12: áreas que miran a todas las empresas (biblioteca-espacios-v2.js).
     comercial: { titulo: 'Comercial', sub: '' }, marketing: { titulo: 'Marketing', sub: '' }, mascotas: { titulo: 'Mascotas y stickers', sub: '' }, ideas: { titulo: 'Ideas y pedidos', sub: '' },
     opiniones: { titulo: 'Comentarios', sub: '' }, contactos: { titulo: 'Contactos y credenciales', sub: '' }, fechas: { titulo: 'Por fecha', sub: '' },
+    // 27-12: administrar y recorrer (biblioteca-admin-v2.js).
+    todo: { titulo: 'Todo el material', sub: '' }, guardados: { titulo: 'Guardados', sub: '' }, completar: { titulo: 'Por completar', sub: '' }, papelera: { titulo: 'Papelera', sub: '' },
     video: { titulo: 'Video', sub: '' },
     formacion: { titulo: 'Mi formación', sub: 'Lo obligatorio, tus capacitaciones con certificado y, si estás en el Departamento de Plataformas, tu ruta.' },
     clientes: { titulo: 'Biblioteca de videos', sub: 'Todo el material del grupo, separado en lo que se envía a clientes y lo que es solo del equipo.' },
@@ -76,7 +78,7 @@
     cruce: { titulo: 'Cruce de listas', sub: 'SIGSO, la planilla de HomePymes y la intranet de RLD lado a lado: quién falta en cuál.', migas: 'Clientes y plataformas · Clientes' }
   };
   // Vistas que solo ve quien administra la Biblioteca.
-  var SOLO_ADMIN = ['catalogo', 'clasificacion', 'avance', 'permisos', 'evaluaciones', 'revisores'];
+  var SOLO_ADMIN = ['completar', 'papelera', 'catalogo', 'clasificacion', 'avance', 'permisos', 'evaluaciones', 'revisores'];
   // Vistas del Departamento de Plataformas: su equipo, quien administra y Gerencia (solo ve).
   var SOLO_PLAT = ['plataformas', 'cruce', 'practicantes', 'capacitaciones', 'soporte', 'hoyplat', 'checklist', 'reporteplat', 'equipoform', 'midia', 'bandejaped', 'nuevopedido', 'mispedidos', 'tipospedido', 'formplat', 'matrizform', 'cursosplat'];
   // Pedidos: cualquier persona de SIGSO pide y sigue lo suyo; lo demás es del departamento.
@@ -184,13 +186,13 @@
   var AREAS = [
     { id: 'centro', nombre: 'Portada', icono: 'inicio', descripcion: 'Todo el material, por empresa', vistas: [['centro', 'Portada']] },
     { id: 'empresas', nombre: 'Empresas', icono: 'empresa', descripcion: 'El material de cada empresa', vistas: [] },
-    { id: 'espacios', nombre: 'Por área', icono: 'capas', descripcion: 'Comercial, Marketing y mascotas', vistas: [['comercial', 'Comercial'], ['marketing', 'Marketing'], ['mascotas', 'Mascotas y stickers'], ['fechas', 'Por fecha']] },
+    { id: 'espacios', nombre: 'Por área', icono: 'capas', descripcion: 'Todo el material, Comercial, Marketing y mascotas', vistas: [['todo', 'Todo el material'], ['guardados', 'Guardados'], ['comercial', 'Comercial'], ['marketing', 'Marketing'], ['mascotas', 'Mascotas y stickers'], ['fechas', 'Por fecha']] },
     { id: 'participa', nombre: 'Ideas y contactos', icono: 'bombilla', descripcion: 'Lo que falta, los comentarios y las personas', vistas: [['ideas', 'Ideas y pedidos'], ['opiniones', 'Comentarios'], ['contactos', 'Contactos']] },
     { id: 'inicio', nombre: 'Videos', icono: 'camara', descripcion: 'Busca, mira y envía videos', vistas: [['inicio', 'Videos']] },
     { id: 'formacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción, tus certificados y tu ruta', propia: true, vistas: [['formacion', 'Mi formación']] },
     { id: 'envios', nombre: 'Mis envíos', icono: 'derivar', descripcion: 'Lo que compartiste y a quién', vistas: [['envios', 'Mis envíos']] },
     { id: 'porrevisar', nombre: 'Por revisar', icono: 'escudo', descripcion: 'Videos que esperan revisión', vistas: [['porrevisar', 'Por revisar']] },
-    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Lista de videos y quién ve qué', propia: true, vistas: [['catalogo', 'Lista de videos'], ['clasificacion', 'Clasificación'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Lo que falta, papelera, videos y quién ve qué', propia: true, vistas: [['completar', 'Por completar'], ['papelera', 'Papelera'], ['catalogo', 'Lista de videos'], ['clasificacion', 'Clasificación'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
   ];
   // Pantallas que no están en el menú: se abren desde otra y el menú marca a la que pertenecen.
   var FUERA_MENU = { video: 'inicio', queenvio: 'inicio', formplat: 'formacion' };
@@ -203,7 +205,7 @@
   // «Por revisar»: quien administra, los revisores y quien tiene un video suyo observado.
   function veRevision() { var r = datos_ && datos_.revision; return admin() || !!(r && (r.soy_revisor || r.observadas)); }
   function pendRevision() { var r = datos_ && datos_.revision; return r ? (r.pendientes || 0) + (r.observadas || 0) : 0; }
-  function vistaVisible(llave) { if (llave === 'marketing' || llave === 'contactos') return !!window.SigsoBiblioEspacios && SigsoBiblioEspacios.puede(llave === 'marketing' ? 'publicaciones' : 'contactos'); if (ESPACIOS.indexOf(llave) !== -1) return true; if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
+  function vistaVisible(llave) { if (llave === 'marketing' || llave === 'contactos') return !!window.SigsoBiblioEspacios && SigsoBiblioEspacios.puede(llave === 'marketing' ? 'publicaciones' : 'contactos'); if (SOLO_ADMIN.indexOf(llave) !== -1) return admin(); if (ESPACIOS.indexOf(llave) !== -1) return true; if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
   function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
   function areaDe(v) {
     if (v === 'empresa') return AREAS[1];
@@ -2204,6 +2206,10 @@
           ] });
         }
       }
+    }
+    if (window.SigsoBiblioCentro && window.SigsoBiblioAdmin) {
+      if (!SigsoBiblioCentro.datos()) pedirParaPaleta('centro', 'getCentroBiblioteca', function (d) { if (!SigsoBiblioCentro.datos()) SigsoBiblioCentro.recibir(d); });
+      else { var bg = SigsoBiblioAdmin.paleta(q); if (bg) grupos.push(bg); }
     }
     var mats = activos().filter(function (m) { return normal(m.codigo + ' ' + m.titulo).indexOf(q) !== -1; }).slice(0, 5);
     if (mats.length) {

@@ -89,13 +89,13 @@ function base(id) { return Object.assign({}, VACIA, PRESENTACIONES[id] || {}); }
 function texto_(v, max) { return String(v === null || v === undefined ? '' : v).trim().slice(0, max); }
 
 /** Deja solo lo conocido y con largo razonable. Lo que no viene se conserva de «antes». */
-function limpiar(d, antes) {
+function limpiar(d, antes, mascotas) {
   d = d || {}; antes = Object.assign({}, VACIA, antes || {});
   const r = {};
   CAMPOS_TEXTO.forEach((k) => { r[k] = d[k] === undefined ? antes[k] : texto_(d[k], k === 'frase' || k === 'tipo' ? 120 : 600); });
   const puntos = d.puntos === undefined ? antes.puntos : (Array.isArray(d.puntos) ? d.puntos : String(d.puntos).split(/\r?\n/));
   r.puntos = puntos.map((x) => texto_(x, 120)).filter(Boolean).slice(0, 10);
-  r.mascotas = (Array.isArray(d.mascotas) ? d.mascotas : antes.mascotas).filter((m) => MASCOTAS.some((x) => x.id === m));
+  r.mascotas = (Array.isArray(d.mascotas) ? d.mascotas : antes.mascotas).filter((m) => (mascotas || MASCOTAS).some((x) => x.id === m));
   const colores = d.colores === undefined ? antes.colores : (Array.isArray(d.colores) ? d.colores : String(d.colores).split(/[\s,;]+/));
   r.colores = colores.map((c) => texto_(c, 7).toLowerCase()).filter((c) => /^#[0-9a-f]{6}$/.test(c)).slice(0, 8);
   const c = d.catalogo || antes.catalogo || {};
@@ -104,4 +104,26 @@ function limpiar(d, antes) {
   return r;
 }
 
-module.exports = { PRESENTACIONES, MASCOTAS, ESTADOS_CATALOGO, base, limpiar };
+// La información de cada apartado: qué hay, cuándo usarlo y qué cuidar. Quien administra la cambia en
+// pantalla (BIBLIOTECA_APARTADOS), para todas las empresas, para una sola o para un grupo.
+const INFO = {
+  'area:comercial': { de_que: 'Lo que necesitas para presentar, cotizar y vender, de todas las empresas.', cuando: 'Antes de una reunión, para responder a un cliente que pregunta o para dejarle algo después de conversar.', cuidado: 'Manda siempre el link de aquí y no un archivo guardado: así el cliente ve la última versión.' },
+  'area:marketing': { de_que: 'Qué se publica, dónde y cuándo, y todo el material para hacerlo.', cuando: 'Para planificar el mes, ver en qué va cada publicación y no repetir lo que ya salió.', cuidado: 'Anota aquí la publicación antes de programarla en Metricool y, cuando salga, deja su link.' },
+  'area:mascotas': { de_que: 'Quién es cada personaje, a qué empresa acompaña y todo su material.', cuando: 'Para stickers, saludos y piezas cercanas en redes.', cuidado: 'Cada mascota habla solo por su empresa. No la mezcles con otra marca ni cambies sus colores.' },
+  'area:ideas': { de_que: 'Lo que falta: pídelo aquí y apoya lo que otros ya pidieron.', cuando: 'Cuando no encuentras un material o se te ocurre uno que ayudaría.', cuidado: 'Antes de pedir, mira si alguien ya lo pidió y apóyalo: lo más apoyado se ve primero.' },
+  'area:contactos': { de_que: 'Quién trabaja en cada empresa, con su cargo y cómo ubicarlo.', cuando: 'Para enviar un comunicado, coordinar una asesoría o saber a quién preguntar.', cuidado: 'Son datos personales: no los compartas fuera del grupo. En correos masivos usa copia oculta.' },
+  'area:fechas': { de_que: 'Todo el material ordenado por año y mes.', cuando: 'Para encontrar algo que recuerdas por la fecha, o para saber qué está quedando antiguo.', cuidado: '«Modificado» es la fecha del archivo en Drive, no la de su publicación.' },
+  'area:todo': { de_que: 'Todo el material de todas las empresas, con filtros.', cuando: 'Cuando sabes qué tipo de material buscas, pero no de qué empresa es.', cuidado: '' },
+  'sec:videos': { de_que: 'Para mostrar qué hace y enviarlo a un cliente.', cuando: 'En un primer contacto o después de una reunión.', cuidado: 'Los oficiales son los aprobados. Se comparten solo para ver, sin descarga.' },
+  'sec:presentaciones': { de_que: 'Para una reunión: presentaciones y brochures.', cuando: 'Para proyectar en una reunión o dejarle algo al cliente al terminar.', cuidado: 'Revisa que precios, teléfonos y fechas sigan vigentes antes de mostrarla.' },
+  'sec:flyers': { de_que: 'Para imprimir o mandar como imagen.', cuando: 'Para WhatsApp, ferias o una visita.', cuidado: 'Para la imprenta usa el PDF o el editable; la imagen es solo para pantalla.' },
+  'sec:publicaciones': { de_que: 'Reels, carruseles y estados listos para las redes.', cuando: 'Para preparar el calendario del mes o volver a usar una pieza que funcionó.', cuidado: 'Solo Marketing publica. Lo marcado «No publicar» queda como referencia.' },
+  'sec:catalogos': { de_que: 'Todo lo que ofrece, servicio por servicio.', cuando: 'Cuando el cliente quiere ver el detalle de los servicios.', cuidado: '' },
+  'sec:capacitacion': { de_que: 'Para aprender a usarlo o enseñarlo.', cuando: 'Cuando entra alguien nuevo o un cliente pregunta cómo se hace algo.', cuidado: 'Las grabaciones de capacitaciones con clientes no se reenvían a otros clientes.' },
+  'sec:mascotas': { de_que: 'El personaje de la marca y sus stickers.', cuando: 'Para mensajes cercanos, saludos y fechas especiales.', cuidado: 'Usa la imagen tal cual, sin cambiarle colores ni ropa.' },
+  'sec:logos': { de_que: 'Logos, colores y manual de marca.', cuando: 'Cada vez que armes una pieza nueva.', cuidado: 'Sobre fondo oscuro usa la versión en blanco. No estires ni recolorees el logo.' },
+  'sec:fotos': { de_que: 'Fotos reales y capturas de pantalla.', cuando: 'Para armar piezas nuevas o mostrar cómo se ve la plataforma.', cuidado: 'Si aparecen personas o datos de clientes, confirma que se pueden usar.' },
+  'sec:documentos': { de_que: 'Guías, planillas y textos de trabajo.', cuando: 'Para preparar una campaña o seguir un procedimiento.', cuidado: 'Son de trabajo interno, salvo que digan otra cosa.' }
+};
+
+module.exports = { INFO, PRESENTACIONES, MASCOTAS, ESTADOS_CATALOGO, base, limpiar };

@@ -247,13 +247,16 @@ function contactos_(db) {
   const empresas = C.empresas_(db);
   const catalogo = new Map(leer_(db, 'CAT_EMPRESAS').map((e) => [e.empresa_id, e.nombre || '']));
   const deEmpresa = (id) => { const n = llano_(catalogo.get(id) || id); const e = n && empresas.find((x) => llano_(x.nombre) === n || llano_(x.empresa_id) === n); return e ? { empresa_id: e.empresa_id } : { empresa_id: '', empresa: catalogo.get(id) || '' }; };
-  const propios = leer_(db, 'BIBLIOTECA_CONTACTOS').filter((c) => si_(c.activa)).map((c) => ({ id: c.contacto_id, empresa_id: c.empresa_id, nombre: c.nombre, cargo: c.cargo || '', area: c.area || '',
-    correo: c.correo || '', telefono: c.telefono || '', credencial: si_(c.credencial), nota: c.nota || '' }));
-  const vistos = new Set(propios.map((c) => correo_(c.correo)).filter(Boolean)), porNombre = new Set(propios.map((c) => llano_(c.nombre)));
+  const filas = leer_(db, 'BIBLIOTECA_CONTACTOS');
+  const propios = filas.filter((c) => si_(c.activa)).map((c) => ({ id: c.contacto_id, empresa_id: c.empresa_id, nombre: c.nombre, cargo: c.cargo || '', area: c.area || '',
+    correo: c.correo || '', telefono: c.telefono || '', credencial: si_(c.credencial), nota: c.nota || '',
+    foto: c.foto || '', credencial_link: c.credencial_link || '', sigso: /^sigso:/.test(c.clave || '') }));
+  // Del directorio no sale quien ya está aquí ni quien se quitó de aquí (aunque siga con cuenta en SIGSO).
+  const vistos = new Set(filas.map((c) => correo_(c.correo)).filter(Boolean)), porNombre = new Set(filas.map((c) => llano_(c.nombre))), claves = new Set(filas.map((c) => c.clave).filter(Boolean));
   leer_(db, 'DIRECTORIO_PERSONAS').filter((p) => si_(p.activa) && p.nombre).forEach((p) => {
     const correos = lista_(p.emails).map(correo_).filter(Boolean);
-    if (correos.some((c) => vistos.has(c)) || porNombre.has(llano_(p.nombre))) return;
-    propios.push(Object.assign({ id: '', nombre: p.nombre, cargo: p.cargo_principal || '', area: '', correo: correos[0] || '', telefono: '', credencial: false, nota: '', sigso: true }, deEmpresa(p.empresa_id)));
+    if (claves.has('sigso:' + p.persona_id) || correos.some((c) => vistos.has(c)) || porNombre.has(llano_(p.nombre))) return;
+    propios.push(Object.assign({ id: 'sigso:' + p.persona_id, nombre: p.nombre, cargo: p.cargo_principal || '', area: '', correo: correos[0] || '', telefono: '', credencial: false, nota: '', sigso: true }, deEmpresa(p.empresa_id)));
   });
   return propios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
@@ -264,7 +267,10 @@ function filaContacto_(empresas, d) {
   if (!nombre) return { error: mal_('nombre', 'Escribe el nombre.') };
   if (correo && !/^[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}$/.test(correo)) return { error: mal_('correo', 'Revisa el correo.') };
   if (telefono && !/^[+\d][\d\s()-]{5,}$/.test(telefono)) return { error: mal_('telefono', 'Revisa el teléfono.') };
-  return { fila: { empresa_id: emp, nombre, cargo: texto_(d.cargo, 120), area: texto_(d.area, 80), correo, telefono, credencial: si_(d.credencial), nota: texto_(d.nota, 400) } };
+  const foto = C.imagenLink_(d.foto), cred = texto_(d.credencial_link, 600);
+  if (foto === null) return { error: mal_('foto', 'La foto debe ser el link de una imagen que esté en Drive.') };
+  if (cred && !link_(cred)) return { error: mal_('credencial_link', 'El link de la credencial debe empezar con https://') };
+  return { fila: { foto, credencial_link: cred, empresa_id: emp, nombre, cargo: texto_(d.cargo, 120), area: texto_(d.area, 80), correo, telefono, credencial: si_(d.credencial) || !!cred, nota: texto_(d.nota, 400) } };
 }
 function soloAdmin_(db, ctx) {
   if (!ctx || !ctx.email) return no_(SIN_SESION);
@@ -273,6 +279,16 @@ function soloAdmin_(db, ctx) {
 function guardarContacto(db, data, ctx) {
   const no = soloAdmin_(db, ctx); if (no) return no;
   const d = data || {}, sello = { actualizado_por: ctx.email, actualizado_en: ahora_() };
+  // Quien viene del directorio de SIGSO se corrige o se oculta con una fila propia; su cuenta no se toca.
+  if (/^sigso:/.test(d.contacto_id || '')) {
+    const p = contactos_(db).find((c) => c.id === d.contacto_id);
+    if (!p) return mal_('contacto_id', 'Esa persona ya no está en los contactos.');
+    const r = d.retirar ? { fila: { empresa_id: p.empresa_id, nombre: p.nombre, cargo: p.cargo, area: '', correo: p.correo, telefono: '', credencial: false, nota: '', foto: '', credencial_link: '' } } : filaContacto_(C.empresas_(db), d);
+    if (r.error) return r.error;
+    const nuevo = crypto.randomUUID();
+    agregarFila_(db, 'BIBLIOTECA_CONTACTOS', Object.assign({ contacto_id: nuevo, clave: d.contacto_id, activa: !d.retirar, creado_por: ctx.email, creado_en: ahora_() }, sello, r.fila));
+    return d.retirar ? { retirado: true } : { contacto_id: nuevo };
+  }
   const antes = d.contacto_id ? buscar_(db, 'BIBLIOTECA_CONTACTOS', 'contacto_id', d.contacto_id) : null;
   if (d.contacto_id && !antes) return mal_('contacto_id', 'Ese contacto ya no está.');
   if (d.retirar) {
@@ -292,7 +308,8 @@ function importarContactos(db, data, ctx) {
   const no = soloAdmin_(db, ctx); if (no) return no;
   const lista = data && Array.isArray(data.contactos) ? data.contactos : [];
   if (!lista.length || lista.length > 1000) return mal_('contactos', 'El archivo debe traer entre 1 y 1.000 contactos.');
-  const empresas = C.empresas_(db), hay = new Set(leer_(db, 'BIBLIOTECA_CONTACTOS').map((c) => c.clave || c.empresa_id + '|' + llano_(c.nombre)));
+  const empresas = C.empresas_(db), hay = new Set();
+  leer_(db, 'BIBLIOTECA_CONTACTOS').forEach((c) => { hay.add(c.clave); hay.add(c.empresa_id + '|' + llano_(c.nombre)); });
   const nuevos = [], errores = []; let respetados = 0;
   lista.forEach((d, i) => {
     const r = filaContacto_(empresas, d || {});

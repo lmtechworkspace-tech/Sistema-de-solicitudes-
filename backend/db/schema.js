@@ -536,7 +536,12 @@ const COLUMNAS = {
     'miniatura', 'fecha', 'creado_el', 'modificado_el', 'orden', 'estado', 'privado', 'acceso_modo', 'acceso_personas', 'acceso_areas', 'origen', 'activa',
     'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'],
   // Lo que se cambió de cada empresa: descripción, versiones (ramas) y redes con su estado.
-  BIBLIOTECA_EMPRESAS: ['empresa_id', 'nombre', 'descripcion', 'grupo', 'logo', 'ramas', 'redes', 'presentacion', 'activa', 'actualizado_por', 'actualizado_en'],
+  BIBLIOTECA_EMPRESAS: ['empresa_id', 'nombre', 'descripcion', 'grupo', 'logo', 'ramas', 'redes', 'presentacion', 'activa', 'actualizado_por', 'actualizado_en', 'color'],
+  // 27-12 (logica/bibliotecaAdmin.js): la información de cada apartado (area:comercial, sec:flyers, emp:gde:flyers,
+  // gru:gde:flyers:impresos), las mascotas que se cambiaron o agregaron y lo que cada persona guardó.
+  BIBLIOTECA_APARTADOS: ['apartado_id', 'de_que', 'cuando', 'cuidado', 'responsable', 'actualizado_por', 'actualizado_en'],
+  BIBLIOTECA_MASCOTAS: ['mascota_id', 'nombre', 'que', 'descripcion', 'imagen', 'color', 'empresas', 'redes', 'activa', 'actualizado_por', 'actualizado_en'],
+  BIBLIOTECA_GUARDADOS: ['guardado_id', 'usuario_email', 'pieza_id', 'fecha'],
   // 27-12 (logica/bibliotecaEspacios.js): lo que rodea al material. Comentarios de quien lo usa,
   // ideas y pedidos de material que falta, el calendario de publicaciones por red, los contactos de
   // cada empresa y a quién más se le dio permiso para verlos o revisarlos.
@@ -547,7 +552,7 @@ const COLUMNAS = {
   BIBLIOTECA_PUBLICACIONES: ['publicacion_id', 'empresa_id', 'titulo', 'redes', 'formato', 'fecha', 'hora', 'texto', 'link_material', 'campana', 'responsable',
     'estado', 'link_publicado', 'notas', 'creado_por', 'creado_nombre', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'],
   BIBLIOTECA_CONTACTOS: ['contacto_id', 'clave', 'empresa_id', 'nombre', 'cargo', 'area', 'correo', 'telefono', 'credencial', 'nota', 'activa',
-    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'],
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en', 'foto', 'credencial_link'],
   BIBLIOTECA_PERMISOS: ['permiso_id', 'usuario_email', 'nombre', 'permiso', 'activo', 'dado_por', 'dado_en'],
   // 17-12 (U2, logica/bibliotecaRevision.js): cada video nuevo o versión nueva pasa por revisión
   // antes de quedar para todos. Una fila por revisión; «ronda» sube cada vez que se reenvía corregido.

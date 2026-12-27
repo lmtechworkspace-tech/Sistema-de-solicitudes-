@@ -109,6 +109,16 @@
   ];
   function queEs(g, s) { var n = normal(g); for (var i = 0; i < GRUPO.length; i++) if (GRUPO[i][0].test(g.toLowerCase()) || GRUPO[i][0].test(n)) return GRUPO[i][1]; return (SEC[s] || ['', ''])[1]; }
 
+  /** Lo escrito para un apartado, de lo más particular a lo general: grupo, sección de esa empresa, sección. */
+  function infoDe(claves) {
+    var r = {}; claves.forEach(function (k) { var x = (d_.info || {})[k] || {}; Object.keys(x).forEach(function (c) { if (!r[c]) r[c] = x[c]; }); }); return r;
+  }
+  function deQue(e, s, g) {
+    var i = d_.info || {}, k = e.empresa_id + ':' + s, x = i['gru:' + k + ':' + slug(g || '')];
+    if (g) return (x && x.de_que) || queEs(g, s);
+    return infoDe(['emp:' + k, 'sec:' + s]).de_que || (SEC[s] || ['', ''])[1];
+  }
+
   // --- Portadas ----------------------------------------------------------------------------------
   // Blanco o casi negro, lo que se lea mejor sobre el color de la marca.
   function tinta(c) {
@@ -130,7 +140,7 @@
   }
   function imagen(p, ancho) {
     if (p.p) return '';
-    var url = p.video ? (ctx_.imagen ? ctx_.imagen(p.video) : '') : p.m ? 'https://lh3.googleusercontent.com/d/' + p.m + '=w' + (ancho || 480) : '';
+    var url = p.video ? (ctx_.imagen ? ctx_.imagen(p.video) : '') : p.m ? 'https://lh3.googleusercontent.com/d/' + p.m + '=w' + (ancho || 480) + (p.s === 'mascotas' ? '-pp' : '') : ''; // -pp: respeta el fondo transparente
     if (!url || sirve_[url] === false) return '';
     var medir = p.f === 'video' && !/^assets\//.test(url);
     return '<img class="js-bc-img' + (sirve_[url] || !medir ? ' ok' : '') + '" src="' + U.esc(url) + '" alt="" loading="lazy" decoding="async" draggable="false"' + (medir ? ' data-medir="1" crossorigin="anonymous"' : '') + ' referrerpolicy="no-referrer" />';
@@ -157,7 +167,7 @@
 
   // --- Piezas de pantalla ---------------------------------------------------------------------
   function logo(e, clase) {
-    return '<span class="bc-logo' + (clase ? ' ' + clase : '') + '">' + (e.logo ? '<img src="' + U.esc(e.logo) + '" alt="" loading="lazy" />' : '<b style="color:' + U.esc(e.color) + '">' + U.esc(e.nombre) + '</b>') + '</span>';
+    return '<span class="bc-logo' + (clase ? ' ' + clase : '') + '">' + (e.logo ? '<img src="' + U.esc(e.logo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" />' : '<b style="color:' + U.esc(e.color) + '">' + U.esc(e.nombre) + '</b>') + '</span>';
   }
   function estadoRed(r) { return nombreDe(d_.estados_red, r.estado); }
   function chipRed(r, conTexto) {
@@ -171,26 +181,27 @@
       (p.p ? '<span class="bc-aviso" title="En Drive todavía está cerrada: solo abre con la cuenta de soporte">' + U.ico('candado', 11) + 'Cerrada en Drive</span>' : '');
   }
   function tarjeta(p, conEmpresa) {
-    if (p.video) return ctx_.tarjeta(p.video);
+    var A = window.SigsoBiblioAdmin;
+    if (p.video) return A ? '<div class="bc-vid" data-bc="' + U.esc(p.id) + '">' + ctx_.tarjeta(p.video) + A.estrella(p) + '</div>' : ctx_.tarjeta(p.video);
     var e = conEmpresa ? empresa(p.e) : null;
     var rama = p.r ? (empresa(p.e).ramas.filter(function (x) { return x.id === p.r; })[0] || {}).nombre : '';
     var sub = [e ? e.nombre : '', (FORMATO[p.f] || FORMATO.archivo)[0], rama && !rama_ ? rama : ''].filter(Boolean).join(' · ');
-    return '<article class="bc-pieza" role="listitem" data-bc="' + U.esc(p.id) + '"><button type="button" class="bc-pieza__abrir js-bc-abrir"><span class="bc-pieza__cov' + (p.n ? ' bc-pieza__cov--varios' : '') + '">' + caratula(p) +
+    return '<article class="bc-pieza' + (A && A.elegida(p.id) ? ' es-elegida' : '') + '" role="listitem" data-bc="' + U.esc(p.id) + '"><button type="button" class="bc-pieza__abrir js-bc-abrir"><span class="bc-pieza__cov' + (p.n ? ' bc-pieza__cov--varios' : '') + '">' + caratula(p) +
       (p.f === 'video' ? '<span class="bc-pieza__play"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.52.85l10.4-6.5a1 1 0 0 0 0-1.7L9.52 4.65A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg></span>' : '') +
       (p.n ? '<span class="bc-pieza__n">' + U.ico('capas', 12) + plural(p.n, 'archivo', 'archivos') + '</span>' : '') + '</span>' +
       '<span class="bc-pieza__t">' + U.esc(p.t) + '</span>' + (p.d ? '<span class="bc-pieza__d">' + U.esc(p.d) + '</span>' : '') +
       '<span class="bc-pieza__s">' + U.esc(sub) + (p.fm || p.fc ? '<i>' + fechaTexto(p.fm || p.fc, true) + '</i>' : '') + '</span></button>' +
-      (p.x || p.p ? '<div class="bc-pieza__av">' + marcaEstado(p) + '</div>' : '') + '</article>';
+      (p.x || p.p ? '<div class="bc-pieza__av">' + marcaEstado(p) + '</div>' : '') + (A ? A.acciones(p) : '') + '</article>';
   }
   function dia(p) {
     var f = new Date(p.fe + 'T12:00:00');
     return '<button type="button" class="bc-dia js-bc-abrir" data-bc="' + U.esc(p.id) + '" title="' + U.esc(p.t + (p.p ? ' · cerrada en Drive' : '')) + '"><small>' + DIAS[f.getDay()] + '</small><b>' + f.getDate() + '</b><i>' + (p.n ? p.n : '&nbsp;') + '</i></button>';
   }
   function rejilla(lista, llave, conEmpresa) {
-    var todo = abiertos_[llave], n = lista.length;
-    var ver = todo || n <= TOPE + 2 ? lista : lista.slice(0, TOPE);
+    var n = lista.length, tope = Number(abiertos_[llave]) || TOPE;
+    var ver = n <= tope + 2 ? lista : lista.slice(0, tope);
     return '<div class="bc-rejilla" role="list">' + ver.map(function (p) { return tarjeta(p, conEmpresa); }).join('') + '</div>' +
-      (ver.length < n ? '<button type="button" class="bc-mas js-bc-mas" data-k="' + U.esc(llave) + '">Ver los ' + n + U.ico('abajo', 14) + '</button>' : '');
+      (ver.length < n ? '<button type="button" class="bc-mas js-bc-mas" data-k="' + U.esc(llave) + '" data-n="' + (tope + 48) + '">Ver más <small>quedan ' + num(n - ver.length) + '</small>' + U.ico('abajo', 14) + '</button>' : '');
   }
   // Los estados diarios: un calendario por mes, el más nuevo abierto.
   function porMes(lista, llave) {
@@ -220,8 +231,20 @@
   function resultados() {
     var w = normal(busca_).split(/\s+/).filter(Boolean);
     var l = piezas().filter(function (p) { return (!emp_ || p.e === emp_) && coincide(p, w); });
+    var antes = emp_ ? '' : lugares(w);
+    if (!l.length && antes) return antes;
     if (!l.length) return U.card({ cuerpo: U.vacio({ icono: 'lupa', titulo: 'Nada con «' + busca_.trim() + '»', texto: 'Prueba con menos palabras: el nombre de la empresa, «pendón», «logo», «agrícola»…' }) });
-    return '<p class="bc-cuenta" role="status">' + plural(l.length, 'resultado', 'resultados') + '</p>' + rejilla(l, 'busca', !emp_);
+    return antes + '<p class="bc-cuenta" role="status">' + plural(l.length, 'material', 'materiales') + '</p>' + rejilla(l, 'busca', !emp_);
+  }
+  /** Empresas y grupos cuyo nombre calza: a veces se busca el lugar y no una pieza. */
+  function lugares(w) {
+    var calza = function (t) { t = normal(t); return w.every(function (x) { return t.indexOf(x) !== -1; }); };
+    var es = empresas().filter(function (e) { return calza(e.nombre); }), gs = [];
+    empresas().forEach(function (e) {
+      d_.secciones.forEach(function (s) { porGrupo(piezas().filter(function (p) { return p.e === e.empresa_id && p.s === s[0]; })).forEach(function (g) {
+        if (g.nombre !== 'Otros' && g.lista.length > 1 && calza(g.nombre + ' ' + e.nombre) && !calza(e.nombre)) gs.push(puerta({ e: e, ruta: rutaDe(e, s[0], g.id), lista: g.lista, titulo: g.nombre, sub: e.nombre + ', ' + s[1].toLowerCase() })); }); });
+    });
+    return (es.length ? '<div class="bc-emps">' + es.map(tarjetaEmpresa).join('') + '</div>' : '') + (gs.length ? '<section class="bc-bloque"><h2>Grupos</h2><div class="bc-puertas">' + gs.slice(0, 8).join('') + '</div></section>' : '');
   }
   function buscador(texto) {
     return '<label class="bc-buscar">' + U.ico('lupa', 18) + '<input id="bc-busca" class="js-bc-busca" type="search" autocomplete="off" placeholder="' + U.esc(texto) + '" aria-label="' + U.esc(texto) + '" value="' + U.esc(busca_) + '" /></label>';
@@ -231,7 +254,7 @@
     var l = piezas().filter(function (p) { return p.e === e.empresa_id; }), c = cuenta(l), m = mascota(e.pres.mascotas[0]);
     var partes = d_.secciones.filter(function (s) { return c[s[0]]; }).sort(function (a, b) { return c[b[0]] - c[a[0]]; }).slice(0, 3).map(function (s) { return s[1]; });
     return '<a class="bc-emp" style="' + vars(e) + '" href="' + hrefDe('empresa:' + e.empresa_id) + '" data-bcir="empresa:' + U.esc(e.empresa_id) + '">' +
-      '<span class="bc-emp__cov">' + logo(e) + (m ? '<img class="bc-emp__mas" src="' + U.esc(m.imagen) + '" alt="" loading="lazy" />' : '') + '</span>' +
+      '<span class="bc-emp__cov">' + logo(e) + (m ? '<img class="bc-emp__mas" src="' + U.esc(m.imagen) + '" alt="" loading="lazy" referrerpolicy="no-referrer" />' : '') + '</span>' +
       '<span class="bc-emp__txt"><span class="bc-emp__tipo">' + U.esc(e.pres.tipo || 'Empresa') + '</span><b>' + U.esc(e.nombre) + '</b><span class="bc-emp__d">' + U.esc(e.pres.frase || e.descripcion || '') + '</span>' +
       '<small>' + (l.length ? plural(l.length, 'material', 'materiales') + ' · ' + U.esc(partes.join(', ')) : 'Todavía sin material') + '</small></span></a>';
   }
@@ -270,17 +293,24 @@
     if (tiene('credenciales')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="credenciales"><i>' + U.ico('llave', 20) + '</i><span><b>Claves</b>De redes y plataformas de prueba</span></button>';
     return '<section class="bc-bloque"><h2>¿Qué necesitas hacer?</h2><nav class="bc-accesos" aria-label="Áreas">' + h + '</nav></section>';
   }
+  /** La otra entrada: por tipo de material, sin saber de qué empresa es. */
+  function tipos() {
+    if (!window.SigsoBiblioAdmin) return '';
+    var c = cuenta(piezas());
+    return '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Por tipo de material</h2><button type="button" class="sx2-enlace js-ba-todo">Ver todo el material' + U.ico('derecha', 14) + '</button></header><div class="bc-tipos">' + d_.secciones.filter(function (s) { return c[s[0]]; }).map(function (s) {
+      return '<button type="button" class="js-ba-todo" data-s="' + s[0] + '"><i>' + U.ico(SEC[s[0]][0], 20) + '</i><b>' + U.esc(s[1]) + '</b><small>' + num(c[s[0]]) + '</small></button>'; }).join('') + '</div></section>';
+  }
   function ultimos(lista, n) {
     return lista.filter(function (p) { return !p.x && p.f !== 'dia' && reciente(p) && (!d_.hoy || reciente(p) <= d_.hoy); }).sort(function (a, b) { return reciente(b).localeCompare(reciente(a)); })
       .filter(function (p, i, l) { return l.slice(0, i).filter(function (q) { return q.g === p.g && q.e === p.e; }).length < 2; }).slice(0, n);
   }
   function cuerpoPortada() {
     if (busca_.trim()) return resultados();
-    var l = empresas(), nuevos = ultimos(piezas(), 5);
-    return d_.grupos.map(function (g) {
+    var l = empresas(), nuevos = ultimos(piezas(), 4);
+    return (window.SigsoBiblioAdmin ? SigsoBiblioAdmin.aviso() : '') + areas() + d_.grupos.map(function (g) {
       var es = l.filter(function (e) { return e.grupo === g[0]; });
       return es.length ? '<section class="bc-bloque"><h2>' + U.esc(g[1]) + '</h2><div class="bc-emps">' + es.map(tarjetaEmpresa).join('') + '</div></section>' : '';
-    }).join('') + areas() + (nuevos.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Lo último que cambió</h2><button type="button" class="sx2-enlace js-bb-ir" data-vista="fechas">Ver todo por fecha' + U.ico('derecha', 14) + '</button></header>' + '<div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') +
+    }).join('') + tipos() + (nuevos.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Lo último que cambió</h2><button type="button" class="sx2-enlace js-bb-ir" data-vista="fechas">Ver todo por fecha' + U.ico('derecha', 14) + '</button></header>' + '<div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') +
       '<details class="bc-plegado" data-k="mapa"' + (abiertos_.mapa ? ' open' : '') + '><summary>Ver cuánto material hay de cada empresa</summary>' + tablaMapa(l) + '</details>';
   }
   function portada() {
@@ -290,7 +320,7 @@
       buscador('Busca un pendón, un logo, un video…') +
       '<div class="bc-hero__acc">' + (admin() ? U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + U.boton({ texto: 'Opciones', icono: 'ajustes', clase: 'js-bc-opciones' }) : U.boton({ texto: 'Pedir un material', icono: 'bombilla', clase: 'js-bc-pedir' })) +
       U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' }) + '</div></div>' +
-      '<div class="bc-hero__trio" aria-hidden="true">' + (d_.mascotas || []).map(function (m) { return '<img class="bc-hero__' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') + '</div></header>' +
+      '<div class="bc-hero__trio" aria-hidden="true">' + ['vico', 'hompy', 'gestyn'].map(mascota).filter(Boolean).map(function (m) { return '<img class="bc-hero__' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') + '</div></header>' +
       '<div id="bc-cuerpo" class="bc-cuerpo">' + cuerpoPortada() + '</div>';
   }
 
@@ -313,9 +343,9 @@
     var dato = function (t, h) { return h ? '<div class="bc-dato"><h3>' + t + '</h3>' + h + '</div>' : ''; };
     return '<header class="bc-pres" style="' + vars(e) + '"><div class="bc-pres__banda">' + migas(e) +
         '<div class="bc-pres__fila"><div class="bc-pres__txt">' + logo(e, 'bc-logo--placa') + '<h1>' + U.esc(p.frase || e.nombre) + '</h1><p><b>' + U.esc(e.nombre) + '</b>' + U.esc((p.tipo ? ', ' + p.tipo.charAt(0).toLowerCase() + p.tipo.slice(1) : '') + '. ' + (p.relacion || '')) + '</p><div class="bc-pres__acc">' +
-          (admin() ? U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + U.boton({ texto: 'Editar presentación', icono: 'editar', clase: 'js-bc-empresa' }) : U.boton({ texto: 'Pedir un material', icono: 'bombilla', clase: 'js-bc-pedir' })) +
+          (admin() ? U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + U.boton({ texto: 'Editar empresa', icono: 'editar', clase: 'js-bc-empresa' }) : U.boton({ texto: 'Pedir un material', icono: 'bombilla', clase: 'js-bc-pedir' })) +
           (tiene('credenciales') ? U.boton({ texto: 'Claves', icono: 'llave', clase: 'js-bc-modulo', datos: { m: 'credenciales' } }) : '') + '</div></div>' +
-        (m ? '<img class="bc-pres__mas bc-pres__mas--' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre + ', la mascota') + '" />' : l.length > 2 ? pila(l.filter(function (x) { return x.s !== 'logos'; })) : '') + '</div></div>' +
+        (m ? '<img class="bc-pres__mas bc-pres__mas--' + U.esc(m.id) + '" referrerpolicy="no-referrer" src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre + ', la mascota') + '" />' : l.length > 2 ? pila(l.filter(function (x) { return x.s !== 'logos'; })) : '') + '</div></div>' +
       '<div class="bc-pres__datos">' + dato('Qué hace', p.que_hace || e.descripcion ? '<p>' + U.esc(p.que_hace || e.descripcion) + '</p>' : '') + dato('Para quién', p.para_quien ? '<p>' + U.esc(p.para_quien) + '</p>' : '') +
         dato('Lo principal', p.puntos.length ? '<ul>' + p.puntos.map(function (x) { return '<li>' + U.ico('check', 14) + U.esc(x) + '</li>'; }).join('') + '</ul>' : '') +
         dato('Dónde encontrarla', (e.redes.length ? '<div class="bc-pres__redes">' + e.redes.map(function (r) { return chipRed(r, true); }).join('') + '</div>' : '') +
@@ -333,10 +363,10 @@
   }
   function resumenEmpresa(e, l) {
     var c = cuenta(l), con = d_.secciones.filter(function (s) { return c[s[0]]; }), b = basicos(e), falta = b.filter(function (x) { return !x.ok; });
-    var nuevos = l.length > 8 ? ultimos(l, 5) : [], E = window.SigsoBiblioEspacios;
+    var nuevos = l.length > 8 ? ultimos(l, 4) : [], E = window.SigsoBiblioEspacios;
     return (con.length ? '<section class="bc-bloque"><h2>Su material</h2><div class="bc-puertas">' + con.map(function (s) {
       var suyas = l.filter(function (p) { return p.s === s[0]; });
-      return puerta({ e: e, ruta: rutaDe(e, s[0]), lista: suyas, titulo: s[1], sub: SEC[s[0]][1] });
+      return puerta({ e: e, ruta: rutaDe(e, s[0]), lista: suyas, titulo: s[1], sub: deQue(e, s[0]) });
     }).join('') + '</div></section>' : sinNada(e)) +
       (nuevos.length ? '<section class="bc-bloque"><h2>Lo último que cambió</h2><div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p); }).join('') + '</div></section>' : '') +
       (e.grupo !== 'interno' && falta.length && !rama_ ? '<section class="bc-bloque"><h2>Lo que le falta</h2><p class="bc-bloque__sub">Pídelo con tu idea y quedará anotado para hacerlo.</p><div class="bc-falta">' + b.map(function (x) {
@@ -351,7 +381,7 @@
     if (!l.length) return sinNada(e);
     var gs = porGrupo(l), g = gs.filter(function (x) { return x.id === gru_; })[0];
     if (gs.length === 1) g = gs[0];
-    if (!g) return '<div class="bc-puertas">' + gs.map(function (x) { return puerta({ e: e, ruta: rutaDe(e, sec_, x.id), lista: x.lista, titulo: x.nombre, sub: queEs(x.nombre, sec_), cuenta: x.lista[0].f === 'dia' ? plural(x.lista.length, 'día', 'días') : '' }); }).join('') + '</div>';
+    if (!g) return '<div class="bc-puertas">' + gs.map(function (x) { return puerta({ e: e, ruta: rutaDe(e, sec_, x.id), lista: x.lista, titulo: x.nombre, sub: deQue(e, sec_, x.nombre), cuenta: x.lista[0].f === 'dia' ? plural(x.lista.length, 'día', 'días') : '' }); }).join('') + '</div>';
     var llave = e.empresa_id + sec_ + g.id;
     if (g.lista[0].f === 'dia') return '<div class="bc-meses">' + porMes(g.lista, llave) + '</div>';
     return rejilla(ordenar(g.lista), llave + orden_);
@@ -360,10 +390,10 @@
     var c = cuenta(deEmpresa()), gs = porGrupo(deEmpresa().filter(function (p) { return p.s === sec_; })), g = gs.filter(function (x) { return x.id === gru_; })[0];
     var solo = gs.length === 1 ? gs[0] : g;
     return '<header class="bc-sec" style="' + vars(e) + '"><div class="bc-sec__banda">' + migas(e, sec_, g) + '<div class="bc-sec__fila">' + logo(e, 'bc-logo--placa') +
-        '<div><h1>' + U.esc(g ? g.nombre : nombreDe(d_.secciones, sec_)) + '</h1><p>' + U.esc(solo ? queEs(solo.nombre, sec_) : (SEC[sec_] || ['', ''])[1]) + '</p></div>' +
+        '<div><h1>' + U.esc(g ? g.nombre : nombreDe(d_.secciones, sec_)) + '</h1><p>' + U.esc(solo ? deQue(e, sec_, solo.nombre) : deQue(e, sec_)) + '</p></div>' +
         (admin() ? '<div class="bc-sec__acc">' + U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + '</div>' : '') + '</div></div>' +
       '<nav class="bc-tabs" aria-label="Secciones">' + d_.secciones.filter(function (s) { return c[s[0]]; }).map(function (s) {
-        return '<a href="' + hrefDe(rutaDe(e, s[0])) + '" data-bcir="' + U.esc(rutaDe(e, s[0])) + '"' + (sec_ === s[0] ? ' aria-current="true"' : '') + '>' + U.esc(s[1]) + '<span>' + num(c[s[0]]) + '</span></a>'; }).join('') + '</nav></header>';
+        return '<a href="' + hrefDe(rutaDe(e, s[0])) + '" data-bcir="' + U.esc(rutaDe(e, s[0])) + '"' + (sec_ === s[0] ? ' aria-current="true"' : '') + '>' + U.esc(s[1]) + '<span>' + num(c[s[0]]) + '</span></a>'; }).join('') + '</nav>' + (window.SigsoBiblioAdmin ? SigsoBiblioAdmin.info(e, sec_, solo) : '') + '</header>';
   }
   function paginaEmpresa() {
     var e = empresa(emp_);
@@ -372,7 +402,7 @@
     if (sec_ && !nombreDe(d_.secciones, sec_)) sec_ = gru_ = '';
     var ramas = e.ramas.length ? '<div class="bc-ramas" role="group" aria-label="Versión">' + [{ id: '', nombre: 'Todas' }].concat(e.ramas).map(function (r) {
       return '<button type="button" class="js-bc-rama" data-v="' + U.esc(r.id) + '" aria-pressed="' + (rama_ === r.id) + '">' + U.esc(r.nombre) + '</button>'; }).join('') + '</div>' : '';
-    var orden = sec_ ? '<label class="bc-orden"><span>Orden</span><select class="sx2-input js-bc-orden">' + ops([['', 'El de la carpeta'], ['nuevo', 'Lo más nuevo primero']], orden_) + '</select></label>' : '';
+    var orden = sec_ ? '<label class="bc-orden"><span>Orden</span><select class="sx2-input js-bc-orden">' + ops([['', 'El de la carpeta'], ['nuevo', 'Lo más nuevo primero']], orden_) + '</select></label>' + (window.SigsoBiblioAdmin ? SigsoBiblioAdmin.botonElegir() : '') : '';
     return (sec_ ? cabeceraSeccion(e) : presentacion(e, deEmpresa())) +
       '<div class="bc-barra">' + buscador('Buscar en ' + e.nombre) + ramas + orden + '</div><div id="bc-cuerpo" class="bc-cuerpo">' + cuerpoEmpresa(e) + '</div>';
   }
@@ -388,6 +418,8 @@
     return src ? '<div class="bc-marco' + (c ? ' bc-marco--carpeta' : '') + '"><iframe src="' + U.esc(src) + '" title="' + U.esc(p.t) + '" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe></div>' : '';
   }
   function abrir(p) {
+    var A = window.SigsoBiblioAdmin, ids = [].map.call(document.querySelectorAll('#biblioteca-v2 .bc [data-bc]'), function (x) { return x.getAttribute('data-bc'); }).filter(function (x, i, l) { return l.indexOf(x) === i && buscarPieza(x); }), pos = ids.indexOf(p.id);
+    var salto = function (n, ico, t) { return ids[pos + n] ? U.boton({ soloIcono: true, icono: ico, titulo: t, clase: 'js-bcd-salto', datos: { id: ids[pos + n] } }) : ''; };
     var e = empresa(p.e) || {}, r = p.r ? (e.ramas || []).filter(function (x) { return x.id === p.r; })[0] : null;
     var dato = function (k, v) { return v ? '<dt>' + k + '</dt><dd>' + U.esc(v) + '</dd>' : ''; };
     var d = U.drawer({ titulo: p.t, subtitulo: '<span class="sx2-tenue">' + U.esc([e.nombre, nombreDe(d_.secciones, p.s), p.g].filter(Boolean).join(' · ')) + '</span>',
@@ -395,12 +427,16 @@
         '<dl class="bb-ficha">' + dato('Qué es', (FORMATO[p.f] || FORMATO.archivo)[0] + (p.n ? ' con ' + plural(p.n, 'archivo', 'archivos') : '')) + dato('Versión', r && r.nombre) +
         dato('Creado', fechaTexto(p.fc || p.fe)) + dato('Última modificación', fechaTexto(p.fm)) + dato('En la Biblioteca desde', fechaTexto(p.c)) +
         (admin() ? dato('Quién lo ve', nombreDe(d_.accesos, p.a) || 'Personas elegidas a mano') + dato('Viene de', p.or) : '') + '</dl>' + (window.SigsoBiblioEspacios ? SigsoBiblioEspacios.comentariosDe('pieza', p.id) : '') + '</div>',
-      pie: (admin() ? U.boton({ texto: 'Editar', icono: 'editar', variante: 'fantasma', clase: 'js-bcd-editar' }) : '') + '<span style="flex:1"></span>' + U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bcd-copiar' }) +
+      pie: (pos !== -1 ? salto(-1, 'izquierda', 'Anterior') + salto(1, 'derecha', 'Siguiente') : '') + (A ? U.boton({ soloIcono: true, icono: 'estrella', titulo: A.guardado(p.id) ? 'Quitar de tus guardados' : 'Guardar para después', clase: 'js-bcd-guardar' + (A.guardado(p.id) ? ' es-guardado' : '') }) : '') +
+        (admin() ? U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', clase: 'js-bcd-editar' }) + U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar de la Biblioteca', clase: 'js-bcd-quitar' }) : '') + '<span style="flex:1"></span>' + U.boton({ texto: 'Copiar link', icono: 'copiar', clase: 'js-bcd-copiar' }) +
         '<a class="sx2-boton sx2-boton--primario" href="' + U.esc(p.l) + '" target="_blank" rel="noopener">' + U.ico('enlace', 16) + (/google\.com/.test(p.l) ? 'Abrir en Drive' : 'Abrir') + '</a>' });
     d.el.classList.add('sx2-drawer--ancho');
     d.el.addEventListener('click', function (ev) {
       if (ev.target.closest('.js-bcd-copiar')) navigator.clipboard.writeText(p.l).then(function () { ctx_.aviso('Link copiado.'); }, function () { ctx_.aviso('No se pudo copiar el link.', 'error'); });
       else if (ev.target.closest('.js-bcd-editar')) { d.cerrar(); editar(p); }
+      else if (ev.target.closest('.js-bcd-quitar')) A.quitar([p.id], p.t).then(function (si) { if (si) d.cerrar(); });
+      else if (ev.target.closest('.js-bcd-guardar')) { var b = ev.target.closest('.js-bcd-guardar'); A.guardar(p.id).then(function (si) { b.classList.toggle('es-guardado', !!si); b.title = si ? 'Quitar de tus guardados' : 'Guardar para después'; b.setAttribute('aria-label', b.title); }); }
+      else if (ev.target.closest('.js-bcd-salto')) abrir(buscarPieza(ev.target.closest('.js-bcd-salto').getAttribute('data-id')));
       else if (ev.target.closest('.js-bce-comentar')) { d.cerrar(); SigsoBiblioEspacios.comentar('pieza', p.id, p.t); }
     });
   }
@@ -409,9 +445,11 @@
   function ops(lista, v, vacio) {
     return (vacio !== undefined ? '<option value="">' + U.esc(vacio) + '</option>' : '') + lista.map(function (x) { return '<option value="' + U.esc(x[0]) + '"' + (x[0] === v ? ' selected' : '') + '>' + U.esc(x[1]) + '</option>'; }).join('');
   }
+  /** El grupo en que estás parado: lo nuevo parte ahí. */
+  function grupoAbierto() { var p = emp_ && sec_ && gru_ && d_.piezas.filter(function (x) { return x.e === emp_ && x.s === sec_ && x.g && slug(x.g) === gru_; })[0]; return p ? p.g : ''; }
   function ramasOps(id, v) { var e = empresa(id); return ops((e ? e.ramas : []).map(function (r) { return [r.id, r.nombre]; }), v, 'Todas'); }
-  function editar(p) {
-    var nueva = !p; p = p || { e: emp_ || '', s: sec_ || '', r: rama_ || '' };
+  function editar(p, propuesto) {
+    var nueva = !p; p = p || Object.assign({ e: emp_ || '', s: sec_ || '', r: rama_ || '', g: grupoAbierto() }, propuesto || {});
     var inp = function (n, v, x) { return '<input class="sx2-input" name="' + n + '" value="' + U.esc(v || '') + '"' + (x || '') + ' />'; };
     U.formulario({
       titulo: nueva ? 'Agregar material' : 'Editar material', ancho: true, boton: nueva ? 'Agregar' : 'Guardar',
@@ -438,7 +476,7 @@
         form.empresa_id.addEventListener('change', function () { form.rama.innerHTML = ramasOps(form.empresa_id.value, ''); lista(); });
         var q = form.querySelector('.js-bcf-retirar');
         if (q) q.addEventListener('click', function () {
-          U.confirmar({ titulo: '¿Quitar «' + p.t + '» de la Biblioteca?', texto: 'El archivo en Drive no se borra.', boton: 'Quitar', peligro: true }).then(function (si) {
+          U.confirmar({ titulo: '¿Quitar «' + p.t + '» de la Biblioteca?', texto: 'Queda en la papelera por si la necesitas. El archivo en Drive no se borra.', boton: 'Quitar', peligro: true }).then(function (si) {
             if (!si) return;
             ctx_.api('retirarPiezaBiblioteca', { pieza_id: p.id }).then(function (r) {
               if (!r || !r.ok) { ctx_.aviso((r && r.message) || 'No se pudo quitar.', 'error'); return; }
@@ -463,6 +501,7 @@
       titulo: nueva ? 'Agregar empresa' : 'Editar ' + e.nombre, ancho: true,
       campos: '<div class="pf-dos">' + U.campo('Nombre', inp('nombre', e.nombre, ' required maxlength="80"')) +
           U.campo('Dónde aparece', '<select class="sx2-input" name="grupo">' + ops(d_.grupos, e.grupo) + '</select>') + '</div>' +
+        '<div class="pf-dos">' + U.campo('Logo', inp('logo', e.logo, ' placeholder="https://drive.google.com/…"'), 'Link de la imagen en Drive, abierta para quien tenga el enlace. Va sobre fondo blanco.') + U.campo('Color de la marca', '<input class="sx2-input bc-color" type="color" name="color" value="' + U.esc(color(e)) + '" />', 'Pinta su portada y sus tarjetas.') + '</div>' +
         '<fieldset class="bc-fredes"><legend>Su presentación</legend>' + '<div class="pf-dos">' + U.campo('Qué es', inp('p_tipo', p.tipo, ' maxlength="120" placeholder="Plataforma"')) + U.campo('Frase', inp('p_frase', p.frase, ' maxlength="120"')) + '</div>' +
           U.campo('Qué hace', area('p_que_hace', p.que_hace, 3, 600)) + U.campo('Para quién es', area('p_para_quien', p.para_quien, 2, 600)) + U.campo('Lo principal', area('p_puntos', p.puntos.join('\n'), 4, 1300), 'Una idea por línea.') +
           U.campo('Cómo se relaciona con las demás', area('p_relacion', p.relacion, 2, 600)) +
@@ -473,16 +512,18 @@
         '<fieldset class="bc-fredes"><legend>Redes sociales y página</legend>' + d_.redes.map(function (r) {
           var x = e.redes.filter(function (y) { return y.red === r[0]; })[0] || {};
           return '<div class="bc-fred" data-red="' + r[0] + '"><span>' + icoRed(r[0], 18) + U.esc(r[1]) + '</span><select class="sx2-input" aria-label="Estado de ' + U.esc(r[1]) + '">' + ops(d_.estados_red, x.estado, 'Sin dato') + '</select>' +
-            '<input class="sx2-input" inputmode="url" placeholder="https://…" aria-label="Link de ' + U.esc(r[1]) + '" value="' + U.esc(x.url || '') + '" /></div>'; }).join('') + '</fieldset>',
+            '<input class="sx2-input" inputmode="url" placeholder="https://…" aria-label="Link de ' + U.esc(r[1]) + '" value="' + U.esc(x.url || '') + '" /></div>'; }).join('') + '</fieldset>' +
+        (nueva || e.marca_video ? '' : '<p><button type="button" class="sx2-enlace bc-retirar js-bcf-qemp">' + U.ico('basura', 14) + ' Quitar esta empresa</button></p>'),
+      alMontar: function (form, d) { var q = form.querySelector('.js-bcf-qemp'); if (q) q.addEventListener('click', function () { SigsoBiblioAdmin.quitarEmpresa(e).then(function (si) { if (si) d.cerrar(); }); }); },
       aviso: 'Empresa guardada.',
       enviar: function (v, form) {
-        var datos = { nombre: v.nombre, grupo: v.grupo, descripcion: v.descripcion, ramas: v.ramas, presentacion: { tipo: v.p_tipo, frase: v.p_frase, que_hace: v.p_que_hace, para_quien: v.p_para_quien, puntos: v.p_puntos, relacion: v.p_relacion,
+        var datos = { nombre: v.nombre, grupo: v.grupo, logo: v.logo, color: v.color, descripcion: v.descripcion, ramas: v.ramas, presentacion: { tipo: v.p_tipo, frase: v.p_frase, que_hace: v.p_que_hace, para_quien: v.p_para_quien, puntos: v.p_puntos, relacion: v.p_relacion,
           colores: v.p_colores, mascotas: v.p_mascota ? [v.p_mascota] : [], catalogo: { estado: v.p_cat, url: v.p_cat_url } } };
         if (!nueva) datos.empresa_id = e.empresa_id;
         datos.redes = [].map.call(form.querySelectorAll('[data-red]'), function (f) { return { red: f.getAttribute('data-red'), estado: f.querySelector('select').value, url: f.querySelector('input').value.trim() }; }).filter(function (r) { return r.estado; });
         return ctx_.api('guardarEmpresaBiblioteca', datos);
       },
-      listo: function (r) { ctx_.recargar(); if (nueva && r.data) ctx_.ir('empresa:' + r.data.empresa_id); }
+      listo: function (r) { if (nueva && r.data) ctx_.ir('empresa:' + r.data.empresa_id); ctx_.recargar(); }
     });
   }
   function importar() {
@@ -513,9 +554,10 @@
   }
   function opciones() {
     var d = U.drawer({ titulo: 'Opciones de la Biblioteca', cuerpo: '<div class="bc-opciones">' + U.boton({ texto: 'Agregar una empresa', icono: 'empresa', clase: 'js-bco-emp' }) + U.boton({ texto: 'Cargar materiales desde un archivo', icono: 'subir', clase: 'js-bco-imp' }) +
-      U.boton({ texto: 'Quién revisa y quién ve qué', icono: 'candado', clase: 'js-bco-per' }) +
-      '<p class="sx2-tenue">Las redes y versiones de cada empresa se cambian en su página, con «Editar presentación».</p></div>' });
+      U.boton({ texto: 'Quién revisa y quién ve qué', icono: 'candado', clase: 'js-bco-per' }) + U.boton({ texto: 'Lo que falta completar', icono: 'tareas', clase: 'js-bco-ir', datos: { v: 'completar' } }) + U.boton({ texto: 'Papelera', icono: 'basura', clase: 'js-bco-ir', datos: { v: 'papelera' } }) +
+      '<p class="sx2-tenue">Las redes y versiones de cada empresa se cambian en su página, con «Editar empresa».</p></div>' });
     d.el.addEventListener('click', function (ev) {
+      var ir = ev.target.closest('.js-bco-ir'); if (ir) { d.cerrar(); ctx_.ir(ir.getAttribute('data-v')); return; }
       if (ev.target.closest('.js-bco-emp')) { d.cerrar(); editarEmpresa(null); } else if (ev.target.closest('.js-bco-imp')) { d.cerrar(); importar(); } else if (ev.target.closest('.js-bco-per')) { d.cerrar(); SigsoBiblioEspacios.permisos(); }
     });
   }
@@ -530,9 +572,10 @@
   function click(ev) {
     if (!d_ || d_.error) return false;
     var t = ev.target, x;
+    if (window.SigsoBiblioAdmin && SigsoBiblioAdmin.click(ev)) return true;
     if ((x = t.closest('[data-bcir]'))) { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return true; ev.preventDefault(); ctx_.ir(x.getAttribute('data-bcir')); return true; }
     if ((x = t.closest('.js-bc-abrir'))) { var p = buscarPieza(x.closest('[data-bc]').getAttribute('data-bc')); if (p) abrir(p); return true; }
-    if ((x = t.closest('.js-bc-mas'))) { abiertos_[x.getAttribute('data-k')] = true; repintarCuerpo(); return true; }
+    if ((x = t.closest('.js-bc-mas'))) { abiertos_[x.getAttribute('data-k')] = Number(x.getAttribute('data-n')); if (document.getElementById('bc-cuerpo')) repintarCuerpo(); else ctx_.pintar(); return true; }
     if ((x = t.closest('.js-bc-color'))) { copiar(x.getAttribute('data-c'), 'Color ' + x.getAttribute('data-c') + ' copiado.'); return true; }
     if ((x = t.closest('.js-bc-pedir'))) { SigsoBiblioEspacios.idea({ empresa_id: x.getAttribute('data-emp') || emp_, tipo: x.getAttribute('data-tipo') || '', titulo: x.getAttribute('data-t') || '' }); return true; }
     if ((x = t.closest('.js-bc-rama'))) { rama_ = x.getAttribute('data-v'); ctx_.pintar(); return true; }
@@ -545,6 +588,7 @@
   }
   function entrada(ev) {
     if (!ev.target.matches) return false;
+    if (window.SigsoBiblioAdmin && SigsoBiblioAdmin.entrada(ev)) return true;
     if (!ev.target.matches('.js-bc-busca')) return !!(window.SigsoBiblioEspacios && SigsoBiblioEspacios.entrada(ev));
     busca_ = ev.target.value; delete abiertos_.busca;
     clearTimeout(espera_); espera_ = setTimeout(repintarCuerpo, 160);
@@ -554,7 +598,7 @@
   document.addEventListener('sigso:cuenta-cambio', function () { if (d_ && !d_.error && document.querySelector('#biblioteca-v2 .bc')) ctx_.pintar(); });
   document.addEventListener('change', function (ev) {
     if (!ev.target.matches || !ev.target.closest('#biblioteca-v2 .bc')) return;
-    if (ev.target.matches('.js-bc-orden')) { orden_ = ev.target.value; repintarCuerpo(); } else if (window.SigsoBiblioEspacios) SigsoBiblioEspacios.cambio(ev);
+    if (ev.target.matches('.js-bc-orden')) { orden_ = ev.target.value; repintarCuerpo(); } else if (!(window.SigsoBiblioAdmin && SigsoBiblioAdmin.cambio(ev)) && window.SigsoBiblioEspacios) SigsoBiblioEspacios.cambio(ev);
   });
   // Una miniatura que Drive no entrega o que sale en negro deja ver la portada dibujada.
   function esMini(ev) { return ev.target && ev.target.classList && ev.target.classList.contains('js-bc-img'); }
@@ -586,11 +630,13 @@
     html: function (v) {
       if (!d_) return U.esqueleto('kpis', 4) + U.esqueleto('tabla', 6);
       if (d_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar el material', texto: d_.error, accion: U.boton({ texto: 'Reintentar', icono: 'tendencia', clase: 'js-bb-recargar' }) }) });
-      return '<div class="bc">' + (v === 'empresa' ? paginaEmpresa() : v === 'centro' ? portada() : SigsoBiblioEspacios.html(v)) + '</div>';
+      var A = window.SigsoBiblioAdmin; if (A) A.entrar(v + '|' + this.ruta());
+      return '<div class="bc' + (A && A.eligiendo() ? ' es-eligiendo' : '') + '">' + (v === 'empresa' ? paginaEmpresa() : v === 'centro' ? portada() : SigsoBiblioEspacios.html(v)) + (A ? A.barra() : '') + '</div>';
     },
     click: click, entrada: entrada,
     abrir: function (id) { var p = buscarPieza(id); if (p) abrir(p); else ctx_.aviso('Ese material ya no está en la Biblioteca.', 'error'); },
-    util: { ctx: function () { return ctx_; }, d: function () { return d_; }, piezas: piezas, empresas: empresas, empresa: empresa, cuenta: cuenta, nombreDe: nombreDe, normal: normal, num: num, plural: plural, admin: admin, ops: ops, hrefDe: hrefDe,
+    editar: editar, editarEmpresa: editarEmpresa, lista: function () { return emp_ && sec_ ? deEmpresa().filter(function (p) { return p.s === sec_ && !p.video && (!gru_ || slug(p.g || 'Otros') === gru_); }) : []; },
+    util: { infoDe: infoDe, slug: slug, rejilla: rejilla, coincide: coincide, reciente: reciente, mascota: mascota, buscarPieza: buscarPieza, ctx: function () { return ctx_; }, d: function () { return d_; }, piezas: piezas, empresas: empresas, empresa: empresa, cuenta: cuenta, nombreDe: nombreDe, normal: normal, num: num, plural: plural, admin: admin, ops: ops, hrefDe: hrefDe,
       vars: vars, logo: logo, puerta: puerta, caratula: caratula, tarjeta: tarjeta, porGrupo: porGrupo, queEs: queEs, avisoCatalogo: avisoCatalogo, tablaRedes: tablaRedes, icoRed: icoRed, fechaTexto: fechaTexto, iso: iso, MESES: MESES, copiar: copiar, FORMATO: FORMATO }
   };
 })();

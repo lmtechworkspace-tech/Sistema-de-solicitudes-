@@ -117,6 +117,23 @@ function link_(v) { const s = texto_(v, 600); return /^https:\/\/[^\s"'<>\\]+$/.
 function en_(lista, v) { return lista.some((x) => x[0] === v); }
 function idDrive_(link) { const m = /^https:\/\/(?:drive|docs)\.google\.com\/(?:file|document|spreadsheets|presentation)\/d\/([\w-]{10,})/.exec(link || ''); return m ? m[1] : ''; }
 function idCarpeta_(link) { const m = /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,})/.exec(link || ''); return m ? m[1] : ''; }
+/** Una imagen para logo, foto o mascota: link de Drive o archivo del sitio. '' si viene vacía, null si no sirve. */
+function imagenLink_(v, transparente) {
+  const s = texto_(v, 600);
+  if (!s) return '';
+  if (/^assets\/[\w./-]+$/.test(s) && s.indexOf('..') === -1) return s;
+  if (!link_(s)) return null;
+  const m = /^https:\/\/drive\.google\.com\/(?:open|uc|thumbnail)\?(?:[^#]*&)?id=([\w-]{10,})/.exec(s), id = idDrive_(s) || (m && m[1]);
+  if (id) return 'https://lh3.googleusercontent.com/d/' + id + '=w800' + (transparente ? '-pp' : '');
+  return /^https:\/\/lh3\.googleusercontent\.com\//.test(s) ? s : null;
+}
+/** Las mascotas de partida con lo que se cambió, más las agregadas. */
+function mascotas_(db) {
+  const filas = leer_(db, 'BIBLIOTECA_MASCOTAS'), por = new Map(filas.map((m) => [m.mascota_id, m]));
+  const arma = (f) => ({ id: f.mascota_id, nombre: f.nombre, que: f.que || '', descripcion: f.descripcion || '', imagen: f.imagen || '', color: f.color || '#4a5568', empresas: json_(f.empresas, []), redes: json_(f.redes, []) });
+  return P.MASCOTAS.filter((m) => !por.has(m.id) || esVerdadero_(por.get(m.id).activa)).map((m) => (por.has(m.id) ? arma(por.get(m.id)) : m))
+    .concat(filas.filter((f) => esVerdadero_(f.activa) && !P.MASCOTAS.some((m) => m.id === f.mascota_id)).map(arma));
+}
 /** Qué es, por su link, cuando nadie lo dijo. */
 function formatoDe_(link) {
   if (idCarpeta_(link)) return 'carpeta';
@@ -152,14 +169,14 @@ function accesoId_(p) {
 
 function empresas_(db) {
   const filas = leer_(db, 'BIBLIOTECA_EMPRESAS').filter((e) => e.empresa_id);
-  const por = new Map(filas.map((e) => [e.empresa_id, e]));
+  const por = new Map(filas.map((e) => [e.empresa_id, e])), mascotas = mascotas_(db);
   const arma = (base, f) => ({
     empresa_id: base.empresa_id, nombre: (f && f.nombre) || base.nombre, grupo: (f && f.grupo) || base.grupo || 'otras', logo: (f && f.logo) || base.logo || '',
-    color: base.color || '#4a5568', marca_video: base.marca_video || '', solo_con_material: base.solo_con_material === true,
+    color: (f && f.color) || base.color || '#4a5568', marca_video: base.marca_video || '', solo_con_material: base.solo_con_material === true,
     descripcion: f ? f.descripcion || '' : base.descripcion || '',
     ramas: (f ? json_(f.ramas, []) : base.ramas).map((r) => ({ id: r[0], nombre: r[1] })),
     redes: f ? json_(f.redes, []) : base.redes || [],
-    pres: f && f.presentacion ? P.limpiar(json_(f.presentacion, {}), P.base(base.empresa_id)) : P.base(base.empresa_id)
+    pres: f && f.presentacion ? P.limpiar(json_(f.presentacion, {}), P.base(base.empresa_id), mascotas) : P.base(base.empresa_id)
   });
   const lista = EMPRESAS_BASE.filter((b) => !por.has(b.empresa_id) || esVerdadero_(por.get(b.empresa_id).activa)).map((b) => arma(b, por.get(b.empresa_id)));
   filas.filter((f) => esVerdadero_(f.activa) && !EMPRESAS_BASE.some((b) => b.empresa_id === f.empresa_id)).forEach((f) => lista.push(arma({ empresa_id: f.empresa_id, nombre: f.nombre }, f)));
@@ -194,11 +211,12 @@ function getCentro(db, data, contexto) {
   const yo = perfil_(db, contexto);
   const piezas = leer_(db, 'BIBLIOTECA_PIEZAS').filter((p) => esVerdadero_(p.activa) && puedeVer_(p, yo)).map((p) => publica_(p, yo.administra))
     .sort((a, b) => (a.o || 0) - (b.o || 0) || a.t.localeCompare(b.t, 'es', { numeric: true }));
-  return { empresas: empresas_(db), piezas, secciones: SECCIONES, redes: REDES, estados_red: ESTADOS_RED, estados: ESTADOS, grupos: GRUPOS, formatos: FORMATOS,
-    mascotas: P.MASCOTAS, estados_catalogo: P.ESTADOS_CATALOGO, hoy: hoy_(),
+  return { empresas: empresas_(db), piezas, info: A.info_(db, yo.administra ? null : piezas), guardados: A.guardados_(db, yo), secciones: SECCIONES, redes: REDES, estados_red: ESTADOS_RED, estados: ESTADOS, grupos: GRUPOS, formatos: FORMATOS,
+    mascotas: mascotas_(db), estados_catalogo: P.ESTADOS_CATALOGO, hoy: hoy_(),
     accesos: yo.administra ? Object.keys(ACCESOS).map((k) => [k, ACCESOS[k].nombre]) : [], puede_administrar: yo.administra };
 }
 
+const A = require('./bibliotecaAdmin');
 function soloAdmin_(db, contexto) {
   if (!contexto || !contexto.email || !perfil_(db, contexto).administra) return errorForbidden('Solo quien administra la Biblioteca puede hacer este cambio.');
   return null;
@@ -337,13 +355,15 @@ function guardarEmpresa(db, data, contexto) {
     if (r.estado !== 'no_tiene' && !url) return errorValidacion('redes', 'Falta el link de ' + REDES.find((x) => x[0] === r.red)[1] + ' (debe empezar con https://).');
     redes.push({ red: r.red, estado: r.estado, url });
   }
-  const fila = { nombre, descripcion: texto_(data.descripcion, 300), grupo: en_(GRUPOS, data.grupo) ? data.grupo : (antes ? antes.grupo : 'otras'),
-    logo: data.logo === undefined ? (antes ? antes.logo : '') : (link_(data.logo) || (/^assets\/[\w./-]+$/.test(data.logo) && data.logo.indexOf('..') === -1 ? data.logo : '')),
-    presentacion: JSON.stringify(P.limpiar(data.presentacion, antes ? antes.pres : null)),
+  const logo = data.logo === undefined ? (antes ? antes.logo : '') : imagenLink_(data.logo);
+  if (logo === null) return errorValidacion('logo', 'El logo debe ser el link de una imagen que esté en Drive.');
+  const fila = { nombre, color: /^#[0-9a-f]{6}$/i.test(data.color || '') ? data.color.toLowerCase() : (antes ? antes.color : ''), logo, descripcion: texto_(data.descripcion, 300), grupo: en_(GRUPOS, data.grupo) ? data.grupo : (antes ? antes.grupo : 'otras'),
+    presentacion: JSON.stringify(P.limpiar(data.presentacion, antes ? antes.pres : null, mascotas_(db))),
     ramas: JSON.stringify(ramas), redes: JSON.stringify(redes), activa: true, actualizado_por: contexto.email, actualizado_en: new Date().toISOString() };
   if (leer_(db, 'BIBLIOTECA_EMPRESAS').some((e) => e.empresa_id === id)) actualizarFilaPorId_(db, 'BIBLIOTECA_EMPRESAS', 'empresa_id', id, fila);
   else agregarFila_(db, 'BIBLIOTECA_EMPRESAS', Object.assign({ empresa_id: id }, fila));
   return { empresa_id: id };
 }
 
-module.exports = { perfil_, puedeVer_, empresas_, texto_, link_, dia_, hoy_, getCentro, guardarPieza, retirarPieza, importarPiezas, guardarEmpresa, EMPRESAS_BASE, SECCIONES, ACCESOS };
+// Se completa el objeto (no se reemplaza): bibliotecaAdmin.js y este archivo se usan entre sí.
+Object.assign(module.exports, { leer_, esVerdadero_, json_, slug_, idDrive_, imagenLink_, mascotas_, aplicarAcceso_, soloAdmin_, ESTADOS, perfil_, puedeVer_, empresas_, texto_, link_, dia_, hoy_, getCentro, guardarPieza, retirarPieza, importarPiezas, guardarEmpresa, EMPRESAS_BASE, SECCIONES, ACCESOS });

@@ -563,6 +563,16 @@ const ACCIONES = {
   guardarContactoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').guardarContacto(db, data, contexto),
   importarContactosBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').importarContactos(db, data, contexto),
   guardarPermisoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').guardarPermiso(db, data, contexto),
+  // 27-12: administrar sin límites (logica/bibliotecaAdmin.js): varios a la vez, papelera, información de cada
+  // apartado y mascotas, solo quien administra; guardar un material para después, cualquier sesión.
+  cambiarPiezasBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').cambiarPiezas(db, data, contexto),
+  retirarEmpresaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').retirarEmpresa(db, data, contexto),
+  guardarApartadoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').guardarApartado(db, data, contexto),
+  guardarMascotaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').guardarMascota(db, data, contexto),
+  getPapeleraBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').getPapelera(db, data, contexto),
+  restaurarBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').restaurar(db, data, contexto),
+  eliminarBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').eliminar(db, data, contexto),
+  marcarGuardadoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaAdmin').marcarGuardado(db, data, contexto),
   marcarVistoBiblioteca: (db, data, contexto) => Biblioteca.marcarVisto(db, data, contexto),
   // 17-12 (U1): tiempo con el video a la vista y «Lo vi completo» (la constancia).
   progresoVideoBiblioteca: (db, data, contexto) => Biblioteca.progresoVideo(db, data, contexto),
