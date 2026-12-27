@@ -430,7 +430,7 @@
     vistas: Object.keys(VISTAS), cargar: cargar, datos: function () { return e_; }, puede: puede,
     pendientes: function (v) { return !puede('revisa') ? 0 : (v === 'ideas' ? e_.ideas.filter(function (i) { return i.estado === 'NUEVA'; }) : e_.comentarios.filter(function (c) { return c.estado === 'NUEVO'; })).length; },
     areas: function () {
-      return [['comercial', 'maletin', 'Comercial', 'Catálogos, presentaciones y flyers'], puede('publicaciones') ? ['marketing', 'megafono', 'Marketing', 'Calendario, campañas y redes'] : null, ['mascotas', 'corazon', 'Mascotas', (K.d().mascotas || []).slice(0, 3).map(function (m) { return m.nombre; }).join(', ') + ' y sus stickers'], ['guardados', 'estrella', 'Guardados', 'Lo que dejaste a mano'], ['ideas', 'bombilla', 'Ideas y pedidos', 'Pide lo que falta'],
+      return [['comercial', 'maletin', 'Comercial', 'Catálogos, presentaciones y flyers'], puede('publicaciones') ? ['marketing', 'megafono', 'Marketing', 'Calendario, campañas y redes'] : null, ['mascotas', 'corazon', 'Mascotas', (K.d().mascotas || []).slice(0, 3).map(function (m) { return m.nombre; }).join(', ') + ' y sus stickers'], ['capitulos', 'carpeta', 'Material del podcast', 'Episodios, reels y textos por capítulo'], ['guardados', 'estrella', 'Guardados', 'Lo que dejaste a mano'], ['ideas', 'bombilla', 'Ideas y pedidos', 'Pide lo que falta'],
         puede('contactos') ? ['contactos', 'gafete', 'Contactos', 'Quién es quién, con su credencial'] : null, ['fechas', 'calendario', 'Por fecha', 'Año, mes y última modificación']].filter(Boolean);
     },
     html: function (v) {

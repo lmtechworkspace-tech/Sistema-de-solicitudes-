@@ -115,6 +115,8 @@ function dbCred() {
   db_ = new DatabaseSync(ruta);
   db_.exec('PRAGMA journal_mode = WAL');
   ESQUEMA_.forEach((sql) => db_.exec(sql));
+  // 27-12-2026: cada cuenta es de una empresa (las mismas de la Biblioteca).
+  if (!db_.prepare('PRAGMA table_info(CRED_CUENTAS)').all().some((c) => c.name === 'empresa_id')) db_.exec("ALTER TABLE CRED_CUENTAS ADD COLUMN empresa_id TEXT NOT NULL DEFAULT ''");
   const hay = db_.prepare('SELECT COUNT(*) AS n FROM CRED_CATEGORIAS').get().n;
   if (!hay) {
     const ins = db_.prepare('INSERT INTO CRED_CATEGORIAS (id, nombre, icono, descripcion, orden, activa, creada_en) VALUES (?,?,?,?,?,1,?)');
@@ -258,12 +260,28 @@ function vencimiento_(c) {
 /** Lo que se muestra sin abrir la bóveda: nunca la clave ni las notas privadas. */
 function publica_(c) {
   return {
-    id: c.id, categoria_id: c.categoria_id, plataforma: c.plataforma, usuario: c.usuario || '', url: c.url || '', titular: c.titular || '',
+    id: c.id, categoria_id: c.categoria_id, empresa_id: c.empresa_id || '', plataforma: c.plataforma, usuario: c.usuario || '', url: c.url || '', titular: c.titular || '',
     recuperacion: c.recuperacion || '', dos_pasos: !!c.dos_pasos, dos_pasos_donde: c.dos_pasos_donde || '', uso: c.uso || '', notas: c.notas || '',
     personas: json_(c.personas, []), cambio_cada: c.cambio_cada, clave_cambiada_en: c.clave_cambiada_en || '', vence: vencimiento_(c),
     tiene_clave: !!c.secreto, estado: c.estado, actualizado_por: c.actualizado_por || '', actualizada_en: c.actualizada_en || c.creada_en
   };
 }
+
+/** Las empresas de la Biblioteca, con su logo y las redes que tiene activas (para avisar cuál falta). */
+function empresas_(db) {
+  try {
+    return require('./bibliotecaCentro').empresas_(db).map((e) => ({ id: e.empresa_id, nombre: e.nombre, logo: e.logo || '', color: e.color, redes: (e.redes || []).filter((r) => r.estado === 'activo' || r.estado === 'activa' || r.url).map((r) => r.red) }));
+  } catch (e) { return []; }
+}
+// El tipo se reconoce por el nombre: quien carga no tiene que clasificar.
+const TIPO_POR_NOMBRE = [
+  ['redes', /facebook|\bmeta\b|instagram|tiktok|linkedin|youtube|twitter|^x$|whatsapp|pinterest|threads|metricool/i],
+  ['bancos', /banco|\bbci\b|santander|scotiabank|\bita[uú]\b|\bbice\b/i],
+  ['gobierno', /\bsii\b|\btgr\b|tesorer|previred|direcci[oó]n del trabajo|mutual|seremi|clave ?[uú]nica|mercado p[uú]blico/i],
+  ['correo', /correo|gmail|outlook|e-?mail|dominio|hosting|cpanel|cloudflare|\bnic\b|google/i],
+  ['oficina', /wi-?fi|impresora|c[aá]mara|alarma/i]
+];
+function tipoDe_(plataforma) { const t = TIPO_POR_NOMBRE.find((x) => x[1].test(plataforma)); return t ? t[0] : 'software'; }
 
 // ---------------------------------------------------------------- acciones sin bóveda
 
@@ -300,7 +318,7 @@ function datos(db, data, contexto) {
     c.personas.forEach((p) => { if (inactivos.has(p.nombre.toLowerCase()) && !activos.has(p.nombre.toLowerCase())) avisos.push({ tipo: 'PERSONA_INACTIVA', credencial_id: c.id, texto: p.nombre + ' ya no está activo en SIGSO y sigue con acceso' }); });
   });
   return {
-    es_admin: admin, categorias, cuentas: lista, accesos, avisos,
+    es_admin: admin, empresas: empresas_(db), categorias, cuentas: lista, accesos, avisos,
     personas: todas.filter((c) => c.activo === true || c.activo === 'TRUE' || c.activo === 1).map((c) => ({ cuenta_id: c.cuenta_id, nombre: c.nombre })).filter((p) => p.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
     catalogos: { roles: ROLES, cada: CADA, iconos: ICONOS }
   };
@@ -414,6 +432,8 @@ const guardarCuenta = conBoveda(function (db, data, contexto, x) {
   if (!plataforma) return errorValidacion('plataforma', 'Escribe la plataforma o el servicio (por ejemplo, Facebook).');
   const previa = data.id ? d.prepare('SELECT * FROM CRED_CUENTAS WHERE id = ?').get(String(data.id)) : null;
   if (data.id && (!previa || !puedeCategoria_(contexto, previa.categoria_id))) return errorValidacion('id', 'Esa credencial ya no existe.');
+  const empresaId = data.empresa_id === undefined ? (previa ? previa.empresa_id : '') : String(data.empresa_id || '');
+  if (empresaId && empresaId !== (previa && previa.empresa_id) && !empresas_(db).some((e) => e.id === empresaId)) return errorValidacion('empresa_id', 'Elige una empresa de la lista.');
   const secretoPrevio = previa && previa.secreto ? json_(descifrar(previa.secreto), {}) : {};
   const claveNueva = data.clave === undefined || data.clave === null ? undefined : String(data.clave).slice(0, 500);
   const notasPriv = data.notas_privadas === undefined ? secretoPrevio.notas_privadas || '' : texto_(data.notas_privadas, 2000);
@@ -421,7 +441,7 @@ const guardarCuenta = conBoveda(function (db, data, contexto, x) {
   const clave = claveNueva !== undefined && claveNueva !== '' ? claveNueva : (secretoPrevio.clave || '');
   const ahora = new Date().toISOString();
   const fila = {
-    categoria_id: categoria.id, plataforma, usuario: linea_(data.usuario, 160), url: url_(data.url), titular: linea_(data.titular, 120),
+    categoria_id: categoria.id, empresa_id: empresaId, plataforma, usuario: linea_(data.usuario, 160), url: url_(data.url), titular: linea_(data.titular, 120),
     recuperacion: linea_(data.recuperacion, 200), dos_pasos: data.dos_pasos === true || data.dos_pasos === 'true' ? 1 : 0, dos_pasos_donde: linea_(data.dos_pasos_donde, 120),
     uso: linea_(data.uso, 120), notas: texto_(data.notas, 1500), personas: JSON.stringify(personasLimpias_(data.personas)),
     cambio_cada: CADA.indexOf(Number(data.cambio_cada)) !== -1 ? Number(data.cambio_cada) : 90,
@@ -442,6 +462,62 @@ const guardarCuenta = conBoveda(function (db, data, contexto, x) {
   d.prepare('INSERT INTO CRED_CUENTAS (' + Object.keys(nueva).join(', ') + ') VALUES (' + Object.keys(nueva).map(() => '?').join(', ') + ')').run(...Object.values(nueva));
   x.registrar('CREAR', { categoria_id: categoria.id, credencial_id: id, detalle: plataforma });
   return { cuenta: publica_(nueva) };
+});
+
+/** Varias cuentas de una empresa de una vez: plataforma, usuario y clave. Lo demás se completa después. O entran todas o ninguna. */
+const MAX_VARIAS = 60;
+const guardarVarias = conBoveda(function (db, data, contexto, x) {
+  const empresa = empresas_(db).find((e) => e.id === String(data.empresa_id || ''));
+  if (!empresa) return errorValidacion('empresa_id', 'Elige la empresa.');
+  const entrada = Array.isArray(data.filas) ? data.filas : [];
+  if (!entrada.length || entrada.length > MAX_VARIAS) return errorValidacion('filas', 'Agrega entre 1 y ' + MAX_VARIAS + ' cuentas.');
+  const d = dbCred(), ahora = new Date().toISOString(), llave = (p, u) => norma_(p) + '|' + String(u || '').trim().toLowerCase(), nuevas = [];
+  const hay = new Set(d.prepare("SELECT plataforma, usuario FROM CRED_CUENTAS WHERE empresa_id = ? AND estado = 'ACTIVA'").all(empresa.id).map((c) => llave(c.plataforma, c.usuario)));
+  const personas = JSON.stringify(personasLimpias_(data.personas));
+  for (let i = 0; i < entrada.length; i++) {
+    const f = entrada[i] || {}, plataforma = linea_(f.plataforma, 80), usuario = linea_(f.usuario, 160), clave = String(f.clave == null ? '' : f.clave), mal = (t) => errorValidacion('filas', 'Fila ' + (i + 1) + (plataforma ? ' (' + plataforma + ')' : '') + ': ' + t);
+    if (!plataforma) return mal('falta la plataforma.');
+    if (!usuario && !clave) return mal('escribe el usuario o la clave.');
+    if (clave.length > 500) return mal('la clave es demasiado larga.');
+    if (f.url && !url_(f.url)) return mal('la dirección web debe empezar con https://');
+    if (hay.has(llave(plataforma, usuario))) return mal('esa cuenta ya está en ' + empresa.nombre + '. Edítala en vez de repetirla.');
+    hay.add(llave(plataforma, usuario));
+    const auto = tipoDe_(plataforma), categoria = puedeCategoria_(contexto, auto) ? auto : String(data.categoria_id || '');
+    if (auto === 'bancos' && clave) return mal('de los bancos se anota quién entra, pero no se guarda la clave.');
+    if (!puedeCategoria_(contexto, categoria) || categoria === CAT_CLIENTES) return mal('no tienes acceso a ese tipo de cuentas.');
+    nuevas.push({ id: 'CR-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12), categoria_id: categoria, empresa_id: empresa.id, plataforma, usuario, url: url_(f.url), secreto: clave ? cifrar(JSON.stringify({ clave, notas_privadas: '' })) : null, personas,
+      cambio_cada: clave ? 90 : 0, clave_cambiada_en: clave ? hoy_() : '', estado: 'ACTIVA', creado_por: x.nombre, creada_en: ahora, actualizado_por: x.nombre, actualizada_en: ahora });
+  }
+  d.exec('BEGIN');
+  try {
+    nuevas.forEach((n) => {
+      d.prepare('INSERT INTO CRED_CUENTAS (' + Object.keys(n).join(', ') + ') VALUES (' + Object.keys(n).map(() => '?').join(', ') + ')').run(...Object.values(n));
+      x.registrar('CREAR', { categoria_id: n.categoria_id, credencial_id: n.id, detalle: n.plataforma + ' · ' + empresa.nombre });
+    });
+    d.exec('COMMIT');
+  } catch (err) { d.exec('ROLLBACK'); throw err; }
+  return { guardadas: nuevas.length };
+});
+/** Dice de qué empresa es cada cuenta que se guardó antes de que se pidiera. */
+const asignarEmpresas = conBoveda(function (db, data, contexto, x) {
+  const d = dbCred(), empresas = new Map(empresas_(db).map((e) => [e.id, e.nombre])), items = (Array.isArray(data.items) ? data.items : []).slice(0, 500), plan = [];
+  if (!items.length) return errorValidacion('items', 'Elige la empresa de al menos una cuenta.');
+  for (const it of items) {
+    const c = d.prepare('SELECT * FROM CRED_CUENTAS WHERE id = ?').get(String((it && it.id) || ''));
+    if (!c || !puedeCategoria_(contexto, c.categoria_id)) return errorValidacion('items', 'Una de esas cuentas ya no existe.');
+    if (!empresas.has(it.empresa_id)) return errorValidacion('items', 'Elige una empresa de la lista.');
+    plan.push([c, it.empresa_id]);
+  }
+  const ahora = new Date().toISOString();
+  d.exec('BEGIN');
+  try {
+    plan.forEach(([c, e]) => {
+      d.prepare('UPDATE CRED_CUENTAS SET empresa_id = ?, actualizado_por = ?, actualizada_en = ? WHERE id = ?').run(e, x.nombre, ahora, c.id);
+      x.registrar('EDITAR', { categoria_id: c.categoria_id, credencial_id: c.id, detalle: c.plataforma + ' · es de ' + empresas.get(e) });
+    });
+    d.exec('COMMIT');
+  } catch (err) { d.exec('ROLLBACK'); throw err; }
+  return { asignadas: plan.length };
 });
 
 const retirarCuenta = conBoveda(function (db, data, contexto, x) {
@@ -572,7 +648,7 @@ const bitacora = conBoveda(function (db, data, contexto, x) {
 
 module.exports = {
   NO_ENCONTRADO, tieneAcceso, estado, datos, prepararAutenticador, activarAutenticador, entrar, salir,
-  verClave, guardarCuenta, retirarCuenta, importarGde, guardarCategoria, darAcceso, quitarAcceso, bitacora,
+  verClave, guardarCuenta, guardarVarias, asignarEmpresas, retirarCuenta, importarGde, guardarCategoria, darAcceso, quitarAcceso, bitacora,
   // las usa credencialesClientes.js
   CAT_CLIENTES, conBoveda, puedeCategoria_, cifrar, descifrar, linea_, texto_, url_, hoy_, json_,
   // pruebas / herramientas

@@ -36,7 +36,7 @@
     empresa: { titulo: 'Empresa', sub: '' },
     // 27-12: áreas que miran a todas las empresas (biblioteca-espacios-v2.js).
     comercial: { titulo: 'Comercial', sub: '' }, marketing: { titulo: 'Marketing', sub: '' }, mascotas: { titulo: 'Mascotas y stickers', sub: '' }, ideas: { titulo: 'Ideas y pedidos', sub: '' },
-    opiniones: { titulo: 'Comentarios', sub: '' }, contactos: { titulo: 'Contactos y credenciales', sub: '' }, fechas: { titulo: 'Por fecha', sub: '' },
+    opiniones: { titulo: 'Comentarios', sub: '' }, contactos: { titulo: 'Contactos y credenciales', sub: '' }, fechas: { titulo: 'Por fecha', sub: '' }, capitulos: { titulo: 'Material del podcast', sub: '' },
     // 27-12: administrar y recorrer (biblioteca-admin-v2.js).
     todo: { titulo: 'Todo el material', sub: '' }, guardados: { titulo: 'Guardados', sub: '' }, completar: { titulo: 'Por completar', sub: '' }, papelera: { titulo: 'Papelera', sub: '' },
     video: { titulo: 'Video', sub: '' },
@@ -186,7 +186,7 @@
   var AREAS = [
     { id: 'centro', nombre: 'Portada', icono: 'inicio', descripcion: 'Todo el material, por empresa', vistas: [['centro', 'Portada']] },
     { id: 'empresas', nombre: 'Empresas', icono: 'empresa', descripcion: 'El material de cada empresa', vistas: [] },
-    { id: 'espacios', nombre: 'Por área', icono: 'capas', descripcion: 'Todo el material, Comercial, Marketing y mascotas', vistas: [['todo', 'Todo el material'], ['guardados', 'Guardados'], ['comercial', 'Comercial'], ['marketing', 'Marketing'], ['mascotas', 'Mascotas y stickers'], ['fechas', 'Por fecha']] },
+    { id: 'espacios', nombre: 'Por área', icono: 'capas', descripcion: 'Todo el material, Comercial, Marketing y mascotas', vistas: [['todo', 'Todo el material'], ['guardados', 'Guardados'], ['comercial', 'Comercial'], ['marketing', 'Marketing'], ['mascotas', 'Mascotas y stickers'], ['capitulos', 'Material del podcast'], ['fechas', 'Por fecha']] },
     { id: 'participa', nombre: 'Ideas y contactos', icono: 'bombilla', descripcion: 'Lo que falta, los comentarios y las personas', vistas: [['ideas', 'Ideas y pedidos'], ['opiniones', 'Comentarios'], ['contactos', 'Contactos']] },
     { id: 'inicio', nombre: 'Videos', icono: 'camara', descripcion: 'Busca, mira y envía videos', vistas: [['inicio', 'Videos']] },
     { id: 'formacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción, tus certificados y tu ruta', propia: true, vistas: [['formacion', 'Mi formación']] },
@@ -2146,6 +2146,7 @@
   function irA(v) {
     v = String(v || '');
     if (v.indexOf('video:') === 0) { var cod = v.slice(6); if (cod !== video_) tabVideo_ = ''; video_ = cod; v = 'video'; }
+    if (window.SigsoBiblioPodcast && v.indexOf('capitulos') === 0) { SigsoBiblioPodcast.enfocar(v.slice(10)); v = 'capitulos'; }
     if (window.SigsoBiblioCentro) { if (v.indexOf('empresa:') === 0) { SigsoBiblioCentro.enfocar(v.slice(8)); v = 'empresa'; } else if (v === 'centro') SigsoBiblioCentro.enfocar(''); else if (v === 'empresa' && !SigsoBiblioCentro.ruta()) v = 'centro'; }
     if (ANTES[v]) v = ANTES[v]; // los links de antes de la fase 2
     if (AL_DEPTO[v]) { if (window.SigsoShell && SigsoShell.irAItem) { SigsoShell.irAItem('depto_plataformas', AL_DEPTO[v]); return; } v = 'inicio'; }
@@ -2158,7 +2159,7 @@
     if (soloEquipo(vista_) && datos_ && !vePlat()) vista_ = 'inicio';
     if (vista_ !== 'video') { detenerVideo(); destinoInicial_ = ''; } else if (tiempo_ && tiempo_.cod !== video_) detenerVideo();
     ultimaDe_[areaDe(vista_).id] = vista_;
-    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'video' ? 'video:' + video_ : vista_ === 'empresa' ? 'empresa:' + SigsoBiblioCentro.ruta() : vista_, vista_ === 'empresa' ? 'empresa:' + SigsoBiblioCentro.ruta().split(':')[0] : FUERA_MENU[vista_] || '');
+    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'video' ? 'video:' + video_ : vista_ === 'empresa' ? 'empresa:' + SigsoBiblioCentro.ruta() : vista_ === 'capitulos' && SigsoBiblioPodcast.ruta() ? 'capitulos:' + SigsoBiblioPodcast.ruta() : vista_, vista_ === 'capitulos' ? 'capitulos' : vista_ === 'empresa' ? 'empresa:' + SigsoBiblioCentro.ruta().split(':')[0] : FUERA_MENU[vista_] || '');
     turno_++;
     mostrarVista();
   }

@@ -45,6 +45,10 @@
   var CAT_CLIENTES = 'clientes'; // categoría con tabla propia (credencialesClientes.js)
 
   var raiz_ = null, vista_ = 'cuentas', cat_ = '', d_ = null, turno_ = 0, reloj_ = null, ultimoUso_ = 0, inactividad_ = 15, verRetiradas_ = false;
+  var emp_ = '', busca_ = '', topeGde_ = 20; // empresa elegida ('' = todas, SIN_EMPRESA) y buscador
+  var SIN_EMPRESA = '-';
+  var WEB = { facebook: 'https://www.facebook.com', instagram: 'https://www.instagram.com', tiktok: 'https://www.tiktok.com', linkedin: 'https://www.linkedin.com', youtube: 'https://www.youtube.com', canva: 'https://www.canva.com', sii: 'https://www.sii.cl', previred: 'https://www.previred.com', gmail: 'https://mail.google.com' };
+  var PLATAFORMAS = ['Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'X (Twitter)', 'WhatsApp Business', 'Gmail', 'Meta Business Suite', 'Página web', 'Dominio y hosting', 'SII', 'TGR', 'Previred', 'Dirección del Trabajo', 'Mutual de Seguridad', 'Cloudflare', 'Canva', 'WiFi'];
   var cli_ = null, cliFiltro_ = 'todas', cliBusca_ = '', cliMutual_ = '', cliTope_ = 60;
   var montados_ = []; // vistas incrustadas (Hompy) que se repintan al guardar
 
@@ -93,6 +97,22 @@
   function catsGenerales() { return ((d_ && d_.categorias) || []).filter(function (c) { return c.id !== CAT_CLIENTES; }); }
   function hayGde() { return ((d_ && d_.categorias) || []).some(function (c) { return c.id === CAT_GDE; }); }
   function hayClientes() { return ((d_ && d_.categorias) || []).some(function (c) { return c.id === CAT_CLIENTES; }); }
+  // --- Empresas -----------------------------------------------------------------------------------
+  function empresas() { return (d_ && d_.empresas) || []; }
+  function empresa(id) { return empresas().filter(function (e) { return e.id === id; })[0] || null; }
+  function nombreEmp(c) { var e = empresa(c.empresa_id); return e ? e.nombre : ''; }
+  function logoEmp(e, clase) {
+    return '<span class="cr2-emplogo' + (clase ? ' ' + clase : '') + '" style="--emp:' + txt(e.color || '#4a5568') + '"><b>' + txt(U.iniciales(e.nombre)) + '</b>' + (e.logo ? '<img src="' + txt(e.logo) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</span>';
+  }
+  // Un logo que no carga deja a la vista las iniciales.
+  document.addEventListener('error', function (ev) { var i = ev.target; if (i && i.tagName === 'IMG' && i.parentNode && i.parentNode.classList.contains('cr2-emplogo')) i.remove(); }, true);
+  /** De qué empresa parece ser una cuenta, por su usuario, web o titular. Solo se propone: la persona confirma. */
+  function sugerirEmpresa(c) {
+    var pega = function (s) { return sinTildes(s).replace(/[^a-z0-9]+/g, ''); }, t = [c.usuario, c.titular, c.url, c.uso, c.plataforma].map(pega).join(' ');
+    return empresas().filter(function (e) { var n = pega(e.nombre); return n.length > 2 && t.indexOf(n) !== -1; }).sort(function (a, b) { return b.nombre.length - a.nombre.length; })[0] || null;
+  }
+  /** Cuentas de clientes en GDE: van aparte, no son de una empresa del grupo. */
+  function esGdeCliente(c) { return c.categoria_id === CAT_GDE && !c.empresa_id; }
   function copiar(texto, que) {
     var listo = function () { aviso((que || 'Texto') + ' copiado. Se borrará del portapapeles en 30 segundos.', 'exito'); setTimeout(function () { try { navigator.clipboard.writeText(''); } catch (e) { /* nada */ } }, 30000); };
     try { navigator.clipboard.writeText(texto).then(listo, function () { aviso('No se pudo copiar. Selecciónalo y cópialo a mano.', 'alerta'); }); }
@@ -337,7 +357,7 @@
       var m = marca(c.plataforma), clave = r.data.clave || '', segundos = 60;
       var el = modal(U.boton({ variante: 'fantasma', soloIcono: true, icono: 'equis', titulo: 'Cerrar', clase: 'js-cr-cerrar cr2-modal__x' }) +
         '<div class="cr2-ver__cab"><span class="cr2-logo" style="' + (m.color ? '--cr-marca:' + m.color : '') + '">' + txt(m.sigla) + '</span>' +
-          '<div><h2 class="sx2-dialogo__titulo">' + txt(c.plataforma) + '</h2><p class="cr2-ver__cat">' + txt(categoria(c.categoria_id).nombre) + '</p></div></div>' +
+          '<div><h2 class="sx2-dialogo__titulo">' + txt(c.plataforma) + '</h2><p class="cr2-ver__cat">' + txt([nombreEmp(c), categoria(c.categoria_id).nombre].filter(Boolean).join(' · ')) + '</p></div></div>' +
         (c.usuario ? '<div class="cr2-ver__fila"><span class="cr2-ver__et">Usuario</span><code class="cr2-ver__valor">' + txt(c.usuario) + '</code>' +
           U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar usuario', sm: true, clase: 'js-cr-copiar-u' }) + '</div>' : '') +
         '<div class="cr2-ver__fila"><span class="cr2-ver__et">Clave</span>' +
@@ -377,72 +397,186 @@
       U.boton({ soloIcono: true, icono: 'basura', titulo: 'Quitar', sm: true, variante: 'fantasma', clase: 'js-cr-quitar-p' }) +
     '</div>';
   }
-  function abrirFormulario(c, catFija) {
+  function opcionesEmpresa(sel, vacio) {
+    return '<option value="">' + vacio + '</option>' + empresas().map(function (e) { return '<option value="' + txt(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + txt(e.nombre) + '</option>'; }).join('');
+  }
+  function listasDatos() {
+    return '<datalist id="cr-personas">' + d_.personas.map(function (p) { return '<option value="' + txt(p.nombre) + '">'; }).join('') + '</datalist>' +
+      '<datalist id="cr-plataformas">' + PLATAFORMAS.map(function (p) { return '<option value="' + txt(p) + '">'; }).join('') + '</datalist>';
+  }
+  function leerPersonas(form) {
+    return Array.prototype.map.call(form.querySelectorAll('.cr2-persona-fila'), function (f) {
+      var p = {}; f.querySelectorAll('.js-cr-p').forEach(function (i) { p[i.dataset.k] = i.value.trim(); }); return p;
+    }).filter(function (p) { return p.nombre; });
+  }
+  function clicForm(ev, inp, b) { // ver y generar clave, y personas: iguales al agregar y al editar
+    if (b.classList.contains('js-cr-generar')) { inp.value = generarClave(); inp.type = 'text'; }
+    else if (b.classList.contains('js-cr-ver-input')) { inp.type = inp.type === 'password' ? 'text' : 'password'; b.innerHTML = U.ico(inp.type === 'password' ? 'ojo' : 'ojoTachado', 14); }
+    else if (b.classList.contains('js-cr-mas-p')) b.previousElementSibling.insertAdjacentHTML('beforeend', filaPersona({ desde: hoy() }));
+    else if (b.classList.contains('js-cr-quitar-p')) b.closest('.cr2-persona-fila').remove();
+  }
+
+  // --- Agregar cuentas: empresa + plataforma, usuario y clave. Varias de una vez, también pegadas desde Excel. ---
+  function filaNueva(f) {
+    f = f || {};
+    return '<div class="cr2-carga__fila"' + (f.url ? ' data-url="' + txt(f.url) + '"' : '') + '>' +
+      '<input class="sx2-input" data-k="plataforma" list="cr-plataformas" maxlength="80" value="' + txt(f.plataforma || '') + '" placeholder="Plataforma" aria-label="Plataforma" autocomplete="off">' +
+      '<input class="sx2-input" data-k="usuario" maxlength="160" value="' + txt(f.usuario || '') + '" placeholder="Usuario o correo" aria-label="Usuario o correo" autocomplete="off">' +
+      '<span class="cr2-carga__clave"><input class="sx2-input" data-k="clave" type="password" maxlength="500" value="' + txt(f.clave || '') + '" placeholder="Clave" aria-label="Clave" autocomplete="new-password">' +
+        U.boton({ soloIcono: true, icono: 'ojo', titulo: 'Mostrar la clave', sm: true, variante: 'fantasma', clase: 'js-cr-ver-input' }) +
+        U.boton({ soloIcono: true, icono: 'destello', titulo: 'Generar una clave segura', sm: true, variante: 'fantasma', clase: 'js-cr-generar' }) + '</span>' +
+      U.boton({ soloIcono: true, icono: 'equis', titulo: 'Quitar esta fila', sm: true, variante: 'fantasma', clase: 'js-cr-quitar-fila' }) + '</div>';
+  }
+  function webDe(plataforma) { var p = sinTildes(plataforma), k = Object.keys(WEB).filter(function (x) { return p.indexOf(x) !== -1; })[0]; return k ? WEB[k] : ''; }
+  function abrirAgregar(empId, o) {
     if (!catsGenerales().length) return;
-    var nueva = !c; c = c || { categoria_id: (catFija && catFija !== CAT_CLIENTES ? catFija : '') || cat_ || ((catsGenerales()[0] || {}).id), personas: [], cambio_cada: 90, dos_pasos: false };
+    o = o || {};
+    if (empId === SIN_EMPRESA) empId = '';
+    abrirBoveda().then(function (ok) {
+      if (!ok) return;
+      U.formulario({
+        titulo: 'Agregar cuentas', ancho: true, boton: 'Guardar',
+        subtitulo: '<span class="cr2-form-sub">' + U.ico('candado', 13) + ' Las claves se guardan cifradas.</span>',
+        campos:
+          '<fieldset class="cr2-paso"><legend><i>1</i>¿De qué empresa?</legend><div class="cr2-elige">' + empresas().map(function (e) {
+            return '<label class="cr2-elige__op"><input type="radio" name="empresa_id" value="' + txt(e.id) + '"' + (e.id === empId ? ' checked' : '') + '>' + logoEmp(e) + '<span>' + txt(e.nombre) + '</span></label>';
+          }).join('') + '</div></fieldset>' +
+          '<fieldset class="cr2-paso"><legend><i>2</i>¿Qué cuentas?</legend>' +
+            '<div class="cr2-rapidas">' + ['Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'Gmail', 'Canva', 'SII'].map(function (p) {
+              var m = marca(p); return '<button type="button" class="cr2-rapida js-cr-rapida" data-p="' + p + '"><span class="cr2-logo cr2-logo--sm" style="' + (m.color ? '--cr-marca:' + m.color : '') + '">' + m.sigla + '</span>' + p + '</button>'; }).join('') + '</div>' +
+            '<div class="cr2-carga js-cr-filas">' + filaNueva({ plataforma: o.plataforma }) + '</div>' +
+            U.boton({ texto: 'Otra cuenta', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-cr-mas-fila' }) +
+            '<p class="cr2-form-ayuda">' + U.ico('portapapeles', 13) + ' ¿Las tienes en Excel? Copia las columnas plataforma, usuario y clave, y pégalas en la primera casilla.</p></fieldset>' +
+          '<details class="cr2-mas"><summary>Anotar quién conoce estas claves (opcional)</summary><div class="js-cr-personas">' + filaPersona({ desde: hoy() }) + '</div>' +
+            U.boton({ texto: 'Otra persona', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-cr-mas-p' }) + '</details>' + listasDatos(),
+        alMontar: function (form) {
+          var filas = form.querySelector('.js-cr-filas');
+          var vacia = function () { return Array.prototype.filter.call(filas.children, function (f) { return !Array.prototype.some.call(f.querySelectorAll('input'), function (i) { return i.value; }); })[0]; };
+          var sumar = function (f) { var v = vacia(); if (v) v.outerHTML = filaNueva(f); else filas.insertAdjacentHTML('beforeend', filaNueva(f)); };
+          form.addEventListener('click', function (ev) {
+            var b = ev.target.closest('button'); if (!b) return;
+            var fila = b.closest('.cr2-carga__fila');
+            if (b.classList.contains('js-cr-rapida')) {
+              sumar({ plataforma: b.dataset.p });
+              var suyas = Array.prototype.filter.call(filas.children, function (f) { return f.querySelector('[data-k=plataforma]').value === b.dataset.p; });
+              suyas[suyas.length - 1].querySelector('[data-k=usuario]').focus();
+            } else if (b.classList.contains('js-cr-mas-fila')) { filas.insertAdjacentHTML('beforeend', filaNueva()); filas.lastElementChild.querySelector('input').focus(); }
+            else if (b.classList.contains('js-cr-quitar-fila')) { fila.remove(); if (!filas.children.length) filas.innerHTML = filaNueva(); }
+            else clicForm(ev, fila && fila.querySelector('[data-k=clave]'), b);
+          });
+          // Pegar una tabla de Excel en cualquier casilla de la fila.
+          filas.addEventListener('paste', function (ev) {
+            var t = String((ev.clipboardData && ev.clipboardData.getData('text')) || '').replace(/\r/g, '').replace(/\n+$/, '');
+            if (!/[\t\n]/.test(t)) return;
+            ev.preventDefault();
+            var tabla = t.split('\n').map(function (l) { return l.split('\t'); }).filter(function (l) { return l.some(function (x) { return x.trim(); }); });
+            var orden = { plataforma: 0, usuario: 1, clave: 2, url: 3 }, enc = {};
+            tabla[0].forEach(function (h, i) {
+              var x = sinTildes(h).trim(), k = /^(clave|contrasen|password|pass$)/.test(x) ? 'clave' : /^(usuario|user|correo|email|e-mail)/.test(x) && x.indexOf('@') === -1 ? 'usuario' : /^(url|web|link|enlace|direccion|pagina web)/.test(x) ? 'url' : /^(plataforma|red|servicio|cuenta|sitio)/.test(x) ? 'plataforma' : '';
+              if (k && enc[k] === undefined) enc[k] = i;
+            });
+            if (enc.plataforma !== undefined && Object.keys(enc).length > 1) { orden = enc; tabla.shift(); }
+            tabla.slice(0, 60).forEach(function (l) {
+              var f = {}; Object.keys(orden).forEach(function (k) { f[k] = String(l[orden[k]] || '').trim(); });
+              if (!/^https?:\/\//i.test(f.url || '')) f.url = '';
+              sumar(f);
+            });
+            aviso(tabla.length > 60 ? 'Se pegaron las primeras 60 cuentas. Guarda y pega el resto.' : (tabla.length === 1 ? '1 cuenta pegada.' : tabla.length + ' cuentas pegadas.') + ' Revísalas antes de guardar.', 'exito');
+          });
+          // Con la empresa ya elegida, directo a escribir.
+          setTimeout(function () { if (!empId) return; var i = filas.querySelector(o.plataforma ? '[data-k=usuario]' : '[data-k=plataforma]'); if (i) i.focus(); }, 80);
+        },
+        preparar: function (datos, form) {
+          if (!datos.empresa_id) return 'Elige de qué empresa son.';
+          var filas = Array.prototype.map.call(form.querySelectorAll('.cr2-carga__fila'), function (el) {
+            var f = { url: el.dataset.url || '' }; el.querySelectorAll('[data-k]').forEach(function (i) { f[i.dataset.k] = i.dataset.k === 'clave' ? i.value : i.value.trim(); });
+            if (!f.url) f.url = webDe(f.plataforma);
+            return f;
+          }).filter(function (f) { return f.plataforma || f.usuario || f.clave; });
+          if (!filas.length) return 'Escribe al menos una cuenta.';
+          return { empresa_id: datos.empresa_id, filas: filas, personas: leerPersonas(form), categoria_id: o.cat || cat_ || (catsGenerales()[0] || {}).id };
+        },
+        enviar: function (datos) { emp_ = raiz_ && document.body.contains(raiz_) ? datos.empresa_id : emp_; return conBoveda('credGuardarVarias', datos); },
+        aviso: function (r) { return r.data.guardadas === 1 ? 'Cuenta guardada.' : r.data.guardadas + ' cuentas guardadas.'; },
+        listo: recargarTodo
+      });
+    });
+  }
+
+  // --- Decir de qué empresa es cada cuenta antigua -------------------------------------------------
+  function abrirOrdenar() {
+    var lista = d_.cuentas.filter(function (c) { return c.estado === 'ACTIVA' && !c.empresa_id && !esGdeCliente(c); });
+    abrirBoveda().then(function (ok) {
+      if (!ok) return;
+      U.formulario({
+        titulo: 'Ordenar por empresa', ancho: true, boton: 'Guardar',
+        subtitulo: 'Elige de qué empresa es cada cuenta. Las propuestas salen del usuario: revísalas.',
+        campos: '<div class="cr2-ordenar">' + lista.map(function (c) {
+          var s = sugerirEmpresa(c), m = marca(c.plataforma);
+          return '<label class="cr2-ordenar__f"><span class="cr2-logo" style="' + (m.color ? '--cr-marca:' + m.color : '') + '">' + txt(m.sigla) + '</span><span class="cr2-ordenar__t"><b>' + txt(c.plataforma) + '</b><small>' + txt(c.usuario || c.titular || 'Sin usuario') + '</small></span>' +
+            '<span class="cr2-ordenar__s"><select class="sx2-select js-cr-asigna" data-id="' + txt(c.id) + '" aria-label="Empresa de ' + txt(c.plataforma + ' ' + c.usuario) + '">' + opcionesEmpresa(s && s.id, 'Elegir empresa…') + '</select>' + (s ? '<small>Propuesta</small>' : '') + '</span></label>';
+        }).join('') + '</div>',
+        preparar: function (datos, form) {
+          var items = Array.prototype.map.call(form.querySelectorAll('.js-cr-asigna'), function (i) { return { id: i.dataset.id, empresa_id: i.value }; }).filter(function (x) { return x.empresa_id; });
+          return items.length ? { items: items } : 'Elige la empresa de al menos una cuenta.';
+        },
+        enviar: function (datos) { return conBoveda('credAsignarEmpresas', datos); },
+        aviso: function (r) { return r.data.asignadas === 1 ? 'Una cuenta ordenada.' : r.data.asignadas + ' cuentas ordenadas.'; },
+        listo: function () { emp_ = ''; recargarTodo(); }
+      });
+    });
+  }
+
+  // --- Editar una cuenta: lo de siempre arriba, lo demás plegado -----------------------------------
+  function abrirFormulario(c) {
     var abrir = function () {
       var cats = catsGenerales().map(function (k) { return '<option value="' + txt(k.id) + '"' + (k.id === c.categoria_id ? ' selected' : '') + '>' + txt(k.nombre) + '</option>'; }).join('');
       U.formulario({
-        titulo: nueva ? 'Nueva credencial' : 'Editar ' + c.plataforma, ancho: true,
+        titulo: 'Editar ' + c.plataforma, ancho: true, boton: 'Guardar cambios',
         subtitulo: '<span class="cr2-form-sub">' + U.ico('candado', 13) + ' La clave y las notas privadas se guardan cifradas.</span>',
-        boton: nueva ? 'Guardar credencial' : 'Guardar cambios',
         campos:
           '<div class="cr2-form-grid">' +
-            U.campo('Categoría', '<select class="sx2-select" name="categoria_id">' + cats + '</select>') +
-            U.campo('Plataforma o servicio', '<input class="sx2-input" name="plataforma" maxlength="80" required value="' + txt(c.plataforma || '') + '" placeholder="Facebook, Instagram, SII…" list="cr-plataformas">') +
-            U.campo('Usuario o correo', '<input class="sx2-input" name="usuario" maxlength="160" autocomplete="off" value="' + txt(c.usuario || '') + '" placeholder="HomePymes / contacto@…">') +
-            U.campo('Dirección web', '<input class="sx2-input" name="url" type="url" maxlength="500" value="' + txt(c.url || '') + '" placeholder="https://…">') +
+            U.campo('Empresa', '<select class="sx2-select" name="empresa_id">' + opcionesEmpresa(c.empresa_id, esGdeCliente(c) ? 'Cliente de GDE' : 'Sin empresa') + '</select>') +
+            U.campo('Plataforma', '<input class="sx2-input" name="plataforma" maxlength="80" required value="' + txt(c.plataforma || '') + '" list="cr-plataformas">') +
+            U.campo('Usuario o correo', '<input class="sx2-input" name="usuario" maxlength="160" autocomplete="off" value="' + txt(c.usuario || '') + '">') +
+            U.campo('Página para entrar', '<input class="sx2-input" name="url" type="url" maxlength="500" value="' + txt(c.url || '') + '" placeholder="https://…">') +
           '</div>' +
           '<div class="cr2-clave-campo">' +
-            U.campo(nueva ? 'Clave' : 'Clave nueva', '<span class="cr2-clave-input"><input class="sx2-input" name="clave" type="password" maxlength="500" autocomplete="new-password" placeholder="' + (nueva ? 'Escribe o genera una clave' : (c.tiene_clave ? 'Déjala vacía para no cambiarla' : 'No hay clave guardada')) + '">' +
+            U.campo('Clave nueva', '<span class="cr2-clave-input"><input class="sx2-input" name="clave" type="password" maxlength="500" autocomplete="new-password" placeholder="' + (c.tiene_clave ? 'Déjala vacía para no cambiarla' : 'No hay clave guardada') + '">' +
               U.boton({ soloIcono: true, icono: 'ojo', titulo: 'Mostrar', sm: true, variante: 'fantasma', clase: 'js-cr-ver-input' }) +
-              U.boton({ texto: 'Generar', icono: 'destello', sm: true, clase: 'js-cr-generar' }) + '</span>',
-              'Si la cambias, la fecha de «último cambio» se pone sola en hoy.') +
+              U.boton({ texto: 'Generar', icono: 'destello', sm: true, clase: 'js-cr-generar' }) + '</span>') +
           '</div>' +
-          U.campo('Notas privadas (cifradas)', '<textarea class="sx2-input cr2-area" name="notas_privadas" rows="2" maxlength="2000" placeholder="Preguntas de seguridad, códigos de respaldo… Solo se ven con la bóveda abierta."></textarea>', nueva ? '' : 'Por seguridad no se muestran aquí: escribe solo si quieres reemplazarlas.') +
-          '<h3 class="cr2-form-tit">' + U.ico('equipo', 15) + ' Quiénes tienen acceso a esta cuenta</h3>' +
-          '<p class="cr2-form-ayuda">Las personas que conocen la clave o administran la cuenta (en la propia plataforma). Si alguien se va, aquí se ve qué claves cambiar.</p>' +
-          '<div class="js-cr-personas">' + (c.personas.length ? c.personas : [{}]).map(filaPersona).join('') + '</div>' +
-          U.boton({ texto: 'Agregar persona', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-cr-mas-p' }) +
-          '<datalist id="cr-personas">' + d_.personas.map(function (p) { return '<option value="' + txt(p.nombre) + '">'; }).join('') + '</datalist>' +
-          '<datalist id="cr-plataformas">' + ['Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'YouTube', 'X (Twitter)', 'WhatsApp Business', 'Google (Gmail)', 'Meta Business Suite', 'SII', 'TGR', 'Previred', 'Dirección del Trabajo', 'Mutual de Seguridad', 'Cloudflare', 'Canva'].map(function (p) { return '<option value="' + p + '">'; }).join('') + '</datalist>' +
-          '<h3 class="cr2-form-tit">' + U.ico('escudo', 15) + ' Seguridad y recuperación</h3>' +
-          '<div class="cr2-form-grid">' +
-            '<label class="cr2-check"><input type="checkbox" name="dos_pasos"' + (c.dos_pasos ? ' checked' : '') + '><span><b>Tiene verificación en dos pasos</b><small>El código llega a un teléfono o app además de la clave.</small></span></label>' +
-            U.campo('¿Dónde llega el código?', '<input class="sx2-input" name="dos_pasos_donde" maxlength="120" value="' + txt(c.dos_pasos_donde || '') + '" placeholder="Celular de Luis, app Authenticator…">') +
+          '<details class="cr2-mas"' + (c.personas.length ? ' open' : '') + '><summary>Quién la conoce' + (c.personas.length ? ' (' + c.personas.length + ')' : '') + '</summary>' +
+            '<p class="cr2-form-ayuda">Si alguien se va, aquí se ve qué claves cambiar.</p>' +
+            '<div class="js-cr-personas">' + (c.personas.length ? c.personas : [{}]).map(filaPersona).join('') + '</div>' +
+            U.boton({ texto: 'Otra persona', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-cr-mas-p' }) + '</details>' +
+          '<details class="cr2-mas"><summary>Dos pasos y recuperación</summary><div class="cr2-form-grid">' +
+            '<label class="cr2-check"><input type="checkbox" name="dos_pasos"' + (c.dos_pasos ? ' checked' : '') + '><span><b>Pide un código además de la clave</b><small>Llega a un teléfono o a una app.</small></span></label>' +
+            U.campo('¿Dónde llega el código?', '<input class="sx2-input" name="dos_pasos_donde" maxlength="120" value="' + txt(c.dos_pasos_donde || '') + '" placeholder="Celular de…, app Authenticator">') +
             U.campo('Correo o teléfono de recuperación', '<input class="sx2-input" name="recuperacion" maxlength="200" value="' + txt(c.recuperacion || '') + '" placeholder="Dónde llega «olvidé mi clave»">') +
-            U.campo('Titular (a nombre de quién está)', '<input class="sx2-input" name="titular" maxlength="120" value="' + txt(c.titular || '') + '" placeholder="HomePymes SpA, Luis…">') +
-            U.campo('Cambiar la clave', '<select class="sx2-select" name="cambio_cada">' + Object.keys(CADA).map(function (k) { return '<option value="' + k + '"' + (Number(k) === Number(c.cambio_cada) ? ' selected' : '') + '>' + CADA[k] + '</option>'; }).join('') + '</select>') +
-            U.campo('Último cambio de clave', '<input class="sx2-input" name="clave_cambiada_en" type="date" max="' + hoy() + '" value="' + txt(c.clave_cambiada_en || '') + '">', 'Si no lo sabes, déjalo vacío: quedará como aviso.') +
-            U.campo('Para qué se usa', '<input class="sx2-input" name="uso" maxlength="120" value="' + txt(c.uso || '') + '" placeholder="Publicaciones de Hompy, pagar cotizaciones…">') +
-          '</div>' +
-          U.campo('Notas', '<textarea class="sx2-input cr2-area" name="notas" rows="2" maxlength="1500" placeholder="Lo que conviene saber (sin escribir claves aquí).">' + txt(c.notas || '') + '</textarea>'),
+            U.campo('Recordar cambiar la clave', '<select class="sx2-select" name="cambio_cada">' + Object.keys(CADA).map(function (k) { return '<option value="' + k + '"' + (Number(k) === Number(c.cambio_cada) ? ' selected' : '') + '>' + CADA[k] + '</option>'; }).join('') + '</select>') +
+            U.campo('Último cambio de clave', '<input class="sx2-input" name="clave_cambiada_en" type="date" max="' + hoy() + '" value="' + txt(c.clave_cambiada_en || '') + '">', 'Al cambiar la clave se pone en hoy.') + '</div></details>' +
+          '<details class="cr2-mas"><summary>Tipo, titular y notas</summary><div class="cr2-form-grid">' +
+            U.campo('Tipo de cuenta', '<select class="sx2-select" name="categoria_id">' + cats + '</select>', 'Define quién la ve en SIGSO.') +
+            U.campo('Titular', '<input class="sx2-input" name="titular" maxlength="120" value="' + txt(c.titular || '') + '" placeholder="A nombre de quién está">') +
+            U.campo('Para qué se usa', '<input class="sx2-input" name="uso" maxlength="120" value="' + txt(c.uso || '') + '">') + '</div>' +
+            U.campo('Notas', '<textarea class="sx2-input cr2-area" name="notas" rows="2" maxlength="1500" placeholder="Sin escribir claves aquí.">' + txt(c.notas || '') + '</textarea>') +
+            U.campo('Notas privadas (cifradas)', '<textarea class="sx2-input cr2-area" name="notas_privadas" rows="2" maxlength="2000" placeholder="Preguntas de seguridad, códigos de respaldo…"></textarea>', 'No se muestran aquí: escribe solo para reemplazarlas.') + '</details>' + listasDatos(),
         alMontar: function (form) {
-          form.addEventListener('click', function (ev) {
-            var b = ev.target.closest('button'); if (!b) return;
-            var inp = form.querySelector('[name=clave]');
-            if (b.classList.contains('js-cr-generar')) { inp.value = generarClave(); inp.type = 'text'; }
-            else if (b.classList.contains('js-cr-ver-input')) { inp.type = inp.type === 'password' ? 'text' : 'password'; b.innerHTML = U.ico(inp.type === 'password' ? 'ojo' : 'ojoTachado', 14); }
-            else if (b.classList.contains('js-cr-mas-p')) { form.querySelector('.js-cr-personas').insertAdjacentHTML('beforeend', filaPersona({ desde: hoy() })); }
-            else if (b.classList.contains('js-cr-quitar-p')) { b.closest('.cr2-persona-fila').remove(); }
-          });
+          form.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) clicForm(ev, form.querySelector('[name=clave]'), b); });
         },
         preparar: function (datos, form) {
-          if (!datos.plataforma) return 'Escribe la plataforma o el servicio.';
-          if (/banco|bci|santander|chile|estado|scotiabank|itau|itaú|security|bice/i.test(datos.plataforma) && datos.clave && categoria(datos.categoria_id).id === 'bancos') {
-            return 'Para bancos registra quién tiene acceso, pero no guardes la clave: deja ese campo vacío.';
-          }
+          if (!datos.plataforma) return 'Escribe la plataforma.';
+          if (datos.clave && categoria(datos.categoria_id).id === 'bancos') return 'De los bancos se anota quién entra, pero no se guarda la clave: deja ese campo vacío.';
           datos.dos_pasos = !!form.querySelector('[name=dos_pasos]').checked;
-          datos.personas = Array.prototype.map.call(form.querySelectorAll('.cr2-persona-fila'), function (f) {
-            var p = {}; f.querySelectorAll('.js-cr-p').forEach(function (i) { p[i.dataset.k] = i.value.trim(); }); return p;
-          }).filter(function (p) { return p.nombre; });
+          datos.personas = leerPersonas(form);
           if (!datos.clave) delete datos.clave;
-          if (!datos.notas_privadas && !nueva) delete datos.notas_privadas;
-          if (!nueva) datos.id = c.id;
+          if (!datos.notas_privadas) delete datos.notas_privadas;
+          datos.id = c.id;
           return datos;
         },
         enviar: function (datos) { return conBoveda('credGuardarCuenta', datos); },
-        aviso: nueva ? 'Credencial guardada.' : 'Cambios guardados.',
+        aviso: 'Cambios guardados.',
         listo: recargarTodo
       });
     };
@@ -469,38 +603,49 @@
     if (c.vence < hoy()) return ['Toca cambiarla', 'critico'];
     return ['Al día hasta ' + fecha(c.vence), 'ok'];
   }
-  function tarjeta(c, i) {
-    var m = marca(c.plataforma), e = estadoClave(c), retirada = c.estado === 'RETIRADA';
-    var personas = c.personas.map(function (p) {
-      return '<li class="cr2-quien">' + U.avatar({ nombre: p.nombre }, 'sm') + '<span class="cr2-quien__n">' + txt(p.nombre) + '</span><span class="cr2-quien__r">' + txt(ROL[p.rol] || p.rol) + '</span></li>';
-    }).join('');
-    return '<article class="cr2-tarjeta sx2-entra' + (retirada ? ' cr2-tarjeta--retirada' : '') + '" style="--i:' + (i || 0) + (m.color ? ';--cr-marca:' + m.color : '') + '" data-id="' + txt(c.id) + '">' +
-      '<header class="cr2-tarjeta__cab">' +
-        '<span class="cr2-logo">' + txt(m.sigla) + '</span>' +
-        '<div class="cr2-tarjeta__tit"><h3>' + txt(c.plataforma) + '</h3>' + (c.usuario ? '<span class="cr2-tarjeta__u">' + txt(c.usuario) + '</span>' : '<span class="cr2-tarjeta__u cr2-tenue">Sin usuario</span>') + '</div>' +
-        (c.url ? '<a class="sx2-boton sx2-boton--fantasma sx2-boton--icono sx2-boton--sm" href="' + txt(c.url) + '" target="_blank" rel="noopener noreferrer" title="Abrir el sitio" aria-label="Abrir el sitio">' + U.ico('enlace', 14) + '</a>' : '') +
-      '</header>' +
-      '<div class="cr2-tarjeta__sellos">' +
-        (retirada ? U.badge('Retirada', 'neutro') : '') +
-        (c.dos_pasos ? U.badge('Dos pasos', 'ok') : U.badge('Sin dos pasos', 'alerta')) +
-        (e && !retirada ? U.badge(e[0], e[1]) : '') +
-        (!c.tiene_clave ? U.badge('Sin clave guardada', 'neutro') : '') +
-      '</div>' +
-      '<div class="cr2-tarjeta__acceso"><span class="cr2-et">Quiénes tienen acceso</span>' +
-        (personas ? '<ul class="cr2-quienes">' + personas + '</ul>' : '<p class="cr2-tenue">Nadie anotado todavía.</p>') + '</div>' +
-      ((c.uso || c.recuperacion || c.titular) ? '<dl class="cr2-datos">' +
-        (c.uso ? '<div><dt>Uso</dt><dd>' + txt(c.uso) + '</dd></div>' : '') +
-        (c.titular ? '<div><dt>Titular</dt><dd>' + txt(c.titular) + '</dd></div>' : '') +
-        (c.recuperacion ? '<div><dt>Recuperación</dt><dd>' + txt(c.recuperacion) + '</dd></div>' : '') + '</dl>' : '') +
-      '<footer class="cr2-tarjeta__pie">' +
-        (c.tiene_clave && !retirada ? U.boton({ texto: 'Ver clave', icono: 'llave', variante: 'primario', sm: true, clase: 'js-cr-ver', datos: { id: c.id } }) : '') +
-        (c.usuario ? U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar usuario', sm: true, clase: 'js-cr-copiar', datos: { id: c.id } }) : '') +
-        '<span class="cr2-flex"></span>' +
-        U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', sm: true, variante: 'fantasma', clase: 'js-cr-editar', datos: { id: c.id } }) +
-        U.boton({ soloIcono: true, icono: retirada ? 'subir' : 'caja', titulo: retirada ? 'Reactivar' : 'Retirar', sm: true, variante: 'fantasma', clase: 'js-cr-retirar', datos: { id: c.id } }) +
-      '</footer>' +
-      '<p class="cr2-tarjeta__mod">Actualizada ' + txt(fecha(c.actualizada_en)) + (c.actualizado_por ? ' por ' + txt(c.actualizado_por) : '') + '</p>' +
+  /** Una cuenta en una línea: lo que se usa a diario a la vista y el resto al abrirla. */
+  function filaCuenta(c) {
+    var m = esGdeCliente(c) ? { color: '', sigla: 'gde' } : marca(c.plataforma), e = estadoClave(c), retirada = c.estado === 'RETIRADA', quienes = c.personas.map(function (p) { return p.nombre; });
+    var dato = function (k, v) { return v ? '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>' : ''; };
+    var sellos = retirada ? U.badge('Retirada', 'neutro') : (c.tiene_clave ? '' : U.badge('Sin clave', 'neutro')) + (e && e[1] !== 'ok' ? U.badge(e[0], e[1]) : '') + (c.dos_pasos ? U.badge('Dos pasos', 'ok') : '');
+    return '<article class="cr2-cta' + (retirada ? ' cr2-cta--retirada' : '') + '">' +
+      '<div class="cr2-cta__f"><span class="cr2-logo" style="' + (m.color ? '--cr-marca:' + m.color : '') + '">' + txt(m.sigla) + '</span>' +
+        '<div class="cr2-cta__t"><h3>' + txt(c.plataforma) + (retirada && nombreEmp(c) ? ' · ' + txt(nombreEmp(c)) : '') + '</h3>' + (c.usuario ? '<button type="button" class="cr2-cta__u js-cr-copiar" data-id="' + txt(c.id) + '" title="Copiar usuario">' + txt(c.usuario) + U.ico('copiar', 12) + '</button>' : '<span class="cr2-tenue">Sin usuario</span>') + '</div>' +
+        '<div class="cr2-cta__s">' + sellos + '</div>' +
+        '<div class="cr2-cta__q"' + (quienes.length ? ' title="La conocen: ' + txt(quienes.join(', ')) + '"' : '') + '>' + c.personas.slice(0, 3).map(function (p) { return U.avatar({ nombre: p.nombre }, 'sm'); }).join('') + (quienes.length > 3 ? '<small>+' + (quienes.length - 3) + '</small>' : '') + '</div>' +
+        '<div class="cr2-cta__a">' + (c.tiene_clave && !retirada ? U.boton({ texto: 'Ver clave', icono: 'llave', sm: true, clase: 'js-cr-ver', datos: { id: c.id } }) : '') +
+          (c.url ? '<a class="sx2-boton sx2-boton--fantasma sx2-boton--icono sx2-boton--sm" href="' + txt(c.url) + '" target="_blank" rel="noopener noreferrer" title="Abrir el sitio" aria-label="Abrir el sitio">' + U.ico('enlace', 14) + '</a>' : '') +
+          U.boton({ soloIcono: true, icono: 'editar', titulo: 'Editar', sm: true, variante: 'fantasma', clase: 'js-cr-editar', datos: { id: c.id } }) +
+          '<button type="button" class="sx2-boton sx2-boton--fantasma sx2-boton--icono sx2-boton--sm js-cr-detalle" aria-expanded="false" title="Ver detalle" aria-label="Ver detalle">' + U.ico('abajo', 14) + '</button></div></div>' +
+      '<div class="cr2-cta__d" hidden><dl class="cr2-datos">' +
+        dato('La conocen', c.personas.map(function (p) { return txt(p.nombre) + ' <small>' + txt((ROL[p.rol] || p.rol).toLowerCase()) + '</small>'; }).join(', ') || 'Nadie anotado') + dato('Tipo', txt(categoria(c.categoria_id).nombre)) + dato('Para qué', txt(c.uso)) + dato('Titular', txt(c.titular)) +
+        dato('Dos pasos', c.dos_pasos ? 'Sí' + (c.dos_pasos_donde ? ', llega a ' + txt(c.dos_pasos_donde) : '') : 'No tiene') + dato('Recuperación', txt(c.recuperacion)) +
+        dato('Clave', e ? txt(e[0]) : '') + dato('Notas', txt(c.notas)) + dato('Actualizada', txt(fecha(c.actualizada_en)) + (c.actualizado_por ? ' por ' + txt(c.actualizado_por) : '')) + '</dl>' +
+        U.boton({ texto: retirada ? 'Reactivar' : 'Retirar cuenta', icono: retirada ? 'subir' : 'caja', sm: true, variante: 'fantasma', clase: 'js-cr-retirar', datos: { id: c.id } }) + '</div>' +
     '</article>';
+  }
+  function filas(cuentas) { return '<div class="cr2-ctas">' + cuentas.map(filaCuenta).join('') + '</div>'; }
+  /** Las redes que la empresa tiene (según Biblioteca) y todavía no están en la bóveda. */
+  function faltanRedes(e, cuentas) {
+    if (!d_.categorias.some(function (c) { return c.id === 'redes'; })) return '';
+    var NOM = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', linkedin: 'LinkedIn', youtube: 'YouTube' };
+    var f = (e.redes || []).filter(function (r) { return NOM[r] && !cuentas.some(function (c) { return sinTildes(c.plataforma).indexOf(r) !== -1; }); });
+    return f.length ? '<p class="cr2-faltan"><span>Tiene estas redes y falta su clave:</span>' + f.map(function (r) { return '<button type="button" class="cr2-rapida js-cr-nueva" data-emp="' + txt(e.id) + '" data-plat="' + NOM[r] + '">' + U.ico('nueva', 12) + NOM[r] + '</button>'; }).join('') + '</p>' : '';
+  }
+  /** Las cuentas agrupadas por empresa: así se busca una clave («el Instagram de GDE»). */
+  function porEmpresa(cuentas, o) {
+    o = o || {};
+    var h = '', sueltas = cuentas.filter(function (c) { return !empresa(c.empresa_id) && !esGdeCliente(c); });
+    empresas().forEach(function (e) {
+      var l = cuentas.filter(function (c) { return c.empresa_id === e.id; });
+      if (!l.length && o.solo !== e.id) return;
+      h += '<section class="cr2-emp" style="--emp:' + txt(e.color || '#4a5568') + '"><header class="cr2-emp__cab">' + logoEmp(e, 'cr2-emplogo--g') + '<h2>' + txt(e.nombre) + '</h2><span class="cr2-tenue">' + (l.length === 1 ? '1 cuenta' : l.length + ' cuentas') + '</span><span class="cr2-flex"></span>' +
+        U.boton({ texto: 'Agregar', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-cr-nueva', datos: { emp: e.id, cat: o.cat || '' } }) + '</header>' +
+        (l.length ? filas(l) : '<p class="cr2-emp__vacio">Todavía no hay claves de ' + txt(e.nombre) + '.</p>') + (o.filtrando ? '' : faltanRedes(e, l)) + '</section>';
+    });
+    if (sueltas.length) h += '<section class="cr2-emp cr2-emp--sin"><header class="cr2-emp__cab"><span class="cr2-grupo__ico">' + U.ico('info', 16) + '</span><h2>Falta decir de qué empresa son</h2><span class="cr2-tenue">' + sueltas.length + '</span><span class="cr2-flex"></span>' +
+      (o.cat ? U.boton({ texto: 'Ordenar por empresa', icono: 'empresa', sm: true, clase: 'js-cr-ordenar' }) : '') + '</header>' + filas(sueltas) + '</section>';
+    return h;
   }
   function avisosHtml(avisos, cuentas) {
     if (!avisos.length) return '';
@@ -512,14 +657,10 @@
     return '<details class="cr2-avisos sx2-entra"' + (lista.length <= 4 ? ' open' : '') + '><summary>' + U.ico('alerta', 16) + '<b>' + lista.length + (lista.length === 1 ? ' cosa por revisar' : ' cosas por revisar') + '</b><span class="cr2-tenue">— para que ninguna clave quede en manos de quien ya no debe</span></summary><ul>' +
       lista.map(function (a) {
         var c = porId[a.credencial_id] || {};
-        return '<li class="cr2-aviso cr2-aviso--' + TONO[a.tipo] + '">' + U.ico(ICO[a.tipo] || 'alerta', 15) + '<b>' + txt(c.plataforma || '') + '</b><span>' + txt(a.texto) + '</span>' +
+        return '<li class="cr2-aviso cr2-aviso--' + TONO[a.tipo] + '">' + U.ico(ICO[a.tipo] || 'alerta', 15) + '<b>' + txt([c.plataforma, nombreEmp(c)].filter(Boolean).join(' · ')) + '</b><span>' + txt(a.texto) + '</span>' +
           U.boton({ texto: 'Revisar', sm: true, variante: 'fantasma', clase: 'js-cr-editar', datos: { id: a.credencial_id } }) + '</li>';
       }).join('') + '</ul></details>';
   }
-  function cuadricula(cuentas) {
-    return cuentas.length ? '<div class="cr2-grid">' + cuentas.map(tarjeta).join('') + '</div>' : '';
-  }
-
   // --- Vistas incrustadas (Hompy) ----------------------------------------------------------------
   /** Pinta las tarjetas de UNA categoría dentro de `el` (lo usa Hompy). */
   function montar(el, o) {
@@ -546,10 +687,10 @@
         '<div class="cr2-barra">' +
           '<p class="cr2-barra__txt">' + U.ico('equipo', 15) + ' Ven esta sección en SIGSO: <b>' + (acceso.length ? acceso.map(function (a) { return txt(a.nombre); }).join(', ') : 'solo la administración') + '</b>' + (d_.es_admin ? '' : ' (y Luis)') + '.</p>' +
           pildora() +
-          U.boton({ texto: 'Nueva cuenta', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-cr-nueva', datos: { cat: m.categoria } }) +
+          U.boton({ texto: 'Agregar cuentas', icono: 'nueva', variante: 'primario', sm: true, clase: 'js-cr-nueva', datos: { cat: m.categoria } }) +
         '</div>' +
         avisosHtml(avisos, cuentas) +
-        (cuentas.length ? cuadricula(cuentas) : U.card({ cuerpo: U.vacio({ icono: 'llave', titulo: 'Todavía no hay cuentas aquí', texto: 'Agrega la primera: Facebook, Instagram, TikTok… La clave queda cifrada y se ve con el código del teléfono.' }) })) +
+        (cuentas.length ? porEmpresa(cuentas, { cat: m.categoria }) : U.card({ cuerpo: U.vacio({ icono: 'llave', titulo: 'Todavía no hay cuentas aquí', texto: 'Agrega la primera: Facebook, Instagram, TikTok… La clave queda cifrada y se ve con el código del teléfono.' }) })) +
         '<p class="cr2-pie-incrustado">' + U.ico('escudo', 13) + ' Cada vez que alguien ve una clave queda en la bitácora. ' + (conModulo ? '<a href="#/credenciales" class="sx2-enlace">Ver todo en Credenciales</a>' : '') + '</p>' +
       '</div>';
     if (U.animar) U.animar(m.el);
@@ -594,11 +735,11 @@
     ops.push({ id: 'bitacora', texto: 'Bitácora', icono: 'lista' });
     var accion = vista_ === 'clientes'
       ? U.boton({ texto: 'Cargar desde Excel', icono: 'subir', clase: 'js-cc-importar' }) + U.boton({ texto: 'Agregar empresa', icono: 'nueva', variante: 'primario', clase: 'js-cc-nueva' })
-      : catsGenerales().length ? (vista_ === 'cuentas' && hayGde() ? U.boton({ texto: 'Cargar claves GDE', icono: 'subir', clase: 'js-cr-importar-gde' }) : '') + U.boton({ texto: 'Nueva credencial', icono: 'nueva', variante: 'primario', clase: 'js-cr-nueva' }) : '';
+      : catsGenerales().length ? U.boton({ texto: 'Agregar cuentas', icono: 'nueva', variante: 'primario', clase: 'js-cr-nueva' }) : '';
     var soloClientes = !catsGenerales().length;
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">Credenciales</span>' +
       (soloClientes ? '<h1>Claves de clientes</h1><p>Mutual y SEREMI de cada empresa. Las claves se ven con el código del teléfono y queda registrado quién las vio.</p>'
-        : '<h1>Credenciales de la empresa</h1><p>Dónde está cada cuenta, quién tiene acceso y cuándo se cambió la clave. Las claves se ven con el código del teléfono.</p>') + '</div>' +
+        : '<h1>Credenciales de la empresa</h1><p>Las cuentas y claves de cada empresa. Se ven con el código del teléfono y queda registrado quién las vio.</p>') + '</div>' +
       '<div class="sx2-cabecera__acciones">' + pildora() + (ops.length > 1 ? U.segmento(ops, vista_, 'js-cr-vista') : '') + accion + '</div></header>';
   }
   function pintar() {
@@ -614,35 +755,37 @@
     if (vista_ === 'bitacora') cargarBitacora();
     if (vista_ === 'clientes' && !cli_) traerClientes().then(pintarClientes);
   }
+  function activas() { return d_.cuentas.filter(function (c) { return c.estado === 'ACTIVA'; }); }
   function vistaCuentas() {
-    var activas = d_.cuentas.filter(function (c) { return c.estado === 'ACTIVA'; });
-    var retiradas = d_.cuentas.filter(function (c) { return c.estado !== 'ACTIVA'; });
-    var porCambiar = d_.avisos.filter(function (a) { return a.tipo === 'VENCIDA' || a.tipo === 'SIN_FECHA'; }).length;
-    var sin2 = activas.filter(function (c) { return !c.dos_pasos && c.categoria_id !== CAT_GDE; }).length;
-    var nombres = {}; activas.forEach(function (c) { c.personas.forEach(function (p) { nombres[p.nombre.toLowerCase()] = 1; }); });
-    if (cat_ && !catsGenerales().some(function (c) { return c.id === cat_; })) cat_ = '';
-    var chips = '<div class="cr2-chips">' + U.chip({ texto: 'Todas', n: activas.length, activo: !cat_, clase: 'js-cr-cat', datos: { cat: '' } }) +
-      catsGenerales().map(function (k) {
-        return U.chip({ texto: k.nombre, icono: k.icono, n: activas.filter(function (c) { return c.categoria_id === k.id; }).length, activo: cat_ === k.id, clase: 'js-cr-cat', datos: { cat: k.id } });
-      }).join('') + '</div>';
-    var grupos = catsGenerales().filter(function (k) { return !cat_ || k.id === cat_; }).map(function (k) {
-      var lista = activas.filter(function (c) { return c.categoria_id === k.id; });
-      if (!lista.length && !cat_) return '';
-      return '<section class="cr2-grupo"><div class="cr2-grupo__cab"><span class="cr2-grupo__ico">' + U.ico(k.icono || 'llave', 16) + '</span><h2>' + txt(k.nombre) + '</h2>' +
-        '<span class="cr2-grupo__desc">' + txt(k.descripcion) + '</span>' +
-        U.boton({ texto: 'Agregar', icono: 'nueva', sm: true, variante: 'fantasma', clase: 'js-cr-nueva', datos: { cat: k.id } }) + '</div>' +
-        (k.id === 'bancos' ? '<p class="cr2-nota">' + U.ico('info', 14) + ' Para bancos anota quién tiene acceso y con qué clave dinámica, pero no guardes la clave: cada persona usa la suya.</p>' : '') +
-        (lista.length ? cuadricula(lista) : '<p class="cr2-tenue cr2-grupo__vacio">Sin cuentas en esta categoría.</p>') + '</section>';
-    }).join('');
-    return '<div class="sx2-fila-kpis">' +
-        U.kpi({ etiqueta: 'Cuentas registradas', valor: activas.length, icono: 'llave', i: 0 }) +
-        U.kpi({ etiqueta: 'Personas con alguna clave', valor: Object.keys(nombres).length, icono: 'equipo', i: 1 }) +
-        U.kpi({ etiqueta: 'Sin dos pasos', valor: sin2, icono: 'escudo', tono: sin2 ? 'alerta' : 'ok', i: 2 }) +
-        U.kpi({ etiqueta: 'Claves por cambiar', valor: porCambiar, icono: 'reloj', tono: porCambiar ? 'alerta' : 'ok', i: 3 }) +
-      '</div>' +
-      avisosHtml(d_.avisos, d_.cuentas) + chips +
-      (activas.length ? grupos : U.card({ cuerpo: U.vacio({ icono: 'llave', titulo: 'La bóveda está vacía', texto: 'Empieza por las redes sociales: agrega Facebook con su usuario, quiénes tienen la clave y si tiene verificación en dos pasos.', accion: U.boton({ texto: 'Agregar la primera', icono: 'nueva', variante: 'primario', clase: 'js-cr-nueva', datos: { cat: 'redes' } }) }) })) +
-      (retiradas.length ? '<details class="cr2-retiradas"' + (verRetiradas_ ? ' open' : '') + '><summary>' + U.ico('caja', 15) + ' Retiradas (' + retiradas.length + ')</summary>' + cuadricula(retiradas) + '</details>' : '');
+    var act = activas(), propias = act.filter(function (c) { return !esGdeCliente(c); }), sin = propias.filter(function (c) { return !empresa(c.empresa_id); }).length;
+    if (cat_ && !act.some(function (c) { return c.categoria_id === cat_; })) cat_ = '';
+    if (emp_ === SIN_EMPRESA ? !sin : emp_ && !empresa(emp_)) emp_ = '';
+    var ficha = function (id, nombre, n, dibujo, clase) {
+      return '<button type="button" class="cr2-ficha js-cr-emp' + (clase || '') + (emp_ === id ? ' es-activa' : '') + '" data-emp="' + txt(id) + '" aria-pressed="' + (emp_ === id) + '">' + dibujo + '<span><b>' + txt(nombre) + '</b><small>' + (n ? (n === 1 ? '1 cuenta' : n + ' cuentas') : 'Sin cuentas') + '</small></span></button>';
+    };
+    return '<nav class="cr2-fichas" aria-label="Empresas">' + ficha('', 'Todas', propias.length, '<span class="cr2-grupo__ico">' + U.ico('capas', 16) + '</span>') +
+        empresas().map(function (e) { var n = propias.filter(function (c) { return c.empresa_id === e.id; }).length; return ficha(e.id, e.nombre, n, logoEmp(e), n ? '' : ' cr2-ficha--vacia'); }).join('') + '</nav>' +
+      (sin ? '<div class="cr2-pend"><span class="cr2-grupo__ico">' + U.ico('empresa', 16) + '</span><p><b>' + (sin === 1 ? 'Una cuenta no dice' : sin + ' cuentas no dicen') + ' de qué empresa ' + (sin === 1 ? 'es' : 'son') + '.</b> Ordénalas una vez y quedan en su lugar.</p>' + U.boton({ texto: 'Ordenar por empresa', icono: 'derecha', variante: 'primario', sm: true, clase: 'js-cr-ordenar' }) + '</div>' : '') +
+      '<div class="cc-barra"><label class="cc-buscar">' + U.ico('lupa', 16) + '<input type="search" class="sx2-input js-cr-buscar" placeholder="Buscar plataforma, usuario o persona" value="' + txt(busca_) + '" aria-label="Buscar cuentas"></label>' +
+        '<div class="cr2-chips">' + tipos(act) + '</div></div>' +
+      avisosHtml(d_.avisos, d_.cuentas) + '<div class="js-cr-lista cr2-lista">' + listaCuentas() + '</div>';
+  }
+  function tipos(act) {
+    var con = catsGenerales().filter(function (k) { return k.id !== CAT_GDE && act.some(function (c) { return c.categoria_id === k.id; }); });
+    return con.length < 2 ? '' : con.map(function (k) { return U.chip({ texto: k.nombre, icono: k.icono, activo: cat_ === k.id, clase: 'js-cr-cat', datos: { cat: k.id } }); }).join('');
+  }
+  function listaCuentas() {
+    var q = sinTildes(busca_).trim(), filtrando = !!(q || cat_), act = activas();
+    var pasa = function (c) { return !q || q.split(/\s+/).every(function (p) { return sinTildes([c.plataforma, c.usuario, nombreEmp(c), c.titular, c.uso, c.personas.map(function (x) { return x.nombre; }).join(' ')].join(' ')).indexOf(p) !== -1; }); };
+    var ver = act.filter(function (c) { return !esGdeCliente(c) && (!cat_ || c.categoria_id === cat_) && (!emp_ || (emp_ === SIN_EMPRESA ? !empresa(c.empresa_id) : c.empresa_id === emp_)) && pasa(c); });
+    var h = porEmpresa(ver, { solo: filtrando ? '' : emp_, filtrando: filtrando });
+    var gde = act.filter(function (c) { return esGdeCliente(c) && pasa(c); }), retiradas = d_.cuentas.filter(function (c) { return c.estado !== 'ACTIVA' && (!emp_ || c.empresa_id === emp_) && pasa(c); });
+    if (!act.length && !emp_) h = U.card({ cuerpo: U.vacio({ icono: 'llave', titulo: 'La bóveda está vacía', texto: 'Elige una empresa y agrega sus redes: solo plataforma, usuario y clave.', accion: U.boton({ texto: 'Agregar cuentas', icono: 'nueva', variante: 'primario', clase: 'js-cr-nueva' }) }) });
+    if (hayGde() && !emp_ && !cat_ && (gde.length || !q)) h += '<section class="cr2-emp cr2-emp--gde"><header class="cr2-emp__cab"><span class="cr2-grupo__ico">' + U.ico('equipo', 16) + '</span><h2>Clientes en la plataforma GDE</h2><span class="cr2-tenue">' + gde.length + '</span><span class="cr2-flex"></span>' +
+      U.boton({ texto: 'Cargar desde Excel', icono: 'subir', sm: true, variante: 'fantasma', clase: 'js-cr-importar-gde' }) + '</header>' +
+      (gde.length ? filas(gde.slice(0, topeGde_)) + (gde.length > topeGde_ ? U.boton({ texto: 'Ver las ' + gde.length, sm: true, variante: 'fantasma', clase: 'js-cr-mas-gde' }) : '') : '<p class="cr2-emp__vacio">La cuenta con que entra cada empresa cliente. Van aparte de las del grupo.</p>') + '</section>';
+    if (retiradas.length) h += '<details class="cr2-retiradas"' + (verRetiradas_ ? ' open' : '') + '><summary>' + U.ico('caja', 15) + ' Retiradas (' + retiradas.length + ')</summary>' + filas(retiradas) + '</details>';
+    return h || U.card({ cuerpo: U.vacio({ icono: 'lupa', titulo: 'No hay cuentas con ese filtro', texto: 'Prueba con otra palabra o quita el tipo elegido.' }) });
   }
   function vistaPersonas() {
     var activos = {}; d_.personas.forEach(function (p) { activos[p.nombre.toLowerCase()] = 1; });
@@ -667,7 +810,7 @@
           (activo ? '' : U.badge('Revisar', 'critico')) + '<span class="cr2-pers__k">' + p.cuentas.length + (p.cuentas.length === 1 ? ' cuenta' : ' cuentas') + '</span></summary>' +
           (p.cuentas.length ? '<ul class="cr2-pers__lista">' + p.cuentas.map(function (x) {
             var m = marca(x.c.plataforma);
-            return '<li><span class="cr2-logo cr2-logo--sm" style="' + (m.color ? '--cr-marca:' + m.color : '') + '">' + txt(m.sigla) + '</span><b>' + txt(x.c.plataforma) + '</b><span class="cr2-tenue">' + txt(x.c.usuario) + '</span>' +
+            return '<li><span class="cr2-logo cr2-logo--sm" style="' + (m.color ? '--cr-marca:' + m.color : '') + '">' + txt(m.sigla) + '</span><b>' + txt([x.c.plataforma, nombreEmp(x.c)].filter(Boolean).join(' · ')) + '</b><span class="cr2-tenue">' + txt(x.c.usuario) + '</span>' +
               U.badge(ROL[x.rol] || x.rol, 'neutro', true) + (x.desde ? '<span class="cr2-tenue">desde ' + txt(fecha(x.desde)) + '</span>' : '') + '</li>';
           }).join('') + '</ul>' : '') +
           (p.sigso.length ? '<p class="cr2-pers__sigso">' + U.ico('candado', 13) + ' Ve en SIGSO: ' + txt(p.sigso.join(', ')) + '</p>' : '') +
@@ -1075,7 +1218,7 @@
   }
   var CARGA_CC = { titulo: 'Cargar claves desde Excel', columnas: COLUMNAS_CC, mapear: mapearColumnas, accion: 'credClientesImportar', archivo: 'plantilla-claves-clientes.csv', listo: function () { recargarClientes(); } };
   var CARGA_GDE = { titulo: 'Cargar claves de GDE desde Excel', columnas: COLUMNAS_GDE, mapear: mapearGde, accion: 'credImportarGde', archivo: 'plantilla-claves-gde.csv',
-    listo: function () { cat_ = CAT_GDE; traer().then(pintar); } };
+    listo: function () { cat_ = ''; emp_ = ''; traer().then(pintar); } };
   function plantilla(cfg) {
     var csv = '﻿' + cfg.columnas.map(function (c) { return c[1]; }).join(';') + '\r\n';
     var a = document.createElement('a');
@@ -1158,6 +1301,7 @@
 
   // --- Eventos (uno por contenedor) ---------------------------------------------------------------
   function buscar(id) { return ((d_ && d_.cuentas) || []).filter(function (c) { return c.id === id; })[0]; }
+  function repintarLista() { var l = raiz_ && raiz_.querySelector('.js-cr-lista'); if (l) l.innerHTML = listaCuentas(); }
   function enlazarEn(el) {
     if (!el || el.dataset.crEnlazado) return;
     el.dataset.crEnlazado = '1';
@@ -1168,10 +1312,14 @@
       else if (b.classList.contains('js-cr-copiar') && c) copiar(c.usuario, 'Usuario');
       else if (b.classList.contains('js-cr-editar') && c) abrirFormulario(c);
       else if (b.classList.contains('js-cr-retirar') && c) retirar(c);
-      else if (b.classList.contains('js-cr-nueva')) abrirFormulario(null, b.dataset.cat);
+      else if (b.classList.contains('js-cr-nueva')) abrirAgregar(b.dataset.emp || emp_, { cat: b.dataset.cat, plataforma: b.dataset.plat });
+      else if (b.classList.contains('js-cr-ordenar')) abrirOrdenar();
+      else if (b.classList.contains('js-cr-emp')) { emp_ = b.dataset.emp; pintar(); }
+      else if (b.classList.contains('js-cr-mas-gde')) { topeGde_ = 9999; repintarLista(); }
+      else if (b.classList.contains('js-cr-detalle')) { var det = b.closest('.cr2-cta').querySelector('.cr2-cta__d'); det.hidden = !det.hidden; b.setAttribute('aria-expanded', String(!det.hidden)); }
       else if (b.classList.contains('js-cr-abrir-boveda')) abrirBoveda().then(function (ok) { if (ok) aviso('Bóveda abierta.', 'exito'); });
       else if (b.classList.contains('js-cr-cerrar-boveda')) cerrarBoveda();
-      else if (b.classList.contains('js-cr-cat')) { cat_ = b.dataset.cat || ''; pintar(); }
+      else if (b.classList.contains('js-cr-cat')) { cat_ = cat_ === b.dataset.cat ? '' : b.dataset.cat || ''; pintar(); }
       else if (b.closest('.js-cr-vista') && b.dataset.id) { vista_ = b.dataset.id; pintar(); }
       else if (b.classList.contains('js-cr-reintentar-bit')) cargarBitacora();
       else if (b.classList.contains('js-cc-ver')) { var fv = filaPorId(b.dataset.id); if (fv) verClaveCliente(fv); }
@@ -1204,11 +1352,12 @@
       }
     });
     el.addEventListener('input', function (ev) {
+      if (ev.target.classList && ev.target.classList.contains('js-cr-buscar')) { busca_ = ev.target.value; repintarLista(); return; }
       if (!ev.target.classList || !ev.target.classList.contains('js-cc-buscar')) return;
       cliBusca_ = ev.target.value; cliTope_ = 60; repintarTabla();
     });
     el.addEventListener('toggle', function (ev) { if (ev.target.classList && ev.target.classList.contains('cr2-retiradas')) verRetiradas_ = ev.target.open; }, true);
   }
 
-  window.SigsoCredenciales = { cargar: cargar, montar: montar, abrirBoveda: abrirBoveda };
+  window.SigsoCredenciales = { elegirEmpresa: function (id) { emp_ = id || ''; cat_ = ''; busca_ = ''; vista_ = 'cuentas'; }, cargar: cargar, montar: montar, abrirBoveda: abrirBoveda };
 })();

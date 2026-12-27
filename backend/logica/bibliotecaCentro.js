@@ -207,6 +207,12 @@ function publica_(p, administra) {
 function hoy_() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
 function dia_(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !isNaN(Date.parse(v)) ? v : ''; }
 
+/** Los episodios que ya están en YouTube (del módulo Podcast): solo lo que cualquiera ve en el canal. */
+function episodios_(db) {
+  const hoy = hoy_();
+  return leer_(db, 'PODCAST_CAPITULOS').filter((c) => esVerdadero_(c.activa) && Number(c.numero) > 0 && c.youtube_id && dia_(c.fecha_publicacion) && c.fecha_publicacion <= hoy)
+    .map((c) => ({ n: Number(c.numero), titulo: c.titulo || '', invitado: c.invitado || '', cargo: c.cargo || '', empresa: c.empresa || '', yt: c.youtube_id, fecha: c.fecha_publicacion, duracion: c.duracion || '' })).sort((a, b) => a.n - b.n);
+}
 function getCentro(db, data, contexto) {
   if (!contexto || !contexto.email) return errorForbidden('Ingresa a SIGSO para ver la biblioteca.');
   const yo = perfil_(db, contexto);
@@ -214,7 +220,7 @@ function getCentro(db, data, contexto) {
     .sort((a, b) => (a.o || 0) - (b.o || 0) || a.t.localeCompare(b.t, 'es', { numeric: true }));
   const usos = A.usos_(db); piezas.forEach((p) => { if (usos[p.id]) p.u = usos[p.id]; });
   return { empresas: empresas_(db), piezas, info: A.info_(db, yo.administra ? null : piezas), guardados: A.guardados_(db, yo), secciones: SECCIONES, redes: REDES, estados_red: ESTADOS_RED, estados: ESTADOS, grupos: GRUPOS, formatos: FORMATOS,
-    mascotas: mascotas_(db), estados_catalogo: P.ESTADOS_CATALOGO, hoy: hoy_(),
+    mascotas: mascotas_(db), episodios: episodios_(db), estados_catalogo: P.ESTADOS_CATALOGO, hoy: hoy_(),
     accesos: yo.administra ? Object.keys(ACCESOS).map((k) => [k, ACCESOS[k].nombre]) : [], puede_administrar: yo.administra };
 }
 

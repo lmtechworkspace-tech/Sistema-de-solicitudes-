@@ -442,3 +442,38 @@ a.bc-red:hover { opacity: 1; background: var(--sx-superficie-2); }
   .bc-linea a { flex-wrap: wrap; gap: 4px 12px; } .bc-linea i { width: 100%; padding-left: 88px; }
 }
 @media (prefers-reduced-motion: reduce) { .bc *, .bc { transition: none !important; } .bc-emp:hover, .bc-emp:hover .bc-emp__mas { transform: none; } }
+
+/* --- Material del podcast, por capítulo (27-12-2026) --- */
+.bc-cap__otro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--sx-borde); border-radius: var(--sx-radio); background: var(--sx-superficie); }
+.bc-cap__otro > svg { flex: none; color: var(--sx-primario-intenso); }
+.bc-cap__otro p { flex: 1; min-width: 15rem; margin: 0; font: 400 .875rem/1.45 var(--fuente); color: var(--sx-texto-2); }
+.bc-cap__otro b { color: var(--sx-texto); }
+.bc-caps { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.bc-caps__i { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 8px; border: 1px solid var(--sx-borde); border-radius: var(--sx-radio); background: var(--sx-superficie); color: var(--sx-texto); text-decoration: none; transition: border-color .15s; }
+.bc-caps__i:hover { border-color: var(--sx-primario); }
+.bc-caps__i.es-activo { border-color: var(--sx-primario); background: var(--sx-primario-suave); box-shadow: inset 0 0 0 1px var(--sx-primario); }
+.bc-caps__i:focus-visible, .bc-porcap:focus-visible { outline: 2px solid var(--sx-primario); outline-offset: 2px; }
+.bc-caps__img { flex: none; display: grid; place-items: center; width: 80px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #b0542a; color: #fff; }
+.bc-caps__img img, .bc-cap__img img { width: 100%; height: 100%; object-fit: cover; }
+.bc-caps__i > span:last-child { min-width: 0; display: grid; }
+.bc-caps__i b { font: 600 .9375rem/1.25 var(--fuente); }
+.bc-caps__i small { font: 400 .75rem/1.4 var(--fuente); color: var(--sx-texto-2); }
+.bc-cap { display: grid; gap: 26px; min-width: 0; }
+.bc-cap__cab { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 22px; align-items: center; }
+.bc-cap__img { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--sx-radio); overflow: hidden; background: #b0542a; color: #fff; font: 700 2.5rem/1 var(--fuente); }
+.bc-cap__cab p { margin: 0; font: 400 1rem/1.5 var(--fuente); color: var(--sx-texto-2); }
+.bc .bc-cap__cab h2 { margin: 2px 0 6px; font: 700 1.5rem/1.2 var(--fuente); letter-spacing: -.015em; color: var(--sx-texto); }
+.bc-cap__cab .bc-cap__et, .bc-cap__cab .bc-cap__cargo { font-size: .875rem; }
+.bc-cap__acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.bc-cap__n { font: 500 .875rem/1 var(--fuente); color: var(--sx-texto-2); }
+.bc-cap__falta { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; border: 1px dashed var(--sx-borde); border-radius: var(--sx-radio); color: var(--sx-texto-2); font: 400 .875rem/1.4 var(--fuente); }
+.bc-cap__viejas > summary { cursor: pointer; margin-bottom: 12px; color: var(--sx-texto-2); font: 500 .875rem/1.4 var(--fuente); }
+.bc-porcap { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--sx-borde); border-radius: var(--sx-radio); background: var(--sx-superficie); color: var(--sx-texto-2); text-decoration: none; font: 400 .875rem/1.4 var(--fuente); }
+.bc-porcap:hover { border-color: var(--sx-primario); }
+.bc-porcap i { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--sx-primario-suave); color: var(--sx-primario-intenso); }
+.bc-porcap span { flex: 1; min-width: 0; } .bc-porcap b { display: block; font: 600 1rem/1.3 var(--fuente); color: var(--sx-texto); }
+@media (max-width: 700px) {
+  .bc-caps { display: flex; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; } .bc-caps__i { flex: 0 0 218px; }
+  .bc-cap__cab { grid-template-columns: 1fr; gap: 14px; }
+}
+.bc .bc-cap__acc .sx2-boton--primario { color: #fff; }

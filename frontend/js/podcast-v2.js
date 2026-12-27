@@ -86,7 +86,7 @@
       '<div class="sx2-cabecera__acciones">' + (acciones || '') + '</div></header>';
   }
   function accionesPortada() {
-    return '<a class="sx2-boton sx2-boton--fantasma" href="' + esc((datos_ && datos_.canal) || 'https://www.youtube.com/@VidadeContratistas') + '" target="_blank" rel="noopener">' + U.ico('enlace') + '<span>Ver canal</span></a>' +
+    return '<a class="sx2-boton sx2-boton--secundario" href="#/biblioteca/capitulos">' + U.ico('carpeta') + '<span>Material para publicar</span></a><a class="sx2-boton sx2-boton--fantasma" href="' + esc((datos_ && datos_.canal) || 'https://www.youtube.com/@VidadeContratistas') + '" target="_blank" rel="noopener">' + U.ico('enlace') + '<span>Ver canal</span></a>' +
       U.boton({ texto: 'Nuevo capítulo', icono: 'nueva', variante: 'primario', clase: 'js-pc-nuevo' });
   }
   function pestanas() {
@@ -274,6 +274,7 @@
       '<div class="pc2-epi__txt"><span class="pc2-prep__cap">' + cap2(c.numero) + '</span>' +
         '<h2 class="pc2-epi__titulo">' + esc(c.titulo || 'Capítulo con ' + c.invitado) + '</h2>' +
         '<p class="pc2-epi__invitado"><b>' + esc(c.invitado) + '</b>' + (quien ? ' · ' + esc(quien) : '') + '</p>' +
+        '<p><a class="sx2-enlace" href="#/biblioteca/capitulos:' + Number(c.numero) + '">Ver sus reels, portada y textos en Biblioteca</a></p>' +
         (c.descripcion ? '<p class="pc2-epi__desc">' + esc(c.descripcion) + '</p>' : '') +
         '<dl class="pc2-epi__datos">' + datos.map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>'; }).join('') + '</dl>' +
         '<div class="pc2-epi__acciones">' + U.boton({ texto: 'Editar datos del capítulo', icono: 'editar', variante: 'fantasma', sm: true, clase: 'js-pc-editar', datos: { id: c.capitulo_id } }) +

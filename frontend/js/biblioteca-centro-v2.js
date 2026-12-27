@@ -217,6 +217,7 @@
   function porGrupo(lista) {
     var g = {}, orden = [];
     lista.forEach(function (p) { var k = p.g || 'Otros'; if (!g[k]) { g[k] = []; orden.push(k); } g[k].push(p); });
+    if (orden.every(function (k) { return /^cap[ií]tulo \d/i.test(k); })) orden.sort(function (a, b) { return parseInt(b.slice(9), 10) - parseInt(a.slice(9), 10); }); // el podcast: del más nuevo al primero
     return orden.map(function (k) { return { nombre: k, id: slug(k), lista: g[k] }; });
   }
   function reciente(p) { return p.fm || p.fc || p.fe || p.c || ''; }
@@ -289,8 +290,8 @@
   function areas() {
     var E = window.SigsoBiblioEspacios, a = (E ? E.areas() : []).concat([['inicio', 'camara', 'Videos para enviar', 'Elige, comparte y deja registro'], ['queenvio', 'diana', '¿Qué envío?', 'Cuatro preguntas y te sugiere el video'], ['formacion', 'check', 'Mi formación', 'Inducción y certificados']]);
     var h = a.map(function (x) { return '<button type="button" class="bc-acc js-bb-ir" data-vista="' + x[0] + '"><i>' + U.ico(x[1], 20) + '</i><span><b>' + U.esc(x[2]) + '</b>' + U.esc(x[3]) + '</span></button>'; }).join('');
-    if (tiene('podcast')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="podcast"><i>' + U.ico('megafono', 20) + '</i><span><b>Podcast</b>Invitados, capítulos y testimonios</span></button>';
-    if (tiene('credenciales')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="credenciales"><i>' + U.ico('llave', 20) + '</i><span><b>Claves</b>De redes y plataformas de prueba</span></button>';
+    if (tiene('podcast')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="podcast"><i>' + U.ico('megafono', 20) + '</i><span><b>Módulo Podcast</b>Para producirlo: invitados, grabación y testimonios</span></button>';
+    if (tiene('credenciales')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="credenciales"><i>' + U.ico('llave', 20) + '</i><span><b>Claves</b>Las cuentas de cada empresa</span></button>';
     return '<section class="bc-bloque"><h2>¿Qué necesitas hacer?</h2><nav class="bc-accesos" aria-label="Áreas">' + h + '</nav></section>';
   }
   /** La otra entrada: por tipo de material, sin saber de qué empresa es. */
@@ -346,7 +347,7 @@
     return '<header class="bc-pres" style="' + vars(e) + '"><div class="bc-pres__banda">' + migas(e) +
         '<div class="bc-pres__fila"><div class="bc-pres__txt">' + logo(e, 'bc-logo--placa') + '<h1>' + U.esc(p.frase || e.nombre) + '</h1><p><b>' + U.esc(e.nombre) + '</b>' + U.esc((p.tipo ? ', ' + p.tipo.charAt(0).toLowerCase() + p.tipo.slice(1) : '') + '. ' + (p.relacion || '')) + '</p><div class="bc-pres__acc">' +
           (admin() ? U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + U.boton({ texto: 'Editar empresa', icono: 'editar', clase: 'js-bc-empresa' }) : U.boton({ texto: 'Pedir un material', icono: 'bombilla', clase: 'js-bc-pedir' })) +
-          (tiene('credenciales') ? U.boton({ texto: 'Claves', icono: 'llave', clase: 'js-bc-modulo', datos: { m: 'credenciales' } }) : '') + '</div></div>' +
+          (tiene('credenciales') ? U.boton({ texto: 'Claves', icono: 'llave', clase: 'js-bc-modulo', datos: { m: 'credenciales', e: e.empresa_id } }) : '') + '</div></div>' +
         (m ? '<img class="bc-pres__mas bc-pres__mas--' + U.esc(m.id) + '" referrerpolicy="no-referrer" src="' + U.esc(m.imagen) + '" alt="' + U.esc(m.nombre + ', la mascota') + '" />' : l.length > 2 ? pila(l.filter(function (x) { return x.s !== 'logos'; })) : '') + '</div></div>' +
       '<div class="bc-pres__datos">' + dato('Qué hace', p.que_hace || e.descripcion ? '<p>' + U.esc(p.que_hace || e.descripcion) + '</p>' : '') + dato('Para quién', p.para_quien ? '<p>' + U.esc(p.para_quien) + '</p>' : '') +
         dato('Lo principal', p.puntos.length ? '<ul>' + p.puntos.map(function (x) { return '<li>' + U.ico('check', 14) + U.esc(x) + '</li>'; }).join('') + '</ul>' : '') +
@@ -366,7 +367,8 @@
   function resumenEmpresa(e, l) {
     var c = cuenta(l), con = d_.secciones.filter(function (s) { return c[s[0]]; }), b = basicos(e), falta = b.filter(function (x) { return !x.ok; });
     var nuevos = l.length > 8 ? ultimos(l, 4) : [], E = window.SigsoBiblioEspacios;
-    return (con.length ? '<section class="bc-bloque"><h2>Su material</h2><div class="bc-puertas">' + con.map(function (s) {
+    return (e.empresa_id === 'vdc' && window.SigsoBiblioPodcast && con.length ? '<a class="bc-porcap" href="' + hrefDe('capitulos') + '" data-bcir="capitulos"><i>' + U.ico('megafono', 20) + '</i><span><b>Ver el material por capítulo</b>Episodio, reels, portada y textos de cada invitado, juntos.</span>' + U.ico('derecha', 16) + '</a>' : '') +
+      (con.length ? '<section class="bc-bloque"><h2>Su material</h2><div class="bc-puertas">' + con.map(function (s) {
       var suyas = l.filter(function (p) { return p.s === s[0]; });
       return puerta({ e: e, ruta: rutaDe(e, s[0]), lista: suyas, titulo: s[1], sub: deQue(e, s[0]) });
     }).join('') + '</div></section>' : sinNada(e)) +
@@ -585,8 +587,10 @@
     if ((x = t.closest('.js-bc-color'))) { copiar(x.getAttribute('data-c'), 'Color ' + x.getAttribute('data-c') + ' copiado.'); return true; }
     if ((x = t.closest('.js-bc-pedir'))) { SigsoBiblioEspacios.idea({ empresa_id: x.getAttribute('data-emp') || emp_, tipo: x.getAttribute('data-tipo') || '', titulo: x.getAttribute('data-t') || '' }); return true; }
     if ((x = t.closest('.js-bc-rama'))) { rama_ = x.getAttribute('data-v'); ctx_.pintar(); return true; }
-    if ((x = t.closest('.js-bc-modulo'))) { if (window.SigsoShell) SigsoShell.irAModulo(x.getAttribute('data-m')); return true; }
+    if ((x = t.closest('.js-bc-modulo'))) { if (x.getAttribute('data-e') && window.SigsoCredenciales) SigsoCredenciales.elegirEmpresa(x.getAttribute('data-e')); if (window.SigsoShell) SigsoShell.irAModulo(x.getAttribute('data-m')); return true; }
     if (window.SigsoBiblioEspacios && SigsoBiblioEspacios.click(ev)) return true;
+    if ((x = t.closest('.js-cap-nueva'))) { editar(null, { e: 'vdc', s: 'publicaciones', r: '', g: x.getAttribute('data-g') || '' }); return true; }
+    if (window.SigsoBiblioPodcast && SigsoBiblioPodcast.click(t)) return true;
     if (t.closest('.js-bc-nueva')) { editar(null); return true; }
     if (t.closest('.js-bc-empresa')) { editarEmpresa(empresa(emp_)); return true; }
     if (t.closest('.js-bc-opciones')) { opciones(); return true; }

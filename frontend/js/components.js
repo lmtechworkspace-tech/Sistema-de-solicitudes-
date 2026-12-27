@@ -13,7 +13,8 @@
   function escaparHtml(texto) {
     var div = document.createElement('div');
     div.textContent = texto === undefined || texto === null ? '' : String(texto);
-    return div.innerHTML;
+    // innerHTML no toca las comillas: sin esto, un texto con " se corta (o se sale) dentro de un atributo.
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function atributos(obj) {

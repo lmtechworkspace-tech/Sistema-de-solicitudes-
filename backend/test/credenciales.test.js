@@ -306,3 +306,32 @@ test('claves de clientes: la carga masiva muestra vista previa, no borra claves 
   assert.equal(d.filas.find((f) => f.cliente_id === 'CLI-1' && f.tipo === 'MUTUAL').institucion, 'ACHS');
   assert.ok(d.clientes.some((c) => c.cliente_id === 'RUT-776492094' && c.razon_social === 'Nueva SPA'));
 });
+
+test('por empresa: varias de una vez, tipo automático, todo o nada y asignar las antiguas', async (t) => {
+  const db = preparar(t), due = { cuenta_id: 'C-DUE', email: 'dueno@demo.cl', super_admin: true }, mkt = { cuenta_id: 'C-MKT', email: 'marketing@demo.cl' };
+  const abrir = (ctx) => { const p = C.prepararAutenticador(db, { password: CLAVE }, ctx); return C.activarAutenticador(db, { codigo: B.codigoTotp(p.clave.replace(/ /g, ''), Math.floor(Date.now() / 30000)) }, ctx).boveda_token; };
+  const boveda_token = abrir(due), g = (d, ctx, tk) => C.guardarVarias(db, Object.assign({ boveda_token: tk || boveda_token }, d), ctx || due);
+  assert.equal(C.guardarVarias(db, { empresa_id: 'gde', filas: [{ plataforma: 'X', usuario: 'a' }] }, due).boveda_cerrada, true, 'exige la bóveda abierta');
+  assert.equal(g({ empresa_id: 'nada', filas: [{ plataforma: 'Facebook', usuario: 'a' }] })._validationError, true);
+  assert.equal(g({ empresa_id: 'gde', filas: [{ plataforma: 'Facebook', usuario: 'a', clave: 'x' }, { plataforma: '' }] })._validationError, true);
+  assert.equal(g({ empresa_id: 'gde', filas: [{ plataforma: 'Banco BCI', usuario: 'a', clave: 'x' }] })._validationError, true, 'claves de banco no');
+  assert.equal(C.datos(db, {}, due).cuentas.length, 0, 'nada quedó a medias');
+  assert.equal(g({ empresa_id: 'gde', filas: [{ plataforma: 'Facebook', usuario: 'a', clave: 'Secreta-1' }, { plataforma: 'SII', usuario: 'b', clave: 'Secreta-2' }, { plataforma: 'Canva', usuario: 'c' }], personas: [{ nombre: 'Ana', rol: 'ADMINISTRA' }] }).guardadas, 3);
+  const d = C.datos(db, {}, due);
+  assert.deepEqual(d.cuentas.map((c) => [c.plataforma, c.categoria_id, c.empresa_id]), [['Canva', 'software', 'gde'], ['Facebook', 'redes', 'gde'], ['SII', 'gobierno', 'gde']]);
+  assert.ok(!JSON.stringify(d).includes('Secreta-')); assert.ok(d.empresas.some((e) => e.id === 'gde' && e.nombre === 'GDE'));
+  assert.equal(g({ empresa_id: 'gde', filas: [{ plataforma: 'facebook', usuario: 'A', clave: 'z' }] })._validationError, true, 'no se repite');
+  assert.equal(C.verClave(db, { boveda_token, id: d.cuentas[1].id }, due).clave, 'Secreta-1');
+  // Editar sin mandar la empresa no la borra; asignar sí la cambia.
+  C.guardarCuenta(db, { boveda_token, id: d.cuentas[0].id, categoria_id: 'software', plataforma: 'Canva', usuario: 'c' }, due);
+  assert.equal(C.datos(db, {}, due).cuentas[0].empresa_id, 'gde');
+  assert.equal(C.asignarEmpresas(db, { boveda_token, items: [{ id: d.cuentas[0].id, empresa_id: 'zzz' }] }, due)._validationError, true);
+  assert.equal(C.asignarEmpresas(db, { boveda_token, items: [{ id: d.cuentas[0].id, empresa_id: 'rld' }] }, due).asignadas, 1);
+  assert.equal(C.datos(db, {}, due).cuentas[0].empresa_id, 'rld');
+  // Con acceso solo a redes no se cuelan otros tipos.
+  C.darAcceso(db, { boveda_token, categoria_id: 'redes', cuenta_id: 'C-MKT' }, due); const tk = abrir(mkt);
+  assert.equal(g({ empresa_id: 'rld', filas: [{ plataforma: 'SII', usuario: 'z', clave: 'z' }] }, mkt, tk)._validationError, true);
+  assert.equal(g({ empresa_id: 'rld', filas: [{ plataforma: 'Instagram', usuario: 'z', clave: 'z' }] }, mkt, tk).guardadas, 1);
+  assert.equal(C.asignarEmpresas(db, { boveda_token: tk, items: [{ id: d.cuentas[0].id, empresa_id: 'gde' }] }, mkt)._validationError, true);
+  assert.equal(C.verificarCadena_().ok, true);
+});

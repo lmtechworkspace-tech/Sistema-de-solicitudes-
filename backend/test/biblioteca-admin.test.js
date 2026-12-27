@@ -143,6 +143,14 @@ test('nombre y descripción desde la lista, y lo más usado', () => {
   assert.equal(ACCIONES.registrarUsoBiblioteca(db, { pieza_id: x }, null)._forbidden, true);
 });
 
+test('episodios del podcast: solo lo publicado y sin datos internos', () => {
+  const db = db_(); sembrarTabla_(db, 'PODCAST_CAPITULOS', COLUMNAS.PODCAST_CAPITULOS, []);
+  const cap = (n, o) => agregarFila_(db, 'PODCAST_CAPITULOS', Object.assign({ capitulo_id: 'c' + n, numero: n, titulo: 'T' + n, invitado: 'I' + n, youtube_id: 'abcdefghij' + n, fecha_publicacion: '2026-11-0' + n, minuta_id: 'secreta', activa: true }, o));
+  cap(2); cap(1); cap(3, { fecha_publicacion: '2099-01-01' }); cap(4, { youtube_id: '' });
+  const e = centro(db, ANA).episodios;
+  assert.deepEqual(e.map((x) => x.n), [1, 2]); assert.ok(!JSON.stringify(e).includes('secreta'));
+});
+
 test('guardados: cada persona los suyos, y solo de lo que puede ver', () => {
   const db = db_(), x = pieza(db, '1'), y = pieza(db, '2', { acceso: 'admin' });
   assert.equal(a('marcarGuardado', db, { pieza_id: x }, ANA).guardado, true);
