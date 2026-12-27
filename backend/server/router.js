@@ -544,6 +544,25 @@ const ACCIONES = {
   // Biblioteca de material (2026-12-01): cualquier sesión ve, abre y comparte;
   // ordenar el catálogo y ver el avance de todos, quien administra (biblioteca.js).
   getBiblioteca: (db, data, contexto) => Biblioteca.getBiblioteca(db, data, contexto),
+  // 26-12: centro multimedia, el material de cada empresa (logica/bibliotecaCentro.js). Leer, cualquier
+  // sesión (cada una recibe solo lo suyo); cambiar, quien administra la Biblioteca.
+  getCentroBiblioteca: (db, data, contexto) => require('../logica/bibliotecaCentro').getCentro(db, data, contexto),
+  guardarPiezaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaCentro').guardarPieza(db, data, contexto),
+  retirarPiezaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaCentro').retirarPieza(db, data, contexto),
+  importarPiezasBiblioteca: (db, data, contexto) => require('../logica/bibliotecaCentro').importarPiezas(db, data, contexto),
+  guardarEmpresaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaCentro').guardarEmpresa(db, data, contexto),
+  // 27-12: comentarios, ideas, calendario de publicaciones, contactos y permisos (logica/bibliotecaEspacios.js).
+  getEspaciosBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').getEspacios(db, data, contexto),
+  comentarMaterialBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').comentar(db, data, contexto),
+  responderComentarioBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').responderComentario(db, data, contexto),
+  guardarIdeaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').guardarIdea(db, data, contexto),
+  votarIdeaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').votarIdea(db, data, contexto),
+  responderIdeaBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').responderIdea(db, data, contexto),
+  guardarPublicacionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').guardarPublicacion(db, data, contexto),
+  moverPublicacionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').moverPublicacion(db, data, contexto),
+  guardarContactoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').guardarContacto(db, data, contexto),
+  importarContactosBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').importarContactos(db, data, contexto),
+  guardarPermisoBiblioteca: (db, data, contexto) => require('../logica/bibliotecaEspacios').guardarPermiso(db, data, contexto),
   marcarVistoBiblioteca: (db, data, contexto) => Biblioteca.marcarVisto(db, data, contexto),
   // 17-12 (U1): tiempo con el video a la vista y «Lo vi completo» (la constancia).
   progresoVideoBiblioteca: (db, data, contexto) => Biblioteca.progresoVideo(db, data, contexto),

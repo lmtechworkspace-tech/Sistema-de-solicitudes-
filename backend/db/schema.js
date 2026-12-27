@@ -530,6 +530,25 @@ const COLUMNAS = {
     // sirve y para quién (listas cerradas), más el rubro como etiqueta. Vacío = se propone solo.
     'marca', 'uso', 'para_quien', 'rubro', 'clasif_revisada'
   ],
+  // Centro multimedia (26-12-2026, logica/bibliotecaCentro.js): el material de cada empresa del grupo.
+  // Solo links (nunca archivos ni claves); una carpeta de Drive es una pieza con su cantidad.
+  BIBLIOTECA_PIEZAS: ['pieza_id', 'clave', 'empresa_id', 'rama', 'seccion', 'grupo', 'titulo', 'detalle', 'link', 'formato', 'cantidad',
+    'miniatura', 'fecha', 'creado_el', 'modificado_el', 'orden', 'estado', 'privado', 'acceso_modo', 'acceso_personas', 'acceso_areas', 'origen', 'activa',
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'],
+  // Lo que se cambió de cada empresa: descripción, versiones (ramas) y redes con su estado.
+  BIBLIOTECA_EMPRESAS: ['empresa_id', 'nombre', 'descripcion', 'grupo', 'logo', 'ramas', 'redes', 'presentacion', 'activa', 'actualizado_por', 'actualizado_en'],
+  // 27-12 (logica/bibliotecaEspacios.js): lo que rodea al material. Comentarios de quien lo usa,
+  // ideas y pedidos de material que falta, el calendario de publicaciones por red, los contactos de
+  // cada empresa y a quién más se le dio permiso para verlos o revisarlos.
+  BIBLIOTECA_COMENTARIOS: ['comentario_id', 'destino', 'destino_id', 'titulo', 'empresa_id', 'tipo', 'texto', 'autor_email', 'autor_nombre', 'fecha',
+    'estado', 'respuesta', 'respondido_por', 'respondido_en', 'activa'],
+  BIBLIOTECA_IDEAS: ['idea_id', 'empresa_id', 'tipo', 'titulo', 'idea', 'para_quien', 'consideraciones', 'referencia', 'para_cuando', 'estado', 'votos',
+    'autor_email', 'autor_nombre', 'fecha', 'responsable', 'respuesta', 'resultado_link', 'respondido_por', 'actualizado_en', 'activa'],
+  BIBLIOTECA_PUBLICACIONES: ['publicacion_id', 'empresa_id', 'titulo', 'redes', 'formato', 'fecha', 'hora', 'texto', 'link_material', 'campana', 'responsable',
+    'estado', 'link_publicado', 'notas', 'creado_por', 'creado_nombre', 'creado_en', 'actualizado_por', 'actualizado_en', 'activa'],
+  BIBLIOTECA_CONTACTOS: ['contacto_id', 'clave', 'empresa_id', 'nombre', 'cargo', 'area', 'correo', 'telefono', 'credencial', 'nota', 'activa',
+    'creado_por', 'creado_en', 'actualizado_por', 'actualizado_en'],
+  BIBLIOTECA_PERMISOS: ['permiso_id', 'usuario_email', 'nombre', 'permiso', 'activo', 'dado_por', 'dado_en'],
   // 17-12 (U2, logica/bibliotecaRevision.js): cada video nuevo o versión nueva pasa por revisión
   // antes de quedar para todos. Una fila por revisión; «ronda» sube cada vez que se reenvía corregido.
   BIBLIOTECA_REVISIONES: ['revision_id', 'material_id', 'codigo', 'titulo', 'empresa', 'tipo', 'version_numero', 'datos_version',

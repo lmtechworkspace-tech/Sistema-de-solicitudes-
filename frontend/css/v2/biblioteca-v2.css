@@ -1,14 +1,15 @@
 /* biblioteca-v2.css — Biblioteca de material (2026-12-01). Prefijo .bb-*.
  * Una tarjeta por video con su portada de color por empresa; lo visto se atenúa. */
 
-.bb { --bb-gde: #1f5fbf; --bb-rld: #0d6b86; --bb-hp: #7a4bb3; --bb-ayb: #5c7a1f; --bb-com: #b0542a; --bb-int: #6b6f75; }
+/* Los colores son los de cada empresa en su página, en un tono que se lee con letra blanca encima. */
+.bb { --bb-gde: #0b6b4f; --bb-rld: #2b4468; --bb-hp: #a36200; --bb-ayb: #a81d1d; --bb-com: #b0542a; --bb-int: #0d6b86; }
 
 .bb-marca { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: var(--sx-radio-full); font: 600 .6875rem/1.2 var(--fuente); letter-spacing: .02em; color: #fff; background: var(--bb-c, var(--bb-int)); white-space: nowrap; }
 .bb-marca--gde { --bb-c: var(--bb-gde); } .bb-marca--rld { --bb-c: var(--bb-rld); } .bb-marca--hp { --bb-c: var(--bb-hp); }
 .bb-marca--ayb { --bb-c: var(--bb-ayb); } .bb-marca--com { --bb-c: var(--bb-com); } .bb-marca--int { --bb-c: var(--bb-int); }
 /* Los chips de marca fuera de .bb (drawer) usan los mismos colores. */
-.sx2-drawer .bb-marca--gde { background: #1f5fbf; } .sx2-drawer .bb-marca--rld { background: #0d6b86; } .sx2-drawer .bb-marca--hp { background: #7a4bb3; }
-.sx2-drawer .bb-marca--ayb { background: #5c7a1f; } .sx2-drawer .bb-marca--com { background: #b0542a; } .sx2-drawer .bb-marca--int { background: #6b6f75; }
+.sx2-drawer .bb-marca--gde { background: #0b6b4f; } .sx2-drawer .bb-marca--rld { background: #2b4468; } .sx2-drawer .bb-marca--hp { background: #a36200; }
+.sx2-drawer .bb-marca--ayb { background: #a81d1d; } .sx2-drawer .bb-marca--com { background: #b0542a; } .sx2-drawer .bb-marca--int { background: #0d6b86; }
 
 .bb-mono { font-family: ui-monospace, Consolas, monospace; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 
@@ -1621,3 +1622,36 @@ a.bb2-ff__abrir:hover b { color: var(--sx-primario); text-decoration: underline;
 .bb-form-mas > summary { cursor: pointer; padding: 12px 0; font: 700 .875rem var(--fuente); color: var(--sx-texto); }
 .bb-form-mas > summary .sx2-tenue { font-weight: 400; }
 .bb-form-mas[open] { padding-bottom: 12px; }
+
+/* --- 27-12-2026: las pantallas de siempre, con el mismo lenguaje de la portada y las empresas --- */
+#biblioteca-v2 .bb-cab3 h1 { font: 700 1.75rem/1.15 var(--fuente); letter-spacing: -.018em; }
+.bb-cab3 .bb-vp-migas { margin-bottom: 8px; }
+.bb-cab3 .bb3-sub { max-width: 62ch; font: 400 1rem/1.5 var(--fuente); }
+#biblioteca-v2 .bb-subtitulo { font: 700 1.25rem/1.25 var(--fuente); letter-spacing: -.01em; }
+.bb2-ff__mini:not(.bb2-ff__mini--plat) { position: relative; width: 84px; height: 48px; border-radius: 8px; overflow: hidden; }
+.bb-momentos { grid-template-columns: 1fr; gap: 0; }
+.bb-momento { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px 32px; padding: 26px 0; border-top: 1px solid var(--sx-borde); }
+.bb-momento:first-child { border-top: 0; padding-top: 4px; }
+.bb-momento__cab { margin: 0; align-self: start; }
+.bb-momento__cab span { font: 500 .8125rem/1.4 var(--fuente); color: var(--sx-texto-2); }
+.bb-momento__cab h3 { margin: 0; font: 700 1.0625rem/1.3 var(--fuente); color: var(--sx-texto); text-wrap: balance; }
+.bb-momento__cab p { font: 400 .9375rem/1.45 var(--fuente); color: var(--sx-texto-2); }
+.bb-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; align-content: start; }
+.bb-mini__fila { gap: 4px; padding: 7px; border: 1px solid var(--sx-borde-suave); border-radius: 12px; background: var(--sx-superficie); }
+.bb-mini__fila:hover { box-shadow: var(--sx-sombra-2); }
+.bb-mini__titulo { display: flex; align-items: center; gap: 12px; white-space: normal; cursor: pointer; }
+.bb-mini__titulo .bb2-ff__txt b { white-space: normal; font: 600 .875rem/1.3 var(--fuente); }
+.bb-mini__acc { display: flex; flex: none; }
+.bb-sug__cov .bb2-ff__mini { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+@media (max-width: 900px) { .bb-momento { grid-template-columns: 1fr; gap: 14px; } }
+@media (max-width: 720px) { .bb-mini { grid-template-columns: 1fr; } .bb2-ff__mini:not(.bb2-ff__mini--plat) { width: 72px; height: 42px; } }
+@media (max-width: 720px) {
+  .bb-cab3 { position: relative; }
+  .bb-cab3 .sx2-cabecera__acciones:has(> :only-child) { position: absolute; right: 0; top: -6px; width: auto; margin: 0; }
+  .bb-cab3 .bb-vp-migas { padding-right: 48px; }
+  /* El título del video va entero; el estado y su botón, debajo. */
+  .bb2-ff { flex-wrap: wrap; }
+  .bb2-ff .bb2-ff__abrir { flex: 1 1 100%; }
+  .bb2-ff .bb2-ff__txt b { white-space: normal; }
+  .bb2-ff .bb2-ff__acc { flex: 1 1 100%; justify-content: flex-end; }
+}

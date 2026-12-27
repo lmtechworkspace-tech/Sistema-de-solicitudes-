@@ -336,6 +336,8 @@
           if (!document.getElementById('vista-shell').hidden) {
             renderIdentidad_();
             renderNav_();
+            // Una pantalla ya dibujada con los módulos de antes puede repintarse (Biblioteca).
+            document.dispatchEvent(new CustomEvent('sigso:cuenta-cambio'));
           }
         }
         abrirRutaDiferida_();

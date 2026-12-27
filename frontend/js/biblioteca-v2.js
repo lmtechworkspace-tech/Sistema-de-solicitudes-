@@ -31,6 +31,12 @@
   // reúne la inducción, los certificados y, para el Departamento de Plataformas, su ruta.
   var VISTAS = {
     inicio: { titulo: 'Biblioteca', sub: 'Todo el material del grupo: búscalo, míralo y envíalo.' },
+    // 26-12: el centro multimedia (biblioteca-centro-v2.js + backend/logica/bibliotecaCentro.js).
+    centro: { titulo: 'Portada', sub: 'Todo el material del grupo, por empresa.' },
+    empresa: { titulo: 'Empresa', sub: '' },
+    // 27-12: áreas que miran a todas las empresas (biblioteca-espacios-v2.js).
+    comercial: { titulo: 'Comercial', sub: '' }, marketing: { titulo: 'Marketing', sub: '' }, mascotas: { titulo: 'Mascotas y stickers', sub: '' }, ideas: { titulo: 'Ideas y pedidos', sub: '' },
+    opiniones: { titulo: 'Comentarios', sub: '' }, contactos: { titulo: 'Contactos y credenciales', sub: '' }, fechas: { titulo: 'Por fecha', sub: '' },
     video: { titulo: 'Video', sub: '' },
     formacion: { titulo: 'Mi formación', sub: 'Lo obligatorio, tus capacitaciones con certificado y, si estás en el Departamento de Plataformas, tu ruta.' },
     clientes: { titulo: 'Biblioteca de videos', sub: 'Todo el material del grupo, separado en lo que se envía a clientes y lo que es solo del equipo.' },
@@ -38,7 +44,7 @@
     induccion: { titulo: 'Mi inducción', sub: 'Por plataforma: lo que toda persona del equipo debe ver para conocer lo que vende cada empresa.' },
     queenvio: { titulo: '¿Qué envío?', sub: 'Responde cuatro preguntas y te digo qué video mandar, y por qué.' },
     envios: { titulo: 'Mis envíos', sub: 'Lo que compartiste, a quién y cuándo: para hacer seguimiento o reenviarlo.' },
-    catalogo: { titulo: 'Catálogo', sub: 'Ordena el material: códigos, links, estado y qué es obligatorio.' },
+    catalogo: { titulo: 'Lista de videos', sub: 'Ordena los videos: códigos, links, estado y qué es obligatorio.' },
     avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' },
     // 17-12 (U2): filtro de aprobación (backend/logica/bibliotecaRevision.js).
     porrevisar: { titulo: 'Por revisar', sub: 'Cada video nuevo y cada versión nueva se revisa aquí antes de quedar disponible para todos.' },
@@ -86,6 +92,8 @@
   function modPlat(v) { return esCur(v) ? window.SigsoPlatCursos : esPed(v) ? window.SigsoPlatPedidos : v === 'equipoform' ? window.SigsoPlatEquipo : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? window.SigsoPlatReportes : v === 'practicantes' ? window.SigsoPlatFormacion : (v === 'capacitaciones' || v === 'soporte') ? window.SigsoPlatTrabajo : window.SigsoPlatClientes; }
   function datPlat(v) { return esCur(v) ? (cur_[v] || null) : esPed(v) ? ped_ : v === 'equipoform' ? eq_ : (v === 'hoyplat' || v === 'checklist' || v === 'reporteplat') ? (rep_[v] || null) : v === 'practicantes' ? form_ : v === 'capacitaciones' ? cap_ : v === 'soporte' ? sop_ : plat_; }
   function vePlat() { return !!(datos_ && datos_.plataformas && datos_.plataformas.ve); }
+  var ESPACIOS = window.SigsoBiblioEspacios ? SigsoBiblioEspacios.vistas : [];
+  function esCentro(v) { return (v === 'centro' || v === 'empresa' || ESPACIOS.indexOf(v) !== -1) && !!window.SigsoBiblioCentro; }
   function esPlat(v) { return SOLO_PLAT.indexOf(v) !== -1; }
   var COLOR_EMPRESA = { 'GDE': 'gde', 'RLD': 'rld', 'HomePymes Digital': 'hp', 'AyB': 'ayb', 'Vida de Contratistas': 'com', 'Interno': 'int' };
   var ESTADO = { VIGENTE: ['Vigente', 'ok'], REVISAR: ['Por revisar', 'alerta'], NO_ENCONTRADO: ['Sin archivo', 'critico'], INTERNO: ['Interno', 'neutro'], RETIRADO: ['Retirado', 'neutro'] };
@@ -113,7 +121,7 @@
     ['alerta', 'Lo Interno no se envía a clientes. Lo exclusivo (PRECON) solo a ese cliente.']
   ];
 
-  var vista_ = 'inicio', datos_ = null, avance_ = null, misEnvios_ = null, turno_ = 0;
+  var vista_ = 'centro', datos_ = null, avance_ = null, misEnvios_ = null, turno_ = 0;
   // Fase 2: el video abierto (su código), a quién se le iba a enviar, de qué pantalla se vino, la
   // pestaña de su página y el reloj que suma el tiempo a la vista.
   var video_ = '', destinoInicial_ = '', volver_ = 'inicio', tabVideo_ = '', tiempo_ = null;
@@ -174,11 +182,15 @@
   // ese módulo (Mi ruta); «Por plataforma» queda fuera del menú para los cursos que no son de él.
   // Fase 2 (20-12): cinco entradas. Las cuatro primeras son una sola pantalla cada una.
   var AREAS = [
-    { id: 'inicio', nombre: 'Inicio', icono: 'inicio', descripcion: 'Busca, mira y envía material', vistas: [['inicio', 'Inicio']] },
+    { id: 'centro', nombre: 'Portada', icono: 'inicio', descripcion: 'Todo el material, por empresa', vistas: [['centro', 'Portada']] },
+    { id: 'empresas', nombre: 'Empresas', icono: 'empresa', descripcion: 'El material de cada empresa', vistas: [] },
+    { id: 'espacios', nombre: 'Por área', icono: 'capas', descripcion: 'Comercial, Marketing y mascotas', vistas: [['comercial', 'Comercial'], ['marketing', 'Marketing'], ['mascotas', 'Mascotas y stickers'], ['fechas', 'Por fecha']] },
+    { id: 'participa', nombre: 'Ideas y contactos', icono: 'bombilla', descripcion: 'Lo que falta, los comentarios y las personas', vistas: [['ideas', 'Ideas y pedidos'], ['opiniones', 'Comentarios'], ['contactos', 'Contactos']] },
+    { id: 'inicio', nombre: 'Videos', icono: 'camara', descripcion: 'Busca, mira y envía videos', vistas: [['inicio', 'Videos']] },
     { id: 'formacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción, tus certificados y tu ruta', propia: true, vistas: [['formacion', 'Mi formación']] },
     { id: 'envios', nombre: 'Mis envíos', icono: 'derivar', descripcion: 'Lo que compartiste y a quién', vistas: [['envios', 'Mis envíos']] },
     { id: 'porrevisar', nombre: 'Por revisar', icono: 'escudo', descripcion: 'Videos que esperan revisión', vistas: [['porrevisar', 'Por revisar']] },
-    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Catálogo y quién ve qué', propia: true, vistas: [['catalogo', 'Catálogo'], ['clasificacion', 'Clasificación'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Lista de videos y quién ve qué', propia: true, vistas: [['catalogo', 'Lista de videos'], ['clasificacion', 'Clasificación'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
   ];
   // Pantallas que no están en el menú: se abren desde otra y el menú marca a la que pertenecen.
   var FUERA_MENU = { video: 'inicio', queenvio: 'inicio', formplat: 'formacion' };
@@ -191,9 +203,10 @@
   // «Por revisar»: quien administra, los revisores y quien tiene un video suyo observado.
   function veRevision() { var r = datos_ && datos_.revision; return admin() || !!(r && (r.soy_revisor || r.observadas)); }
   function pendRevision() { var r = datos_ && datos_.revision; return r ? (r.pendientes || 0) + (r.observadas || 0) : 0; }
-  function vistaVisible(llave) { if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
+  function vistaVisible(llave) { if (llave === 'marketing' || llave === 'contactos') return !!window.SigsoBiblioEspacios && SigsoBiblioEspacios.puede(llave === 'marketing' ? 'publicaciones' : 'contactos'); if (ESPACIOS.indexOf(llave) !== -1) return true; if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
   function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
   function areaDe(v) {
+    if (v === 'empresa') return AREAS[1];
     if (FUERA_MENU[v]) v = FUERA_MENU[v];
     for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i];
     return AREAS[0];
@@ -204,18 +217,20 @@
   // --- Árbol del sidebar ---------------------------------------------------------------
   function registrarArbol() {
     if (!window.SigsoNav) return;
+    AREAS[1].vistas = window.SigsoBiblioCentro ? SigsoBiblioCentro.empresas().map(function (e) { return ['empresa:' + e[0], e[1]]; }) : [];
     SigsoNav.registrar('biblioteca', {
       // 2026-12-08: la Biblioteca pasa a ser el módulo del Departamento de Plataformas.
       // 2026-12-09: el árbol sigue las mismas áreas que las pestañas de la página.
       // E5 (17-12-2026): el módulo se llama «Clientes y plataformas».
       nombre: 'Biblioteca',
-      submodulos: AREAS.map(function (a) {
+      submodulos: AREAS.filter(function (a) { return a.vistas.length; }).map(function (a) {
         return { id: a.id, nombre: a.nombre, icono: a.icono, descripcion: a.descripcion, plano: a.vistas.length === 1 ? true : false,
           items: a.vistas.map(function (v) {
             var it = { id: v[0], nombre: v[1] };
             var pend = v[0] === 'bandejaped' && window.SigsoPlatPedidos ? SigsoPlatPedidos.pendientes(ped_) : null;
             if (pend && pend.n) { it.badge = pend.n; it.tono = pend.tono; }
             if (v[0] === 'porrevisar' && pendRevision()) { it.badge = pendRevision(); it.tono = 'alerta'; }
+            if ((v[0] === 'ideas' || v[0] === 'opiniones') && window.SigsoBiblioEspacios && SigsoBiblioEspacios.pendientes(v[0])) { it.badge = SigsoBiblioEspacios.pendientes(v[0]); it.tono = 'alerta'; }
             return it;
           }) };
       }),
@@ -227,10 +242,11 @@
   // --- Carga ---------------------------------------------------------------------------
   // El encabezado: dónde estás (migas), la pantalla, qué muestra y las acciones.
   function cabecera() {
+    if (esCentro(vista_)) return ''; // la portada y la empresa traen la suya
     var v = VISTAS[vista_], area = areaDe(vista_);
     var acciones = U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' });
     if (vista_ === 'catalogo') acciones += U.boton({ texto: 'Importar planilla', icono: 'subir', variante: 'fantasma', clase: 'js-bb-importar' }) +
-      U.boton({ texto: 'Subir un video', icono: 'mas', variante: 'primario', clase: 'js-bb-nuevo' });
+      U.boton({ texto: 'Subir un video', icono: 'nueva', variante: 'primario', clase: 'js-bb-nuevo' });
     if (esPlat(vista_) && modPlat(vista_)) acciones += modPlat(vista_).acciones(vista_, datPlat(vista_));
     // v4 (2026-12-09): las pestañas y vistas viven en la barra lateral (tres niveles);
     // la página solo dice dónde estás: «Plataformas · Clientes» y el nombre de la pantalla.
@@ -241,7 +257,7 @@
     // Fase 2: la página de un video lleva solo la ruta (el título va bajo el video) y el Inicio, en
     // vez de un subtítulo fijo, dice cuánto llevas.
     if (vista_ === 'video') return cabeceraVideo(acciones);
-    if (vista_ === 'inicio') return '<header class="sx2-cabecera bb2-cab sx2-entra"><div class="sx2-cabecera__txt"><h1>Biblioteca</h1>' + (datos_ ? resumenInicio() : '') + '</div>' +
+    if (vista_ === 'inicio') return '<header class="sx2-cabecera bb2-cab sx2-entra"><div class="sx2-cabecera__txt"><h1>Videos</h1>' + (datos_ ? resumenInicio() : '') + '</div>' +
       '<div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
     if (FUERA_MENU[vista_]) migas = '<button type="button" class="js-bb-ir" data-vista="' + FUERA_MENU[vista_] + '">' + modulo + ' · ' + U.esc(areaDe(vista_).nombre) + '</button>';
     else migas = U.esc(migas);
@@ -250,6 +266,13 @@
     var propia = esPlat(vista_) && modPlat(vista_) && modPlat(vista_).titulo ? modPlat(vista_).titulo(vista_, datPlat(vista_)) : null;
     if (propia) return '<header class="sx2-cabecera p4-heroe sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + migas + ' · ' + U.esc(nombre) + '</span><h1>' + U.esc(propia.titulo) + '</h1>' +
       '<span class="bb3-sub">' + U.esc(propia.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
+    // 27-12: la misma ruta que la portada y las empresas (Biblioteca › Configuración › Lista de videos).
+    if (!esPlat(vista_)) {
+      var ir = function (v2, t) { return '<button type="button" class="js-bb-ir" data-vista="' + v2 + '">' + U.esc(t) + '</button>' + U.ico('derecha', 12); };
+      var medio = FUERA_MENU[vista_] ? ir(FUERA_MENU[vista_], areaDe(vista_).nombre) : vs.length > 1 ? '<span>' + U.esc(area.nombre) + '</span>' + U.ico('derecha', 12) : '';
+      return '<header class="sx2-cabecera bb-cab3 sx2-entra"><div class="sx2-cabecera__txt"><nav class="bb-vp-migas" aria-label="Ruta">' + ir(window.SigsoBiblioCentro ? 'centro' : 'inicio', 'Biblioteca') + medio +
+        '<span aria-current="page">' + U.esc(nombre) + '</span></nav><h1>' + U.esc(nombre) + '</h1><span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
+    }
     return '<header class="sx2-cabecera sx2-entra"><div class="sx2-cabecera__txt"><span class="sx2-cabecera__migas">' + migas + '</span><h1>' + U.esc(nombre) + '</h1>' +
       '<span class="bb3-sub">' + U.esc(v.sub) + '</span></div><div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
   }
@@ -258,16 +281,18 @@
   // servidor lo que falta o lo que tiene más de un rato. «Actualizar» y cualquier
   // cambio (guardar, importar, permisos) sí traen todo de nuevo (cargar).
   var datosEn_ = 0, extraEn_ = {};
-  var EXTRA = { formacion: ['getMiRutaDepto', {}], clasificacion: ['getClasificacionBiblioteca', {}], porrevisar: ['getRevisionesBiblioteca', {}], revisores: ['getRevisoresBiblioteca', {}], avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
+  var EXTRA = { centro: ['getCentroBiblioteca', {}], empresa: ['getCentroBiblioteca', {}], formacion: ['getMiRutaDepto', {}], clasificacion: ['getClasificacionBiblioteca', {}], porrevisar: ['getRevisionesBiblioteca', {}], revisores: ['getRevisoresBiblioteca', {}], avance: ['getAvanceBiblioteca', { dias: 90 }], envios: ['getMisEnviosBiblioteca', {}], permisos: ['getPermisosBiblioteca', {}],
     certificados: ['getMisCertificadosBiblioteca', {}], evaluaciones: ['getResultadosEvaluacionesBiblioteca', {}],
     plataformas: ['getPlataformas', {}], cruce: ['getPlataformas', {}], practicantes: ['getFormacionPlataformas', {}],
     capacitaciones: ['getCapacitacionesPlataformas', {}], soporte: ['getSoportePlataformas', {}],
     equipoform: ['getEquipoFormacionPlataformas', {}],
     formplat: ['getMiFormacionPlat', {}], matrizform: ['getMatrizFormacionPlat', {}], cursosplat: ['getCursosPlat', {}],
     midia: ['getPedidosPlataformas', {}], bandejaped: ['getPedidosPlataformas', {}], nuevopedido: ['getPedidosPlataformas', {}], mispedidos: ['getPedidosPlataformas', {}], tipospedido: ['getPedidosPlataformas', {}], hoyplat: ['getHoyPlataformas', {}], checklist: ['getChecklistPlataformas', {}], reporteplat: ['getReportePlataformas', {}] };
+  ESPACIOS.forEach(function (v) { EXTRA[v] = ['getCentroBiblioteca', {}]; });
   var misCerts_ = null, resultados_ = null;
   function guardarExtra(v, r) {
     var d = r && r.ok ? r.data : { error: (r && r.message) || 'No se pudo cargar.' };
+    if (esCentro(v)) { SigsoBiblioCentro.recibir(d); if (window.SigsoBiblioEspacios) SigsoBiblioEspacios.cargar().then(function () { if (esCentro(vista_) && document.querySelector('#biblioteca-v2 .bc') && !document.querySelector('#biblioteca-v2 .js-bc-busca:focus')) pintar(true); }); extraEn_.centro = extraEn_.empresa = Date.now(); ESPACIOS.forEach(function (x) { extraEn_[x] = Date.now(); }); registrarArbol(); if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol(); return; }
     if (v === 'formacion') form3_ = d;
     else if (v === 'clasificacion') { clas_ = d; clasEdit_ = {}; }
     else if (v === 'porrevisar') rev_ = d; else if (v === 'revisores') { revisores_ = d; revEdit_ = null; }
@@ -290,7 +315,7 @@
     PEDIDOS.forEach(function (v) { extraEn_[v] = Date.now(); });
     if (window.SigsoPlatPedidos && JSON.stringify(SigsoPlatPedidos.pendientes(ped_)) !== antes) registrarArbol();
   }
-  function tieneExtra(v) { return esPlat(v) ? !!datPlat(v) : v === 'formacion' ? !!form3_ : v === 'clasificacion' ? !!clas_ : v === 'porrevisar' ? !!rev_ : v === 'revisores' ? !!revisores_ : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
+  function tieneExtra(v) { return esCentro(v) ? !!SigsoBiblioCentro.datos() : esPlat(v) ? !!datPlat(v) : v === 'formacion' ? !!form3_ : v === 'clasificacion' ? !!clas_ : v === 'porrevisar' ? !!rev_ : v === 'revisores' ? !!revisores_ : v === 'avance' ? !!avance_ : v === 'envios' ? !!misEnvios_ : v === 'permisos' ? !!permisos_ : v === 'certificados' ? !!misCerts_ : v === 'evaluaciones' ? !!resultados_ : true; }
   function mostrarVista() {
     if (!datos_ || !document.getElementById('biblioteca-v2')) { cargar(false); return; }
     pintar(true);
@@ -313,6 +338,7 @@
     var t = ++turno_;
     if (!silencioso || !datos_) c.innerHTML = '<div class="sx2-pagina">' + cabecera() + U.esqueleto('kpis', 3) + U.esqueleto('tabla', 6) + '</div>';
     var pedidos = [api('getBiblioteca', {})];
+    if (esCentro(vista_)) pedidos.push(api('getCentroBiblioteca', {}));
     if (vista_ === 'avance') pedidos.push(api('getAvanceBiblioteca', { dias: 90 }));
     if (vista_ === 'porrevisar') pedidos.push(api('getRevisionesBiblioteca', {}));
     if (vista_ === 'revisores') pedidos.push(api('getRevisoresBiblioteca', {}));
@@ -341,6 +367,8 @@
       porDefecto_ = false;
       if (r[1]) guardarExtra(vista_, r[1]);
       pintar(!!silencioso);
+      // Entró directo a otra pantalla: la lista de empresas del menú se trae después, sin hacer esperar.
+      if (window.SigsoBiblioCentro && !SigsoBiblioCentro.datos()) api('getCentroBiblioteca', {}).then(function (q) { if (q && q.ok && !SigsoBiblioCentro.datos()) guardarExtra('centro', q); });
     });
   }
   function pintar(silencioso) {
@@ -350,7 +378,7 @@
     // El mismo video ya en pantalla: se repinta lo de alrededor sin tocar el reproductor (que
     // volvería a partir) ni lo que la persona escribió en «Enviar al cliente».
     if (vista_ === 'video' && repintarVideo()) return;
-    var cuerpo = esPlat(vista_) ? (modPlat(vista_) ? modPlat(vista_).html(vista_, datPlat(vista_)) : '') : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
+    var cuerpo = esCentro(vista_) ? SigsoBiblioCentro.html(vista_) : esPlat(vista_) ? (modPlat(vista_) ? modPlat(vista_).html(vista_, datPlat(vista_)) : '') : vista_ === 'evaluaciones' ? vistaEvaluaciones() :
       vista_ === 'video' ? vistaVideo() : vista_ === 'formacion' ? vistaFormacion() :
       vista_ === 'queenvio' ? vistaQueEnvio() : vista_ === 'envios' ? vistaEnvios() : vista_ === 'permisos' ? vistaPermisos() : vista_ === 'catalogo' ? vistaCatalogo() : vista_ === 'clasificacion' ? vistaClasificacion() : vista_ === 'avance' ? vistaAvance() : vista_ === 'porrevisar' ? vistaPorRevisar() : vista_ === 'revisores' ? vistaRevisores() : vistaInicio();
     c.innerHTML = '<div class="sx2-pagina bb' + (vista_ === 'video' ? ' bb-vp-pagina' : '') + '">' + cabecera() + cuerpo + '</div>' + barraSeleccion();
@@ -639,15 +667,15 @@
   // El video a dos tercios del ancho (los verticales, en un marco de teléfono); al lado, «Enviar al
   // cliente» y para quién es; debajo, cuánto llevas visto y las pestañas De qué trata, Qué decir si
   // preguntan, Versiones y Evaluación. Tiene su propio link: #/biblioteca/video:GDE-14.
-  function nombreDeVista(v) { return FUERA_MENU[v] && VISTAS[v] ? VISTAS[v].titulo : areaDe(v).nombre; }
+  function nombreDeVista(v) { return v === 'centro' ? 'la portada' : ESPACIOS.indexOf(v) !== -1 ? VISTAS[v].titulo : v === 'empresa' ? 'la empresa' : FUERA_MENU[v] && VISTAS[v] ? VISTAS[v].titulo : areaDe(v).nombre; }
   function cabeceraVideo(acciones) {
     var m = porCodigo(video_);
     var atras = volver_ && volver_ !== 'video' && volver_ !== 'inicio' ? volver_ : '';
     return '<header class="sx2-cabecera bb-vp-cab sx2-entra"><nav class="sx2-cabecera__migas bb-vp-migas" aria-label="Ruta">' +
-      '<button type="button" class="js-bb-ir" data-vista="inicio">Biblioteca</button>' +
+      '<button type="button" class="js-bb-ir" data-vista="inicio">Videos</button>' +
       (m && m.marca_nombre ? U.ico('derecha', 12) + '<button type="button" class="js-bb-marca" data-v="' + U.esc(m.marca) + '">' + U.esc(m.marca_nombre) + '</button>' : '') +
       (m ? U.ico('derecha', 12) + '<span aria-current="page">' + U.esc(tituloCorto(m.titulo)) + '</span>' : '') + '</nav>' +
-      '<div class="sx2-cabecera__acciones">' + (atras ? U.boton({ texto: 'Volver a ' + nombreDeVista(atras), icono: 'izquierda', variante: 'fantasma', sm: true, clase: 'js-bb-ir', datos: { vista: atras } }) : '') +
+      '<div class="sx2-cabecera__acciones">' + (m && window.SigsoBiblioEspacios && SigsoBiblioEspacios.datos() ? U.boton({ texto: 'Comentar', icono: 'comentario', variante: 'fantasma', sm: true, clase: 'js-bce-comentar' }) : '') + (atras ? U.boton({ texto: 'Volver a ' + nombreDeVista(atras), icono: 'izquierda', variante: 'fantasma', sm: true, clase: 'js-bb-ir', datos: { vista: atras } }) : '') +
       acciones + '</div></header>';
   }
   function videoAbierto() {
@@ -825,9 +853,11 @@
     if ((m.segundos || 0) > 0) return '<span class="bb2-ff__est">Empezado</span>';
     return '<span class="bb2-ff__est">Por ver</span>';
   }
+  // Portada chica (27-12): la misma imagen de la tarjeta; debajo, el color de la marca con el código.
+  function mini(m) { return '<span class="bb2-ff__mini" aria-hidden="true">' + U.esc(m.codigo) + imagenPortada(m) + '</span>'; }
   function filaFormacion(m, extra) {
     return '<li class="bb2-ff bb-c--' + claseM(m) + '" data-codigo="' + U.esc(m.codigo) + '">' +
-      '<a class="bb2-ff__abrir js-bb-vercod" href="' + linkVideo(m) + '"><span class="bb2-ff__mini" aria-hidden="true">' + U.esc(m.codigo) + '</span>' +
+      '<a class="bb2-ff__abrir js-bb-vercod" href="' + linkVideo(m) + '">' + mini(m) +
         '<span class="bb2-ff__txt"><b>' + U.esc(m.titulo) + '</b><span>' + U.esc([m.marca_nombre || m.empresa, m.duracion].filter(Boolean).join(' · ')) + '</span></span></a>' +
       (extra || '') + '</li>';
   }
@@ -901,15 +931,15 @@
         if (mo.codigos && mo.codigos.indexOf(m.codigo) !== -1) return true;
         return (mo.prefijos || []).some(function (p) { return m.codigo.indexOf(p) === 0; });
       });
-      return '<section class="sx2-card bb-momento sx2-entra" style="--i:' + (i + 2) + '"><div class="bb-momento__cab"><span class="sx2-cabecera__migas">' + U.esc(mo.titulo) + '</span>' +
-        '<h2 class="sx2-card__titulo">' + U.esc(mo.que) + '</h2><p class="sx2-tenue">' + U.esc(mo.como) + '</p></div>' +
+      return '<section class="bb-momento sx2-entra" style="--i:' + (i + 2) + '"><div class="bb-momento__cab"><span>' + U.esc(mo.titulo) + '</span>' +
+        '<h3>' + U.esc(mo.que) + '</h3><p>' + U.esc(mo.como) + '</p></div>' +
         (lista.length ? '<ul class="bb-mini">' + lista.map(function (m) {
-          return '<li class="bb-mini__fila" data-bb="' + U.esc(m.material_id) + '">' + chipEmpresa(m) + '<span class="bb-mini__codigo">' + U.esc(m.codigo) + '</span>' +
-            '<button type="button" class="bb-mini__titulo js-bb-ver">' + U.esc(m.titulo) + '</button>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') +
-            (m.se_comparte ? U.boton({ soloIcono: true, icono: 'comentario', titulo: 'Enviar por WhatsApp', sm: true, clase: 'js-bb-wsp' }) + U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar link', sm: true, variante: 'fantasma', clase: 'js-bb-copiar' }) : '') + '</li>';
+          return '<li class="bb-mini__fila bb-c--' + claseM(m) + '" data-bb="' + U.esc(m.material_id) + '"><button type="button" class="bb-mini__titulo js-bb-ver">' + mini(m) +
+            '<span class="bb2-ff__txt"><b>' + U.esc(m.titulo) + '</b><span>' + U.esc([m.marca_nombre || m.empresa, m.duracion].filter(Boolean).join(' · ')) + '</span></span></button>' +
+            (m.se_comparte ? '<span class="bb-mini__acc">' + U.boton({ soloIcono: true, icono: 'comentario', titulo: 'Enviar «' + m.titulo + '» por WhatsApp', sm: true, variante: 'fantasma', clase: 'js-bb-wsp' }) + U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar el link de «' + m.titulo + '»', sm: true, variante: 'fantasma', clase: 'js-bb-copiar' }) + '</span>' : '') + '</li>';
         }).join('') + '</ul>' : '<p class="sx2-tenue" style="margin:0">Todavía no hay material cargado para este momento.</p>') + '</section>';
     }).join('');
-    return asistente() + reglas + '<h2 class="bb-subtitulo sx2-entra">Todos los momentos</h2><div class="bb-momentos">' + momentos + '</div>';
+    return asistente() + reglas + '<h2 class="bb-subtitulo sx2-entra">Qué mandar en cada momento</h2><div class="bb-momentos">' + momentos + '</div>';
   }
 
   // --- Asistente «¿Qué le envío?» ---------------------------------------------------------
@@ -958,7 +988,7 @@
         return '<article class="bb-sug sx2-entra" style="--i:' + (i + 1) + '" data-bb="' + U.esc(m.material_id) + '">' +
           (i === 0 ? '<span class="bb-sug__mejor">' + U.ico('estrella', 12) + ' Mejor opción</span>' : '') +
           '<div class="sx2-flex" style="gap:6px;flex-wrap:wrap">' + chipEmpresa(m) + '<span class="bb-mono sx2-tenue">' + U.esc(m.codigo) + '</span>' + (m.duracion ? '<span class="sx2-tenue">' + U.esc(m.duracion) + '</span>' : '') + '</div>' +
-          '<h3>' + U.esc(m.titulo) + '</h3>' +
+          '<div class="bb-sug__cov bb-c--' + claseM(m) + '">' + mini(m) + '</div><h3>' + U.esc(m.titulo) + '</h3>' +
           (x.motivos.length ? '<p class="bb-sug__por"><strong>Por qué:</strong> ' + U.esc(x.motivos.join(', ')) + '.</p>' : '') +
           (m.no_enviar ? '<p class="bb-sug__ojo">' + U.ico('alerta', 12) + ' ' + U.esc(m.no_enviar) + '</p>' : '') +
           '<div class="sx2-flex" style="gap:6px;flex-wrap:wrap;margin-top:auto">' + U.boton({ texto: 'Ver y enviar', icono: 'ojo', sm: true, variante: 'primario', clase: 'js-bb-ver' }) +
@@ -1927,7 +1957,9 @@
     if (ev.target.closest('.js-bb-recargar')) { cargar(true); return; }
     // Un link a un video (tarjeta o fila): se abre su página; con Ctrl o la rueda, en otra pestaña.
     var conTecla = ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1;
+    if (vista_ === 'video' && ev.target.closest('.js-bce-comentar')) { var mc = porCodigo(video_); if (mc) SigsoBiblioEspacios.comentar('video', mc.codigo, mc.titulo); return; }
     if (vista_ === 'video' && clicVideo(ev)) return;
+    if (esCentro(vista_) && SigsoBiblioCentro.click(ev)) return;
     var es = ev.target.closest('.js-bb-estante');
     if (es) { verTodo_ = es.getAttribute('data-id'); busca_ = ''; filtroMarca_ = filtroUso_ = filtroQuien_ = ''; corto_ = false; pintar(true); window.scrollTo(0, 0); return; }
     if (ev.target.closest('.js-bb-inicio')) { verTodo_ = ''; busca_ = ''; filtroMarca_ = filtroUso_ = filtroQuien_ = ''; corto_ = false; pintar(true); return; }
@@ -2091,6 +2123,7 @@
   var esperaBusca_ = null;
   document.addEventListener('input', function (ev) {
     if (ev.target.matches && esPlat(vista_) && modPlat(vista_) && ev.target.closest('#biblioteca-v2') && modPlat(vista_).entrada(ev)) return;
+    if (esCentro(vista_) && ev.target.closest('#biblioteca-v2') && SigsoBiblioCentro.entrada(ev)) return;
     if (ev.target.matches && ev.target.matches('.js-bb-busca-envios')) {
       buscaEnvios_ = ev.target.value;
       clearTimeout(esperaBusca_);
@@ -2111,17 +2144,19 @@
   function irA(v) {
     v = String(v || '');
     if (v.indexOf('video:') === 0) { var cod = v.slice(6); if (cod !== video_) tabVideo_ = ''; video_ = cod; v = 'video'; }
+    if (window.SigsoBiblioCentro) { if (v.indexOf('empresa:') === 0) { SigsoBiblioCentro.enfocar(v.slice(8)); v = 'empresa'; } else if (v === 'centro') SigsoBiblioCentro.enfocar(''); else if (v === 'empresa' && !SigsoBiblioCentro.ruta()) v = 'centro'; }
     if (ANTES[v]) v = ANTES[v]; // los links de antes de la fase 2
     if (AL_DEPTO[v]) { if (window.SigsoShell && SigsoShell.irAItem) { SigsoShell.irAItem('depto_plataformas', AL_DEPTO[v]); return; } v = 'inicio'; }
     if (pendiente_ && pendiente_.vista !== v) pendiente_ = null; // se fue a otra parte: la acción pendiente ya no corresponde
-    vista_ = VISTAS[v] ? v : 'inicio';
+    vista_ = VISTAS[v] ? v : 'centro';
+    if ((vista_ === 'centro' || vista_ === 'empresa' || ESPACIOS.indexOf(vista_) !== -1) && !window.SigsoBiblioCentro) vista_ = 'inicio';
     if (vista_ === 'video' && !video_) vista_ = 'inicio';
     if (SOLO_ADMIN.indexOf(vista_) !== -1 && datos_ && !admin()) vista_ = 'inicio';
     if (vista_ === 'porrevisar' && datos_ && !veRevision()) vista_ = 'inicio';
     if (soloEquipo(vista_) && datos_ && !vePlat()) vista_ = 'inicio';
     if (vista_ !== 'video') { detenerVideo(); destinoInicial_ = ''; } else if (tiempo_ && tiempo_.cod !== video_) detenerVideo();
     ultimaDe_[areaDe(vista_).id] = vista_;
-    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'video' ? 'video:' + video_ : vista_, FUERA_MENU[vista_] || '');
+    if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_ === 'video' ? 'video:' + video_ : vista_ === 'empresa' ? 'empresa:' + SigsoBiblioCentro.ruta() : vista_, vista_ === 'empresa' ? 'empresa:' + SigsoBiblioCentro.ruta().split(':')[0] : FUERA_MENU[vista_] || '');
     turno_++;
     mostrarVista();
   }
@@ -2181,6 +2216,12 @@
   } });
 
   var porDefecto_ = false;
+  if (window.SigsoBiblioCentro) SigsoBiblioCentro.conectar({
+    api: api, aviso: aviso, materiales: activos, version: function () { return datosEn_; }, tarjeta: tarjeta2,
+    imagen: function (m) { return PORTADA_ELEGIDA[m.codigo] && PORTADA_ELEGIDA[m.codigo] === (m.version || 1) ? 'assets/biblioteca/portadas/' + m.codigo + '.jpg' : m.miniatura; },
+    menu: function () { registrarArbol(); if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol(); },
+    pintar: function () { pintar(true); }, recargar: function () { cargar(true); }, ir: irA
+  });
   registrarArbol();
   if (window.SigsoPlatClientes) SigsoPlatClientes.conectar({
     api: api, aviso: aviso, datos: function () { return plat_; },
