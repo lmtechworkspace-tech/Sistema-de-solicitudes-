@@ -15,7 +15,8 @@
  *   - Empresas del grupo (fichas GRUPO y empresas del catálogo): fuera de cobranza, concentración y fondos de clientes.
  *   - Fondos de clientes, traspasos y lo sin completar van aparte: no son de la empresa.
  *   - Custodia   = por cliente, lo recibido − lo pagado por él − lo cobrado de lo que sobró (acumulado); se suman los
- *                  saldos a favor. Caja libre = saldo del banco − custodia.
+ *                  saldos a favor. Caja libre = saldo del banco + lo del mes que el banco registró después del cierre −
+ *                  custodia (28-12-2026: sin ese paso, los pagos del último día quedaban como plata de la empresa).
  *   - Verificación con la cartola: lo anotado a mano que el banco confirma, lo que espera, lo que el banco trae sin
  *                  anotar, posibles montos mal digitados y la cadena de saldos.
  *
@@ -69,7 +70,7 @@ function mes_(db, ctx, cuentas, periodo) {
     periodo, honorarios: 0, gastos: 0, resultado: 0, fondos_recibidos: 0, fondos_pagados: 0, traspasos: 0, sin_completar: 0, n_sin_completar: 0,
     planilla: { honorarios: 0, gastos: 0, resultado: 0 }, entre_empresas: 0,
     a_favor: 0, pendiente: 0, neto: 0, deuda_anterior: 0, hon_plan: {}, hon_cliente: {}, ing_otros: {}, gas_plan: {}, recurrentes: 0, gastos_fijos: 0, n_filas: 0,
-    banco: { saldo_inicial: 0, saldo_final: 0, movimientos: 0, cuadra: true, cortes: 0, repetidos: 0, cuentas_sin_cartola: [], cuentas: 0 },
+    banco: { saldo_inicial: 0, saldo_final: 0, movimientos: 0, cuadra: true, cortes: 0, repetidos: 0, cuentas_sin_cartola: [], cuentas: 0, por_registrar: 0 },
     verif: { ok: 0, esperando: 0, falta: 0, por_completar: 0, m_ok: 0, m_esperando: 0, m_falta: 0, diferencias: [] }
   };
   const internos = ctx.internos || (ctx.internos = H.internos_(db));
@@ -79,7 +80,8 @@ function mes_(db, ctx, cuentas, periodo) {
     // Un grupo es de un solo cliente: si una fila lo escribe distinto («ARMANDO LAEL» y «CONST ARMANDO Y LAEL»), sus
     // fondos se cuentan con el nombre del grupo y no aparece una deuda falsa de un «cliente» que solo pagó.
     const delGrupo = new Map(h.grupos.filter((g) => g.cliente).map((g) => [g.letra, g.cliente]));
-    h.filas.forEach((f) => {
+    h.filas.forEach((f0) => {
+      H.desglose_(f0).forEach((f) => {
       const fila = { p: periodo, id: f.id, f: f.fecha, fb: f.fecha_banco || '', n: (f.grupo && delGrupo.get(f.grupo)) || f.cliente || f.nombre || '', nom: f.nombre || '', o: f.obs || '', pl: f.plan || '', m: f.monto, c: 'sin', b: f.banco, g: f.grupo || '', cu: cuenta, gl: f.glosa || '' };
       // B3: plata con una empresa del grupo (fondos de un «cliente» interno o préstamo): no es de clientes.
       // Un grupo es de un solo cliente: se decide por el cliente del grupo, no fila por fila (si no, queda medio grupo).
@@ -92,7 +94,10 @@ function mes_(db, ctx, cuentas, periodo) {
       else if (o.k === 'gas') { fila.c = 'gas'; fila.pl = o.pl || 'Sin plan de cuenta'; }
       else if (o.k === 'fon') { fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag'; fila.pl = f.plan || f.obs || 'Fondos de cliente'; }
       else if (o.k === 'tra') { fila.c = 'tra'; fila.pl = o.sp ? o.t + (f.empresa_mov ? ' · ' + f.empresa_mov : '') : f.que.t; }
+      if (f.parte) fila.pt = 1;
       filas.push(fila);
+      });
+      const f = f0; // la cuenta de filas y la verificación van por movimiento, no por parte
       m.n_filas++;
       m.verif[f.banco === 'ok' ? 'ok' : f.banco === 'esperando' ? 'esperando' : 'falta']++;
       m.verif[f.banco === 'ok' ? 'm_ok' : f.banco === 'esperando' ? 'm_esperando' : 'm_falta'] += f.monto;
@@ -108,7 +113,7 @@ function mes_(db, ctx, cuentas, periodo) {
     m.neto += h.totales.TOTAL;
     m.banco.cuentas++;
     if (h.cartola) {
-      m.banco.saldo_inicial += h.cartola.saldo_inicial; m.banco.saldo_final += h.cartola.saldo_final; m.banco.movimientos += h.cartola.movimientos;
+      m.banco.saldo_inicial += h.cartola.saldo_inicial; m.banco.saldo_final += h.cartola.saldo_final; m.banco.movimientos += h.cartola.movimientos; m.banco.por_registrar += h.cartola.por_registrar || 0;
       if (!h.cartola.cuadra) m.banco.cuadra = false;
       m.banco.cortes += h.cartola.n_cortes || 0; m.banco.repetidos += (h.cartola.repetidos || []).length;
     } else if (h.filas.length) m.banco.cuentas_sin_cartola.push(cuenta);
@@ -226,8 +231,10 @@ function comentariosMes_(m, ant, prom3, extra) {
   if (extra.deudores && extra.deudores.n) out.push(c_('critico', 'deudores', extra.deudores.n + ' cliente(s) deben ' + plata_(extra.deudores.monto) + ' de fondos', 'Se pagó por ellos más de lo que mandaron: ese dinero salió de la empresa (o de otros clientes) y hay que pedírsela. El mayor: ' + extra.deudores.top + '.',
     'Por cliente, acumulado desde ' + nombreMes_(extra.deudores.desde) + ': recibido − pagado por él − lo que sobró y se cobró. Un saldo negativo es una deuda del cliente. Ojo: si el cliente mandó el dinero antes de ' + nombreMes_(extra.deudores.desde) + ' (meses no cargados en SIGSO), aparece como deuda sin serlo: carga esos meses o revisa su grupo.', { vista: 'clientes' }));
   if (extra.caja_libre !== null && extra.caja_libre !== undefined) {
-    if (extra.caja_libre < 0) out.push(c_('critico', 'caja_libre', 'La cuenta tiene menos dinero que el que es de los clientes', 'Al cierre, el banco tenía ' + plata_(extra.saldo) + ' y los clientes tienen ' + plata_(extra.custodia) + ' a su favor: faltan ' + plata_(-extra.caja_libre) + ' para cubrirlos.',
-      'Caja libre = saldo final de la cartola − suma de los saldos a favor de los clientes.', { vista: 'clientes' }));
+    const pr = extra.por_registrar || 0, casiCero = extra.gasto_prom && -extra.caja_libre < extra.gasto_prom * 0.05;
+    if (extra.caja_libre < 0) out.push(c_(casiCero ? 'alerta' : 'critico', 'caja_libre', casiCero ? 'La caja propia quedó prácticamente en cero' : 'La caja propia quedó en negativo: faltan ' + plata_(-extra.caja_libre),
+      'Al cierre, el banco tenía ' + plata_(extra.saldo) + (pr ? '; ' + (pr < 0 ? 'faltaba que registrara salidas por ' + plata_(-pr) : 'faltaba que registrara entradas por ' + plata_(pr)) + ' (neto) de movimientos de ese mes' : '') + ' y ' + plata_(extra.custodia) + ' eran de clientes. Quedan ' + plata_(extra.caja_libre) + ' propios.',
+      'Caja libre = saldo final de la cartola + lo del mes que el banco registró después del cierre − suma de los saldos a favor de los clientes.', { vista: 'clientes' }));
     else if (extra.meses_caja !== null && extra.meses_caja < 1) out.push(c_('alerta', 'meses_caja', 'El dinero propio alcanza para menos de un mes de gastos', 'Caja libre ' + plata_(extra.caja_libre) + ' frente a gastos promedio de ' + plata_(extra.gasto_prom) + ' al mes.',
       'Meses de caja = caja libre ÷ gastos promedio de los últimos 3 meses.', null));
   }
@@ -238,8 +245,8 @@ function comentariosMes_(m, ant, prom3, extra) {
       'Una factura queda pagada cuando la fila del abono lleva su N° en la planilla. Mientras menos del 80 % de lo facturado esté unido a su pago, lo vencido no se toma como alerta.', { vista: 'cobranza' }));
   } else if (extra.cobranza && extra.cobranza.vencido > 0) {
     const cb = extra.cobranza, p = pct_(cb.vencido, cb.por_cobrar);
-    out.push(c_(p >= 30 ? 'critico' : 'alerta', 'vencido', plata_(cb.vencido) + ' en facturas vencidas', 'Es el ' + p + ' % de lo por cobrar (' + plata_(cb.por_cobrar) + ').' + (cb.top ? ' El mayor deudor: ' + cb.top + '.' : ''),
-      'Facturas con saldo cuya fecha de vencimiento ya pasó (corte: hoy). Una factura queda pagada cuando la fila del abono lleva su N° en la planilla.', { vista: 'cobranza' }));
+    out.push(c_(p >= 30 ? 'critico' : 'alerta', 'vencido', plata_(cb.vencido) + ' en facturas vencidas', 'Es el ' + p + ' % de lo por cobrar (' + plata_(cb.por_cobrar) + ')' + (cb.corte ? ' al ' + cb.corte.split('-').reverse().join('-') : '') + '.' + (cb.top ? ' El mayor deudor: ' + cb.top + '.' : ''),
+      'Facturas con saldo cuya fecha de vencimiento ya pasó, con las facturas y los pagos hasta la fecha del informe (un mes terminado se mira a su último día). Una factura queda pagada cuando la fila del abono lleva su N° en la planilla.', { vista: 'cobranza' }));
   }
   // Verificación con la cartola
   const v = m.verif;
@@ -435,10 +442,12 @@ function tablero_(db, porMes, hasta, cob, primerDato, hoy) {
   // 7. Cobranza: solo es confiable si los pagos están unidos a sus facturas.
   const unido = cob.facturado ? cob.pagado / cob.facturado : 0;
   const confiable = cob.facturado > 0 && unido >= 0.8;
+  // Cobrar rápido lo que se paga no quita que lo pendiente esté vencido: con 30 % o más vencido no va en verde.
+  const pVenc = cob.por_cobrar ? Math.round((cob.vencido / cob.por_cobrar) * 100) : 0;
   out.push({ id: 'cobro', titulo: 'Días para cobrar', valor: confiable ? cob.dso : null, formato: 'dias', extra: confiable ? 'vencido ' + plata_(cob.vencido) : 'solo ' + Math.round(unido * 100) + ' % de lo facturado aparece pagado',
-    nivel: !confiable ? 'info' : cob.dso > 60 ? 'critico' : cob.dso > 40 ? 'alerta' : 'ok',
-    lectura: !confiable ? 'Todavía no es confiable: los pagos no están unidos a su factura, así que facturas pagadas se ven como deuda.' : 'En promedio, una factura se cobra en ' + cob.dso + ' días.',
-    accion: !confiable ? 'Planillas › Estado: «Poner los N° de factura seguros» en todos los meses.' : cob.dso > 40 ? 'Cobrar lo vencido de más de 60 días primero.' : 'Sin acción.' });
+    nivel: !confiable ? 'info' : cob.dso > 60 ? 'critico' : cob.dso > 40 || pVenc >= 30 ? 'alerta' : 'ok',
+    lectura: !confiable ? 'Todavía no es confiable: los pagos no están unidos a su factura, así que facturas pagadas se ven como deuda.' : 'Lo pendiente equivale a ' + cob.dso + ' días de honorarios.' + (pVenc >= 30 ? ' Pero el ' + pVenc + ' % ya venció.' : ''),
+    accion: !confiable ? 'Planillas › Estado: «Poner los N° de factura seguros» en todos los meses.' : cob.dso > 40 || pVenc >= 30 ? 'Cobrar lo vencido de más de 60 días primero.' : 'Sin acción.' });
   return out;
 }
 
@@ -492,20 +501,21 @@ function calcular_(db, data) {
   meses.forEach((p, i) => {
     const m = porMes[p], c = custodia[p];
     m.custodia = c.a_favor; m.clientes_deben = c.deben; m.n_clientes_deben = c.n_deben;
-    m.caja_libre = m.banco.saldo_final_conocido ? m.banco.saldo_final - c.a_favor : null;
+    m.caja_libre = m.banco.saldo_final_conocido ? m.banco.saldo_final + m.banco.por_registrar - c.a_favor : null;
     const prev = meses.slice(Math.max(0, i - 2), i + 1).map((q) => porMes[q].gastos).filter((g) => g > 0);
     m.gasto_prom = prev.length ? Math.round(prev.reduce((a, g) => a + g, 0) / prev.length) : 0;
-    m.meses_caja = m.caja_libre !== null && m.gasto_prom ? Math.round((m.caja_libre / m.gasto_prom) * 10) / 10 : null;
+    m.meses_caja = m.caja_libre !== null && m.gasto_prom ? Math.round((m.caja_libre / m.gasto_prom) * 10) / 10 || 0 : null;
   });
   // Clientes al cierre del período: los que deben (negativo) y los de mayor saldo a favor.
   const clientes = [...saldos.values()].map((s) => Object.assign({}, s, { saldo: s.recibido - s.pagado - s.cobrado })).filter((s) => s.saldo >= 1000 || s.saldo <= -1000).sort((a, b) => a.saldo - b.saldo);
-  // Cobranza a hoy (de la empresa elegida).
-  let facturas = [];
-  try { facturas = H.facturas_(db, null).filter((f) => (!empresa || f.empresa === empresa) && !(ctx.internos || (ctx.internos = H.internos_(db))).es(f)); } catch (e) { facturas = []; }
-  const hoy = hoy_();
+  // Cobranza de la empresa elegida. Un mes terminado se mira a su último día (28-12-2026: el informe de marzo mostraba lo
+  // vencido en diciembre); el mes en curso, a hoy.
+  const hoyReal = hoy_(), hoy = hasta < hoyReal.slice(0, 7) ? ultimoDia_(hasta) : hoyReal;
+  const externas_ = (corte) => { try { return H.facturas_(db, null, corte).filter((f) => (!empresa || f.empresa === empresa) && !(ctx.internos || (ctx.internos = H.internos_(db))).es(f)); } catch (e) { return []; } };
+  const facturasHoy = externas_(''), facturas = hoy === hoyReal ? facturasHoy : externas_(hoy);
   const aging = { por_vencer: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90: 0 };
   const deudor = {};
-  const cob = { facturado: 0, pagado: 0, por_cobrar: 0, vencido: 0, n_abiertas: 0 };
+  const cob = { corte: hoy, facturado: 0, pagado: 0, por_cobrar: 0, vencido: 0, n_abiertas: 0 };
   facturas.forEach((f) => {
     if (f.estado === 'Incobrable') return;
     cob.facturado += f.total; cob.pagado += f.pagado; cob.por_cobrar += f.saldo;
@@ -522,7 +532,7 @@ function calcular_(db, data) {
   // Ventas por mes (Registro de Ventas del SII): lo facturado con fecha de emisión en el mes, y cuánto ya se pagó.
   const ventas = {};
   [mesMas_(sel[0], -1)].concat(sel).forEach((p) => {
-    const l = facturas.filter((f) => String(f.fecha || '').slice(0, 7) === p && f.estado !== 'Incobrable');
+    const l = facturasHoy.filter((f) => String(f.fecha || '').slice(0, 7) === p && f.estado !== 'Incobrable');
     const porCli = {}; l.forEach((f) => sumar_(porCli, f.cliente || 'Sin cliente', f.total));
     ventas[p] = { periodo: p, facturado: l.reduce((a, f) => a + f.total, 0), n: l.length, pagado: l.reduce((a, f) => a + f.pagado, 0), por_cobrar: l.reduce((a, f) => a + f.saldo, 0),
       vencido: l.filter((f) => f.vencida).reduce((a, f) => a + f.saldo, 0), clientes: top_(porCli, 6).map((x) => ({ cliente: x.k, total: x.v })),
@@ -536,8 +546,8 @@ function calcular_(db, data) {
   const fin = porMes[hasta];
   const extra = {
     deudores: fin.n_clientes_deben ? { n: fin.n_clientes_deben, monto: fin.clientes_deben, top: clientes[0] ? clientes[0].cliente + ' (' + plata_(clientes[0].saldo) + ')' : '', desde: primerDato } : null,
-    caja_libre: fin.caja_libre, saldo: fin.banco.saldo_final, custodia: fin.custodia, meses_caja: fin.meses_caja, gasto_prom: fin.gasto_prom,
-    cobranza: Object.assign({ vencido: cob.vencido, por_cobrar: cob.por_cobrar }, H.confianzaCobranza_(facturas), { top: topDeudores[0] ? topDeudores[0].cliente + ' (' + plata_(topDeudores[0].saldo) + ')' : '' })
+    caja_libre: fin.caja_libre, saldo: fin.banco.saldo_final, por_registrar: fin.banco.por_registrar, custodia: fin.custodia, meses_caja: fin.meses_caja, gasto_prom: fin.gasto_prom,
+    cobranza: Object.assign({ corte: cob.corte, vencido: cob.vencido, por_cobrar: cob.por_cobrar }, H.confianzaCobranza_(facturas), { top: topDeudores[0] ? topDeudores[0].cliente + ' (' + plata_(topDeudores[0].saldo) + ')' : '' })
   };
   let comentarios;
   if (sel.length === 1) {
@@ -560,14 +570,14 @@ function calcular_(db, data) {
     if (m.n_sin_completar) razones.push(P + ': ' + m.n_sin_completar + ' fila(s) sin completar');
     if (!m.banco.cuadra || m.banco.cortes) razones.push(P + ': la cartola no cuadra');
   });
-  if (hasta >= hoy.slice(0, 7)) razones.push(nombreMes_(hasta) + ' todavía no termina');
+  if (hasta >= hoyReal.slice(0, 7)) razones.push(nombreMes_(hasta) + ' todavía no termina');
   if (primerDato >= desde && ms.some((m) => m.n_clientes_deben || m.custodia)) razones.push('Los saldos de fondos de los clientes parten en ' + nombreMes_(primerDato) + ' (no hay meses anteriores cargados)');
   const serie = meses.filter((p) => p >= mesMas_(desde, -5)).map((p) => porMes[p]);
   return {
-    desde, hasta, empresa, empresas, disponibles, hoy, rango: sel,
+    desde, hasta, empresa, empresas, disponibles, hoy: hoyReal, rango: sel,
     meses: serie, filas: filasSel.slice(0, 8000), filas_truncadas: filasSel.length > 8000,
     clientes: { deben: clientes.filter((c) => c.saldo < 0).slice(0, 15), a_favor: clientes.filter((c) => c.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 15), desde: primerDato },
-    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoy), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta, new Set(ctx.clientes.map((c) => c.n))),
+    cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoyReal), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta, new Set(ctx.clientes.map((c) => c.n))),
     calidad: { estado: razones.length ? 'PROVISORIO' : 'COMPLETO', razones: razones.slice(0, 30) }
   };
 }

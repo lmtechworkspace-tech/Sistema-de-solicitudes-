@@ -135,8 +135,12 @@ test('15-12 · una factura con abono y fecha de pago pasada cuenta como vencida 
   const f = cob.facturas.find((x) => x.folio === '9016');
   assert.deepEqual([f.estado, f.saldo, f.vencida], ['Parcial', 1000000, true], JSON.stringify(f));
   assert.equal(cob.totales.vencido, 1000000 + 300000, 'el saldo de la parcial + la impaga');
-  const inf = ejecutar(db, 'finanzasInforme', D({ desde: '2026-09', hasta: '2026-09' }), ctx);
-  assert.equal(inf.cobranza.vencido, cob.totales.vencido, 'Informe y Cobranza dicen lo mismo');
+  const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()).slice(0, 7);
+  const inf = ejecutar(db, 'finanzasInforme', D({ desde: mes, hasta: mes }), ctx);
+  assert.equal(inf.cobranza.vencido, cob.totales.vencido, 'Informe del mes en curso y Cobranza dicen lo mismo');
+  // 28-12-2026: un mes terminado se mira a su último día; el 30-09 esas facturas todavía no vencían.
+  const sep = ejecutar(db, 'finanzasInforme', D({ desde: '2026-09', hasta: '2026-09' }), ctx).cobranza;
+  assert.deepEqual([sep.corte, sep.vencido], ['2026-09-30', 0]);
 });
 
 test('15-12 · Presupuesto muestra lo real con las mismas cifras que el Informe del mes', (t) => {

@@ -1771,8 +1771,10 @@ td > .fin5-etq:first-child { margin-left: 0; }
 .fin5-inf-combo { display: flex; flex-direction: column; gap: 10px; }
 .fin5-inf-combo__area { position: relative; display: flex; gap: clamp(6px, 1.5vw, 28px); height: 280px; padding-top: 10px; border-bottom: 1px solid var(--sx-borde);
   background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--sx-borde) 60%, transparent) calc(25% - 1px) 25%); background-size: 100% calc(100% - 46px); background-repeat: no-repeat; }
-.fin5-inf-combo__linea { position: absolute; left: 0; right: 0; top: 10px; height: calc(100% - 56px); width: 100%; pointer-events: none; overflow: visible; z-index: 1; }
+.fin5-inf-combo__linea { position: absolute; left: 0; right: 0; top: 10px; height: calc(100% - 60px); width: 100%; pointer-events: none; overflow: visible; z-index: 1; }
 .fin5-inf-combo__linea polyline { fill: none; stroke: var(--fin); stroke-width: 2.5; stroke-dasharray: 4 4; opacity: .7; }
+.fin5-inf-combo__cero { stroke: var(--sx-texto-2); stroke-width: 1; }
+.fin5-inf-combo__barras .fin5-bar { position: relative; } .fin5-inf-combo__col .fin5-graf__m.fin2-neg { color: var(--sx-critico); }
 .fin5-inf-combo__col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; outline: 0; animation: fin5-sube .5s var(--sx-curva) both; animation-delay: calc(150ms + var(--i) * 50ms); }
 .fin5-inf-combo__barras { position: relative; flex: 1; width: 100%; max-width: 120px; display: flex; align-items: flex-end; justify-content: center; gap: 5px; }
 .fin5-inf-combo__punto { position: absolute; left: 50%; width: 14px; height: 14px; margin: 0 0 -7px -7px; border-radius: 50%; background: var(--sx-superficie); border: 3px solid var(--fin); z-index: 2; box-shadow: 0 2px 6px color-mix(in srgb, var(--fin) 40%, transparent); }

@@ -60,6 +60,20 @@ function mesesVisibles_(conDatos, extras) {
 }
 function letras_(n) { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 function piezas_(c) { return c && c.partes ? c.partes : c ? [c] : []; }
+/**
+ * Las partes de una fila repartida (28-12-2026): un solo cargo puede ser parte gasto y parte préstamo a otra empresa. Para
+ * el resultado, el FLUJO y el saldo por cliente cada parte cuenta por lo que es; antes toda la fila seguía a la primera.
+ * Una fila en grupo no se separa (el grupo es de un solo cliente). La planilla sigue mostrando una sola fila.
+ */
+function desglose_(f) {
+  if (!f.division || f.grupo) return [f];
+  return f.division.map((p) => {
+    const q = Object.assign({}, f, { monto: (f.monto < 0 ? -1 : 1) * p.monto, tipo_mov: p.tipo || '', empresa_mov: p.empresa ? String(p.empresa) : '', plan: p.cuenta || '',
+      obs: f.deducida ? (deducir_(p) || {}).obs || '' : f.obs, cliente_id: p.cliente_id || '', cliente: p.cliente || '', parte: true });
+    q.que = que_(q);
+    return q;
+  });
+}
 function cerrado_(periodo) { try { return require('./finanzasCierre').mesCerrado_(periodo); } catch (e) { return false; } }
 
 /** Lo que se ve en la hoja de un movimiento confirmado que nadie anotó (clasificado a mano antes): sus columnas, deducidas. */
@@ -164,6 +178,7 @@ function construir_(db, cuenta, periodo, ctx) {
       if (q && q.clase === 'cliente') { f.cliente_id = q.cliente_id; f.cliente = q.cliente; }
       else if (q && q.clase === 'empresa') f.empresa_alias = String(q.empresa || '');
     }
+    if (piezas_(c).length > 1) f.division = piezas_(c).map((q) => ({ tipo: q.tipo, cuenta: q.cuenta || '', empresa: q.empresa || '', cliente_id: q.cliente_id || '', cliente: q.cliente || '', monto: Math.abs(Number(q.monto) || 0) }));
     filas.push(f);
   });
   // Grupos que vienen del Excel BANCOS (la fórmula de UNITARIO): se les da una letra que no esté usada.
@@ -243,6 +258,16 @@ function construir_(db, cuenta, periodo, ctx) {
   // Saldo acumulado del mes (la columna SALDO del Excel) y cuadre con la cartola.
   let acc = 0; filas.forEach((f) => { acc += f.monto; f.saldo = acc; });
   const cartola = cuadreBanco_(delBanco, periodo);
+  // 28-12-2026: lo de la planilla hasta este mes que el banco registró después del cierre (lo del 30 sale el 1), menos lo
+  // que el banco ya trae y la planilla pone en un mes siguiente. Sin esto, el saldo al cierre no se puede comparar con
+  // los fondos de clientes, que van por la fecha de la planilla.
+  if (cartola) {
+    const fin = ultimoDia_(periodo);
+    cartola.por_registrar = todos.filter((x) => !x.m.sin_cartola).reduce((s, x) => {
+      const enHoja = x.h.fecha.slice(0, 7) <= periodo, enBanco = x.r.fecha <= fin;
+      return enHoja === enBanco ? s : s + (enHoja ? 1 : -1) * ((x.m.abono || 0) - (x.m.cargo || 0));
+    }, 0);
+  }
   const estado = { ok: 0, esperando: 0, falta: 0, por_completar: 0 };
   filas.forEach((f) => { if (f.banco === 'ok') estado.ok++; else if (f.banco === 'esperando') estado.esperando++; else estado.falta++; if (f.que.k === 'rev') estado.por_completar++; });
   filas.forEach((f) => { delete f.saldo_banco; });
@@ -591,7 +616,7 @@ const flujo = B.conBoveda('', function (db, data) {
     cuentas.forEach((cu) => {
       const h = construir_(db, cu, mes, ctx);
       resumen[mes].neto += h.totales.TOTAL; resumen[mes].por_completar += h.estado.por_completar; resumen[mes].falta += h.estado.falta; resumen[mes].esperando += h.estado.esperando;
-      h.filas.forEach((f) => {
+      h.filas.flatMap(desglose_).forEach((f) => {
         if (f.grupo) { sumar(fon, f.monto > 0 ? 'recibido' : 'pagado', mes, Math.abs(f.monto)); return; }
         const o = operativo_(f, ap), k = o.k;
         if (k === 'tra' && o.sp) { if (o.t === 'Préstamo') sumar(otros, f.monto > 0 ? 'prestamos_entran' : 'prestamos_salen', mes, Math.abs(f.monto)); else sumar(otros, 'traspasos', mes, f.monto); }
@@ -685,10 +710,17 @@ function sugerirFacturas_(db, h, cuenta, usados) {
  * Un folio es de la empresa de la cuenta donde entró el abono (el mismo folio en dos empresas son dos facturas); si la
  * empresa no calza pero el folio es de una sola factura, se usa esa (cobro por otra empresa del grupo). Un abono con
  * varios folios paga las facturas en el orden anotado, hasta lo que falta de cada una (descontadas sus notas de crédito).
+ * corte ('AAAA-MM-DD', opcional): la cartera como estaba ese día (facturas, pagos y notas de crédito hasta esa fecha).
  */
-function facturas_(db, x) {
+function facturas_(db, x, corte) {
   let lista = [];
-  try { require('./finanzasCobranza').cartera_(db).forEach((n) => n.facturas.forEach((f) => lista.push(Object.assign({}, f, { cliente: n.cliente, cliente_id: n.cliente_id })))); } catch (e) { lista = []; }
+  try { require('./finanzasCobranza').cartera_(db).forEach((n) => n.facturas.forEach((f) => {
+    if (!corte) { lista.push(Object.assign({}, f, { cliente: n.cliente, cliente_id: n.cliente_id })); return; }
+    if (String(f.fecha || '') > corte) return;
+    const nc = n.notas.filter((q) => q.rebaja && q.rebaja === f.folio && q.empresa === f.empresa && String(q.fecha || '') > corte).reduce((s, q) => s + Math.abs(q.total), 0);
+    lista.push(Object.assign({}, f, { cliente: n.cliente, cliente_id: n.cliente_id, creditos: Math.max(0, (f.creditos || 0) - nc),
+      aplicado_confirmado: (f.aplicaciones || []).filter((a) => String(a.fecha_recepcion || a.fecha_aplicacion || '') <= corte).reduce((s, a) => s + a.monto, 0) }));
+  })); } catch (e) { lista = []; }
   if (x) x.registrar('VER_COBRANZA', '');
   const porClave = new Map(), porFolio = new Map();
   lista.forEach((f) => {
@@ -698,9 +730,10 @@ function facturas_(db, x) {
   const buscar = (empresa, folio) => porClave.get(empresa + '|' + folio) || ((porFolio.get(folio) || []).length === 1 ? porFolio.get(folio)[0] : null);
   const cuentas = I.cuentasMapa_();
   const enHoja = new Map();
-  I.db_().prepare('SELECT cuenta_ref, datos FROM FIN_MOVIMIENTOS ORDER BY fecha, orden').all().forEach((r) => {
+  I.db_().prepare('SELECT cuenta_ref, fecha, datos FROM FIN_MOVIMIENTOS ORDER BY fecha, orden').all().forEach((r) => {
     const m = I.des_(r.datos); const fa = m.planilla && m.planilla.fact;
     if (!fa || !((m.abono || 0) > 0)) return;
+    if (corte && fechaHoja_(r, m).fecha > corte) return;
     const empresa = (cuentas.get(r.cuenta_ref) || {}).empresa || '';
     const fs = folios_(fa).map((fo) => buscar(empresa, fo)).filter(Boolean);
     let resto = m.abono;
@@ -710,7 +743,7 @@ function facturas_(db, x) {
       enHoja.set(f, ya + v); resto -= v;
     });
   });
-  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+  const hoy = corte || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
   return lista.map((f) => {
     const pagado = Math.min(f.total, Math.max(f.aplicado_confirmado || 0, enHoja.get(f) || 0));
     const saldo = f.estado === 'INCOBRABLE' ? f.total : Math.max(0, f.total - pagado - (f.creditos || 0));
@@ -736,7 +769,7 @@ const clientes = B.conBoveda('', function (db, data, contexto, x) {
   meses.forEach((mes) => {
     ctx.cuentas.forEach((cu) => {
       const h = construir_(db, cu, mes, ctx);
-      h.filas.forEach((f) => {
+      h.filas.flatMap(desglose_).forEach((f) => {
         if (!f.nombre && !f.cliente) return;
         const k = f.que.k;
         if (f.grupo || k === 'fon') { const x = cli(f); if (f.monto > 0) x.recibido += f.monto; else x.pagado -= f.monto; return; }
@@ -782,4 +815,4 @@ const cobranza = B.conBoveda('', function (db, data, contexto, x) {
   return { totales: T, facturas: ver, total_facturas: l.length };
 });
 
-module.exports = { sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, confianzaCobranza_, aprendidoGastos_, gastoDe_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };
+module.exports = { desglose_, sugerirFacturas_, mesesVisibles_, hoja, guardar, borrar, decidirGrupo, moverMes, flujo, clientes, cobranza, construir_, contexto_, internos_, operativo_, confianzaCobranza_, aprendidoGastos_, gastoDe_, que_, folios_, fechaHoja_, planFlujo_, valorGrupo_, facturas_, DECISIONES };

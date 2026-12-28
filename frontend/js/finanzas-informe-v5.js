@@ -44,11 +44,11 @@
     gastos: { t: 'Gastos', ico: 'recibo', que: 'Lo que la empresa pagó para funcionar: sueldos, arriendo, servicios, impuestos propios…', como: 'Suma de las filas con OBS ABONO que salieron del banco, agrupadas por su plan de cuenta. No cuenta los préstamos a empresas del grupo, los traspasos entre cuentas ni lo pagado por cuenta de un cliente.', f: { c: ['gas'] }, bueno: 'baja' },
     resultado: { t: 'Resultado', ico: 'tendencia', que: 'Lo que queda después de pagar los gastos con los honorarios. Si es negativo, el mes costó más de lo que dejó.', como: 'Honorarios − gastos, según cómo está clasificado cada movimiento: la plata que va y viene entre empresas del grupo o entre cuentas propias no es resultado. Abajo se ve también el resultado «según planilla» (ABONO + ABONO RENTA, como el Excel), para compararlo.', f: { c: ['hon', 'hon_grupo', 'gas'] }, bueno: 'sube' },
     margen: { t: 'Margen', ico: 'dona', que: 'De cada $100 de honorarios, cuántos quedan después de pagar los gastos.', como: 'Resultado ÷ honorarios × 100.', f: { c: ['hon', 'hon_grupo', 'gas'] }, bueno: 'sube' },
-    caja_libre: { t: 'Caja libre', ico: 'caja', que: 'El dinero del banco que de verdad es de la empresa (descontando la de los clientes).', como: 'Saldo final de la cartola − lo que los clientes tienen a su favor (fondos que mandaron y todavía no se usan). Solo se calcula con la cartola de todas las cuentas.', f: null, bueno: 'sube' },
+    caja_libre: { t: 'Caja libre', ico: 'caja', que: 'El dinero del banco que de verdad es de la empresa (descontando la de los clientes).', como: 'Saldo final de la cartola + lo de ese mes que el banco registró después del cierre (lo del día 30 suele salir el 1) − lo que los clientes tienen a su favor (fondos que mandaron y todavía no se usan). Solo se calcula con la cartola de todas las cuentas.', f: null, bueno: 'sube' },
     custodia: { t: 'Fondos de clientes', ico: 'equipo', que: 'Dinero de clientes que está en la cuenta para pagar sus obligaciones (imposiciones, IVA…). No es de la empresa.', como: 'Por cliente, acumulado: lo que mandó − lo que se pagó por él − lo que sobró y se cobró como honorario. Se suman los saldos a favor.', f: { c: ['fon_rec', 'fon_pag'] }, bueno: null },
     meses_caja: { t: 'Meses de caja', ico: 'calendario', que: 'Cuántos meses de gastos se podrían pagar solo con la caja libre.', como: 'Caja libre ÷ gasto promedio de los últimos 3 meses.', f: null, bueno: 'sube' },
     verificado: { t: 'Verificado con la cartola', ico: 'check', que: 'Qué parte de lo anotado ya confirmó el banco. Con menos de 100 %, las cifras son provisorias.', como: 'Filas que coinciden con un movimiento de la cartola (mismo monto, hasta 3 días de diferencia) ÷ filas del mes.', f: { b: ['falta', 'esperando'] }, bueno: 'sube' },
-    por_cobrar: { t: 'Por cobrar', ico: 'reloj', que: 'Facturas emitidas que todavía no se pagan (corte: hoy).', como: 'Total de cada factura − lo pagado según la planilla (columna N° factura) o lo aplicado en Cobranza − notas de crédito.', f: null, bueno: 'baja' },
+    por_cobrar: { t: 'Por cobrar', ico: 'reloj', que: 'Facturas emitidas que todavía no se pagan. Un mes terminado se mira a su último día; el mes en curso, a hoy.', como: 'Total de cada factura − lo pagado según la planilla (columna N° factura) o lo aplicado en Cobranza − notas de crédito.', f: null, bueno: 'baja' },
     recurrentes: { t: 'Honorarios mensuales', ico: 'tendencia', que: 'Los honorarios que se repiten todos los meses (igualas). Dan estabilidad.', como: 'Honorarios con plan «Servicio Mensual» (incluido lo cobrado de los grupos) ÷ honorarios del mes.', f: { c: ['hon', 'hon_grupo'] }, bueno: 'sube' },
     gastos_fijos: { t: 'Gastos fijos', ico: 'candado', que: 'Gastos que se pagan todos los meses aunque baje el trabajo: sueldos, arriendo, sistemas, servicios básicos.', como: 'Gastos cuyo plan de cuenta es Sueldos, Arriendo, Servidores y Sistemas, Cuentas Básicas, Internet o Patente. Es una estimación por el nombre del plan.', f: { c: ['gas'] }, bueno: null },
     fondos: { t: 'Movimiento de fondos de clientes', ico: 'equipo', que: 'Dinero de clientes que entró y que se pagó por ellos. Va aparte de honorarios y gastos.', como: 'Filas con OBS IVA, IMPOSICIONES, SALDO o PENDIENTE, y todas las filas que están en un grupo.', f: { c: ['fon_rec', 'fon_pag'] }, bueno: null }
@@ -163,7 +163,7 @@
     if (v.pct === null) return '<span class="fin5-inf-delta fin5-inf-delta--neutro">nuevo</span>';
     var sube = v.dif > 0, cero = Math.abs(v.pct) < 0.5;
     var tono = cero || !bueno ? 'neutro' : (sube === (bueno === 'sube') ? 'bien' : 'mal');
-    return '<span class="fin5-inf-delta fin5-inf-delta--' + tono + '">' + (cero ? '= ' : sube ? '▲ ' : '▼ ') + (unidad === 'pp' ? Math.abs(Math.round(v.dif * 10) / 10) + ' pts' : Math.abs(Math.round(v.pct)) + ' %') + ' <small>vs mes anterior</small></span>';
+    return '<span class="fin5-inf-delta fin5-inf-delta--' + tono + '">' + (cero ? '= ' : sube ? '▲ ' : '▼ ') + (unidad === 'plata' ? corta(Math.abs(v.dif)) : unidad === 'pp' ? Math.abs(Math.round(v.dif * 10) / 10) + ' pts' : Math.abs(Math.round(v.pct)) + ' %') + ' <small>vs mes anterior</small></span>';
   }
   function kpi(clave, valor, o, i) {
     o = o || {};
@@ -218,7 +218,7 @@
       kpi('honorarios', m.honorarios, { tono: 'ok', delta: av ? variacion(m.honorarios, av.honorarios) : null, serie: serieDe(d, 'honorarios', P), sub: pct(m.honorarios ? m.recurrentes / m.honorarios * 100 : null) + ' mensuales' }, 1) +
       kpi('gastos', m.gastos, { tono: 'critico', delta: av ? variacion(m.gastos, av.gastos) : null, serie: serieDe(d, 'gastos', P), sub: pct(m.gastos ? m.gastos_fijos / m.gastos * 100 : null) + ' fijos' }, 2) +
       kpi('resultado', m.resultado, { tono: 'acento', delta: av ? variacion(m.resultado, av.resultado) : null, serie: serieDe(d, 'resultado', P), sub: 'margen ' + pct(m.margen) + (m.planilla && Math.round(m.planilla.resultado) !== Math.round(m.resultado) ? ' · según planilla ' + corta(m.planilla.resultado) : '') }, 3) +
-      kpi('caja_libre', m.caja_libre, { tono: m.caja_libre !== null && m.caja_libre < 0 ? 'critico' : 'info', delta: av && av.caja_libre !== null && m.caja_libre !== null ? variacion(m.caja_libre, av.caja_libre) : undefined, sub: m.caja_libre === null ? 'falta la cartola' : (m.meses_caja !== null ? m.meses_caja.toLocaleString('es-CL') + ' meses de gastos' : '') }, 4) +
+      kpi('caja_libre', m.caja_libre, { tono: m.caja_libre !== null && m.caja_libre < 0 ? 'critico' : 'info', delta: av && av.caja_libre !== null && m.caja_libre !== null ? variacion(m.caja_libre, av.caja_libre) : undefined, unidad: 'plata', sub: m.caja_libre === null ? 'falta la cartola' : (m.caja_libre <= 0 ? 'sin caja propia al cierre' : m.meses_caja !== null ? 'alcanza para ' + (m.meses_caja < 0.1 ? 'menos de 0,1' : m.meses_caja.toLocaleString('es-CL')) + ' meses de gastos' : '') }, 4) +
     '</section>';
     html += tablero(d.tablero, 5);
     html += revisar(d.comentarios, 5);
@@ -304,7 +304,7 @@
       det('banco', 'Recorrido del banco', b.saldo_final_conocido ? 'saldo inicial ' + corta(b.saldo_inicial) + ' → saldo final ' + corta(b.saldo_final) : 'falta la cartola para conocer el saldo', cascada(m, 0)) +
       det('verificacion', 'Verificación con la cartola', pct(m.verificado) + ' verificado' + (sinVer ? ' · ' + sinVer + ' fila' + (sinVer === 1 ? '' : 's') + ' sin verificar' : ' · todo coincide'), verificacion(m, 0)) +
       det('fondos', 'Fondos de clientes', corta(m.custodia) + ' de clientes en la cuenta' + (m.n_clientes_deben ? ' · ' + m.n_clientes_deben + ' deben ' + corta(m.clientes_deben) : ''), fondos(d, m, 0)) +
-      det('cobranza', 'Cobranza', c.por_cobrar ? corta(c.por_cobrar) + ' por cobrar' + (c.vencido ? ' · ' + corta(c.vencido) + ' vencido' : '') : 'nada por cobrar', cobranza(d, 0)) +
+      det('cobranza', 'Cobranza', c.por_cobrar ? corta(c.por_cobrar) + ' por cobrar ' + fechaCorte(c) + (c.vencido ? ' · ' + corta(c.vencido) + ' vencido' : '') : 'nada por cobrar', cobranza(d, 0)) +
       det('ventas', 'Ventas del SII', v && v.n ? v.n + ' factura' + (v.n === 1 ? '' : 's') + ' por ' + corta(v.facturado) + ' · ' + pp + ' % pagado' : 'sin facturas emitidas en el mes', ventas(d, P, 0)) +
       det('deudas', 'Deudas anteriores', x && x.saldo ? corta(x.saldo) + ' por cobrar' + (m.deuda_anterior ? ' · cobrado ' + corta(m.deuda_anterior) : '') : 'sin deudas anteriores', deudasAnt(d, m, 0)) +
     '</section>';
@@ -359,6 +359,9 @@
         '<div class="fin5-inf-mini"><span>De clientes que se fueron</span><b>' + plata(x.se_fueron) + '</b></div><div class="fin5-inf-mini"><span>Cobrado en ' + txt(mesNombre(m.periodo)) + '</span><b class="fin5-inf-ok">' + plata(m.deuda_anterior || 0) + '</b></div></div>' +
       '<button type="button" class="sx2-enlace js-inf-ir" data-v="cobros" data-sub="deudas">Abrir Deudas anteriores →</button>', i);
   }
+  // Lo del mes que el banco registró después del cierre (neto): explica la diferencia entre el saldo y la caja libre.
+  function porRegistrar(m) { return Math.round((m && m.banco && m.banco.por_registrar) || 0); }
+  function fechaCorte(c) { var a = String((c && c.corte) || '').split('-'); return a.length === 3 && c.corte !== hoy() ? 'al ' + a[2] + '-' + a[1] + '-' + a[0] : 'a hoy'; }
   function mesDe(d, p) { for (var i = 0; i < d.meses.length; i++) if (d.meses[i].periodo === p) return d.meses[i]; return null; }
   function conDelta(x, base, gasto) {
     if (!base) return x;
@@ -382,7 +385,10 @@
       var vh = variacion(m.honorarios, a.honorarios), vg = variacion(m.gastos, a.gastos);
       if (vh && vh.pct !== null && vg && vg.pct !== null) frases.push('Frente a ' + mesNombre(a.periodo) + ', los honorarios ' + (Math.abs(vh.pct) < 2 ? 'se mantuvieron' : (vh.dif > 0 ? 'subieron ' : 'bajaron ') + Math.abs(Math.round(vh.pct)) + ' %') + ' y los gastos ' + (Math.abs(vg.pct) < 2 ? 'se mantuvieron' : (vg.dif > 0 ? 'subieron ' : 'bajaron ') + Math.abs(Math.round(vg.pct)) + ' %') + '.');
     }
-    if (m.banco.saldo_final_conocido) frases.push('En el banco quedaron <b>' + corta(m.banco.saldo_final) + '</b>; de eso, ' + corta(m.custodia) + ' es de clientes y <b>' + corta(m.caja_libre) + '</b> es caja libre de la empresa.');
+    if (m.banco.saldo_final_conocido) {
+      var pr = porRegistrar(m);
+      frases.push('Al cierre el banco tenía <b>' + corta(m.banco.saldo_final) + '</b>' + (pr ? '; ' + (pr < 0 ? 'faltaba que registrara salidas por ' : 'faltaba que registrara entradas por ') + corta(Math.abs(pr)) + ' de ese mes' : '') + ' y ' + corta(m.custodia) + ' eran de clientes: la caja libre de la empresa es <b' + (m.caja_libre < 0 ? ' class="fin2-neg"' : '') + '>' + corta(m.caja_libre) + '</b>.');
+    }
     return '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('destello', 14) + 'Informe de ' + txt(P) + (d.empresa ? ' · ' + txt(d.empresa) : ' · todo el grupo') + '</span><p>' + frases.join(' ') + '</p></div>' +
       '<div class="fin5-inf-hero__semaforo">' + ['critico', 'alerta', 'ok'].map(function (n) { var k = d.comentarios.filter(function (c) { return c.nivel === n; }).length; return '<span class="fin5-inf-sem fin5-inf-sem--' + n + '"><b>' + k + '</b>' + NIVEL_[n][0].toLowerCase() + (n === 'critico' && k ? '' : '') + '</span>'; }).join('') + '</div>' +
       '</section>'; // E4: «lo primero a revisar» vive en su propia sección, justo debajo de las cifras.
@@ -457,7 +463,7 @@
   function cobranza(d, i) {
     var c = d.cobranza, a = c.aging, tot = c.por_cobrar || 1;
     var seg = function (k, tono, t) { return a[k] ? '<span class="fin5-pila__' + tono + '" data-ancho="' + (a[k] / tot * 100).toFixed(1) + '" title="' + txt(t) + ': ' + plata(a[k]) + '"></span>' : ''; };
-    return seccion('Cobranza (a hoy)', 'Facturas emitidas que faltan por pagar. ' + (c.dso ? 'Se demora en promedio unos <b>' + c.dso + ' días</b> en cobrar.' : ''),
+    return seccion('Cobranza (' + fechaCorte(c) + ')', 'Facturas emitidas que faltan por pagar. ' + (c.dso ? 'Lo pendiente equivale a unos <b>' + c.dso + ' días</b> de honorarios.' : ''),
       (c.por_cobrar ? '<div class="fin5-inf-fondos"><div class="fin5-inf-mini"><span>Por cobrar</span><b>' + plata(c.por_cobrar) + '</b></div><div class="fin5-inf-mini"><span>Vencido</span><b class="' + (c.vencido ? 'fin2-neg' : '') + '">' + plata(c.vencido) + '</b></div><div class="fin5-inf-mini"><span>Facturas abiertas</span><b>' + c.n_abiertas + '</b></div></div>' +
         '<div class="fin5-pila fin5-inf-pila">' + seg('por_vencer', 'info', 'Por vencer') + seg('d1_30', 'alerta', '1 a 30 días') + seg('d31_60', 'naranjo', '31 a 60 días') + seg('d61_90', 'critico', '61 a 90 días') + seg('d90', 'oscuro', 'más de 90 días') + '</div>' +
         '<div class="fin5-leyenda"><span><i class="fin5-pt fin5-pt--info"></i>por vencer ' + corta(a.por_vencer) + '</span><span><i class="fin5-pt fin5-pt--alerta"></i>1–30 días ' + corta(a.d1_30) + '</span><span><i class="fin5-pt fin5-inf-pt--naranjo"></i>31–60 ' + corta(a.d31_60) + '</span><span><i class="fin5-pt fin5-pt--critico"></i>61–90 ' + corta(a.d61_90) + '</span><span><i class="fin5-pt fin5-inf-pt--oscuro"></i>+90 ' + corta(a.d90) + '</span></div>' +
@@ -488,11 +494,11 @@
       kpi('honorarios', H, { tono: 'ok', sub: 'promedio ' + corta(H / n) + ' al mes', serie: ms.map(function (m) { return conDatos(m) ? m.honorarios : null; }) }, 1) +
       kpi('gastos', G, { tono: 'critico', sub: 'promedio ' + corta(G / n) + ' al mes', serie: ms.map(function (m) { return conDatos(m) ? m.gastos : null; }) }, 2) +
       kpi('resultado', R, { tono: 'acento', sub: 'margen ' + pct(H ? R / H * 100 : null) + (RP !== null && Math.round(RP) !== Math.round(R) ? ' · según planilla ' + corta(RP) : ''), serie: ms.map(function (m) { return conDatos(m) ? m.resultado : null; }) }, 3) +
-      kpi('caja_libre', fin.caja_libre, { tono: 'info', t: 'Caja libre', sub: ini.caja_libre !== null && fin.caja_libre !== null && ini.caja_libre !== undefined ? 'al inicio ' + corta(ini.caja_libre) : 'falta la cartola en algún mes', serie: ms.map(function (m) { return m.caja_libre; }) }, 4) +
+      kpi('caja_libre', fin.caja_libre, { tono: fin.caja_libre !== null && fin.caja_libre < 0 ? 'critico' : 'info', t: 'Caja libre', sub: ini.caja_libre !== null && fin.caja_libre !== null && ini.caja_libre !== undefined ? 'al inicio ' + corta(ini.caja_libre) : 'falta la cartola en algún mes', serie: ms.map(function (m) { return m.caja_libre; }) }, 4) +
       kpi('custodia', fin.custodia, { tono: 'neutro', t: 'Fondos de clientes', sub: 'al cierre del período', serie: ms.map(function (m) { return m.n_filas ? m.custodia : null; }) }, 5) +
       kpi('verificado', con.reduce(function (s, m) { return s + m.verif.ok; }, 0) / Math.max(1, con.reduce(function (s, m) { return s + m.n_filas; }, 0)) * 100, { tono: 'alerta', fmt: 'pct', t: 'Verificado', sub: 'en el período' }, 6) +
     '</section>';
-    html += seccion('Mes a mes', 'Honorarios y gastos de cada mes; el punto es el resultado. Pasa el mouse para ver el detalle.', combo(ms), 7);
+    html += seccion('Mes a mes', 'Honorarios y gastos de cada mes; el punto es el resultado (rojo y bajo la línea = pérdida). Pasa el mouse para ver el detalle.', combo(ms), 7);
     html += comentarios(d.comentarios, 8);
     html += seccion('Tabla comparativa', 'Cada fila es una cifra; cada columna, un mes. Verde: el mejor mes; rojo: el peor.', tablaRango(ms), 9);
     html += '<div class="fin5-inf-grid">' + seccion('Gastos por plan de cuenta, mes a mes', 'Más intenso = más gasto. Toca una celda para ver sus filas.', mapaGastos(ms), 10) +
@@ -504,13 +510,16 @@
   // Barras de honorarios y gastos por mes con el resultado como punto (y la línea que los une).
   function combo(ms) {
     var max = Math.max.apply(null, ms.map(function (m) { return Math.max(m.honorarios, m.gastos); }).concat([1]));
-    var pts = ms.map(function (m, i) { return conDatos(m) ? [(i + 0.5) / ms.length * 100, 100 - Math.max(0, m.resultado) / max * 100] : null; }).filter(Boolean);
+    // Con meses en pérdida la línea del cero sube y el punto queda bajo ella: antes la pérdida se dibujaba en cero.
+    var min = Math.min.apply(null, ms.map(function (m) { return conDatos(m) ? m.resultado : 0; }).concat([0])) * 1.08, r = max - min; // un respiro bajo el punto más bajo
+    var y = function (v) { return (v - min) / r * 100; }, cero = y(0);
+    var pts = ms.map(function (m, i) { return conDatos(m) ? [(i + 0.5) / ms.length * 100, 100 - y(m.resultado)] : null; }).filter(Boolean);
     return '<div class="fin5-inf-combo"><div class="fin5-inf-combo__area">' +
-      '<svg class="fin5-inf-combo__linea" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') + '" vector-effect="non-scaling-stroke"/></svg>' +
+      '<svg class="fin5-inf-combo__linea" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + (min < 0 ? '<line class="fin5-inf-combo__cero" x1="0" x2="100" y1="' + (100 - cero).toFixed(2) + '" y2="' + (100 - cero).toFixed(2) + '" vector-effect="non-scaling-stroke"/>' : '') + '<polyline points="' + pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') + '" vector-effect="non-scaling-stroke"/></svg>' +
       ms.map(function (m, i) {
         return '<div class="fin5-inf-combo__col" tabindex="0" style="--i:' + i + '"><div class="fin5-inf-combo__barras">' +
-          '<span class="fin5-bar fin5-bar--ing" data-alto="' + (m.honorarios / max * 100).toFixed(1) + '"></span><span class="fin5-bar fin5-bar--egr" data-alto="' + (m.gastos / max * 100).toFixed(1) + '"></span>' +
-          (conDatos(m) ? '<span class="fin5-inf-combo__punto' + (m.resultado < 0 ? ' fin5-inf-combo__punto--neg' : '') + '" style="bottom:' + (Math.max(0, m.resultado) / max * 100).toFixed(1) + '%"></span>' : '') +
+          '<span class="fin5-bar fin5-bar--ing" style="bottom:' + cero.toFixed(1) + '%" data-alto="' + (m.honorarios / r * 100).toFixed(1) + '"></span><span class="fin5-bar fin5-bar--egr" style="bottom:' + cero.toFixed(1) + '%" data-alto="' + (m.gastos / r * 100).toFixed(1) + '"></span>' +
+          (conDatos(m) ? '<span class="fin5-inf-combo__punto' + (m.resultado < 0 ? ' fin5-inf-combo__punto--neg' : '') + '" style="bottom:' + y(m.resultado).toFixed(1) + '%"></span>' : '') +
           '<div class="fin5-graf__tip" role="tooltip"><b>' + txt(mesLargo(m.periodo)) + '</b><span><i class="fin5-pt fin5-pt--ok"></i>Honorarios ' + plata(m.honorarios) + '</span><span><i class="fin5-pt fin5-pt--critico"></i>Gastos ' + plata(m.gastos) + '</span><span><i class="fin5-pt fin5-pt--acento"></i>Resultado ' + plata(m.resultado) + '</span>' + (conDatos(m) ? '' : '<span>sin honorarios ni gastos anotados</span>') + '</div></div>' +
           '<b class="fin5-graf__m' + (m.resultado < 0 ? ' fin2-neg' : '') + '">' + (conDatos(m) ? corta(m.resultado) : 'sin datos') + '</b><span class="fin5-graf__mes">' + txt(mesCorto(m.periodo)) + '</span></div>';
       }).join('') + '</div>' +
@@ -521,11 +530,11 @@
     var filas = [
       ['Honorarios', 'honorarios', 'plata', 'sube'], ['· mensuales (recurrentes)', 'recurrentes', 'plata', 'sube'], ['Gastos', 'gastos', 'plata', 'baja'], ['· fijos', 'gastos_fijos', 'plata', 'baja'],
       ['Resultado', 'resultado', 'plata', 'sube', true], ['Margen', 'margen', 'pct', 'sube'], ['Fondos recibidos', 'fondos_recibidos', 'plata'], ['Pagado por clientes', 'fondos_pagados', 'plata'],
-      ['Fondos de clientes (cierre)', 'custodia', 'plata'], ['Saldo del banco (cierre)', 'saldo', 'plata'], ['Caja libre (cierre)', 'caja_libre', 'plata', 'sube'], ['Verificado', 'verificado', 'pct', 'sube'], ['Filas sin verificar', 'sinverif', 'n', 'baja']
+      ['Fondos de clientes (cierre)', 'custodia', 'plata'], ['Saldo del banco (cierre)', 'saldo', 'plata'], ['Registrado después del cierre', 'por_registrar', 'plata'], ['Caja libre (cierre)', 'caja_libre', 'plata', 'sube'], ['Verificado', 'verificado', 'pct', 'sube'], ['Filas sin verificar', 'sinverif', 'n', 'baja']
     ];
-    var val = function (m, k) { if (!m.n_filas && k !== 'custodia') return null; if (!conDatos(m) && /honorarios|recurrentes|gastos|resultado|margen|fondos_/.test(k)) return null; if (k === 'saldo') return m.banco && m.banco.saldo_final_conocido ? m.banco.saldo_final : null; if (k === 'sinverif') return m.verif.falta + m.verif.esperando; return m[k] === undefined ? null : m[k]; };
+    var val = function (m, k) { if (!m.n_filas && k !== 'custodia') return null; if (!conDatos(m) && /honorarios|recurrentes|gastos|resultado|margen|fondos_/.test(k)) return null; if (k === 'por_registrar') return m.banco && m.banco.saldo_final_conocido ? porRegistrar(m) : null; if (k === 'saldo') return m.banco && m.banco.saldo_final_conocido ? m.banco.saldo_final : null; if (k === 'sinverif') return m.verif.falta + m.verif.esperando; return m[k] === undefined ? null : m[k]; };
     var fmt = function (v, t) { return v === null ? '<span class="fin5-tenue">—</span>' : t === 'pct' ? pct(v) : t === 'n' ? v : plata(v); };
-    var esStock = function (k) { return /custodia|saldo|caja_libre|margen|verificado/.test(k); };
+    var esStock = function (k) { return /custodia|saldo|caja_libre|por_registrar|margen|verificado/.test(k); };
     return '<div class="fin4-rep fin5-inf-tabla"><table class="fin4-tab"><thead><tr><th>Cifra</th>' + ms.map(function (m) { return '<th class="fin4-n">' + txt(mesCorto(m.periodo)) + '</th>'; }).join('') + '<th class="fin4-n">Total / promedio</th><th class="fin4-n">Cambio</th></tr></thead><tbody>' +
       filas.map(function (f) {
         var vs = ms.map(function (m) { return val(m, f[1]); }), nums = vs.filter(function (v) { return v !== null; });
@@ -638,11 +647,11 @@
       gastos: 'Gastos = ' + plata(M.gastos),
       resultado: plata(M.honorarios) + ' − ' + plata(M.gastos) + ' = <b>' + plata(M.honorarios - M.gastos) + '</b>',
       margen: plata(M.honorarios - M.gastos) + ' ÷ ' + plata(M.honorarios) + ' × 100 = <b>' + pct(M.honorarios ? (M.honorarios - M.gastos) / M.honorarios * 100 : null) + '</b>',
-      caja_libre: m.caja_libre === null || m.caja_libre === undefined ? 'No se puede calcular: falta la cartola de ' + txt((m.banco && m.banco.cuentas_sin_cartola || []).join(', ') || 'alguna cuenta') + '.' : plata(m.banco.saldo_final) + ' (saldo de la cartola) − ' + plata(m.custodia) + ' (de clientes) = <b>' + plata(m.caja_libre) + '</b>',
+      caja_libre: m.caja_libre === null || m.caja_libre === undefined ? 'No se puede calcular: falta la cartola de ' + txt((m.banco && m.banco.cuentas_sin_cartola || []).join(', ') || 'alguna cuenta') + '.' : plata(m.banco.saldo_final) + ' (saldo de la cartola)' + (porRegistrar(m) ? (porRegistrar(m) < 0 ? ' − ' : ' + ') + plata(Math.abs(porRegistrar(m))) + ' (del mes, registrado por el banco después del cierre)' : '') + ' − ' + plata(m.custodia) + ' (de clientes) = <b>' + plata(m.caja_libre) + '</b>',
       custodia: 'A favor de clientes al cierre de ' + mesLargo(P) + ': <b>' + plata(m.custodia) + '</b>' + (m.clientes_deben ? '. Además, ' + m.n_clientes_deben + ' cliente(s) deben ' + plata(m.clientes_deben) + ' (no se restan de lo anterior).' : ''),
       meses_caja: m.meses_caja === null || m.meses_caja === undefined ? 'No se puede calcular sin caja libre.' : plata(m.caja_libre) + ' ÷ ' + plata(m.gasto_prom) + ' (gasto promedio) = <b>' + m.meses_caja.toLocaleString('es-CL') + ' meses</b>',
       verificado: m.verif ? m.verif.ok + ' de ' + m.n_filas + ' filas coinciden con la cartola = <b>' + pct(m.verificado) + '</b>' : '',
-      por_cobrar: 'Por cobrar hoy: <b>' + plata(d.cobranza.por_cobrar) + '</b> (vencido ' + plata(d.cobranza.vencido) + ')',
+      por_cobrar: 'Por cobrar ' + fechaCorte(d.cobranza) + ': <b>' + plata(d.cobranza.por_cobrar) + '</b> (vencido ' + plata(d.cobranza.vencido) + ')',
       recurrentes: plata(M.recurrentes) + ' ÷ ' + plata(M.honorarios) + ' = <b>' + pct(M.honorarios ? M.recurrentes / M.honorarios * 100 : null) + '</b>',
       gastos_fijos: plata(M.gastos_fijos) + ' de ' + plata(M.gastos) + ' = <b>' + pct(M.gastos ? M.gastos_fijos / M.gastos * 100 : null) + '</b>',
       fondos: 'Recibido ' + plata(M.fondos_recibidos) + ' · pagado por clientes ' + plata(M.fondos_pagados)
