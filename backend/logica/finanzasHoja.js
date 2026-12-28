@@ -168,10 +168,10 @@ function construir_(db, cuenta, periodo, ctx) {
       banco: m.sin_cartola ? 'esperando' : (p || r.estado === 'CONFIRMADO') ? 'ok' : 'falta', anotada: !!p, deducida: !!ded,
       tipo_mov: p0 ? p0.tipo : '', empresa_mov: p0 && p0.empresa ? String(p0.empresa) : '', en_gestion: piezas_(c).some((x) => x.gestion_id), partes: piezas_(c).length,
       cliente_id: p0 && p0.cliente_id ? p0.cliente_id : '', cliente: p0 && p0.cliente ? p0.cliente : '',
-      doc_banco: m.doc_banco || null, saldo_banco: m.saldo, verificado: !m.sin_cartola, _grupo_viejo: p && p.grupo ? p.grupo : null, _fila: p && !p.registro ? p.fila : null,
+      doc_banco: m.doc_banco || null, saldo_banco: m.saldo, verificado: !m.sin_cartola, _grupo_viejo: p && p.grupo && !p.sin_grupo ? p.grupo : null, _fila: p && !p.registro && !p.sin_grupo ? p.fila : null, _fuera: p && p.sin_grupo ? p.fila : null,
       // Fila que vino del Excel BANCOS: su UNITARIO (lo que la planilla sumaba en el resumen de arriba).
       con_fecha_tx: !!((m.detalle && m.detalle.fecha_tx) || (p && p.fecha) || m.unida),
-      de_excel: !!(p && !p.registro && p.fila && p.fila < 100000), unitario: p && typeof p.unitario === 'number' && isFinite(p.unitario) ? p.unitario : null
+      de_excel: !!(p && !p.registro && !p.sin_grupo && p.fila && p.fila < 100000), unitario: p && typeof p.unitario === 'number' && isFinite(p.unitario) ? p.unitario : null
     };
     if (!f.cliente_id && f.nombre) {
       const q = Lb.interno.resolverAlias_(f.nombre, f.glosa, ctx);
@@ -194,6 +194,8 @@ function construir_(db, cuenta, periodo, ctx) {
   // Si una fila del grupo ya se editó en la hoja, su letra vale para todo el grupo.
   filas.forEach((f) => { if (f.grupo && f._grupo_viejo && !letraDe.has(f._grupo_viejo.cierre)) letraDe.set(f._grupo_viejo.cierre, f.grupo); });
   viejos.forEach((cierre) => { if (letraDe.has(cierre)) return; let l; do { l = letras_(k++); } while (usadas.has(l)); letraDe.set(cierre, l); usadas.add(l); });
+  // Lo que se sacó a mano del grupo (28-12-2026) no cuenta como «falta una fila».
+  const fuera = new Set(filas.filter((f) => f._fuera != null).map((f) => f._fuera));
   const obsCierre = new Map(), excelDe = new Map();
   filas.forEach((f) => {
     if (f._grupo_viejo) {
@@ -201,11 +203,11 @@ function construir_(db, cuenta, periodo, ctx) {
       // Lo que el Excel dice que sobró (su fórmula de UNITARIO) y si el grupo tenía filas de otro mes.
       // También cuenta como de otro mes si alguna fila del grupo no está en el banco de este mes (el banco la puso otro día).
       const presentes = filas.filter((y) => y._grupo_viejo && y._grupo_viejo.cierre === f._grupo_viejo.cierre).length;
-      const faltan = Array.isArray(f._grupo_viejo.miembros) && presentes < f._grupo_viejo.miembros.length;
+      const faltan = Array.isArray(f._grupo_viejo.miembros) && presentes < f._grupo_viejo.miembros.filter((n) => !fuera.has(n)).length;
       if (!excelDe.has(l)) excelDe.set(l, { remanente: f._grupo_viejo.remanente, incompleto: !!f._grupo_viejo.incompleto || faltan });
     }
     if (!f.grupo && f._grupo_viejo) { f.grupo = letraDe.get(f._grupo_viejo.cierre); f.grupo_excel = true; obsCierre.set(f.grupo, f._grupo_viejo.obs || ''); }
-    delete f._grupo_viejo; delete f._fila;
+    delete f._grupo_viejo; delete f._fila; delete f._fuera;
     f.que = que_(f);
   });
   // Decisiones de los grupos (lo que pasa con lo que sobra).
@@ -505,7 +507,7 @@ const guardar = Base.conCapacidad('REGISTRAR', '', function (db, data, contexto)
   const versionAhora = () => d.prepare('SELECT version FROM FIN_MOVIMIENTOS WHERE id = ?').get(id).version || 0;
   if (m.planilla) {
     // El grupo del Excel pasa a ser la letra que se ve en la hoja (así no se pierde al editar).
-    const r = R.editar(db, Object.assign({}, data, { id, expected_version: versionAhora(), alias: v.alias, obs: v.obs, plan: v.plan, glosa: v.glosa, nota: v.nota, grupo: v.grupo, fact: v.fact,
+    const r = R.editar(db, Object.assign({}, data, { id, expected_version: versionAhora(), alias: v.alias, obs: v.obs, plan: v.plan, glosa: v.glosa, nota: v.nota, grupo: v.grupo, fact: v.fact, quitar_grupo: c.grupo !== undefined && !txt_(v.grupo),
       fecha: m.sin_cartola ? v.fecha : undefined, monto: m.sin_cartola ? v.monto : undefined }), contexto);
     if (r._validationError || r._forbidden) return r;
     return { id, reclasificada: r.reclasificada, version: versionAhora() };

@@ -309,11 +309,12 @@ function clasificarYAgrupar_(db, data, contexto, P0) {
       if (antes.registro) { m.d.planilla.registro = antes.registro; m.d.planilla.nota = antes.nota || ''; }
       // La letra del grupo y el N° de factura de la hoja se conservan.
       if (antes.grupo_letra) m.d.planilla.grupo_letra = antes.grupo_letra;
+      if (antes.sin_grupo) m.d.planilla.sin_grupo = true; // se sacó a mano de su grupo
       if (antes.fact) m.d.planilla.fact = antes.fact;
       d.prepare('UPDATE FIN_MOVIMIENTOS SET datos = ? WHERE id = ?').run(I.cif_(m.d), m.r.id);
       if (m.r.estado !== 'PENDIENTE') return; // lo ya confirmado no se toca
       let c = clasifDeFila_(r, quien.get(r.alias), cuenta.empresa);
-      const g = gg;
+      const g = antes.sin_grupo ? null : gg;
       // En un grupo, todas sus filas son del cliente del grupo (aunque alguna use otro nombre corto o ninguno).
       const qg = g ? clienteGrupo(g) : null;
       if (g && qg && c && (c.tipo === 'FONDO_RECIBIDO' || c.tipo === 'FONDO_PAGADO')) { delete c.falta; c.cliente_id = qg.cliente_id; }
@@ -410,7 +411,7 @@ const reaplicar = Base.conCapacidad('CONFIRMAR', '', function (db, data, context
       const p = m.d.planilla;
       filas.push({ fila: p.fila, fecha: p.fecha || m.r.fecha, monto: (m.d.abono || 0) - (m.d.cargo || 0), alias: p.alias || '', plan: p.plan || '', obs: p.obs || '', banco: p.glosa || '', unitario: p.unitario });
       par.set(p.fila, m);
-      if (p.grupo) gs.set(p.grupo.cierre, { cierre: p.grupo.cierre, miembros: p.grupo.miembros, incompleto: p.grupo.incompleto, remanente_planilla: p.grupo.remanente, obs: p.grupo.obs });
+      if (p.grupo && !p.sin_grupo) gs.set(p.grupo.cierre, { cierre: p.grupo.cierre, miembros: p.grupo.miembros, incompleto: p.grupo.incompleto, remanente_planilla: p.grupo.remanente, obs: p.grupo.obs });
     });
     const res = clasificarYAgrupar_(db, data, contexto, { filas, par, gr: [...gs.values()], cuenta: cuentas.get(cuentaRef), periodo, lote: 'reaplicar-' + periodo, archivo: (lista[0].d.planilla || {}).archivo || '' });
     clasificadas += res.clasificadas; grupos += res.grupos.filter((g) => g.gestion_id).length; res.por_revisar.forEach((p) => por_revisar.push(p));

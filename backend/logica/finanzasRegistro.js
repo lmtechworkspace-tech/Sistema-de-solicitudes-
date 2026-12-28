@@ -187,6 +187,8 @@ const editar = Base.conCapacidad('REGISTRAR', '', function (db, data, contexto, 
   if (cambiaQue && enGrupo_(m)) return errorValidacion('fila', 'Esta fila está en un grupo de fondos: sácala del grupo antes de cambiar el nombre, la OBS, el plan o el monto.');
   if (f.monto !== montoAntes && m.clasif && m.clasif.partes) return errorValidacion('monto', 'Está repartida en partes: quita el reparto antes de cambiar el monto.');
   Object.assign(m.planilla, { alias: f.alias, obs: f.obs, plan: f.plan, glosa: f.glosa, nota: f.nota, grupo_letra: f.grupo, fact: f.fact });
+  // Dejar el grupo vacío en una fila del Excel la saca de verdad: antes volvía al grupo de su planilla (28-12-2026).
+  if (data.quitar_grupo === true && m.planilla.grupo) m.planilla.sin_grupo = true;
   if (m.sin_cartola) { m.abono = f.monto > 0 ? f.monto : 0; m.cargo = f.monto < 0 ? -f.monto : 0; if (!m.fuente || m.fuente.tipo === 'REGISTRO') m.glosa = f.glosa || f.alias; }
   let estado = r.estado;
   if (cambiaQue) { estado = 'PENDIENTE'; m.clasif = null; }

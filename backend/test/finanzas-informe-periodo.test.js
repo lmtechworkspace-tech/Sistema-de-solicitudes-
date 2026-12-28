@@ -76,3 +76,31 @@ test('período · del resultado a la caja: grupo y cuentas propias explican la d
   assert.equal(p.empresas, E.calcular_(db, '2026-07-31').totales.neto);
   assert.equal(Inf.informe(db, D({ desde: '2026-07', hasta: '2026-07' }), ctx).puente, null, 'un solo mes: sin cambios');
 });
+
+test('planilla · sacar del grupo una fila que vino del Excel: sale de verdad, y un gasto pagado con plata del grupo cuenta como gasto', (t) => {
+  const { db, ctx, D } = base(t, [['2026-06', [hon(3000000),
+    ['09', 'TRASPASO FONDOS OTRO BANCO', -1087804, { nombre: 'PRT AUDITORES', obs: 'ABONO', plan: 'ISO' }],
+    ['14', 'TRANSFER DE RLD SPA', 1078778, { nombre: 'RLD', obs: 'ABONO', plan: 'ISO' }, { tipo: 'PRESTAMO', empresa: 'RLD' }],
+    ['15', 'OTRO PAGO', -50000, { nombre: 'PRT AUDITORES', obs: 'ABONO', plan: 'ISO' }]]]]);
+  const des = F.interno.des_, cif = F.interno.cif_;
+  const fl = (m) => H.hoja(db, D({ periodo: '2026-06' }), ctx).filas.find((f) => f.monto === m);
+  // Como queda una fila importada: su grupo es la fórmula UNITARIO del Excel, sin letra propia.
+  [-1087804, 1078778, -50000].forEach((m, i) => {
+    const id = fl(m).id, x = des(B.dbFin().prepare('SELECT datos FROM FIN_MOVIMIENTOS WHERE id = ?').get(id).datos);
+    delete x.planilla.registro; x.planilla.grupo_letra = ''; x.planilla.fila = 10 + i; x.planilla.grupo = { cierre: 12, miembros: [10, 11, 12], incompleto: false, remanente: -59026, obs: 'ABONO' };
+    B.dbFin().prepare('UPDATE FIN_MOVIMIENTOS SET datos = ? WHERE id = ?').run(cif(x), id);
+  });
+  assert.ok(fl(-1087804).grupo && fl(1078778).grupo);
+  const quita = (m, extra) => { const f = fl(m); const r = H.guardar(db, D({ id: f.id, expected_version: f.version, campos: Object.assign({ grupo: '' }, extra) }), ctx); assert.ok(!r._validationError, r.message); };
+  // Editar otra cosa no la saca del grupo.
+  const f0 = fl(1078778); H.guardar(db, D({ id: f0.id, expected_version: f0.version, campos: { nota: 'x' } }), ctx);
+  assert.ok(fl(1078778).grupo);
+  quita(1078778); quita(-1087804, { plan: 'ISO 9001' });
+  assert.deepEqual([fl(1078778).grupo, fl(1078778).tipo_mov, fl(1078778).empresa_mov], ['', 'PRESTAMO', 'RLD']);
+  assert.deepEqual([fl(-1087804).grupo, fl(-1087804).que.k], ['', 'gas']);
+  const h = H.hoja(db, D({ periodo: '2026-06' }), ctx), g = h.grupos[0];
+  assert.deepEqual([h.grupos.length, g.filas, g.suma, g.otro_mes], [1, 1, -50000, false], 'el resto del grupo sigue');
+  const m = Inf.informe(db, D({ desde: '2026-06', hasta: '2026-06' }), ctx).meses.find((x) => x.periodo === '2026-06');
+  assert.deepEqual([m.gastos, m.traspasos], [1087804, 1078778]);
+  assert.equal(h.totales.TOTAL, 3000000 - 1087804 + 1078778 - 50000);
+});
