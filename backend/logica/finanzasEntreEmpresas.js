@@ -130,4 +130,4 @@ const entreEmpresas = B.conBoveda('', function (db, data) {
     como: 'Sale de cómo está clasificado cada movimiento: los préstamos (con su empresa) y los pagos de IVA, imposiciones u otros por cuenta de una empresa del grupo (ficha con código GRUPO). Lo que sale de la cuenta es lo que esa empresa debe; lo que entra, lo que se le debe. No suma como ingreso ni gasto.' });
 });
 
-module.exports = { entreEmpresas, calcular_, movimientos_, abiertos_ };
+module.exports = { entreEmpresas, calcular_, movimientos_, abiertos_, empresas_, empresaDeNombre_ };

@@ -293,4 +293,4 @@ const corregir = B.conBoveda('', function (db, data, contexto, x) {
 
 function reiniciar_() { preparada_ = null; }
 
-module.exports = { resumen, cotejar, corregir, resumir_, compararResumen_, compararDetalle_, periodoDeSii_, NOMBRES, reiniciar_ };
+module.exports = { ultimaConstancia_, resumen, cotejar, corregir, resumir_, compararResumen_, compararDetalle_, periodoDeSii_, NOMBRES, reiniciar_ };

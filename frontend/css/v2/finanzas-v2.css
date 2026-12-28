@@ -1791,6 +1791,26 @@ td > .fin5-etq:first-child { margin-left: 0; }
 .fin5-inf-mejor { box-shadow: inset 0 -3px 0 var(--sx-ok); background: color-mix(in srgb, var(--sx-ok) 9%, transparent); font-weight: 700; }
 .fin5-inf-peor { box-shadow: inset 0 -3px 0 var(--sx-critico); background: color-mix(in srgb, var(--sx-critico) 7%, transparent); }
 .fin5-inf-prom { display: block; font-weight: 500; font-size: .68rem; color: var(--sx-texto-3); }
+/* 28-12-2026 · comparar períodos: hasta 12 meses a la vista (y completos en el PDF) y el recorrido del resultado a la caja */
+.fin5-inf-kpis--rango { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fin5-inf-kpis .fin5-kpi__sub { white-space: normal; }
+.fin5-inf-grid--una { grid-template-columns: minmax(0, 1fr); }
+.fin5-inf-tabla--densa .fin4-tab, .fin5-inf-grid--una .fin5-inf-mapa .fin4-tab { font-size: .76rem; }
+.fin5-inf-tabla--densa .fin4-tab th, .fin5-inf-tabla--densa .fin4-tab td, .fin5-inf-grid--una .fin5-inf-mapa .fin4-tab th, .fin5-inf-grid--una .fin5-inf-mapa .fin4-tab td { padding: 8px 6px; }
+.fin5-inf-tabla--densa .fin4-tab thead th, .fin5-inf-grid--una .fin5-inf-mapa .fin4-tab thead th { letter-spacing: .02em; }
+.fin5-inf-tabla--densa tr > th:first-child, .fin5-inf-grid--una .fin5-inf-mapa tr > th:first-child { min-width: 128px; padding-left: 14px; white-space: normal; }
+/* El detalle de los meses de las orillas se abre hacia adentro: antes ensanchaba la página. */
+.fin5-inf :is(.fin5-inf-combo__col, .fin5-inf-lin__mes):nth-last-child(-n+3) .fin5-graf__tip { left: auto; right: 0; transform: none; }
+.fin5-inf :is(.fin5-inf-combo__col, .fin5-inf-lin__mes):nth-child(-n+3) .fin5-graf__tip { left: 0; right: auto; transform: none; }
+.fin5-inf-inc { color: var(--sx-texto-3); font-style: italic; }
+.fin5-inf-puente { list-style: none; margin: 0; padding: 0; }
+.fin5-inf-puente li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 2px; border-bottom: 1px solid var(--sx-borde-suave, var(--sx-borde)); font-size: .86rem; }
+.fin5-inf-puente li:last-child { border-bottom: 0; }
+.fin5-inf-puente span { min-width: 0; }
+.fin5-inf-puente small { display: block; margin-top: 2px; font-size: .74rem; font-weight: 500; color: var(--sx-texto-3); }
+.fin5-inf-puente b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin5-inf-puente__tot { font-weight: 750; }
+@media (max-width: 700px) { .fin5-inf-clientes button { grid-template-columns: minmax(0, 1fr) 56px auto; gap: 8px; } .fin5-inf-clientes__n { white-space: normal; } .fin5-inf-kpis--rango { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fin5-inf-celda { cursor: pointer; background: color-mix(in srgb, var(--sx-critico) calc(var(--h, 0) * 26%), transparent); transition: filter .15s; }
 .fin5-inf-celda:hover { filter: brightness(.95); box-shadow: inset 0 0 0 2px var(--sx-critico); }
 .fin5-inf-clientes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1855,6 +1875,15 @@ td > .fin5-etq:first-child { margin-left: 0; }
   body.fin5-imprimiendo .fin5-inf-grid { grid-template-columns: 1fr 1fr; }
   body.fin5-imprimiendo .fin5-inf-barra__lleno, body.fin5-imprimiendo .fin5-inf-cas__barra, body.fin5-imprimiendo .fin5-bar { transition: none !important; }
   body.fin5-imprimiendo .fin5-graf__tip { display: none !important; }
+  body.fin5-imprimiendo .fin5-inf-grid--una { grid-template-columns: minmax(0, 1fr); }
+  body.fin5-imprimiendo .fin4-rep { overflow: visible; }
+  body.fin5-imprimiendo .fin5-inf-com details { display: none !important; }
+  body.fin5-imprimiendo .fin5-inf:has(.fin5-inf-kpis--rango) { zoom: .8; }
+  body.fin5-imprimiendo .fin5-inf-coms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.fin5-imprimiendo .fin5-inf-puente li { padding: 5px 2px; }
+  body.fin5-imprimiendo .fin5-inf-tabla--densa .fin4-tab th, body.fin5-imprimiendo .fin5-inf-tabla--densa .fin4-tab td { padding-block: 4px; }
+  body.fin5-imprimiendo .fin5-inf-tabla--densa tr { break-inside: avoid; }
+  body.fin5-imprimiendo .fin5-inf-kpis--rango { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   @page { size: A4 landscape; margin: 12mm; }
 }
 /* El cajón de «¿cómo se calculó?» es más ancho: lleva la tabla de filas. */

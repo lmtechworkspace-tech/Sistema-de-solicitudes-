@@ -36,6 +36,14 @@
   function diaMes(iso) { var a = String(iso || '').split('-'); return a.length === 3 ? a[2] + '-' + a[1] : ''; }
   function hoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); }
   function variacion(a, b) { if (b === null || b === undefined) return null; if (!b) return a ? { dif: a, pct: null } : { dif: 0, pct: 0 }; return { dif: a - b, pct: (a - b) / Math.abs(b) * 100 }; }
+  /** De qué cuentas habla el informe: «todo el grupo» confundía cuando solo hay una cuenta cargada (28-12-2026). */
+  function alcance(d) {
+    var l = d.cuentas || [];
+    if (!l.length) return d.empresa || 'todas las cuentas cargadas';
+    if (l.length === 1) return l[0].empresa + ' · ' + l[0].nombre;
+    var emp = l.map(function (c) { return c.empresa; }).filter(function (e, i, a) { return a.indexOf(e) === i; });
+    return emp.length === 1 ? emp[0] + ' · ' + l.length + ' cuentas' : l.length + ' cuentas de ' + emp.length + ' empresas';
+  }
   function reducido() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 
   // ---- qué es cada cifra y cómo se calcula (lenguaje claro) ------------------------------------------------
@@ -150,9 +158,11 @@
   // ---- piezas comunes ---------------------------------------------------------------------------------------
   function conDatos(m) { return !!(m && (m.honorarios || m.gastos)); }
   function serieDe(d, k, hasta) { return d.meses.filter(function (m) { return m.periodo <= hasta; }).slice(-6).map(function (m) { return conDatos(m) ? m[k] : null; }); }
-  function sparkline(vals, tono) {
+  // desdeCero: para comparar montos de un cliente; sin eso, $2,38 M → $2,46 M se dibuja como un salto.
+  function sparkline(vals, tono, desdeCero) {
     var v = vals.filter(function (n) { return n !== null && n !== undefined; });
     if (v.length < 2) return '';
+    if (desdeCero) v = v.concat([0]);
     var min = Math.min.apply(null, v), max = Math.max.apply(null, v), r = max - min || 1, W = 100, H = 28;
     var pts = vals.map(function (n, i) { return n === null || n === undefined ? null : [(i / (vals.length - 1)) * W, H - 3 - ((n - min) / r) * (H - 6)]; }).filter(Boolean);
     var ult = pts[pts.length - 1];
@@ -389,7 +399,7 @@
       var pr = porRegistrar(m);
       frases.push('Al cierre el banco tenía <b>' + corta(m.banco.saldo_final) + '</b>' + (pr ? '; ' + (pr < 0 ? 'faltaba que registrara salidas por ' : 'faltaba que registrara entradas por ') + corta(Math.abs(pr)) + ' de ese mes' : '') + ' y ' + corta(m.custodia) + ' eran de clientes: la caja libre de la empresa es <b' + (m.caja_libre < 0 ? ' class="fin2-neg"' : '') + '>' + corta(m.caja_libre) + '</b>.');
     }
-    return '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('destello', 14) + 'Informe de ' + txt(P) + (d.empresa ? ' · ' + txt(d.empresa) : ' · todo el grupo') + '</span><p>' + frases.join(' ') + '</p></div>' +
+    return '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('destello', 14) + 'Informe de ' + txt(P) + ' · ' + txt(alcance(d)) + '</span><p>' + frases.join(' ') + '</p></div>' +
       '<div class="fin5-inf-hero__semaforo">' + ['critico', 'alerta', 'ok'].map(function (n) { var k = d.comentarios.filter(function (c) { return c.nivel === n; }).length; return '<span class="fin5-inf-sem fin5-inf-sem--' + n + '"><b>' + k + '</b>' + NIVEL_[n][0].toLowerCase() + (n === 'critico' && k ? '' : '') + '</span>'; }).join('') + '</div>' +
       '</section>'; // E4: «lo primero a revisar» vive en su propia sección, justo debajo de las cifras.
   }
@@ -483,32 +493,52 @@
     var tot = function (k) { return ms.reduce(function (s, m) { return s + (m[k] || 0); }, 0); };
     var H = tot('honorarios'), G = tot('gastos'), R = H - G, n = Math.max(1, datos.length);
     var RP = ms.some(function (m) { return m.planilla; }) ? ms.reduce(function (s, m) { return s + (m.planilla ? m.planilla.resultado : 0); }, 0) : null;
-    var fin = ms[ms.length - 1], ini = ms[0];
+    var fin = ms[ms.length - 1], ini = ms[0], largo = ms.length > 5;
+    var inc = {}; (d.gastos_faltan || []).forEach(function (f) { f.meses.forEach(function (p) { (inc[p] = inc[p] || []).push(f.plan); }); });
     var html = '';
     var frases = ['Entre <b>' + txt(mesLargo(d.desde)) + '</b> y <b>' + txt(mesLargo(d.hasta)) + '</b> (' + (datos.length === ms.length ? ms.length + (ms.length === 1 ? ' mes' : ' meses') : datos.length + ' de ' + ms.length + ' meses con datos') + ') los honorarios sumaron <b>' + corta(H) + '</b> y los gastos <b>' + corta(G) + '</b>: ' +
       (R >= 0 ? 'un resultado acumulado de <b class="fin5-inf-ok">' + corta(R) + '</b>' : 'una pérdida acumulada de <b class="fin2-neg">' + corta(-R) + '</b>') + ', en promedio ' + corta(R / n) + ' al mes.'];
     var neg = datos.filter(function (m) { return m.resultado < 0; });
-    frases.push(neg.length ? neg.length + ' mes(es) cerraron con pérdida.' : 'Ningún mes cerró con pérdida.');
-    html += '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('grafico', 14) + 'Comparación de ' + ms.length + (ms.length === 1 ? ' mes' : ' meses') + (d.empresa ? ' · ' + txt(d.empresa) : ' · todo el grupo') + '</span><p>' + frases.join(' ') + '</p></div></section>';
-    html += '<section class="fin5-kpis fin5-inf-kpis" aria-label="Totales del período">' +
+    frases.push(neg.length ? (neg.length === 1 ? '1 mes cerró' : neg.length + ' meses cerraron') + ' con pérdida.' : 'Ningún mes cerró con pérdida.');
+    var nInc = Object.keys(inc).length;
+    if (nInc) frases.push('<b class="fin2-neg">Ojo:</b> en ' + nInc + (nInc === 1 ? ' mes falta' : ' meses faltan') + ' gastos habituales, así que el resultado real es menor.');
+    html += '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('grafico', 14) + 'Comparación de ' + ms.length + (ms.length === 1 ? ' mes' : ' meses') + ' · ' + txt(alcance(d)) + '</span><p>' + frases.join(' ') + '</p></div></section>';
+    html += '<section class="fin5-kpis fin5-inf-kpis fin5-inf-kpis--rango" aria-label="Totales del período">' +
       kpi('honorarios', H, { tono: 'ok', sub: 'promedio ' + corta(H / n) + ' al mes', serie: ms.map(function (m) { return conDatos(m) ? m.honorarios : null; }) }, 1) +
       kpi('gastos', G, { tono: 'critico', sub: 'promedio ' + corta(G / n) + ' al mes', serie: ms.map(function (m) { return conDatos(m) ? m.gastos : null; }) }, 2) +
       kpi('resultado', R, { tono: 'acento', sub: 'margen ' + pct(H ? R / H * 100 : null) + (RP !== null && Math.round(RP) !== Math.round(R) ? ' · según planilla ' + corta(RP) : ''), serie: ms.map(function (m) { return conDatos(m) ? m.resultado : null; }) }, 3) +
-      kpi('caja_libre', fin.caja_libre, { tono: fin.caja_libre !== null && fin.caja_libre < 0 ? 'critico' : 'info', t: 'Caja libre', sub: ini.caja_libre !== null && fin.caja_libre !== null && ini.caja_libre !== undefined ? 'al inicio ' + corta(ini.caja_libre) : 'falta la cartola en algún mes', serie: ms.map(function (m) { return m.caja_libre; }) }, 4) +
+      kpi('caja_libre', fin.caja_libre, { tono: fin.caja_libre !== null && fin.caja_libre < 0 ? 'critico' : 'info', t: 'Caja libre', sub: ini.caja_libre !== null && fin.caja_libre !== null && ini.caja_libre !== undefined ? 'a fin de ' + mesNombre(ini.periodo) + ' ' + corta(ini.caja_libre) : 'falta la cartola en algún mes', serie: ms.map(function (m) { return m.caja_libre; }) }, 4) +
       kpi('custodia', fin.custodia, { tono: 'neutro', t: 'Fondos de clientes', sub: 'al cierre del período', serie: ms.map(function (m) { return m.n_filas ? m.custodia : null; }) }, 5) +
       kpi('verificado', con.reduce(function (s, m) { return s + m.verif.ok; }, 0) / Math.max(1, con.reduce(function (s, m) { return s + m.n_filas; }, 0)) * 100, { tono: 'alerta', fmt: 'pct', t: 'Verificado', sub: 'en el período' }, 6) +
     '</section>';
-    html += seccion('Mes a mes', 'Honorarios y gastos de cada mes; el punto es el resultado (rojo y bajo la línea = pérdida). Pasa el mouse para ver el detalle.', combo(ms), 7);
+    html += seccion('Mes a mes', 'Honorarios y gastos de cada mes; el punto es el resultado (rojo y bajo la línea = pérdida). Pasa el mouse para ver el detalle.', combo(ms, inc), 7);
+    html += puente(d.puente, 8);
     html += comentarios(d.comentarios, 8);
-    html += seccion('Tabla comparativa', 'Cada fila es una cifra; cada columna, un mes. Verde: el mejor mes; rojo: el peor.', tablaRango(ms), 9);
-    html += '<div class="fin5-inf-grid">' + seccion('Gastos por plan de cuenta, mes a mes', 'Más intenso = más gasto. Toca una celda para ver sus filas.', mapaGastos(ms), 10) +
-      seccion('Clientes que más aportan', 'Honorarios del período por cliente y su evolución.', clientesRango(ms, H), 11) + '</div>';
+    html += seccion('Tabla comparativa', (largo ? '<b>En miles de pesos.</b> ' : '') + 'Cada fila es una cifra; cada columna, un mes. Verde: el mejor mes; rojo: el peor.', tablaRango(ms, inc, largo), 9);
+    html += '<div class="fin5-inf-grid' + (largo ? ' fin5-inf-grid--una' : '') + '">' + seccion('Gastos por plan de cuenta, mes a mes', 'Más intenso = más gasto. Toca una celda para ver sus filas.', mapaGastos(ms), 10) +
+      seccion('Clientes que más aportan', 'Honorarios del período por cliente y su evolución (la línea parte en $0). La flecha compara los últimos 3 meses con los 3 primeros.', clientesRango(ms, H), 11) + '</div>';
     html += seccion('Caja y fondos de clientes', 'Saldo del banco al cierre de cada mes, cuánto es de clientes y la caja libre.', lineas(ms), 12);
     return html;
   }
 
   // Barras de honorarios y gastos por mes con el resultado como punto (y la línea que los une).
-  function combo(ms) {
+  function puente(p, i) {
+    if (!p) return '';
+    var fila = function (t, v, sub, cl) { return '<li' + (cl ? ' class="' + cl + '"' : '') + '><span>' + txt(t) + (sub ? '<small>' + txt(sub) + '</small>' : '') + '</span><b' + (v < 0 ? ' class="fin2-neg"' : '') + '>' + (cl || v < 0 ? '' : '+') + plata(v) + '</b></li>'; };
+    var det = function (l) { return l.map(function (x) { return x.nombre + ' ' + corta(x.monto); }).join(' · '); };
+    var sale = p.empresas <= 0;
+    var li = (p.inicio !== null ? fila(p.desde_banco ? 'Saldo del banco al empezar' : 'Caja libre al empezar', p.inicio, p.desde_banco ? 'no hay un mes anterior cargado: puede incluir plata de clientes' : '', 'fin5-inf-puente__tot') : '') +
+      fila('Resultado del período', p.resultado, 'honorarios − gastos') +
+      (p.empresas ? fila(sale ? 'A otras empresas del grupo' : 'De otras empresas del grupo', p.empresas, det(p.detalle_empresas)) : '') +
+      (p.propias ? fila(p.propias < 0 ? 'A otras cuentas propias' : 'De otras cuentas propias', p.propias, 'traspasos: lo que se pagó desde esas cuentas no está en este informe') : '') +
+      (p.no_clientes ? fila('Pagos y abonos que no son de un cliente', p.no_clientes, det(p.detalle_no_clientes)) : '') +
+      (p.otros ? fila('Otros', p.otros, 'fondos de clientes por cobrar y diferencias') : '') +
+      (p.final !== null ? fila('Caja libre al terminar', p.final, '', 'fin5-inf-puente__tot') : '');
+    return seccion('A dónde se fue la plata', 'Por qué el resultado no es lo mismo que lo que queda en el banco. Con signo menos: salió de la cuenta.', '<ul class="fin5-inf-puente">' + li + '</ul>', i);
+  }
+
+  function combo(ms, inc) {
+    inc = inc || {};
     var max = Math.max.apply(null, ms.map(function (m) { return Math.max(m.honorarios, m.gastos); }).concat([1]));
     // Con meses en pérdida la línea del cero sube y el punto queda bajo ella: antes la pérdida se dibujaba en cero.
     var min = Math.min.apply(null, ms.map(function (m) { return conDatos(m) ? m.resultado : 0; }).concat([0])) * 1.08, r = max - min; // un respiro bajo el punto más bajo
@@ -520,34 +550,43 @@
         return '<div class="fin5-inf-combo__col" tabindex="0" style="--i:' + i + '"><div class="fin5-inf-combo__barras">' +
           '<span class="fin5-bar fin5-bar--ing" style="bottom:' + cero.toFixed(1) + '%" data-alto="' + (m.honorarios / r * 100).toFixed(1) + '"></span><span class="fin5-bar fin5-bar--egr" style="bottom:' + cero.toFixed(1) + '%" data-alto="' + (m.gastos / r * 100).toFixed(1) + '"></span>' +
           (conDatos(m) ? '<span class="fin5-inf-combo__punto' + (m.resultado < 0 ? ' fin5-inf-combo__punto--neg' : '') + '" style="bottom:' + y(m.resultado).toFixed(1) + '%"></span>' : '') +
-          '<div class="fin5-graf__tip" role="tooltip"><b>' + txt(mesLargo(m.periodo)) + '</b><span><i class="fin5-pt fin5-pt--ok"></i>Honorarios ' + plata(m.honorarios) + '</span><span><i class="fin5-pt fin5-pt--critico"></i>Gastos ' + plata(m.gastos) + '</span><span><i class="fin5-pt fin5-pt--acento"></i>Resultado ' + plata(m.resultado) + '</span>' + (conDatos(m) ? '' : '<span>sin honorarios ni gastos anotados</span>') + '</div></div>' +
-          '<b class="fin5-graf__m' + (m.resultado < 0 ? ' fin2-neg' : '') + '">' + (conDatos(m) ? corta(m.resultado) : 'sin datos') + '</b><span class="fin5-graf__mes">' + txt(mesCorto(m.periodo)) + '</span></div>';
+          '<div class="fin5-graf__tip" role="tooltip"><b>' + txt(mesLargo(m.periodo)) + '</b><span><i class="fin5-pt fin5-pt--ok"></i>Honorarios ' + plata(m.honorarios) + '</span><span><i class="fin5-pt fin5-pt--critico"></i>Gastos ' + plata(m.gastos) + '</span><span><i class="fin5-pt fin5-pt--acento"></i>Resultado ' + plata(m.resultado) + '</span>' + (conDatos(m) ? '' : '<span>sin honorarios ni gastos anotados</span>') + (inc[m.periodo] ? '<span>Falta: ' + txt(inc[m.periodo].join(', ')) + '</span>' : '') + '</div></div>' +
+          '<b class="fin5-graf__m' + (m.resultado < 0 ? ' fin2-neg' : '') + '">' + (conDatos(m) ? corta(m.resultado) + (inc[m.periodo] ? '*' : '') : 'sin datos') + '</b><span class="fin5-graf__mes">' + txt(mesCorto(m.periodo)) + '</span></div>';
       }).join('') + '</div>' +
-      '<div class="fin5-leyenda"><span><i class="fin5-pt fin5-pt--ok"></i>Honorarios</span><span><i class="fin5-pt fin5-pt--critico"></i>Gastos</span><span><i class="fin5-pt fin5-pt--acento"></i>Resultado</span></div></div>';
+      '<div class="fin5-leyenda"><span><i class="fin5-pt fin5-pt--ok"></i>Honorarios</span><span><i class="fin5-pt fin5-pt--critico"></i>Gastos</span><span><i class="fin5-pt fin5-pt--acento"></i>Resultado</span>' + (Object.keys(inc).length ? '<span>* faltan gastos habituales</span>' : '') + '</div></div>';
   }
 
-  function tablaRango(ms) {
+  // miles: con 6 meses o más los montos van en miles de pesos, para que todos los meses quepan en la pantalla y en el PDF.
+  function tablaRango(ms, inc, miles) {
     var filas = [
       ['Honorarios', 'honorarios', 'plata', 'sube'], ['· mensuales (recurrentes)', 'recurrentes', 'plata', 'sube'], ['Gastos', 'gastos', 'plata', 'baja'], ['· fijos', 'gastos_fijos', 'plata', 'baja'],
       ['Resultado', 'resultado', 'plata', 'sube', true], ['Margen', 'margen', 'pct', 'sube'], ['Fondos recibidos', 'fondos_recibidos', 'plata'], ['Pagado por clientes', 'fondos_pagados', 'plata'],
       ['Fondos de clientes (cierre)', 'custodia', 'plata'], ['Saldo del banco (cierre)', 'saldo', 'plata'], ['Registrado después del cierre', 'por_registrar', 'plata'], ['Caja libre (cierre)', 'caja_libre', 'plata', 'sube'], ['Verificado', 'verificado', 'pct', 'sube'], ['Filas sin verificar', 'sinverif', 'n', 'baja']
     ];
     var val = function (m, k) { if (!m.n_filas && k !== 'custodia') return null; if (!conDatos(m) && /honorarios|recurrentes|gastos|resultado|margen|fondos_/.test(k)) return null; if (k === 'por_registrar') return m.banco && m.banco.saldo_final_conocido ? porRegistrar(m) : null; if (k === 'saldo') return m.banco && m.banco.saldo_final_conocido ? m.banco.saldo_final : null; if (k === 'sinverif') return m.verif.falta + m.verif.esperando; return m[k] === undefined ? null : m[k]; };
-    var fmt = function (v, t) { return v === null ? '<span class="fin5-tenue">—</span>' : t === 'pct' ? pct(v) : t === 'n' ? v : plata(v); };
+    var fmt = function (v, t) { return v === null ? '<span class="fin5-tenue">—</span>' : t === 'pct' ? pct(v) : t === 'n' ? v : miles ? '<span title="' + plata(v) + '">' + (Math.round(v / 1000) < 0 ? '−' : '') + '$' + Math.abs(Math.round(v / 1000)).toLocaleString('es-CL') + '</span>' : plata(v); };
     var esStock = function (k) { return /custodia|saldo|caja_libre|por_registrar|margen|verificado/.test(k); };
-    return '<div class="fin4-rep fin5-inf-tabla"><table class="fin4-tab"><thead><tr><th>Cifra</th>' + ms.map(function (m) { return '<th class="fin4-n">' + txt(mesCorto(m.periodo)) + '</th>'; }).join('') + '<th class="fin4-n">Total / promedio</th><th class="fin4-n">Cambio</th></tr></thead><tbody>' +
+    var suma = function (g) { return ms.reduce(function (s, m) { return s + (g(m) || 0); }, 0); };
+    // Margen y verificado del período completo (antes la columna repetía el último mes).
+    var delPeriodo = { margen: suma(function (m) { return m.honorarios; }) ? suma(function (m) { return m.resultado; }) / suma(function (m) { return m.honorarios; }) * 100 : null,
+      verificado: suma(function (m) { return m.n_filas; }) ? suma(function (m) { return m.verif.ok; }) / suma(function (m) { return m.n_filas; }) * 100 : null };
+    var hayInc = Object.keys(inc).length > 0;
+    return '<div class="fin4-rep fin5-inf-tabla' + (miles ? ' fin5-inf-tabla--densa' : '') + '"><table class="fin4-tab"><thead><tr><th>Cifra</th>' + ms.map(function (m) { return '<th class="fin4-n">' + txt(mesCorto(m.periodo)) + (inc[m.periodo] ? '*' : '') + '</th>'; }).join('') + '<th class="fin4-n">Total / promedio</th><th class="fin4-n">Cambio</th></tr></thead><tbody>' +
       filas.map(function (f) {
+        // Un mes con gastos faltantes no compite por «mejor mes» ni se usa para el cambio de gastos y resultado.
+        var sensible = /^(gastos|gastos_fijos|resultado|margen)$/.test(f[1]);
         var vs = ms.map(function (m) { return val(m, f[1]); }), nums = vs.filter(function (v) { return v !== null; });
-        var mejor = f[3] && nums.length > 1 ? (f[3] === 'sube' ? Math.max.apply(null, nums) : Math.min.apply(null, nums)) : null;
-        var peor = f[3] && nums.length > 1 ? (f[3] === 'sube' ? Math.min.apply(null, nums) : Math.max.apply(null, nums)) : null;
-        var resumen = !nums.length ? null : esStock(f[1]) ? nums[nums.length - 1] : nums.reduce(function (a, b) { return a + b; }, 0);
-        var primero = nums[0], ultimo = nums[nums.length - 1], cambio = nums.length > 1 ? variacion(ultimo, primero) : null;
-        return '<tr' + (f[4] ? ' class="fin4-res"' : '') + '><th>' + txt(f[0]) + '</th>' + vs.map(function (v) {
-          var cl = v !== null && mejor !== peor && v === mejor ? ' fin5-inf-mejor' : v !== null && mejor !== peor && v === peor ? ' fin5-inf-peor' : '';
+        var comp = vs.filter(function (v, i) { return v !== null && !(sensible && inc[ms[i].periodo]); });
+        var mejor = f[3] && comp.length > 1 ? (f[3] === 'sube' ? Math.max.apply(null, comp) : Math.min.apply(null, comp)) : null;
+        var peor = f[3] && comp.length > 1 ? (f[3] === 'sube' ? Math.min.apply(null, comp) : Math.max.apply(null, comp)) : null;
+        var resumen = !nums.length ? null : delPeriodo[f[1]] !== undefined ? delPeriodo[f[1]] : esStock(f[1]) ? nums[nums.length - 1] : nums.reduce(function (a, b) { return a + b; }, 0);
+        var primero = comp[0], ultimo = comp[comp.length - 1], cambio = comp.length > 1 ? variacion(ultimo, primero) : null;
+        return '<tr' + (f[4] ? ' class="fin4-res"' : '') + '><th>' + txt(f[0]) + '</th>' + vs.map(function (v, i) {
+          var cl = sensible && inc[ms[i].periodo] ? ' fin5-inf-inc' : v !== null && mejor !== peor && v === mejor ? ' fin5-inf-mejor' : v !== null && mejor !== peor && v === peor ? ' fin5-inf-peor' : '';
           return '<td class="fin4-n' + cl + (v !== null && v < 0 && f[2] !== 'pct' ? ' fin2-neg' : '') + '">' + fmt(v, f[2]) + '</td>';
         }).join('') + '<td class="fin4-n fin4-tot">' + fmt(resumen, f[2]) + (esStock(f[1]) || !nums.length ? '' : '<small class="fin5-inf-prom">prom. ' + fmt(resumen / nums.length, f[2]) + '</small>') + '</td>' +
           '<td class="fin4-n">' + (cambio && cambio.pct !== null && f[2] !== 'pct' && f[2] !== 'n' ? '<span class="fin5-inf-delta fin5-inf-delta--' + (!f[3] || Math.abs(cambio.pct) < 0.5 ? 'neutro' : (cambio.dif > 0) === (f[3] === 'sube') ? 'bien' : 'mal') + '">' + (cambio.dif > 0 ? '▲ ' : cambio.dif < 0 ? '▼ ' : '= ') + Math.abs(Math.round(cambio.pct)) + ' %</span>' : '<span class="fin5-tenue">—</span>') + '</td></tr>';
-      }).join('') + '</tbody></table></div><p class="fin5-nota">Total para los montos del mes; para saldos, margen y verificado se muestra el último mes. «Cambio»: último mes frente al primero.</p>';
+      }).join('') + '</tbody></table></div><p class="fin5-nota">Total para los montos; margen y verificado, del período completo; para los saldos, el último mes. «Cambio»: último mes frente al primero' + (hayInc ? ' (en gastos y resultado, sin los meses con *). * Faltan gastos habituales: ' + txt(ms.filter(function (m) { return inc[m.periodo]; }).map(function (m) { return mesCorto(m.periodo) + ' sin ' + inc[m.periodo].join(' ni '); }).join('; ')) : '') + '.</p>';
   }
 
   function mapaGastos(ms) {
@@ -567,8 +606,10 @@
     if (!top.length) return '<p class="fin5-nota">Sin honorarios en el período.</p>';
     return '<ol class="fin5-inf-clientes">' + top.map(function (c) {
       var serie = ms.map(function (m) { return (m.hon_cliente || {})[c.k] || 0; });
-      var t = serie.length > 2 ? serie[serie.length - 1] - serie[0] : 0;
-      return '<li><button type="button" class="js-inf-filas" data-f="' + txt(JSON.stringify({ c: ['hon', 'hon_grupo'], n: c.k })) + '" data-t="' + txt(c.k) + '"><span class="fin5-inf-clientes__n">' + txt(c.k) + '<small>' + pct(H ? c.v / H * 100 : null) + ' del período</small></span>' + sparkline(serie, 'ok') +
+      // Flecha: promedio de los últimos 3 meses frente a los 3 primeros; menos de 10 % es «igual».
+      var n3 = Math.min(3, Math.floor(serie.length / 2)), pro = function (l) { return l.reduce(function (a, b) { return a + b; }, 0) / (l.length || 1); };
+      var p0 = pro(serie.slice(0, n3)), p1 = pro(serie.slice(-n3)), t = !n3 || Math.abs(p1 - p0) < 0.1 * Math.max(p0, p1) ? 0 : p1 - p0;
+      return '<li><button type="button" class="js-inf-filas" data-f="' + txt(JSON.stringify({ c: ['hon', 'hon_grupo'], n: c.k })) + '" data-t="' + txt(c.k) + '"><span class="fin5-inf-clientes__n">' + txt(c.k) + '<small>' + pct(H ? c.v / H * 100 : null) + ' del período</small></span>' + sparkline(serie, 'ok', true) +
         '<span class="fin5-inf-clientes__v">' + plata(c.v) + '<small class="fin5-inf-delta fin5-inf-delta--' + (t > 0 ? 'bien' : t < 0 ? 'mal' : 'neutro') + '">' + (t > 0 ? '▲' : t < 0 ? '▼' : '=') + '</small></span></button></li>';
     }).join('') + '</ol>';
   }
@@ -607,6 +648,7 @@
     return (d.filas || []).filter(function (x) {
       if (f.c && f.c.indexOf(x.c) === -1) return false;
       if (f.b && f.b.indexOf(x.b) === -1) return false;
+      if (f.sf && (x.fa || x.m <= 0)) return false; // honorarios sin N° de factura
       if (f.pl && x.pl !== f.pl) return false;
       if (f.n && x.n !== f.n) return false;
       if (f.p && x.p !== f.p) return false;
@@ -704,7 +746,7 @@
   // E4: el PDF para gerencia es esta misma página, corta (en modo «varios meses» se abren los «¿cómo se llegó?»).
   function imprimir() {
     var c = cuerpo(); if (!c) return;
-    var cerrados = est_.modo === 'mes' ? [] : Array.prototype.filter.call(c.querySelectorAll('details'), function (d) { return !d.open; });
+    var cerrados = est_.modo === 'mes' ? [] : Array.prototype.filter.call(c.querySelectorAll('.fin5-inf-calidad details'), function (d) { return !d.open; }); // el «¿cómo se llegó?» queda solo en pantalla
     cerrados.forEach(function (d) { d.open = true; });
     document.body.classList.add('fin5-imprimiendo');
     setTimeout(function () { window.print(); document.body.classList.remove('fin5-imprimiendo'); cerrados.forEach(function (d) { d.open = false; }); }, 50);

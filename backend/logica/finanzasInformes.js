@@ -64,6 +64,13 @@ function esCliente_(ctx, n) {
   if (!ctx.maestro_) ctx.maestro_ = new Set(ctx.clientes.map((c) => c.n));
   return !!n && ctx.maestro_.has(N(n));
 }
+/** ¿El nombre es la misma empresa dueña de la cuenta? («AYS» en la cuenta de HomePymes). */
+function propia_(ctx, cu, nombre) {
+  const E = require('./finanzasEntreEmpresas');
+  if (!ctx.empresas_) ctx.empresas_ = E.empresas_();
+  const e = E.empresaDeNombre_(ctx.empresas_, nombre);
+  return !!e && N(e) === N(cu.empresa);
+}
 function mes_(db, ctx, cuentas, periodo) {
   const filas = [];
   const m = {
@@ -95,6 +102,8 @@ function mes_(db, ctx, cuentas, periodo) {
       else if (o.k === 'fon') { fila.c = f.monto > 0 ? 'fon_rec' : 'fon_pag'; fila.pl = f.plan || f.obs || 'Fondos de cliente'; }
       else if (o.k === 'tra') { fila.c = 'tra'; fila.pl = o.sp ? o.t + (f.empresa_mov ? ' · ' + f.empresa_mov : '') : f.que.t; }
       if (f.parte) fila.pt = 1;
+      if (f.fact) fila.fa = 1; // trae su N° de factura
+      if (f.tipo_mov === 'TRASPASO' || propia_(ctx, cu, fila.n)) fila.pr = 1; // plata entre cuentas de la misma empresa
       filas.push(fila);
       });
       const f = f0; // la cuenta de filas y la verificación van por movimiento, no por parte
@@ -275,8 +284,61 @@ function tendencia_(vals) {
   return { por_mes: Math.round(pend), pct: ym ? Math.round((pend / Math.abs(ym)) * 1000) / 10 : null, promedio: Math.round(ym) };
 }
 
-function comentariosRango_(todos) {
+// ---------------------------------------------------------------- del resultado a la caja, y meses incompletos (28-12-2026)
+
+/**
+ * De la caja libre con que empezó el período a la caja con que terminó: resultado, plata que fue a (o vino de) otras
+ * empresas del grupo, otras cuentas propias y pagos que no son de un cliente. Sin esto, un resultado de millones con la
+ * caja en cero no se entiende. Lo de las empresas sale de la cuenta corriente (finanzasEntreEmpresas), la misma del
+ * tablero: así las dos cifras no se contradicen. «otros» es lo que falta para llegar a la caja final.
+ */
+function puente_(ini, fin, ms, filas, movs, ctx) {
+  const total = (o) => Object.keys(o).reduce((a, k) => a + o[k], 0);
+  const lista = (o) => Object.keys(o).map((k) => ({ nombre: k, monto: o[k] })).filter((x) => x.monto).sort((a, b) => a.monto - b.monto);
+  const emp = {}, ajenos = {}, ids = new Set();
+  movs.forEach((x) => { sumar_(emp, x.empresa, x.monto); ids.add(String(x.id).split(':')[0]); });
+  let propias = 0;
+  filas.forEach((f) => {
+    if (/^g:/.test(f.id) || ['tra', 'fon_rec', 'fon_pag'].indexOf(f.c) === -1 || ids.has(f.id)) return;
+    if (f.pr) propias += f.m;
+    else if (f.c === 'tra' || (!f.int && !esCliente_(ctx, f.n))) sumar_(ajenos, f.n || 'Sin nombre', f.m);
+  });
+  // Lo que sobró de un grupo sin cliente y se cobró ya está en el resultado: no se cuenta dos veces.
+  filas.forEach((f) => { if (f.c === 'hon_grupo' && !f.int && !esCliente_(ctx, f.n)) sumar_(ajenos, f.n || 'Sin nombre', -f.m); });
+  const resultado = ms.reduce((a, m) => a + m.resultado, 0), empresas = total(emp), noClientes = total(ajenos);
+  // Sin un mes anterior cargado se parte del saldo inicial de la primera cartola (no se sabe cuánto era de clientes).
+  const b0 = ms[0].banco, conAnterior = !!(ini && ini.n_filas && ini.caja_libre !== null);
+  const inicio = conAnterior ? ini.caja_libre : b0.saldo_final_conocido && !b0.cuentas_sin_cartola.length ? b0.saldo_inicial : null;
+  const conCaja = inicio !== null && fin.caja_libre !== null;
+  return { inicio: conCaja ? inicio : null, desde_banco: conCaja && !conAnterior, final: fin.caja_libre, resultado, empresas, detalle_empresas: lista(emp), propias, no_clientes: noClientes, detalle_no_clientes: lista(ajenos).slice(0, 6),
+    otros: conCaja ? fin.caja_libre - inicio - resultado - empresas - propias - noClientes : null };
+}
+
+/**
+ * Meses sin un gasto que se paga casi siempre (arriendo, cuentas básicas, sueldos): si está en 6 de cada 10 meses del
+ * período y en alguno no aparece, lo más probable es que se haya pagado desde otra cuenta o que falte clasificarlo.
+ * Se pide un período de 4 meses o más: con menos no hay una costumbre que mirar.
+ */
+const SIEMPRE_ = /ARRIENDO|CUENTAS BASICAS|SUELDO|REMUNERAC/;
+function gastosFaltantes_(ms) {
+  const con = ms.filter((m) => m.n_filas && (m.honorarios || m.gastos));
+  if (con.length < 4) return [];
+  const planes = new Set(); con.forEach((m) => Object.keys(m.gas_plan).forEach((k) => { if (SIEMPRE_.test(N(k))) planes.add(k); }));
   const out = [];
+  planes.forEach((k) => {
+    const si = con.filter((m) => m.gas_plan[k] > 0), no = con.filter((m) => !(m.gas_plan[k] > 0));
+    if (no.length && si.length / con.length >= 0.6) out.push({ plan: k, meses: no.map((m) => m.periodo), habitual: Math.round(si.reduce((a, m) => a + m.gas_plan[k], 0) / si.length) });
+  });
+  return out.sort((a, b) => b.habitual * b.meses.length - a.habitual * a.meses.length);
+}
+/** «enero, febrero y marzo 2026»: el año una sola vez cuando es el mismo. */
+function meses_(l) { const a = [...l].sort(), uno = a.every((p) => p.slice(0, 4) === a[0].slice(0, 4)); return uno && a.length ? lista_(a.map((p) => MESES_[Number(p.slice(5, 7)) - 1])) + ' ' + a[0].slice(0, 4) : lista_(a.map(nombreMes_)); }
+function lista_(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+
+function comentariosRango_(todos, x) {
+  const out = [];
+  x = x || {};
+  const faltan = x.faltan || [], incompletos = new Set(faltan.flatMap((f) => f.meses));
   // Solo cuentan los meses con honorarios o gastos anotados: un mes vacío no es un mes en $0 (daría tendencias falsas).
   const ms = todos.filter((m) => m.honorarios || m.gastos);
   const vacios = todos.filter((m) => !(m.honorarios || m.gastos));
@@ -289,18 +351,39 @@ function comentariosRango_(todos) {
     'Suma de (honorarios − gastos) de cada mes del período.', { c: ['hon', 'hon_grupo', 'gas'] }));
   const neg = ms.filter((m) => m.resultado < 0);
   if (neg.length) out.push(c_(neg.length > ms.length / 2 ? 'critico' : 'alerta', 'meses_negativos', neg.length + ' de ' + ms.length + ' meses cerraron con pérdida', neg.map((m) => nombreMes_(m.periodo) + ' (' + plata_(m.resultado) + ')').join(', ') + '.', 'Meses en que los gastos superaron a los honorarios.', null));
-  const th = tendencia_(ms.map((m) => m.honorarios)), tg = tendencia_(ms.map((m) => m.gastos));
+  // Los meses con gastos faltantes no sirven para comparar gastos ni resultados: parecerían los mejores.
+  const enteros = ms.filter((m) => !incompletos.has(m.periodo));
+  const sinContar = incompletos.size ? ' No cuenta ' + meses_([...incompletos]) + ', que tienen gastos faltantes.' : '';
+  if (faltan.length) {
+    const est = faltan.reduce((a, f) => a + f.habitual * f.meses.length, 0);
+    out.push(c_('critico', 'gastos_faltan', 'Faltan gastos habituales en ' + incompletos.size + (incompletos.size === 1 ? ' mes: el' : ' meses: el')+ ' resultado del período se ve mejor de lo que es',
+      faltan.map((f) => '«' + f.plan + '» no aparece en ' + meses_(f.meses) + ' (normalmente ' + plata_(f.habitual) + ' al mes)').join('; ') + '. Si se pagaron desde otra cuenta, el resultado real sería unos ' + plata_(est) + ' menor.' +
+        (x.puente && x.puente.propias < 0 ? ' En el período salieron ' + plata_(-x.puente.propias) + ' a otras cuentas propias: puede ser esa plata.' : ''),
+      'Se avisa cuando un gasto que está en al menos 6 de cada 10 meses del período (arriendo, cuentas básicas o sueldos) no aparece en alguno. El monto es una referencia: lo habitual de ese gasto × los meses en que falta. Se arregla cargando la otra cuenta o corrigiendo el plan en la planilla.', { c: ['tra'] }));
+  }
+  if (x.puente && Math.abs(x.puente.empresas) > Math.max(1000000, Math.abs(res) * 0.1)) {
+    const pe = x.puente, sale = pe.empresas < 0;
+    out.push(c_('alerta', 'plata_grupo', plata_(Math.abs(pe.empresas)) + (sale ? ' fueron a otras empresas del grupo' : ' llegaron de otras empresas del grupo'),
+      (sale ? 'No es gasto, pero esa plata ya no está en la cuenta. ' : 'No es ingreso: hay que devolverla. ') + 'Neto por empresa: ' + pe.detalle_empresas.map((e) => e.nombre + ' ' + plata_(e.monto)).join(', ') + '.',
+      'Préstamos y pagos hechos por otras empresas del grupo − lo que devolvieron, en el período. Es la misma cuenta corriente de FLUJO › Entre empresas.', null));
+  }
+  if (x.sin_factura && x.sin_factura.monto > hon * 0.1) out.push(c_('alerta', 'sin_factura', plata_(x.sin_factura.monto) + ' de honorarios sin N° de factura',
+    'Son ' + x.sin_factura.n + ' abonos (el ' + pct_(x.sin_factura.monto, hon) + ' % de los honorarios). Conviene revisar si falta anotar la factura, si no se emitió o si era plata del cliente para sus pagos.',
+    'Filas de honorarios que entraron y no tienen nada en la columna «N° factura». No incluye lo que sobró de los grupos.', { c: ['hon'], sf: 1 }));
+  if (x.sii_pendientes && x.sii_pendientes.length) out.push(c_('info', 'sii_sin_comprobar', x.sii_pendientes.length + (x.sii_pendientes.length === 1 ? ' mes' : ' meses') + ' de ventas sin cuadrar con el SII', meses_(x.sii_pendientes) + '. No cambia el resultado (que sale del banco), pero sí la cobranza.',
+    'Meses con ventas del SII cargadas que no tienen la comprobación «Cuadra con el SII». Se hace en Cobranza › Cuadrar con el SII.', null));
+  const th = tendencia_(ms.map((m) => m.honorarios)), tg = tendencia_(enteros.map((m) => m.gastos));
   if (th && th.pct !== null && Math.abs(th.pct) >= 3) out.push(c_(th.pct < 0 ? 'alerta' : 'ok', 'tendencia_hon', 'Los honorarios van ' + (th.pct < 0 ? 'a la baja' : 'al alza') + ': ' + (th.por_mes < 0 ? '' : '+') + plata_(th.por_mes) + ' por mes', 'Equivale a ' + (th.pct < 0 ? '' : '+') + th.pct + ' % del promedio mensual (' + plata_(th.promedio) + ').',
     'Tendencia lineal (mínimos cuadrados) de los honorarios mes a mes: la recta que mejor sigue los puntos y su pendiente.', { c: ['hon', 'hon_grupo'] }));
-  if (tg && tg.pct !== null && tg.pct >= 3) out.push(c_('alerta', 'tendencia_gas', 'Los gastos van al alza: +' + plata_(tg.por_mes) + ' por mes', 'Equivale a +' + tg.pct + ' % del promedio mensual de gastos (' + plata_(tg.promedio) + ').', 'Tendencia lineal de los gastos mes a mes.', { c: ['gas'] }));
-  const mejor = ms.reduce((a, b) => (b.resultado > a.resultado ? b : a)), peor = ms.reduce((a, b) => (b.resultado < a.resultado ? b : a));
-  if (ms.length > 2) out.push(c_('info', 'mejor_peor', 'Mejor mes: ' + nombreMes_(mejor.periodo) + ' · peor mes: ' + nombreMes_(peor.periodo), 'Resultado de ' + plata_(mejor.resultado) + ' frente a ' + plata_(peor.resultado) + '.', 'Se comparan los resultados (honorarios − gastos) de cada mes.', null));
+  if (tg && tg.pct !== null && tg.pct >= 3) out.push(c_('alerta', 'tendencia_gas', 'Los gastos van al alza: +' + plata_(tg.por_mes) + ' por mes', 'Equivale a +' + tg.pct + ' % del promedio mensual de gastos (' + plata_(tg.promedio) + ').' + sinContar, 'Tendencia lineal de los gastos mes a mes.', { c: ['gas'] }));
+  const mejor = enteros.length && enteros.reduce((a, b) => (b.resultado > a.resultado ? b : a)), peor = enteros.length && enteros.reduce((a, b) => (b.resultado < a.resultado ? b : a));
+  if (enteros.length > 2) out.push(c_('info', 'mejor_peor', 'Mejor mes: ' + nombreMes_(mejor.periodo) + ' · peor mes: ' + nombreMes_(peor.periodo), 'Resultado de ' + plata_(mejor.resultado) + ' frente a ' + plata_(peor.resultado) + '.' + sinContar, 'Se comparan los resultados (honorarios − gastos) de cada mes.', null));
   if (ms.length >= 4) {
-    const mitad = Math.floor(ms.length / 2), a = {}, b = {};
-    ms.slice(0, mitad).forEach((m) => Object.keys(m.gas_plan).forEach((k) => sumar_(a, k, m.gas_plan[k] / mitad)));
-    ms.slice(mitad).forEach((m) => Object.keys(m.gas_plan).forEach((k) => sumar_(b, k, m.gas_plan[k] / (ms.length - mitad))));
-    const t = mayorCambio_(b, a);
-    if (t && t.d > 100000) out.push(c_('alerta', 'gasto_crece', '«' + t.k + '» es el gasto que más creció', 'Promedio mensual de ' + plata_(t.antes) + ' en la primera mitad del período y de ' + plata_(t.actual) + ' en la segunda.', 'Se compara el promedio mensual de cada plan de cuenta entre la primera y la segunda mitad del período.', { c: ['gas'], pl: t.k }));
+    const mitad = Math.floor(ms.length / 2), mg = Math.floor(enteros.length / 2), a = {}, b = {};
+    enteros.slice(0, mg).forEach((m) => Object.keys(m.gas_plan).forEach((k) => sumar_(a, k, m.gas_plan[k] / mg)));
+    enteros.slice(mg).forEach((m) => Object.keys(m.gas_plan).forEach((k) => sumar_(b, k, m.gas_plan[k] / (enteros.length - mg))));
+    const t = enteros.length >= 4 ? mayorCambio_(b, a) : null;
+    if (t && t.d > 100000) out.push(c_('alerta', 'gasto_crece', '«' + t.k + '» es el gasto que más creció', 'Promedio mensual de ' + plata_(t.antes) + ' en la primera mitad del período y de ' + plata_(t.actual) + ' en la segunda.' + sinContar, 'Se compara el promedio mensual de cada plan de cuenta entre la primera y la segunda mitad del período.', { c: ['gas'], pl: t.k }));
     const ca = {}, cb = {};
     ms.slice(0, mitad).forEach((m) => Object.keys(m.hon_cliente).forEach((k) => sumar_(ca, k, m.hon_cliente[k] / mitad)));
     ms.slice(mitad).forEach((m) => Object.keys(m.hon_cliente).forEach((k) => sumar_(cb, k, m.hon_cliente[k] / (ms.length - mitad))));
@@ -549,6 +632,19 @@ function calcular_(db, data) {
     caja_libre: fin.caja_libre, saldo: fin.banco.saldo_final, por_registrar: fin.banco.por_registrar, custodia: fin.custodia, meses_caja: fin.meses_caja, gasto_prom: fin.gasto_prom,
     cobranza: Object.assign({ corte: cob.corte, vencido: cob.vencido, por_cobrar: cob.por_cobrar }, H.confianzaCobranza_(facturas), { top: topDeudores[0] ? topDeudores[0].cliente + ' (' + plata_(topDeudores[0].saldo) + ')' : '' })
   };
+  let puente = null, faltan = [], sinFactura = null, siiPend = [];
+  if (sel.length > 1) {
+    faltan = gastosFaltantes_(ms);
+    let movs = [];
+    try { movs = require('./finanzasEntreEmpresas').movimientos_(db, ultimoDia_(hasta)).filter((x) => x.fecha.slice(0, 7) >= desde && cuentas.some((c) => c.banco + ' ···' + c.ultimos4 === x.cuenta && c.empresa === x.de)); } catch (e) { movs = []; }
+    puente = puente_(porMes[mesMas_(desde, -1)], fin, ms, filasSel, movs, ctx);
+    if (facturas.length) { const l = filasSel.filter((f) => f.c === 'hon' && f.m > 0 && !f.fa); sinFactura = { n: l.length, monto: l.reduce((a, f) => a + f.m, 0) }; }
+    try {
+      const S = require('./finanzasCotejoSii');
+      const emp = [...new Set(cuentas.map((c) => c.empresa))];
+      siiPend = sel.filter((p) => emp.some((e) => facturasHoy.some((f) => f.empresa === e && String(f.fecha || '').slice(0, 7) === p) && !((S.ultimaConstancia_(e, p) || {}).cuadra)));
+    } catch (e) { siiPend = []; }
+  }
   let comentarios;
   if (sel.length === 1) {
     const ant = porMes[mesMas_(hasta, -1)] || null;
@@ -557,7 +653,7 @@ function calcular_(db, data) {
     const prom3 = prev3.length >= 2 ? { gas_plan: prev3.reduce((o, m) => { Object.keys(m.gas_plan).forEach((k) => sumar_(o, k, m.gas_plan[k] / prev3.length)); return o; }, {}) } : null;
     comentarios = comentariosMes_(fin, ant && ant.n_filas ? ant : null, prom3, extra);
   } else {
-    comentarios = comentariosRango_(ms).concat(comentariosMes_(fin, null, null, extra).filter((c) => /deudores|caja_libre|meses_caja|vencido|cartola|digitacion/.test(c.id)));
+    comentarios = comentariosRango_(ms, { faltan, puente, sin_factura: sinFactura, sii_pendientes: siiPend }).concat(comentariosMes_(fin, null, null, extra).filter((c) => /deudores|caja_libre|meses_caja|vencido|cartola|digitacion/.test(c.id))).sort((a, b) => ORDEN_[a.nivel] - ORDEN_[b.nivel]);
   }
   // Calidad: completo solo si en todos los meses elegidos todo está anotado, verificado y la cartola cuadra.
   const razones = [];
@@ -570,11 +666,13 @@ function calcular_(db, data) {
     if (m.n_sin_completar) razones.push(P + ': ' + m.n_sin_completar + ' fila(s) sin completar');
     if (!m.banco.cuadra || m.banco.cortes) razones.push(P + ': la cartola no cuadra');
   });
+  faltan.forEach((f) => razones.push('«' + f.plan + '» no aparece en ' + meses_(f.meses) + ': puede haberse pagado desde otra cuenta'));
   if (hasta >= hoyReal.slice(0, 7)) razones.push(nombreMes_(hasta) + ' todavía no termina');
   if (primerDato >= desde && ms.some((m) => m.n_clientes_deben || m.custodia)) razones.push('Los saldos de fondos de los clientes parten en ' + nombreMes_(primerDato) + ' (no hay meses anteriores cargados)');
   const serie = meses.filter((p) => p >= mesMas_(desde, -5)).map((p) => porMes[p]);
   return {
     desde, hasta, empresa, empresas, disponibles, hoy: hoyReal, rango: sel,
+    cuentas: cuentas.map((c) => ({ empresa: c.empresa, nombre: c.banco + ' ···' + c.ultimos4 })), puente, gastos_faltan: faltan,
     meses: serie, filas: filasSel.slice(0, 8000), filas_truncadas: filasSel.length > 8000,
     clientes: { deben: clientes.filter((c) => c.saldo < 0).slice(0, 15), a_favor: clientes.filter((c) => c.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 15), desde: primerDato },
     cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoyReal), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta, new Set(ctx.clientes.map((c) => c.n))),
@@ -583,4 +681,4 @@ function calcular_(db, data) {
 }
 const informe = B.conBoveda('VER_INFORME', (db, data) => calcular_(db, data));
 
-module.exports = { informe, calcular_, mes_, diferencias_, tendencia_, comentariosMes_, comentariosRango_ };
+module.exports = { gastosFaltantes_, puente_, informe, calcular_, mes_, diferencias_, tendencia_, comentariosMes_, comentariosRango_ };
