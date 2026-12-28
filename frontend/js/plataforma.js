@@ -297,7 +297,7 @@
     llamarApi(window.SIGSO_CONFIG.INTAKE_URL, 'portalSesion', { token: token })
       .then(function (respuesta) {
         if (!respuesta.ok) {
-          olvidarSesion_();
+          if (respuesta.error === 'forbidden') olvidarSesion_();
           mostrarVista_('vista-login');
           return;
         }
@@ -318,7 +318,9 @@
     llamarApi(window.SIGSO_CONFIG.INTAKE_URL, 'portalSesion', { token: token })
       .then(function (respuesta) {
         if (!respuesta.ok) {
-          manejarLogout_();
+          // Solo se sale si el servidor dice que la sesión ya no vale; una falla
+          // pasajera del servidor no echa a nadie (28-12-2026).
+          if (respuesta.error === 'forbidden') manejarLogout_();
           return;
         }
         var cuenta = respuesta.data.cuenta;
@@ -496,6 +498,7 @@
     autocompletadoHecho = false;
     actualizarModuloV2_(null); // quita el interruptor flotante de v2
     mostrarVista_('vista-login');
+    document.dispatchEvent(new CustomEvent('sigso:sesion-cerrada'));
   }
 
   function iniciarSesion_(token, cuenta) {

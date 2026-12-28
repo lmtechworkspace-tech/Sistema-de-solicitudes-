@@ -9,6 +9,11 @@
   <link rel="preconnect" href="https://api.ctrly.cl" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <title>SIGSO — Plataforma</title>
+  <!-- 2026-12-28: se instala como aplicación (ícono propio) y recibe avisos. -->
+  <link rel="manifest" href="sigso.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/sigso/apple-touch-180.png" />
+  <meta name="apple-mobile-web-app-title" content="SIGSO" />
+  <meta name="theme-color" content="#1D4E89" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27><rect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2314213D%27/><text x=%2716%27 y=%2723%27 font-family=%27Arial,sans-serif%27 font-weight=%27700%27 font-size=%2720%27 fill=%27white%27 text-anchor=%27middle%27>S</text></svg>" />
   <!-- v4.0: la marca declara Inter desde §12.3 pero nunca se cargaba: todos
        veian la fuente por defecto del sistema. display=swap evita el bloqueo
@@ -69,6 +74,7 @@
   <link rel="stylesheet" href="css/v2/marco-gde.css" />
   <link rel="stylesheet" href="css/v2/depto-plataformas-v2.css" />
   <link rel="stylesheet" href="css/v2/encargos-v2.css" />
+  <link rel="stylesheet" href="css/v2/instalar-v2.css" />
   <!-- Gráficos de los módulos v2 (portafolio, análisis de la Bandeja, gerencia).
        Versión exacta (caché de 1 año en el CDN, sin sorpresas de versión) y
        `defer`: ya no frena el primer pintado. Cada módulo dibuja sus gráficos
@@ -369,6 +375,9 @@
             <!-- "Mi perfil" abre el panel de perfil/foto (perfil-v2.js). -->
             <button type="button" class="plataforma-menu__item" id="btn-mi-perfil" role="menuitem">
               <span id="ico-perfil"></span> Mi perfil
+            </button>
+            <button type="button" class="plataforma-menu__item" id="btn-menu-instalar" role="menuitem">
+              <span id="ico-instalar"></span> Avisos e instalar en el celular
             </button>
             <button type="button" class="plataforma-menu__item" id="btn-tema" role="menuitem" aria-label="Cambiar a modo oscuro">
               <span id="ico-tema"></span> <span id="txt-tema">Modo oscuro</span>
@@ -727,6 +736,8 @@
   <!-- v7.1: notificaciones "en vivo" (modal + toast del SO), transversal.
        Antes de plataforma.js, que expone window.SigsoShell.irAModulo. -->
   <script src="js/notificaciones-vivas.js"></script>
+  <!-- Activar avisos e instalar en el celular (ventana al ingresar, franja y menú de la cuenta). -->
+  <script src="js/instalar-v2.js"></script>
   <!-- v14.0: el Inicio. Va ANTES de plataforma.js, que es quien lo invoca
        (renderHome_) pasandole la sesion y la navegacion. -->
   <script src="js/inicio-v2.js"></script>

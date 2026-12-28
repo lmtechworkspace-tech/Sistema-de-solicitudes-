@@ -89,27 +89,34 @@ function cifrar_(texto, p256dh, auth) {
 }
 
 // ---------------------------------------------------------------- envío
-async function enviar_(db, sub, aviso) {
+// opciones: { tabla (PORTAL_PUSH o, para el personal, AVISOS_EQUIPOS), ttl en segundos }.
+const TTL_MAX = 3 * 24 * 3600;
+async function enviar_(db, sub, aviso, opciones) {
+  const tabla = (opciones && opciones.tabla) || 'PORTAL_PUSH';
+  const ttl = Math.min(TTL_MAX, (opciones && opciones.ttl) || TTL_MAX);
   const claves = claves_(db);
   let cuerpo;
   try { cuerpo = cifrar_(JSON.stringify(aviso), sub.p256dh, sub.auth); } catch (e) { return { ok: false, baja: true }; }
   let r;
-  const cabeceras = { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(3 * 24 * 3600), Urgency: 'high',
+  const cabeceras = { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl), Urgency: 'high',
     Authorization: 'vapid t=' + jwtVapid_(sub.endpoint, claves) + ', k=' + claves.publica };
   // Topic: un aviso nuevo del mismo pedido reemplaza al que aún no se entregó.
   const topic = String(aviso.tag || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
   if (topic) cabeceras.Topic = topic;
-  try {
-    r = await fetch(sub.endpoint, { method: 'POST', body: cuerpo, headers: cabeceras });
-  } catch (e) { r = null; }
+  // Un corte de red momentáneo se reintenta una vez (el `tag` evita que se vea doble).
+  for (let intento = 0; intento < 2 && !r; intento++) {
+    try {
+      r = await fetch(sub.endpoint, { method: 'POST', body: cuerpo, headers: cabeceras, signal: AbortSignal.timeout(15000) });
+    } catch (e) { r = null; }
+  }
   const ahora = new Date().toISOString();
   if (r && r.status >= 200 && r.status < 300) {
-    actualizarFilaPorId_(db, 'PORTAL_PUSH', 'suscripcion_id', sub.suscripcion_id, { ultimo_envio: ahora, ultimo_ok: ahora, fallos: 0 });
+    actualizarFilaPorId_(db, tabla, 'suscripcion_id', sub.suscripcion_id, { ultimo_envio: ahora, ultimo_ok: ahora, fallos: 0 });
     return { ok: true };
   }
   const baja = !!r && (r.status === 404 || r.status === 410);
   const fallos = (Number(sub.fallos) || 0) + 1;
-  actualizarFilaPorId_(db, 'PORTAL_PUSH', 'suscripcion_id', sub.suscripcion_id, { ultimo_envio: ahora, fallos, activa: !(baja || fallos >= FALLOS_BAJA) });
+  actualizarFilaPorId_(db, tabla, 'suscripcion_id', sub.suscripcion_id, { ultimo_envio: ahora, fallos, activa: !(baja || fallos >= FALLOS_BAJA) });
   return { ok: false, baja, status: r ? r.status : 0 };
 }
 
@@ -145,14 +152,22 @@ function avisarPedido(db, solicitudId, aviso) {
 // ---------------------------------------------------------------- acciones del contratista
 function clave(db) { return { publica: claves_(db).publica }; }
 
-function suscribir(db, data, ctx) {
+/** Suscripción que mandó el navegador, revisada; null si no sirve (o apunta a otro servidor). */
+function leerSuscripcion_(data) {
   const s = data && data.suscripcion || {};
   const endpoint = String(s.endpoint || '');
   let host = '';
   try { const u = new URL(endpoint); if (u.protocol === 'https:') host = u.hostname; } catch (e) { host = ''; }
-  if (!host || !HOSTS_PUSH.test(host)) return errorValidacion('suscripcion', 'Este navegador no permite avisos.');
+  if (!host || !HOSTS_PUSH.test(host)) return null;
   const p256dh = String((s.keys || {}).p256dh || ''), auth = String((s.keys || {}).auth || '');
-  if (deB64u(p256dh).length !== 65 || deB64u(auth).length < 16) return errorValidacion('suscripcion', 'Este navegador no permite avisos.');
+  if (deB64u(p256dh).length !== 65 || deB64u(auth).length < 16) return null;
+  return { endpoint, p256dh, auth };
+}
+
+function suscribir(db, data, ctx) {
+  const s = leerSuscripcion_(data);
+  if (!s) return errorValidacion('suscripcion', 'Este navegador no permite avisos.');
+  const { endpoint, p256dh, auth } = s;
   const ahora = new Date().toISOString();
   const fila = { cliente_id: ctx.cliente_id, contacto_id: ctx.contacto_id, p256dh, auth, dispositivo: String(data.dispositivo || '').slice(0, 120), activa: true, fallos: 0 };
   const previa = leer_(db, 'PORTAL_PUSH').find((x) => x.endpoint === endpoint);
@@ -185,4 +200,4 @@ function resumenCliente(db, clienteId) {
   return { telefonos: subs.length, por_contacto: porContacto };
 }
 
-module.exports = { avisarPedido, clave, suscribir, quitar, probar, resumenCliente, cifrar_, jwtVapid_, claves_, HOSTS_PUSH };
+module.exports = { enviar_, leerSuscripcion_, avisarPedido, clave, suscribir, quitar, probar, resumenCliente, cifrar_, jwtVapid_, claves_, HOSTS_PUSH };

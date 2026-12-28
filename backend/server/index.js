@@ -95,6 +95,10 @@ const intervaloTriggersDiarios = setInterval(() => {
     // Finanzas v6: lo que hay que mirar esta semana (vencidas, sin anotar, cartolas, SII, cierre), a la campana.
     FinanzasAvisosSemana.programado(db, ahora).catch((err) => { console.error('error en los avisos semanales de Finanzas:', err); });
   }
+  // 28-12-2026: las sesiones duran 30 días; las vencidas o cerradas se borran cada noche.
+  if (enVentanaDiaria_(ahora, 4)) {
+    try { require('../logica/sesiones').purgarExpiradas(db); } catch (err) { console.error('error purgando sesiones vencidas:', err); }
+  }
   // Recordatorio diario de novedades pendientes de acuse (09:00 America/
   // Santiago). Dedup por evento+dia (NOVEDAD_RECORDATORIO:fecha), igual que
   // los otros: llamarlo de mas dentro de la ventana no duplica correos.

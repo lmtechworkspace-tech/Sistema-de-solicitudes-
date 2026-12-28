@@ -1,0 +1,17 @@
+{
+  "name": "SIGSO",
+  "short_name": "SIGSO",
+  "description": "Control y gestión de la empresa: tareas, avisos y módulos.",
+  "lang": "es-CL",
+  "start_url": "plataforma.html?app=1",
+  "scope": "plataforma.html",
+  "id": "sigso-plataforma",
+  "display": "standalone",
+  "background_color": "#F5F7F7",
+  "theme_color": "#1D4E89",
+  "icons": [
+    { "src": "assets/sigso/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/sigso/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/sigso/icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -67,6 +67,9 @@ function encolarLote(db, items) {
       });
     if (!filas.length) return { encolado: 0 };
     agregarFilas_(db, 'NOTIFICACIONES_APP', filas);
+    // 28-12-2026: además, al celular y al computador de quien activó los avisos
+    // (avisosTelefono.js). Fuera de esta vuelta: nunca demora lo que lo originó.
+    setImmediate(() => { require('./avisosTelefono').avisar(db, filas); });
     return { encolado: filas.length };
   } catch (err) {
     return { encolado: 0 };

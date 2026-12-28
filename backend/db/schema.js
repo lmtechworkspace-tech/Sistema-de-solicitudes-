@@ -1269,6 +1269,9 @@ const COLUMNAS = {
   // servicios de terceros). Un teléfono por fila; `activa` false cuando el
   // navegador la dio de baja (404/410) o la persona salió.
   PORTAL_PUSH: ['suscripcion_id', 'cliente_id', 'contacto_id', 'endpoint', 'p256dh', 'auth', 'dispositivo', 'creada', 'ultimo_envio', 'ultimo_ok', 'fallos', 'activa'],
+  // 28-12-2026: equipos (celular o computador) del PERSONAL que reciben los avisos de la
+  // campana (logica/avisosTelefono.js). sesion_huella ata el equipo a su sesión.
+  AVISOS_EQUIPOS: ['suscripcion_id', 'cuenta_id', 'usuario_email', 'sesion_huella', 'endpoint', 'p256dh', 'auth', 'dispositivo', 'creada', 'ultimo_envio', 'ultimo_ok', 'fallos', 'activa'],
   // Par de llaves VAPID con que el servidor firma los avisos (se crea solo la
   // primera vez; las variables de entorno VAPID_PUBLICA/VAPID_PRIVADA mandan si existen).
   PORTAL_PUSH_CLAVES: ['clave_id', 'publica', 'privada_jwk', 'creada'],

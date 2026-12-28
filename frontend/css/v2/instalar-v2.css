@@ -1,0 +1,30 @@
+/* instalar-v2.css — activar avisos e instalar SIGSO (js/instalar-v2.js, 2026-12-28). */
+.ins2-caja { width: min(500px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.ins2-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ins2-cab h2:focus { outline: none; }
+.ins2-bloque { display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid var(--sx-borde-suave); }
+.ins2-bloque:first-child { border-top: 0; padding-top: 4px; }
+.ins2-ico { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--primario); color: var(--sobre-primario, #fff); }
+.ins2-bloque--ok .ins2-ico { background: var(--ok-suave); color: var(--ok); }
+.ins2-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font: var(--sx-t-cuerpo); color: var(--sx-texto-2); }
+.ins2-txt h3 { margin: 0; font: 600 1rem/1.35 var(--fuente); color: var(--sx-texto); }
+.ins2-txt p { margin: 0; }
+.ins2-txt b { color: var(--sx-texto); font-weight: 600; }
+.ins2-pasos { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 6px; }
+.ins2-pasos svg { vertical-align: -3px; }
+.ins2-qr { background: #fff; border: 1px solid var(--sx-borde-suave); border-radius: 12px; padding: 8px; box-sizing: border-box; }
+.ins2-fila { display: flex; flex-wrap: wrap; gap: 8px; }
+.ins2-msg { margin: 0; font: 600 .875rem/1.4 var(--fuente); color: var(--sx-texto); }
+.ins2-msg:empty { display: none; }
+
+.ins2-franja { display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: var(--primario-suave); color: var(--primario-tinta); border-bottom: 1px solid var(--borde); font-family: var(--fuente); }
+.ins2-franja strong { flex: 1; min-width: 0; font: 600 .9375rem/1.35 var(--fuente); }
+.ins2-franja__ico { flex: none; display: grid; }
+.ins2-franja__acc { flex: none; display: flex; gap: 6px; }
+@media (max-width: 640px) {
+  .ins2-franja { flex-wrap: wrap; padding: 10px 16px; }
+  .ins2-franja strong { flex: 1 1 calc(100% - 40px); }
+  .ins2-franja__acc { margin-left: 30px; }
+  .ins2-caja .js-ins2-activar, .ins2-caja .js-ins2-instalar, .ins2-franja .sx2-boton { min-height: 44px; }
+}
+@media print { .ins2-franja { display: none; } }

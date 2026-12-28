@@ -30,11 +30,17 @@
  * que generó un atacante desde la suya.
  */
 
+const crypto = require('node:crypto');
 const { agregarFila_, actualizarFilaPorId_, leerFilas_ } = require('../db/sqliteRepo');
 const { COLUMNAS } = require('../db/schema');
 const { generarToken } = require('./passwordHash');
 
-const SESION_HORAS = 12;
+// 28-12-2026 (pedido del dueño): la sesión ya no se cierra a las 12 horas. Dura
+// 30 días y se renueva sola con el uso, así que a quien usa SIGSO no se le
+// cierra; vence solo tras 30 días sin entrar. Cerrar sesión, cambiar la clave o
+// desactivar la cuenta la siguen cortando al instante.
+const SESION_HORAS = 24 * 30;
+const RENOVAR_CADA_MS = 24 * 3600 * 1000; // se escribe a lo más una vez al día por sesión
 const HORAS_ENLACE_MAGICO = 24 * 30;
 const MAX_INTENTOS_LOGIN = 5;
 const BLOQUEO_LOGIN_MS = 600 * 1000;
@@ -99,7 +105,29 @@ function resolverCuentaPorToken(db, token) {
 
   const cuenta = leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL)
     .find((c) => c.cuenta_id === sesion.cuenta_id);
-  return cuenta && esCuentaActiva(cuenta) ? cuenta : null;
+  if (!cuenta || !esCuentaActiva(cuenta)) return null;
+  renovar_(db, sesion);
+  return cuenta;
+}
+
+/** Corre el vencimiento a 30 días desde hoy. Si no se puede escribir, la sesión sigue con el que tenía. */
+function renovar_(db, sesion) {
+  const nueva = Date.now() + SESION_HORAS * 3600 * 1000;
+  if (nueva - new Date(sesion.expira).getTime() < RENOVAR_CADA_MS) return;
+  try { actualizarFilaPorId_(db, 'SESIONES_PORTAL', 'token', sesion.token, { expira: new Date(nueva).toISOString() }); }
+  catch (err) { console.error('no se pudo renovar la sesión:', err); }
+}
+
+/** Huella (sha256) de cada token vigente de una cuenta activa -> cuenta_id. Para avisosTelefono.js. */
+function sesionesVivas(db) {
+  const activas = new Set(leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL).filter(esCuentaActiva).map((c) => c.cuenta_id));
+  const vivas = new Map();
+  leerFilas_(db, 'SESIONES_PORTAL', COLUMNAS.SESIONES_PORTAL).forEach((s) => {
+    if (new Date(s.expira).getTime() > Date.now() && activas.has(s.cuenta_id)) {
+      vivas.set(crypto.createHash('sha256').update(String(s.token)).digest('hex'), s.cuenta_id);
+    }
+  });
+  return vivas;
 }
 
 function revocarSesion(db, token) {
@@ -140,5 +168,5 @@ function purgarExpiradas(db) {
 module.exports = {
   loginBloqueado, registrarIntentoFallido, limpiarIntentos,
   crearSesion, crearEnlaceMagico, resolverCuentaPorToken, revocarSesion, revocarSesionesDeCuenta, revocarOtrasSesiones,
-  purgarExpiradas, esCuentaActiva
+  purgarExpiradas, esCuentaActiva, sesionesVivas
 };

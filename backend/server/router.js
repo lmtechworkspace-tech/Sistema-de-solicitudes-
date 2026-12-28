@@ -97,6 +97,7 @@ const EvidenciaClausulaSgc = require('../logica/evidenciaClausulaSgc');
 const ReporteProyecto = require('../logica/reporteProyecto');
 const LibroProyecto = require('../logica/libroProyecto');
 const NotificacionesApp = require('../logica/notificacionesApp');
+const AvisosTelefono = require('../logica/avisosTelefono');
 const Inicio = require('../logica/inicio');
 const Auth = require('../logica/auth');
 const Perfiles = require('../logica/perfiles');
@@ -333,6 +334,11 @@ const ACCIONES = {
   // Fase 3b del plan post-migracion: lado de lectura de notificaciones "en
   // vivo" (polling del cliente) -- sin gate de MODULO_POR_ACCION en el .gs
   // tampoco, ver la cabecera de notificacionesApp.js.
+  // 28-12-2026: avisos en el celular y el computador (cualquier sesión, solo sobre sus propios equipos).
+  avisosEquipoClave: (db, data, contexto) => AvisosTelefono.clave(db, data, contexto),
+  avisosEquipoSuscribir: (db, data, contexto) => AvisosTelefono.suscribir(db, data, contexto),
+  avisosEquipoQuitar: (db, data, contexto) => AvisosTelefono.quitar(db, data, contexto),
+  avisosEquipoProbar: (db, data, contexto) => AvisosTelefono.probar(db, data, contexto),
   sincronizarNotificacionesApp: (db, data, contexto) => NotificacionesApp.sincronizar(db, data, contexto),
   marcarNotificacionAppLeida: (db, data, contexto) => NotificacionesApp.marcarLeida(db, data, contexto),
   marcarTodasNotificacionesAppLeidas: (db, data, contexto) => NotificacionesApp.marcarTodasLeidas(db, data, contexto),

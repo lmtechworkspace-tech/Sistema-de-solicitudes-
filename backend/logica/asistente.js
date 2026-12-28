@@ -426,7 +426,7 @@ function aTexto_(datos) {
 
 // --- explorar tablas (ADM / super admin) ------------------------------------------------
 
-const TABLAS_BLOQUEADAS = new Set(['SESIONES_PORTAL', 'RESETS_PASSWORD', 'CI_ROBOT_AGENTES', 'PORTAL_SESIONES', 'PORTAL_PUSH', 'PORTAL_PUSH_CLAVES']);
+const TABLAS_BLOQUEADAS = new Set(['SESIONES_PORTAL', 'RESETS_PASSWORD', 'CI_ROBOT_AGENTES', 'PORTAL_SESIONES', 'PORTAL_PUSH', 'PORTAL_PUSH_CLAVES', 'AVISOS_EQUIPOS']);
 function tablasExplorables_() { return Object.keys(COLUMNAS).filter((t) => !TABLAS_BLOQUEADAS.has(t)).sort(); }
 
 function explorarTabla_(db, input) {

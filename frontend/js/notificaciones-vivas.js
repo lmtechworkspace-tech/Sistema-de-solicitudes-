@@ -327,7 +327,12 @@
     });
   }
 
+  // 28-12-2026: con los avisos del equipo activados (instalar-v2.js) la alerta la manda el
+  // servidor, aunque SIGSO esté cerrado; aquí no se repite.
+  function loMandaElServidor_() { return !!(window.SigsoInstalar && window.SigsoInstalar.conectado()); }
+
   function mostrarToastSO_(notif) {
+    if (loMandaElServidor_()) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     // B10: si ya hay demasiados vivos, cierra el mas viejo antes de abrir otro.
     while (estado.toastsVivos.length >= MAX_TOASTS_SO) {
@@ -355,6 +360,7 @@
   }
 
   function toastResumenSO_(cantidad) {
+    if (loMandaElServidor_()) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     try {
       var toast = new Notification('SIGSO', {
@@ -593,6 +599,7 @@
       if (t.closest('.js-nt2-todas')) { marcarTodas_(); return; }
       if (t.closest('.js-nt2-sonido')) { setSonido_(!sonidoActivo_()); pintarPanelV2_(); return; }
       if (t.closest('.js-nt2-activar')) {
+        if (window.SigsoInstalar) { window.SigsoInstalar.activar().then(pintarPanelV2_); return; }
         try {
           Notification.requestPermission().then(function (r) { reportarPermiso_(r); pintarPanelV2_(); });
         } catch (e) { /* navegador sin API */ }
@@ -610,9 +617,9 @@
         '<li>En <strong>Notificaciones</strong>, elige <strong>Permitir</strong>.</li><li>Recarga la página.</li></ol>' +
         '<p>Mientras tanto, los avisos igual llegan aquí y a tu correo.</p></details>';
     }
-    return '<div class="nt2-permiso sx2-tono-primario"><strong>' + U.ico('campana', 15) + 'Recibe los avisos aunque estés en otra pestaña</strong>' +
-      '<p>Derivaciones, vencimientos y pausas te llegan como alerta del computador.</p>' +
-      U.boton({ texto: 'Activar alertas del navegador', sm: true, variante: 'primario', clase: 'js-nt2-activar' }) + '</div>';
+    return '<div class="nt2-permiso sx2-tono-primario"><strong>' + U.ico('campana', 15) + 'Recibe los avisos aunque SIGSO esté cerrado</strong>' +
+      '<p>Tareas, vencimientos y pausas te llegan a este equipo.</p>' +
+      U.boton({ texto: 'Activar notificaciones', sm: true, variante: 'primario', clase: 'js-nt2-activar' }) + '</div>';
   }
 
   function pintarPanelV2_() {
@@ -757,6 +764,13 @@
     // Portal: al entrar al shell (login, cambio de clave o sesión restaurada)
     // se sincroniza de inmediato, sin esperar a la vigilancia.
     document.addEventListener('sigso:shell-listo', function () { sincronizar_(true); });
+
+    // Llegó un aviso al equipo, o lo tocaron con SIGSO abierto (sigso-sw.js).
+    document.addEventListener('sigso:aviso-nuevo', function () { sincronizar_(true); });
+    document.addEventListener('sigso:abrir-aviso', function (ev) {
+      if (ev.detail.notif && ev.detail.notif !== 'prueba') marcarLeida_(ev.detail.notif);
+      irAModulo_(ev.detail.modulo);
+    });
 
     // Portal: la sesion aparece DESPUES del login sin recargar la pagina.
     // Vigilancia local barata (sin red): al detectar que ya hay sesion,
