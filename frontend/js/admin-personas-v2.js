@@ -511,7 +511,7 @@
         if (!x.usuario) x.usuario = sugerirUsuario(x.nombre);
         var pl = PLANTILLAS.filter(function (p) { return p.id === x.plantilla; })[0];
         var jefe = jefesPosibles('').filter(function (o) { return o.v === x.jefe; })[0];
-        h += campo('Usuario para entrar', input('usuario', x.usuario, ' maxlength="30" autocomplete="off"'), '3 a 30 caracteres: letras, números, punto o guion.') +
+        h += campo('Usuario para entrar', input('usuario', x.usuario, ' maxlength="120" autocomplete="off"'), '3 a 30 caracteres: letras, números, punto o guion. También puede ser su correo.') +
           '<label class="ad2-enviar"><input type="checkbox" name="enviar"' + (x.enviar ? ' checked' : '') + '> <span><strong>Enviarle el usuario y la clave por correo</strong><br><small class="sx2-tenue">Le llega a ' + esc(x.emails.split(/[,;\s]+/)[0] || '—') + ' con el botón para entrar. Al entrar, SIGSO le pide cambiar la clave.</small></span></label>' +
           '<div class="ap2-resumen"><b>Resumen:</b> ' + esc(x.nombre) + (x.cargo ? ' · ' + esc(x.cargo) : '') + ' · jefatura ' + esc(jefe ? jefe.t.split(' · ')[0] : 'ninguna') +
           ' · plantilla ' + esc(pl.nombre) + ' (' + x.elegidos.map(function (k) { return NOMBRE[k]; }).join(', ') + ').</div>';
@@ -533,7 +533,7 @@
         var ya = (datos_.personas || []).filter(function (p) { return correos.some(function (c) { return p.emails.indexOf(c.toLowerCase()) !== -1; }); })[0];
         if (ya) return 'Ese correo ya es de ' + ya.nombre + '. Abre su ficha en vez de crear otra.';
       }
-      if (paso === 3 && !/^[a-z0-9._-]{3,30}$/i.test(x.usuario)) return 'Usuario inválido: 3 a 30 caracteres, letras, números, punto o guion.';
+      if (paso === 3 && !/^([a-z0-9._-]{3,30}|[^@\s]+@[^@\s]+\.[^@\s]+)$/i.test(x.usuario)) return 'Usuario inválido: 3 a 30 caracteres, letras, números, punto o guion. También puede ser su correo.';
       return '';
     }
     function crear() {

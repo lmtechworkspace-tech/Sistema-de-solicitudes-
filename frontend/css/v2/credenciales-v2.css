@@ -555,3 +555,11 @@
 .ce-enviar { margin: 14px 0 4px; }
 .ce-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .ce-tabla .ce-acc { text-align: left; } }
+.ce-tabla .cc-usuario code { max-width: 20rem; }
+.ce-lista { display: grid; }
+.ce-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 4px; border-bottom: 1px solid var(--sx-borde); cursor: pointer; }
+.ce-item > span:nth-child(2) { flex: 1; min-width: 0; }
+.ce-item b, .ce-item small { display: block; overflow-wrap: anywhere; }
+.ce-item b { font-weight: 600; }
+.ce-item small { color: var(--sx-texto-3); }
+.ce-item:has(input:disabled) { cursor: default; opacity: .75; }

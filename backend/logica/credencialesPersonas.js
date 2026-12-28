@@ -52,10 +52,12 @@ function depurar_(db, lista) {
 }
 
 /** ASIGNADA o TEMPORAL: se puede ver. PROPIA: la eligió la persona. SIN_GUARDAR: es anterior a este apartado. */
-function publica_(c, f) {
+function publica_(c, f, todas) {
   const visible = !!(f && f.secreto);
   return {
     cuenta_id: String(c.cuenta_id), nombre: c.nombre || '', cargo: c.cargo || '', usuario: c.usuario || '', correo: correo_(c),
+    es_admin: c.rol === 'ADM', correo_impide: require('./cuentasPortal').impedimentoCorreo_(c, todas),
+    correo_es_usuario: !!correo_(c) && correo_(c).toLowerCase() === String(c.usuario || '').toLowerCase(),
     activo: si_(c.activo), ultimo_acceso: c.ultimo_acceso || '',
     estado: visible ? f.origen : f ? 'PROPIA' : 'SIN_GUARDAR',
     puesta_en: visible ? f.puesta_en : '', puesta_por: visible ? f.puesta_por || '' : ''
@@ -67,8 +69,9 @@ function datos(db, data, contexto) {
   if (!contexto || !contexto.cuenta_id || contexto.super_admin !== true) return C.NO_ENCONTRADO;
   const lista = cuentas_(db);
   depurar_(db, lista);
+  const todas = leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL);
   const filas = new Map(C.dbCred().prepare('SELECT * FROM CRED_PERSONAS').all().map((f) => [f.cuenta_id, f]));
-  return { personas: lista.map((c) => publica_(c, filas.get(String(c.cuenta_id)))).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) };
+  return { personas: lista.map((c) => publica_(c, filas.get(String(c.cuenta_id)), todas)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) };
 }
 
 function soloDueno_(fn) {
@@ -101,4 +104,19 @@ const asignar = soloDueno_(function (db, data, contexto, x) {
   return { usuario: c.usuario, clave, guardada, estado: 'ASIGNADA' };
 });
 
-module.exports = { datos, verClave, asignar, recordar };
+/** El correo como usuario y clave de las personas elegidas. El super admin nunca entra (cuentas_ lo deja fuera). */
+const usarCorreo = soloDueno_(function (db, data, contexto, x) {
+  const pedidas = Array.isArray(data.cuenta_ids) ? data.cuenta_ids.map(String) : [];
+  const propias = new Set(cuentas_(db).map((c) => String(c.cuenta_id)));
+  if (!pedidas.length) return errorValidacion('cuenta_ids', 'Elige al menos una persona.');
+  if (pedidas.some((id) => !propias.has(id))) return errorValidacion('cuenta_ids', 'Una de las cuentas no existe o no se maneja desde aquí.');
+  const r = require('./cuentasPortal').correoComoAcceso(db, pedidas);
+  if (r._validationError) return r;
+  r.aplicadas.forEach((p) => {
+    recordar(db, p.cuenta_id, p.correo, 'ASIGNADA', x.nombre);
+    x.registrar('CORREO_COMO_CLAVE', { credencial_id: String(p.cuenta_id), detalle: p.nombre });
+  });
+  return { aplicadas: r.aplicadas.length };
+});
+
+module.exports = { datos, verClave, asignar, usarCorreo, recordar };

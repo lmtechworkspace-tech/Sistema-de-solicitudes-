@@ -272,7 +272,7 @@
       // solo tenga que escribir su clave temporal. Nunca viene la clave en el enlace.
       try {
         var usuarioEnlace_ = new URLSearchParams(window.location.search).get('usuario');
-        if (usuarioEnlace_ && /^[a-z0-9._-]{3,30}$/i.test(usuarioEnlace_)) {
+        if (usuarioEnlace_ && /^([a-z0-9._-]{3,30}|[^@\s]+@[^@\s]+\.[^@\s]+)$/i.test(usuarioEnlace_)) {
           document.getElementById('campo-login-usuario').value = usuarioEnlace_;
           window.history.replaceState(null, '', window.location.pathname + window.location.hash);
           setTimeout(function () { var p = document.getElementById('campo-login-password'); if (p) p.focus(); }, 50);

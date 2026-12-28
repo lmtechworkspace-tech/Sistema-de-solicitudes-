@@ -39,7 +39,7 @@
     CREAR_CATEGORIA: ['Creó una categoría', 'info'], EDITAR_CATEGORIA: ['Editó una categoría', 'info'],
     DAR_ACCESO: ['Dio acceso', 'ok'], QUITAR_ACCESO: ['Quitó acceso', 'alerta'], VER_BITACORA: ['Revisó la bitácora', 'neutro'],
     CLAVE_FUNCIONA: ['Probó una clave: funciona', 'ok'], CLAVE_NO_FUNCIONA: ['Probó una clave: no funciona', 'critico'],
-    VER_CLAVE_PERSONA: ['Vio la clave de SIGSO de una persona', 'alerta'], ASIGNAR_CLAVE_PERSONA: ['Asignó una clave de SIGSO', 'ok'],
+    VER_CLAVE_PERSONA: ['Vio la clave de SIGSO de una persona', 'alerta'], ASIGNAR_CLAVE_PERSONA: ['Asignó una clave de SIGSO', 'ok'], CORREO_COMO_CLAVE: ['Dejó el correo como usuario y clave', 'info'],
     BORRAR_CLAVE: ['Borró una clave', 'alerta'], IMPORTAR_CLIENTES: ['Cargó claves desde Excel', 'info']
   };
   var CAT_GDE = 'gde'; // cuentas de GDE por empresa: tarjetas normales con carga desde Excel
@@ -890,7 +890,7 @@
   function vistaEquipo() {
     if (eq_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudieron cargar las cuentas', texto: eq_.error }) });
     return '<div class="ce-intro">' + U.ico('info', 16) + '<p>Asigna una clave <b>una sola vez</b> y podrás volver a verla cada vez que te la pidan. Las que ya existían no se pueden recuperar. Si la persona la cambia por su cuenta, deja de verse aquí.</p></div>' +
-      '<div class="cc-barra"><label class="cc-buscar">' + U.ico('lupa', 16) + '<input type="search" class="sx2-input js-ce-buscar" placeholder="Buscar por nombre, usuario o correo" value="' + txt(eqBusca_) + '" aria-label="Buscar persona"></label></div>' +
+      '<div class="cc-barra"><label class="cc-buscar">' + U.ico('lupa', 16) + '<input type="search" class="sx2-input js-ce-buscar" placeholder="Buscar por nombre, usuario o correo" value="' + txt(eqBusca_) + '" aria-label="Buscar persona"></label>' + U.boton({ texto: 'Usar el correo como usuario y clave', icono: 'correo', clase: 'js-ce-correo' }) + '</div>' +
       '<div class="js-ce-tabla">' + tablaEquipo() + '</div>';
   }
   function tablaEquipo() {
@@ -934,6 +934,30 @@
       if (ev.target.closest('.js-ce-mensaje')) return copiar('Tu acceso a SIGSO\nUsuario: ' + x.usuario + '\nClave: ' + x.clave + '\nEntra en ' + location.origin + '/plataforma.html', 'Mensaje');
       var b = ev.target.closest('.js-cr-mostrar');
       if (b) alternarClave(el, b, x.clave);
+    });
+  }
+  /** El correo como usuario y clave, para varias personas a la vez. Tu cuenta no aparece: el servidor la deja fuera. */
+  function usarCorreo() {
+    if (!eq_ || eq_.error) return;
+    var lista = eq_.personas.filter(function (p) { return p.activo; });
+    abrirBoveda().then(function (ok) {
+      if (!ok) return;
+      U.formulario({
+        titulo: 'Correo como usuario y clave', subtitulo: 'Tu cuenta no cambia', boton: 'Aplicar', ocupado: 'Aplicando…', ancho: true,
+        campos: '<p class="cr2-tenue">Las personas marcadas entrarán con su correo como usuario y como clave. Su usuario y su clave actuales dejan de servir y se cierran sus sesiones. Después cada una puede cambiar su clave.</p>' +
+          '<div class="ce-lista">' + lista.map(function (p) {
+            return '<label class="ce-item"><input type="checkbox" name="cuenta" value="' + txt(p.cuenta_id) + '"' + (p.correo_impide ? ' disabled' : p.correo_es_usuario ? '' : ' checked') + '>' +
+              '<span><b>' + txt(p.nombre) + '</b><small>' + txt(p.correo || 'Sin correo') + '</small></span>' +
+              (p.correo_impide ? U.badge(p.correo_impide, 'alerta', true) : p.correo_es_usuario ? U.badge('Ya usa su correo', 'ok', true) : p.es_admin ? U.badge('Administrador', 'info', true) : '') + '</label>';
+          }).join('') + '</div>',
+        preparar: function (dd, form) {
+          var ids = Array.prototype.map.call(form.querySelectorAll('[name=cuenta]:checked'), function (i) { return i.value; });
+          return ids.length ? { cuenta_ids: ids } : 'Marca al menos una persona.';
+        },
+        enviar: function (dd) { return conBoveda('credPersonasUsarCorreo', dd); },
+        aviso: function (r) { return r.data.aplicadas === 1 ? 'Listo: una persona entra con su correo.' : 'Listo: ' + r.data.aplicadas + ' personas entran con su correo.'; },
+        listo: traerEquipo
+      });
     });
   }
   function asignarClave(p) {
@@ -1406,6 +1430,7 @@
       else if (b.closest('.js-cr-vista') && b.dataset.id) { vista_ = b.dataset.id; if (vista_ === 'equipo') eq_ = null; pintar(); }
       else if (b.classList.contains('js-ce-ver')) verClaveEquipo(persona(b.dataset.cuenta));
       else if (b.classList.contains('js-ce-asignar')) asignarClave(persona(b.dataset.cuenta));
+      else if (b.classList.contains('js-ce-correo')) usarCorreo();
       else if (b.classList.contains('js-ce-copiar')) copiar(persona(b.dataset.cuenta).usuario, 'Usuario');
       else if (b.classList.contains('js-cr-reintentar-bit')) cargarBitacora();
       else if (b.classList.contains('js-cc-ver')) { var fv = filaPorId(b.dataset.id); if (fv) verClaveCliente(fv); }

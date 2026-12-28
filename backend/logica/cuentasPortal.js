@@ -44,6 +44,10 @@ const MODULOS_POR_ROL = {
 // 'asistente' (2026-11-11): el Asistente SIGSO con IA; ADM y super admin lo tienen siempre (asistente.js).
 const MODULOS_VALIDOS = ['nueva_solicitud', 'mis_solicitudes', 'bandeja', 'gerencia', 'jefatura', 'administracion', 'pausas', 'pausas_coordinacion', 'mi_trabajo', 'proyectos', 'calidad', 'control_interno', 'hompy', 'asistente', 'oficina', 'podcast', 'respaldo_documental', 'checklist'];
 
+// 2026-12-27: el usuario puede ser también un correo (pedido del dueño).
+const ES_CORREO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+function usuarioValido_(u) { return /^[a-z0-9._-]{3,30}$/.test(u) || (u.length <= 120 && ES_CORREO.test(u)); }
+
 function leerCuentas(db) {
   return leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL);
 }
@@ -161,8 +165,8 @@ async function enviarCredenciales_(db, resultado, motivo) {
 
 function crear(db, data, contexto) {
   const usuario = normalizarUsuario(data.usuario);
-  if (!usuario || !/^[a-z0-9._-]{3,30}$/.test(usuario)) {
-    return errorValidacion('usuario', 'Usuario invalido: 3-30 caracteres, letras/numeros/punto/guion.');
+  if (!usuarioValido_(usuario)) {
+    return errorValidacion('usuario', 'Usuario invalido: 3-30 caracteres, letras/numeros/punto/guion, o un correo.');
   }
   if (!data.nombre || !String(data.nombre).trim()) {
     return errorValidacion('nombre', 'Indica el nombre de la persona.');
@@ -296,8 +300,8 @@ function renombrar(db, data) {
   const cuenta = buscarCuenta(db, data.cuenta_id);
   if (!cuenta) return errorValidacion('cuenta_id', 'Cuenta no encontrada.');
   const nuevoUsuario = normalizarUsuario(data.usuario);
-  if (!nuevoUsuario || !/^[a-z0-9._-]{3,30}$/.test(nuevoUsuario)) {
-    return errorValidacion('usuario', 'Usuario invalido: 3-30 caracteres, letras/numeros/punto/guion.');
+  if (!usuarioValido_(nuevoUsuario)) {
+    return errorValidacion('usuario', 'Usuario invalido: 3-30 caracteres, letras/numeros/punto/guion, o un correo.');
   }
   const enUso = leerCuentas(db).some((c) => c.cuenta_id !== data.cuenta_id && normalizarUsuario(c.usuario) === nuevoUsuario);
   if (enUso) return errorValidacion('usuario', 'Ya existe una cuenta con el usuario "' + nuevoUsuario + '".');
@@ -322,6 +326,42 @@ function ponerClave_(db, data, debeCambiar) {
   return { cuenta_id: data.cuenta_id, usuario: cuenta.usuario, password: password };
 }
 
+/** Por qué una cuenta no puede usar su correo como usuario ('' = sí puede). */
+function impedimentoCorreo_(cuenta, cuentas) {
+  if (!esActivaCuenta_(cuenta)) return 'Cuenta desactivada';
+  const correo = normalizarUsuario(parsearListaPortal(cuenta.emails)[0]);
+  if (!correo) return 'No tiene correo';
+  if (!usuarioValido_(correo) || correo.length < 8) return 'Su correo no sirve como clave';
+  const choca = cuentas.some((c) => c.cuenta_id !== cuenta.cuenta_id &&
+    (normalizarUsuario(c.usuario) === correo || normalizarUsuario(parsearListaPortal(c.emails)[0]) === correo));
+  return choca ? 'Otra cuenta usa el mismo correo' : '';
+}
+
+/**
+ * El correo de cada persona pasa a ser su usuario y su clave (2026-12-27, para la
+ * partida; después cada una puede cambiarla). Todas o ninguna, y se cierran sus
+ * sesiones. Solo desde credencialesPersonas.js, que deja fuera al super admin.
+ */
+function correoComoAcceso(db, ids) {
+  const cuentas = leerCuentas(db);
+  const lista = cuentas.filter((c) => ids.indexOf(String(c.cuenta_id)) !== -1);
+  const mala = lista.find((c) => impedimentoCorreo_(c, cuentas));
+  if (mala) return errorValidacion('cuenta_ids', mala.nombre + ': ' + impedimentoCorreo_(mala, cuentas).toLowerCase() + '. No se cambió nada.');
+  const cambios = lista.map((c) => {
+    const correo = normalizarUsuario(parsearListaPortal(c.emails)[0]), salt = Hash.generarSalt();
+    return { cuenta_id: c.cuenta_id, nombre: c.nombre, correo, fila: { usuario: correo, salt, hash_password: Hash.hashPassword(correo, salt), debe_cambiar_password: false } };
+  });
+  db.exec('BEGIN');
+  try {
+    cambios.forEach((x) => {
+      actualizarFilaPorId_(db, 'CUENTAS_PORTAL', 'cuenta_id', x.cuenta_id, x.fila);
+      Sesiones.revocarSesionesDeCuenta(db, x.cuenta_id);
+    });
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return { aplicadas: cambios.map((x) => ({ cuenta_id: x.cuenta_id, nombre: x.nombre, correo: x.correo })) };
+}
+
 function eliminar(db, data) {
   const cuenta = buscarCuenta(db, data.cuenta_id);
   if (!cuenta) return errorValidacion('cuenta_id', 'Cuenta no encontrada.');
@@ -333,4 +373,4 @@ function eliminar(db, data) {
   return { cuenta_id: data.cuenta_id, usuario: cuenta.usuario, eliminada: true };
 }
 
-module.exports = { listar, gestionar, asignarClaveFija, MODULOS_POR_ROL, MODULOS_VALIDOS };
+module.exports = { listar, gestionar, asignarClaveFija, correoComoAcceso, impedimentoCorreo_, MODULOS_POR_ROL, MODULOS_VALIDOS };

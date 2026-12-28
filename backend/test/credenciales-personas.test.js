@@ -114,3 +114,36 @@ test('no se asigna a super admin ni a desactivadas, ni claves cortas; sin clave 
   assert.ok(!(await llamar(db, 'credPersonasDatos', token)).body.data.personas.some((p) => p.cuenta_id === 'C-DUE'));
   assert.equal(leerFilas_(db, 'CUENTAS_PORTAL', COLUMNAS.CUENTAS_PORTAL).length, 4);
 });
+
+test('correo como usuario y clave: entran con él, el dueño queda fuera y es todas o ninguna', async (t) => {
+  const { db, token, boveda_token } = await preparar(t);
+  const usar = (cuenta_ids, extra) => llamar(db, 'credPersonasUsarCorreo', token, Object.assign({ boveda_token, cuenta_ids }, extra));
+  const adm = (await entrar(db, 'admin', CLAVE)).body.data.token;
+  assert.equal((await llamar(db, 'credPersonasUsarCorreo', adm, { boveda_token, cuenta_ids: ['C-ANA'] })).status, 404);
+  assert.equal((await usar(['C-ANA'], { boveda_token: '' })).status, 403);
+  assert.equal((await usar([])).status, 400);
+  assert.equal((await usar(['C-ANA', 'C-DUE'])).status, 400, 'el super admin no se toca');
+  assert.equal((await usar(['C-ANA', 'C-EX'])).status, 400, 'una desactivada frena todo');
+  assert.equal((await entrar(db, 'ana', CLAVE)).status, 200, 'nada cambió');
+  const r = await usar(['C-ANA', 'C-ADM']);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.data.aplicadas, 2);
+  const e = await entrar(db, 'Ana@Demo.cl', 'ana@demo.cl');
+  assert.equal(e.status, 200, 'el usuario no distingue mayúsculas');
+  assert.equal(e.body.data.cuenta.debe_cambiar_password, false);
+  assert.notEqual((await entrar(db, 'ana', CLAVE)).status, 200);
+  assert.notEqual((await ejecutarAccion(db, 'portalSesion', { token: adm }, {})).status, 200, 'sesión anterior cerrada');
+  assert.equal((await entrar(db, 'dueno', CLAVE)).status, 200);
+  assert.equal((await llamar(db, 'credPersonaVerClave', token, { boveda_token, cuenta_id: 'C-ANA' })).body.data.clave, 'ana@demo.cl');
+  assert.equal((await ejecutarAccion(db, 'portalCambiarPassword', { token: e.body.data.token, password_actual: 'ana@demo.cl', password_nueva: 'A-Mi-Gusto-1' }, {})).status, 200);
+  assert.equal((await entrar(db, 'ana@demo.cl', 'A-Mi-Gusto-1')).status, 200, 'después la cambia a su gusto');
+});
+
+test('dos cuentas con el mismo correo no pueden usarlo como usuario', async (t) => {
+  const { db, token, boveda_token } = await preparar(t);
+  const { actualizarFilaPorId_ } = require('../db/sqliteRepo');
+  actualizarFilaPorId_(db, 'CUENTAS_PORTAL', 'cuenta_id', 'C-ADM', { emails: JSON.stringify(['ana@demo.cl']) });
+  const p = (await llamar(db, 'credPersonasDatos', token)).body.data.personas.find((x) => x.cuenta_id === 'C-ANA');
+  assert.match(p.correo_impide, /mismo correo/);
+  assert.equal((await llamar(db, 'credPersonasUsarCorreo', token, { boveda_token, cuenta_ids: ['C-ANA'] })).status, 400);
+});

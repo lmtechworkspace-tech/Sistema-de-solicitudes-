@@ -309,7 +309,7 @@
             U.boton({ texto: 'Eliminar', icono: 'basura', sm: true, variante: 'texto-peligro', clase: 'js-ad2c-eliminar' }) +
           '</div></section>' : '') +
         '<form class="sx2-form js-ad2c-form" novalidate><h3 class="sx2-seccion-drawer__titulo">Datos</h3>' +
-          (nueva ? PY.campo('Usuario (para entrar)', '<input class="sx2-input" name="usuario" placeholder="ej. cpena" maxlength="30">', '3 a 30 caracteres: letras, números, punto o guion.') : '') +
+          (nueva ? PY.campo('Usuario (para entrar)', '<input class="sx2-input" name="usuario" placeholder="ej. cpena" maxlength="120">', '3 a 30 caracteres: letras, números, punto o guion. También puede ser su correo.') : '') +
           '<div class="sx2-form__fila">' + PY.campo('Nombre completo', '<input class="sx2-input" name="nombre" value="' + U.esc(c ? c.nombre : '') + '">') +
             PY.campo('Cargo', '<input class="sx2-input" name="cargo" value="' + U.esc(c ? c.cargo || '' : '') + '">') + '</div>' +
           PY.campo('Correos (separados por coma)', '<input class="sx2-input" name="emails" value="' + U.esc(c ? (c.emails || []).join(', ') : '') + '">', 'SIGSO la reconoce por estos correos: solicitudes, tareas y avisos.') +
@@ -388,7 +388,7 @@
         return;
       }
       if (t.closest('.js-ad2c-renombrar')) {
-        pedir('Cambiar usuario', 'Nuevo usuario', 'text', function (v) { return /^[a-z0-9._-]{3,30}$/i.test(v) ? '' : '3 a 30 caracteres: letras, números, punto o guion.'; },
+        pedir('Cambiar usuario', 'Nuevo usuario', 'text', function (v) { return /^([a-z0-9._-]{3,30}|[^@\s]+@[^@\s]+\.[^@\s]+)$/i.test(v) ? '' : '3 a 30 caracteres: letras, números, punto o guion. También puede ser su correo.'; },
           function (v) { gestionar({ operacion: 'renombrar', cuenta_id: c.cuenta_id, usuario: v }).then(function (r) { if (trasCambio(r, 'Usuario cambiado.')) d.cerrar(true); }); });
         return;
       }
