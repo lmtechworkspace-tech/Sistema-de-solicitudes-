@@ -318,6 +318,18 @@
     }).join('') + tipos() + (usados.length ? '<section class="bc-bloque"><h2>Lo que más se usa</h2><div class="bc-rejilla" role="list">' + usados.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') + (nuevos.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Lo último que cambió</h2><button type="button" class="sx2-enlace js-bb-ir" data-vista="fechas">Ver todo por fecha' + U.ico('derecha', 14) + '</button></header>' + '<div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') +
       '<details class="bc-plegado" data-k="mapa"' + (abiertos_.mapa ? ' open' : '') + '><summary>Ver cuánto material hay de cada empresa</summary>' + tablaMapa(l) + '</details>';
   }
+  /** Todas las mascotas como foto de equipo: tres filas intercaladas, para que no se tape ninguna cara. Las que se agreguen después entran atrás. */
+  var FILAS_EQUIPO = [['muni', 'emu', 'sigo', 'epi', 'admi'], ['toc', 'suma', 'hidri', 'cepa', 'kirko', 'remolina'], ['capi', 'vico', 'hompy', 'gestyn', 'renato']];
+  function equipo() {
+    var todas = (d_.mascotas || []).filter(function (m) { return m.imagen; }), puestas = [].concat.apply([], FILAS_EQUIPO);
+    if (!todas.length) return '';
+    var filas = FILAS_EQUIPO.map(function (ids) { return ids.map(mascota).filter(function (m) { return m && m.imagen; }); });
+    filas[0] = filas[0].concat(todas.filter(function (m) { return puestas.indexOf(m.id) < 0; }));
+    return '<a class="bc-equipo" href="' + hrefDe('mascotas') + '" data-bcir="mascotas" aria-label="Conoce a las ' + todas.length + ' mascotas">' + filas.map(function (l, n) {
+      var borde = l.length > 5 ? 8.5 : 16.5;
+      return l.map(function (m, i) { return '<img class="bc-equipo__' + n + ' es-' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="" referrerpolicy="no-referrer" style="left:' + (l.length < 2 ? 50 : borde + i * (100 - 2 * borde) / (l.length - 1)).toFixed(2) + '%" />'; }).join('');
+    }).join('') + '</a>';
+  }
   function portada() {
     var con = {}; piezas().forEach(function (p) { con[p.e] = 1; });
     return '<header class="bc-hero"><div class="bc-hero__txt"><h1>Todo lo que tenemos para mostrar, en un solo lugar</h1>' +
@@ -325,8 +337,7 @@
       buscador('Busca un pendón, un logo, un video…') +
       '<div class="bc-hero__acc">' + (admin() ? U.boton({ texto: 'Agregar material', icono: 'nueva', clase: 'js-bc-nueva' }) + U.boton({ texto: 'Opciones', icono: 'ajustes', clase: 'js-bc-opciones' }) : U.boton({ texto: 'Pedir un material', icono: 'bombilla', clase: 'js-bc-pedir' })) +
       U.boton({ soloIcono: true, icono: 'tendencia', titulo: 'Actualizar', clase: 'js-bb-recargar' }) + '</div></div>' +
-      '<div class="bc-hero__trio" aria-hidden="true">' + ['kirko', 'renato', 'sigo', 'capi', 'toc'].map(mascota).filter(Boolean).map(function (m) { return '<img class="bc-hero__mas" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') +
-        ['vico', 'hompy', 'gestyn'].map(mascota).filter(Boolean).map(function (m) { return '<img class="bc-hero__' + U.esc(m.id) + '" src="' + U.esc(m.imagen) + '" alt="" />'; }).join('') + '</div></header>' +
+      equipo() + '</header>' +
       '<div id="bc-cuerpo" class="bc-cuerpo">' + cuerpoPortada() + '</div>';
   }
 
