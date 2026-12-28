@@ -854,6 +854,26 @@ async function enviarCredencialesCuenta(db, { destinatario, nombre, usuario, cla
   }
 }
 
+// 2026-12-28: los datos de acceso que la administración manda desde Credenciales ›
+// Claves de SIGSO. No entra a la cola de reintentos (la clave no se guarda en el
+// registro): si falla, la pantalla lo dice y se vuelve a mandar.
+async function enviarAcceso(db, { cuentaId, destinatario, nombre, usuario, clave }) {
+  if (!destinatario || /\.invalid$/i.test(String(destinatario).trim())) return { enviado: false, motivo: 'sin_correo' };
+  const evento = 'ACCESO_SIGSO';
+  const m = require('./correoAcceso').correoAcceso({ nombre, usuario, clave, enlace: enlaceIngreso_(usuario) });
+  if (!correoPermitido(evento)) return noSale_(db, { solicitudId: cuentaId, destinatario, evento, asunto: m.asunto, ventanaMinutos: 1 });
+  const anotar = (resultado) => registrar_(db, { solicitudId: cuentaId, destinatario, evento, resultado, reintentos: 0, asunto: m.asunto, cuerpo: '' });
+  try {
+    await Resend.enviarCorreoResend_({ from: remitente_(), to: [destinatario], subject: m.asunto, html: m.html, text: m.texto });
+  } catch (err) {
+    anotar('FALLIDO');
+    registrarErrorCorreo_(db, err, destinatario);
+    return { enviado: false, motivo: 'error_envio' };
+  }
+  anotar('ENVIADO');
+  return { enviado: true };
+}
+
 // RN-201 (v2.0, Sprint 1): avisa al responsable del item cuando el
 // solicitante valida un item "Terminada" -- confirmando el cierre,
 // reabriendolo con un motivo, o cerrandolo directo (atencion directa desde
@@ -1288,7 +1308,7 @@ module.exports = {
   notificarCambioEstado, avisarCompromisoFecha, avisarRecepcion, notificarDerivacion, enviarCodigoAcceso,
   // Solicitudes, etapa 1 (2026-10-05): mensajes del equipo y aviso previo al cierre automático.
   avisarMensajeEquipo, avisarCierreProximo, hitoSolicitante_, etiquetaEstado_,
-  enviarCorreoRecuperacion, enviarCredencialesCuenta,
+  enviarCorreoRecuperacion, enviarCredencialesCuenta, enviarAcceso,
   notificarValidacionSolicitante, notificarRespuestaSolicitante, enviarDigestJefatura,
   notificarPatron, detectarPatrones, enviarCorreoModulo,
   procesarColaCorreo, listarLogs,

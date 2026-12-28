@@ -10,10 +10,13 @@
  * Quien manda por fuera de notificaciones.js (Resend directo) también pregunta
  * aquí: lo vigila backend/test/correos-permitidos.test.js.
  *
+ * 2026-12-28: también los datos de acceso que la administración manda a mano desde
+ * Credenciales › Claves de SIGSO (ACCESO_SIGSO). El de recuperar la clave sigue apagado.
+ *
  * SIGSO_CORREOS_PERMITIDOS cambia la lista sin tocar código: prefijos separados
  * por coma, o «*» para que vuelvan a salir todos.
  */
-const PREFIJOS = ['CMP_', 'PODCAST_'];
+const PREFIJOS = ['CMP_', 'PODCAST_', 'ACCESO_SIGSO'];
 
 function prefijos_() {
   const v = String(process.env.SIGSO_CORREOS_PERMITIDOS || '').trim();

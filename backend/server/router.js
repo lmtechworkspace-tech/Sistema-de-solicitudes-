@@ -1183,6 +1183,7 @@ const ACCIONES = {
   credPersonasDatos: (db, data, contexto) => CredPersonas.datos(db, data, contexto),
   credPersonaVerClave: (db, data, contexto) => CredPersonas.verClave(db, data, contexto),
   credPersonasUsarCorreo: (db, data, contexto) => CredPersonas.usarCorreo(db, data, contexto),
+  credPersonaEnviarAcceso: (db, data, contexto) => CredPersonas.enviarAcceso(db, data, contexto),
   credPersonaAsignar: (db, data, contexto) => CredPersonas.asignar(db, data, contexto),
   // Claves de clientes (2026-10-19): Mutual y SEREMI de cada empresa. Ver credencialesClientes.js.
   credClientesDatos: (db, data, contexto) => CredClientes.datos(db, data, contexto),

@@ -35,7 +35,7 @@ function recordar(db, cuentaId, clave, origen, por) {
     if (!C.llave_()) return false;
     const c = cuentas_(db).find((x) => String(x.cuenta_id) === String(cuentaId));
     if (!c || !Hash.coincide(String(clave), c.salt, c.hash_password)) return false;
-    C.dbCred().prepare('INSERT INTO CRED_PERSONAS (cuenta_id, secreto, salt_cuenta, origen, puesta_por, puesta_en) VALUES (?,?,?,?,?,?) ON CONFLICT(cuenta_id) DO UPDATE SET secreto = excluded.secreto, salt_cuenta = excluded.salt_cuenta, origen = excluded.origen, puesta_por = excluded.puesta_por, puesta_en = excluded.puesta_en')
+    C.dbCred().prepare('INSERT INTO CRED_PERSONAS (cuenta_id, secreto, salt_cuenta, origen, puesta_por, puesta_en) VALUES (?,?,?,?,?,?) ON CONFLICT(cuenta_id) DO UPDATE SET secreto = excluded.secreto, salt_cuenta = excluded.salt_cuenta, origen = excluded.origen, puesta_por = excluded.puesta_por, puesta_en = excluded.puesta_en, avisada_en = \'\'')
       .run(String(c.cuenta_id), C.cifrar(String(clave)), String(c.salt), ORIGENES.indexOf(origen) !== -1 ? origen : 'TEMPORAL', String(por || ''), new Date().toISOString());
     return true;
   } catch (e) { console.error('[credenciales] no se pudo guardar la clave de la persona:', e && e.message); return false; }
@@ -60,7 +60,8 @@ function publica_(c, f, todas) {
     correo_es_usuario: !!correo_(c) && correo_(c).toLowerCase() === String(c.usuario || '').toLowerCase(),
     activo: si_(c.activo), ultimo_acceso: c.ultimo_acceso || '',
     estado: visible ? f.origen : f ? 'PROPIA' : 'SIN_GUARDAR',
-    puesta_en: visible ? f.puesta_en : '', puesta_por: visible ? f.puesta_por || '' : ''
+    puesta_en: visible ? f.puesta_en : '', puesta_por: visible ? f.puesta_por || '' : '',
+    avisada_en: visible ? f.avisada_en || '' : ''
   };
 }
 
@@ -119,4 +120,20 @@ const usarCorreo = soloDueno_(function (db, data, contexto, x) {
   return { aplicadas: r.aplicadas.length };
 });
 
-module.exports = { datos, verClave, asignar, usarCorreo, recordar };
+/** Le manda a la persona, a su correo principal, el usuario y la clave que están guardados aquí. Uno por llamada. */
+const enviarAcceso = soloDueno_(async function (db, data, contexto, x) {
+  const lista = cuentas_(db), c = lista.find((p) => String(p.cuenta_id) === String(data.cuenta_id || ''));
+  if (!c) return errorValidacion('cuenta_id', 'Esa cuenta no existe o no se maneja desde aquí.');
+  if (!si_(c.activo)) return errorValidacion('cuenta_id', 'Esa cuenta está desactivada.');
+  if (!correo_(c)) return errorValidacion('cuenta_id', 'No tiene correo en su ficha.');
+  depurar_(db, lista);
+  const f = C.dbCred().prepare('SELECT * FROM CRED_PERSONAS WHERE cuenta_id = ?').get(String(c.cuenta_id));
+  if (!f || !f.secreto) return errorValidacion('cuenta_id', 'Su clave no está guardada aquí: asígnale una primero.');
+  const r = await require('./notificaciones').enviarAcceso(db, { cuentaId: String(c.cuenta_id), destinatario: correo_(c), nombre: c.nombre, usuario: c.usuario, clave: C.descifrar(f.secreto) });
+  if (!r.enviado) return errorValidacion('cuenta_id', r.motivo === 'error_envio' ? 'El servicio de correo no lo aceptó.' : 'El correo no pudo salir.');
+  C.dbCred().prepare('UPDATE CRED_PERSONAS SET avisada_en = ? WHERE cuenta_id = ? AND salt_cuenta = ?').run(new Date().toISOString(), String(c.cuenta_id), String(f.salt_cuenta));
+  x.registrar('ENVIAR_ACCESO_PERSONA', { credencial_id: String(c.cuenta_id), detalle: c.nombre + ' · ' + correo_(c) });
+  return { enviado: true, correo: correo_(c) };
+});
+
+module.exports = { datos, verClave, asignar, usarCorreo, enviarAcceso, recordar };

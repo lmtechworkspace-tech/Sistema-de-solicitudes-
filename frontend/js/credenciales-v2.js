@@ -39,7 +39,7 @@
     CREAR_CATEGORIA: ['Creó una categoría', 'info'], EDITAR_CATEGORIA: ['Editó una categoría', 'info'],
     DAR_ACCESO: ['Dio acceso', 'ok'], QUITAR_ACCESO: ['Quitó acceso', 'alerta'], VER_BITACORA: ['Revisó la bitácora', 'neutro'],
     CLAVE_FUNCIONA: ['Probó una clave: funciona', 'ok'], CLAVE_NO_FUNCIONA: ['Probó una clave: no funciona', 'critico'],
-    VER_CLAVE_PERSONA: ['Vio la clave de SIGSO de una persona', 'alerta'], ASIGNAR_CLAVE_PERSONA: ['Asignó una clave de SIGSO', 'ok'], CORREO_COMO_CLAVE: ['Dejó el correo como usuario y clave', 'info'],
+    VER_CLAVE_PERSONA: ['Vio la clave de SIGSO de una persona', 'alerta'], ASIGNAR_CLAVE_PERSONA: ['Asignó una clave de SIGSO', 'ok'], ENVIAR_ACCESO_PERSONA: ['Envió por correo los datos de acceso', 'info'], CORREO_COMO_CLAVE: ['Dejó el correo como usuario y clave', 'info'],
     BORRAR_CLAVE: ['Borró una clave', 'alerta'], IMPORTAR_CLIENTES: ['Cargó claves desde Excel', 'info']
   };
   var CAT_GDE = 'gde'; // cuentas de GDE por empresa: tarjetas normales con carga desde Excel
@@ -890,7 +890,7 @@
   function vistaEquipo() {
     if (eq_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudieron cargar las cuentas', texto: eq_.error }) });
     return '<div class="ce-intro">' + U.ico('info', 16) + '<p>Asigna una clave <b>una sola vez</b> y podrás volver a verla cada vez que te la pidan. Las que ya existían no se pueden recuperar. Si la persona la cambia por su cuenta, deja de verse aquí.</p></div>' +
-      '<div class="cc-barra"><label class="cc-buscar">' + U.ico('lupa', 16) + '<input type="search" class="sx2-input js-ce-buscar" placeholder="Buscar por nombre, usuario o correo" value="' + txt(eqBusca_) + '" aria-label="Buscar persona"></label>' + U.boton({ texto: 'Usar el correo como usuario y clave', icono: 'correo', clase: 'js-ce-correo' }) + '</div>' +
+      '<div class="cc-barra"><label class="cc-buscar">' + U.ico('lupa', 16) + '<input type="search" class="sx2-input js-ce-buscar" placeholder="Buscar por nombre, usuario o correo" value="' + txt(eqBusca_) + '" aria-label="Buscar persona"></label>' + U.boton({ texto: 'Usar el correo como usuario y clave', icono: 'llave', clase: 'js-ce-correo' }) + U.boton({ texto: 'Enviar accesos por correo', icono: 'correo', variante: 'primario', clase: 'js-ce-enviar' }) + '</div>' +
       '<div class="js-ce-tabla">' + tablaEquipo() + '</div>';
   }
   function tablaEquipo() {
@@ -902,7 +902,7 @@
         var e = ESTADO_EQ[p.estado], seVe = p.estado === 'ASIGNADA' || p.estado === 'TEMPORAL', datos = { cuenta: p.cuenta_id };
         return '<tr><td class="cc-empresa"><b>' + txt(p.nombre) + '</b><span class="cr2-tenue">' + txt(p.cargo || p.correo) + '</span>' + (p.activo ? '' : U.badge('Desactivada', 'neutro', true)) + '</td>' +
           '<td data-et="Usuario"><div class="cc-usuario"><code>' + txt(p.usuario) + '</code>' + U.boton({ soloIcono: true, icono: 'copiar', titulo: 'Copiar el usuario de ' + p.nombre, sm: true, variante: 'fantasma', clase: 'js-ce-copiar', datos: datos }) + '</div></td>' +
-          '<td data-et="Clave">' + U.badge(e[0], e[1]) + '<span class="cr2-tenue ce-nota">' + txt(e[2] + (seVe ? ' · ' + fechaHora(p.puesta_en) : '')) + '</span></td>' +
+          '<td data-et="Clave">' + U.badge(e[0], e[1]) + '<span class="cr2-tenue ce-nota">' + txt(e[2] + (seVe ? ' · ' + fechaHora(p.puesta_en) : '')) + '</span>' + (p.avisada_en ? '<span class="cr2-tenue ce-nota">Enviada por correo · ' + txt(fechaHora(p.avisada_en)) + '</span>' : '') + '</td>' +
           '<td class="ce-acc">' + (seVe ? U.boton({ texto: 'Ver clave', icono: 'ojo', variante: 'primario', sm: true, clase: 'js-ce-ver', datos: datos }) : '') +
             (p.activo ? U.boton({ texto: seVe ? 'Cambiar' : 'Asignar clave', icono: 'llave', sm: true, clase: 'js-ce-asignar', datos: datos }) : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' });
@@ -956,6 +956,50 @@
         },
         enviar: function (dd) { return conBoveda('credPersonasUsarCorreo', dd); },
         aviso: function (r) { return r.data.aplicadas === 1 ? 'Listo: una persona entra con su correo.' : 'Listo: ' + r.data.aplicadas + ' personas entran con su correo.'; },
+        listo: traerEquipo
+      });
+    });
+  }
+  /** A cada persona marcada, un correo con su usuario y su clave. De a uno: si alguno falla se sabe cuál, y los demás igual salen. */
+  function enviarAccesos() {
+    if (!eq_ || eq_.error) return;
+    var lista = eq_.personas.filter(function (p) { return p.activo; });
+    var motivo = function (p) { return p.estado !== 'ASIGNADA' && p.estado !== 'TEMPORAL' ? (p.estado === 'PROPIA' ? 'Ya eligió su clave' : 'Clave no guardada') : p.correo ? '' : 'Sin correo'; };
+    abrirBoveda().then(function (ok) {
+      if (!ok) return;
+      U.formulario({
+        titulo: 'Enviar accesos por correo', subtitulo: 'Un correo a cada persona, solo con sus datos', boton: 'Enviar correos', ocupado: 'Enviando…', ancho: true,
+        campos: '<p class="cr2-tenue">Cada persona marcada recibe su usuario, su clave y cómo cambiarla. Un correo enviado no se puede deshacer.</p>' +
+          '<div class="ce-lista">' + lista.map(function (p) {
+            var no = motivo(p);
+            return '<label class="ce-item"><input type="checkbox" name="cuenta" value="' + txt(p.cuenta_id) + '"' + (no ? ' disabled' : p.avisada_en ? '' : ' checked') + '>' +
+              '<span><b>' + txt(p.nombre) + '</b><small>' + txt(p.correo || 'Sin correo') + '</small></span>' +
+              (no ? U.badge(no, 'neutro', true) : p.avisada_en ? U.badge('Enviado ' + fechaHora(p.avisada_en), 'ok', true) : '') + '</label>';
+          }).join('') + '</div>',
+        preparar: function (dd, form) {
+          var ids = Array.prototype.map.call(form.querySelectorAll('[name=cuenta]:checked'), function (i) { return i.value; });
+          return ids.length ? { ids: ids } : 'Marca al menos una persona.';
+        },
+        enviar: function (dd, form) {
+          var ok = form.closest('.sx2-drawer').querySelector('.js-sx2-form-ok'), fallas = [], van = 0, corte = '';
+          return dd.ids.reduce(function (antes, id, i) {
+            return antes.then(function () {
+              if (corte) return;
+              ok.textContent = 'Enviando ' + (i + 1) + ' de ' + dd.ids.length + '…';
+              return conBoveda('credPersonaEnviarAcceso', { cuenta_id: id }).then(function (r) {
+                if (r && r.ok) { van++; var c = form.querySelector('[name=cuenta][value="' + id + '"]'); c.checked = false; }
+                else if (r && r.cancelado) corte = 'Se detuvo: la bóveda se cerró.';
+                else fallas.push(persona(id).nombre + ': ' + ((r && r.message) || 'sin respuesta'));
+                return new Promise(function (s) { setTimeout(s, 600); }); // el servicio de correo limita los envíos por segundo
+              });
+            });
+          }, Promise.resolve()).then(function () {
+            if (!fallas.length && !corte) return { ok: true, van: van };
+            traerEquipo();
+            return { ok: false, message: 'Salieron ' + van + ' de ' + dd.ids.length + '. ' + corte + (fallas.length ? ' No salieron: ' + fallas.join(' ') : '') + ' Quedaron marcados solo los que faltan.' };
+          });
+        },
+        aviso: function (r) { return r.van === 1 ? 'Correo enviado.' : r.van + ' correos enviados.'; },
         listo: traerEquipo
       });
     });
@@ -1431,6 +1475,7 @@
       else if (b.classList.contains('js-ce-ver')) verClaveEquipo(persona(b.dataset.cuenta));
       else if (b.classList.contains('js-ce-asignar')) asignarClave(persona(b.dataset.cuenta));
       else if (b.classList.contains('js-ce-correo')) usarCorreo();
+      else if (b.classList.contains('js-ce-enviar')) enviarAccesos();
       else if (b.classList.contains('js-ce-copiar')) copiar(persona(b.dataset.cuenta).usuario, 'Usuario');
       else if (b.classList.contains('js-cr-reintentar-bit')) cargarBitacora();
       else if (b.classList.contains('js-cc-ver')) { var fv = filaPorId(b.dataset.id); if (fv) verClaveCliente(fv); }

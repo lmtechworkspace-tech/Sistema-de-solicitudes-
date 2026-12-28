@@ -100,7 +100,7 @@ const ESQUEMA_ = [
   `CREATE TABLE IF NOT EXISTS CRED_SESIONES (token_hash TEXT PRIMARY KEY, cuenta_id TEXT NOT NULL, creada_en INTEGER NOT NULL, ultimo_uso INTEGER NOT NULL, equipo TEXT, ip TEXT, cerrada INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS CRED_BITACORA (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, cuenta_id TEXT, nombre TEXT, accion TEXT NOT NULL, categoria_id TEXT, credencial_id TEXT, detalle TEXT, ip TEXT, equipo TEXT, hash_prev TEXT NOT NULL, hash TEXT NOT NULL)`,
   // Claves de SIGSO puestas por la administración (2026-12-27). Ver credencialesPersonas.js.
-  `CREATE TABLE IF NOT EXISTS CRED_PERSONAS (cuenta_id TEXT PRIMARY KEY, secreto TEXT, salt_cuenta TEXT NOT NULL DEFAULT '', origen TEXT NOT NULL, puesta_por TEXT, puesta_en TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS CRED_PERSONAS (cuenta_id TEXT PRIMARY KEY, secreto TEXT, salt_cuenta TEXT NOT NULL DEFAULT '', origen TEXT NOT NULL, puesta_por TEXT, puesta_en TEXT NOT NULL, avisada_en TEXT NOT NULL DEFAULT '')`,
   // Claves de clientes (2026-10-19): una fila por empresa y portal (MUTUAL | SEREMI).
   // razon_social y rut se copian al guardar: la fila se entiende aunque la
   // empresa salga de la base de clientes.
@@ -118,6 +118,7 @@ function dbCred() {
   db_.exec('PRAGMA journal_mode = WAL');
   ESQUEMA_.forEach((sql) => db_.exec(sql));
   // 27-12-2026: cada cuenta es de una empresa (las mismas de la Biblioteca).
+  if (!db_.prepare('PRAGMA table_info(CRED_PERSONAS)').all().some((c) => c.name === 'avisada_en')) db_.exec("ALTER TABLE CRED_PERSONAS ADD COLUMN avisada_en TEXT NOT NULL DEFAULT ''");
   if (!db_.prepare('PRAGMA table_info(CRED_CUENTAS)').all().some((c) => c.name === 'empresa_id')) db_.exec("ALTER TABLE CRED_CUENTAS ADD COLUMN empresa_id TEXT NOT NULL DEFAULT ''");
   const hay = db_.prepare('SELECT COUNT(*) AS n FROM CRED_CATEGORIAS').get().n;
   if (!hay) {

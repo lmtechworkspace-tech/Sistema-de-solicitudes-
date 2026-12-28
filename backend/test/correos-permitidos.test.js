@@ -49,8 +49,8 @@ function capturar(t) {
 }
 const espera = () => new Promise((r) => setTimeout(r, 30));
 
-test('solo se permiten Cumplimiento de jefaturas y el podcast', () => {
-  ['CMP_RECORDATORIO', 'CMP_DIRECTOR', 'CMP_SEMANAL', 'PODCAST_INVITACION'].forEach((e) => assert.equal(correoPermitido(e), true, e));
+test('solo se permiten Cumplimiento de jefaturas, el podcast y los accesos que manda la administración', () => {
+  ['CMP_RECORDATORIO', 'CMP_DIRECTOR', 'CMP_SEMANAL', 'PODCAST_INVITACION', 'ACCESO_SIGSO'].forEach((e) => assert.equal(correoPermitido(e), true, e));
   ['CUMPLIMIENTO_SEMANAL', 'CUMPLIMIENTO_GERENCIA', 'SGC_NC_VENCIDA', 'SGC_OBJETIVOS_PENDIENTES', 'PAUSA_RECORDATORIO', 'RESET_PASSWORD:1', 'ALERTA_ADMIN:1', 'NOVEDAD_PUBLICADA', '', undefined]
     .forEach((e) => assert.equal(correoPermitido(e), false, String(e)));
 });
