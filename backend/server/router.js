@@ -146,6 +146,7 @@ const FinanzasRobotFalta = require('../logica/finanzasRobotFalta');
 const FinanzasTraidos = require('../logica/finanzasTraidos');
 const Credenciales = require('../logica/credenciales');
 const CredClientes = require('../logica/credencialesClientes');
+const CredPersonas = require('../logica/credencialesPersonas');
 const Hompy = require('../logica/hompy');
 const Respaldo = require('../logica/respaldoDocumental');
 const Checklist = require('../logica/checklist');
@@ -1178,6 +1179,10 @@ const ACCIONES = {
   credDarAcceso: (db, data, contexto) => Credenciales.darAcceso(db, data, contexto),
   credQuitarAcceso: (db, data, contexto) => Credenciales.quitarAcceso(db, data, contexto),
   credBitacora: (db, data, contexto) => Credenciales.bitacora(db, data, contexto),
+  // Claves de SIGSO del equipo (2026-12-27): solo el super admin. Ver credencialesPersonas.js.
+  credPersonasDatos: (db, data, contexto) => CredPersonas.datos(db, data, contexto),
+  credPersonaVerClave: (db, data, contexto) => CredPersonas.verClave(db, data, contexto),
+  credPersonaAsignar: (db, data, contexto) => CredPersonas.asignar(db, data, contexto),
   // Claves de clientes (2026-10-19): Mutual y SEREMI de cada empresa. Ver credencialesClientes.js.
   credClientesDatos: (db, data, contexto) => CredClientes.datos(db, data, contexto),
   credClienteVerClave: (db, data, contexto) => CredClientes.verClave(db, data, contexto),

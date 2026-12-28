@@ -543,3 +543,15 @@
   .cr2-ordenar__f { grid-template-columns: 38px minmax(0, 1fr); }
   .cr2-ordenar__s { grid-column: 2; }
 }
+
+/* Claves de SIGSO del equipo (2026-12-27) */
+.ce-intro { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; color: var(--sx-texto-2); font-size: .875rem; line-height: 1.5; }
+.ce-intro svg { flex: none; margin-top: 3px; color: var(--cr); }
+.ce-intro p { margin: 0; max-width: 72ch; }
+.js-ce-tabla { margin-top: 14px; }
+.ce-nota { display: block; margin-top: 4px; font-size: .75rem; }
+.ce-tabla .ce-acc { text-align: right; white-space: nowrap; }
+.ce-acc .sx2-boton + .sx2-boton { margin-left: 6px; }
+.ce-enviar { margin: 14px 0 4px; }
+.ce-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 720px) { .ce-tabla .ce-acc { text-align: left; } }

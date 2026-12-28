@@ -99,6 +99,8 @@ const ESQUEMA_ = [
   `CREATE TABLE IF NOT EXISTS CRED_AUTENTICADOR (cuenta_id TEXT PRIMARY KEY, secreto TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 0, ultimo_contador INTEGER NOT NULL DEFAULT 0, creado_en TEXT NOT NULL, activado_en TEXT)`,
   `CREATE TABLE IF NOT EXISTS CRED_SESIONES (token_hash TEXT PRIMARY KEY, cuenta_id TEXT NOT NULL, creada_en INTEGER NOT NULL, ultimo_uso INTEGER NOT NULL, equipo TEXT, ip TEXT, cerrada INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS CRED_BITACORA (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, cuenta_id TEXT, nombre TEXT, accion TEXT NOT NULL, categoria_id TEXT, credencial_id TEXT, detalle TEXT, ip TEXT, equipo TEXT, hash_prev TEXT NOT NULL, hash TEXT NOT NULL)`,
+  // Claves de SIGSO puestas por la administración (2026-12-27). Ver credencialesPersonas.js.
+  `CREATE TABLE IF NOT EXISTS CRED_PERSONAS (cuenta_id TEXT PRIMARY KEY, secreto TEXT, salt_cuenta TEXT NOT NULL DEFAULT '', origen TEXT NOT NULL, puesta_por TEXT, puesta_en TEXT NOT NULL)`,
   // Claves de clientes (2026-10-19): una fila por empresa y portal (MUTUAL | SEREMI).
   // razon_social y rut se copian al guardar: la fila se entiende aunque la
   // empresa salga de la base de clientes.

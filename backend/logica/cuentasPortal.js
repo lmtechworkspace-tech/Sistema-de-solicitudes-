@@ -115,16 +115,24 @@ function gestionar(db, data, contexto) {
     return errorForbidden('Solo Admin puede gestionar cuentas de la plataforma.');
   }
   switch (data.operacion) {
-    case 'crear': return conCorreo_(db, data, crear(db, data, contexto), 'nueva');
+    case 'crear': return conCorreo_(db, data, recordar_(db, crear(db, data, contexto), contexto), 'nueva');
     case 'actualizar': return actualizar(db, data);
-    case 'resetear_password': return conCorreo_(db, data, resetearPassword(db, data), 'clave');
+    case 'resetear_password': return conCorreo_(db, data, recordar_(db, resetearPassword(db, data), contexto), 'clave');
     case 'activar': return activar(db, data);
     case 'renombrar': return renombrar(db, data);
-    case 'asignar_password': return asignarPassword(db, data);
+    case 'asignar_password': return recordar_(db, asignarPassword(db, data), contexto);
     case 'eliminar': return eliminar(db, data);
     default:
       return errorValidacion('operacion', 'Operacion invalida: ' + data.operacion);
   }
+}
+
+// 2026-12-27: la clave que pone la administración queda cifrada en Credenciales ›
+// Claves de SIGSO (la ve solo el super admin) hasta que la persona la cambie.
+function recordar_(db, r, contexto) {
+  const clave = r && (r.password_temporal || r.password);
+  if (clave) require('./credencialesPersonas').recordar(db, r.cuenta_id, clave, 'TEMPORAL', contexto.email);
+  return r;
 }
 
 // 2026-12-04: si la administración lo pide (enviar_correo), las credenciales le
@@ -201,7 +209,8 @@ function crear(db, data, contexto) {
   try { asegurarDirectorioPersonas_(db); } catch (err) { console.error('[directorio] siembra tras crear cuenta:', err && err.message); }
 
   // La clave temporal se devuelve UNA sola vez, para que el Admin la
-  // entregue en persona/WhatsApp. No queda guardada en ninguna parte.
+  // entregue en persona/WhatsApp. La cuenta guarda solo su hash; la copia
+  // cifrada vive en la bóveda de Credenciales (ver recordar_).
   return { cuenta_id: cuentaId, usuario: usuario, password_temporal: claveTemporal };
 }
 
@@ -296,7 +305,10 @@ function renombrar(db, data) {
   return { cuenta_id: data.cuenta_id, usuario: nuevoUsuario };
 }
 
-function asignarPassword(db, data) {
+function asignarPassword(db, data) { return ponerClave_(db, data, true); }
+/** La persona puede seguir usándola: no se le pide cambiarla al entrar. Solo desde credencialesPersonas.js. */
+function asignarClaveFija(db, data) { return ponerClave_(db, data, false); }
+function ponerClave_(db, data, debeCambiar) {
   const cuenta = buscarCuenta(db, data.cuenta_id);
   if (!cuenta) return errorValidacion('cuenta_id', 'Cuenta no encontrada.');
   const password = String(data.password || '');
@@ -305,7 +317,7 @@ function asignarPassword(db, data) {
   cambiarClaveYCerrarSesiones_(db, data.cuenta_id, {
     salt: salt,
     hash_password: Hash.hashPassword(password, salt),
-    debe_cambiar_password: true
+    debe_cambiar_password: debeCambiar
   });
   return { cuenta_id: data.cuenta_id, usuario: cuenta.usuario, password: password };
 }
@@ -321,4 +333,4 @@ function eliminar(db, data) {
   return { cuenta_id: data.cuenta_id, usuario: cuenta.usuario, eliminada: true };
 }
 
-module.exports = { listar, gestionar, MODULOS_POR_ROL, MODULOS_VALIDOS };
+module.exports = { listar, gestionar, asignarClaveFija, MODULOS_POR_ROL, MODULOS_VALIDOS };
