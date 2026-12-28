@@ -250,7 +250,30 @@
     });
   }
 
-  var api = { leer: leer, word: word };
+  /**
+   * Un .csv o .txt -> filas de celdas. El separador (punto y coma, tabulación o coma) es el que más se repite en la fila de
+   * títulos: un tabulador suelto dentro de un nombre no cambia cómo se separa el resto. Respeta las comillas de Excel.
+   */
+  function csv(fuente) {
+    var t = fuente;
+    if (typeof t !== 'string') { t = new TextDecoder('utf-8').decode(fuente); if (t.indexOf('\ufffd') !== -1) t = new TextDecoder('windows-1252').decode(fuente); }
+    t = t.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+    var lineas = t.split('\n'), titulos = lineas.slice(0, 15).filter(function (l) { return /(^|[;,\t])\s*"?\s*(rut|run|r\.u\.t\.?)\b/i.test(l); });
+    var mira = titulos.length ? titulos : lineas, sep = ';', mejor = 0;
+    [';', '\t', ','].forEach(function (s) { var n = Math.max.apply(null, [0].concat(mira.slice(0, 200).map(function (l) { return l.split(s).length - 1; }))); if (n > mejor) { mejor = n; sep = s; } });
+    var filas = [], fila = [], i = 0, com = /"((?:[^"]|"")*)"[ ]*(?=[;,\t\n]|$)/y;
+    var pon = function (c) { fila.push(c.replace(/[\t\n]+/g, ' ').trim()); };
+    while (i <= t.length) {
+      com.lastIndex = i; var m = t[i] === '"' ? com.exec(t) : null, fin;
+      if (m && (com.lastIndex === t.length || t[com.lastIndex] === '\n' || t[com.lastIndex] === sep)) { pon(m[1].replace(/""/g, '"')); fin = com.lastIndex; }
+      else { fin = i; while (fin < t.length && t[fin] !== sep && t[fin] !== '\n') fin++; pon(t.slice(i, fin)); }
+      if (t[fin] !== sep) { filas.push(fila); fila = []; }
+      i = fin + 1;
+    }
+    return filas;
+  }
+
+  var api = { leer: leer, word: word, csv: csv };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.SigsoLectorXlsx = api;
 })(typeof window !== 'undefined' ? window : this);

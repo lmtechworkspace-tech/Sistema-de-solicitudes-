@@ -309,3 +309,17 @@ test('la pantalla no define dos veces la misma función', () => {
   const s = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../frontend/js/encargos-v2.js'), 'utf8'), n = (s.match(/^ {2}function \w+/gm) || []);
   assert.deepEqual(n.filter((x, i) => n.indexOf(x) !== i), []);
 });
+
+test('un .csv se separa bien aunque un nombre traiga un tabulador escondido', () => {
+  const { csv } = require('../../frontend/js/lector-xlsx.js'), n = 11111111;
+  const f = [CAB].concat([0, 1, 2].map((i) => li(n + i))).map((l) => l.split('\t'));
+  f[2][4] = '"Persona Dos\t"'; f[3][8] = '"Jornal; ""turno"" A"';
+  const t = ['Constructora X SPA' + ';'.repeat(11), ''].concat(f.map((x) => x.join(';'))).join('\r\n');
+  const l = M.leerPlanilla_(csv(t).map((x) => x.join('\t')).join('\n'));
+  assert.equal(l.cabecera, true); assert.equal(l.filas.length, 3);
+  assert.equal(l.filas[1].n, 'Persona Dos'); assert.equal(l.filas[1].cc, 'OBRA UNO'); assert.equal(l.filas[2].car, 'Jornal; "turno" A');
+  // Windows-1252, separado por tabulaciones y por comas.
+  assert.equal(csv(new Uint8Array(Buffer.from('RUT;Nombres\n1;MU\u00d1OZ', 'latin1')).buffer)[1][1], 'MU\u00d1OZ');
+  assert.deepEqual(csv('RUT\tNombres\n1\tAna; Eva'), [['RUT', 'Nombres'], ['1', 'Ana; Eva']]);
+  assert.deepEqual(csv('RUT,Nombres\n1,"sin cerrar'), [['RUT', 'Nombres'], ['1', '"sin cerrar']]);
+});

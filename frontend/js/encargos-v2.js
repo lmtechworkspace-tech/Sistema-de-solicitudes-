@@ -364,7 +364,7 @@
       });
     }
     if (!/\.(csv|txt)$/i.test(a.name)) return Promise.reject(new Error('«' + a.name + '» no se puede leer. Ábrelo en Excel y guárdalo como .xlsx.'));
-    return a.arrayBuffer().then(function (z) { var x = new TextDecoder('utf-8').decode(z); if (x.indexOf('\ufffd') !== -1) x = new TextDecoder('windows-1252').decode(z); x = x.replace(/^\ufeff/, ''); return [{ texto: x.indexOf('\t') !== -1 ? x : x.replace(/;/g, '\t') }]; });
+    return a.arrayBuffer().then(function (z) { return [{ texto: SigsoLectorXlsx.csv(z).map(function (f) { return f.join('\t'); }).join('\n') }]; });
   }
   function limpio(n) { return n.replace(/\.[a-z]+$/i, '').replace(/\s*\(\d+\)$/, '').replace(/[_]+/g, ' ').replace(/^(planilla|personal|trabajadores|n[oó]mina)( de)?\s+/i, '').trim(); }
   function sumar(files) {
