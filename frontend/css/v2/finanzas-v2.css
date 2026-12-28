@@ -2523,6 +2523,10 @@ tr.fin5-deuda:focus-visible { outline: 2px solid var(--fin); outline-offset: -2p
 .fin7-calidad details { flex: 1; }
 .fin7-calidad summary { cursor: pointer; }
 .fin7-calidad ul { margin: 6px 0 0; }
+/* Constancias del informe (28-12-2026): van también en el PDF. */
+.fin5-inf-constancias { padding: 10px 14px; border: 1px solid var(--sx-borde); border-radius: 14px; font-size: .84rem; line-height: 1.5; break-inside: avoid; }
+.fin5-inf-constancias ul { margin: 4px 0 0; padding-left: 18px; }
+.fin5-inf-constancias li + li { margin-top: 4px; }
 .fin7-revisar .fin5-card__cab { align-items: baseline; }
 .fin7-rev-lista { list-style: none; margin: 0; padding: 0; }
 .fin7-rev { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--sx-borde-suave, var(--sx-borde)); font-size: .86rem; line-height: 1.45; }

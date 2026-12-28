@@ -222,23 +222,35 @@ const estado = B.conBoveda('VER_CIERRE', function (db) {
  * Foto del mes al cerrarlo (lo que quedó firme). I10.4: sale del MISMO
  * contrato del informe (no del cálculo del tablero anterior), para que el
  * cierre, la pantalla y el PDF digan lo mismo. «resultado» es el flujo propio.
+ *
+ * 28-12-2026: las cifras firmes son las de Informes (la planilla con sus grupos: lo que sobró cuenta como honorario y los
+ * traspasos anotados no son gasto). El cálculo por movimiento no ve los grupos y cerraba junio con otro resultado que el
+ * del informe. Un mes sin filas en la planilla sigue con el cálculo por movimiento.
  */
-function foto_(db, periodo) {
+function informeMes_(db, periodo) {
+  try {
+    const c = require('./finanzasInformes').calcular_(db, { desde: periodo, hasta: periodo });
+    const m = (c.meses || []).find((x) => x.periodo === periodo);
+    return m && m.n_filas ? { mes: m, filas: c.filas, calidad: c.calidad } : null;
+  } catch (e) { return null; }
+}
+function foto_(db, periodo, informe) {
   try {
     const c = require('./finanzasReportes').reporte_(db, { periodo });
     const m = c.metrics;
-    return { ingresos: m.ingresos, egresos: m.egresos, resultado: m.flujo_propio, caja: m.caja, custodia: m.custodia_positiva, custodia_deficit: m.custodia_deficit,
+    const i = informe === undefined ? informeMes_(db, periodo) : informe;
+    return { ingresos: i ? i.mes.honorarios : m.ingresos, egresos: i ? i.mes.gastos : m.egresos, resultado: i ? i.mes.resultado : m.flujo_propio, caja: m.caja, custodia: m.custodia_positiva, custodia_deficit: m.custodia_deficit,
       caja_libre: m.caja_libre, calidad: c.quality.status, revision: c.data_revision };
   } catch (e) { return null; }
 }
 /** Versión reproducible: el informe completo del grupo y de cada empresa, con los catálogos que se usaron. */
-function version_(db, periodo, aprobacion) {
+function version_(db, periodo, aprobacion, informe) {
   const R = require('./finanzasReportes');
   const Cat = require('./finanzasCatalogos');
   const grupo = R.reporte_(db, { periodo });
   const empresas = {};
   grupo.scope.empresas.forEach((e) => { empresas[e] = R.reporte_(db, { periodo, empresa: e }); });
-  return { grupo, empresas, catalogos: { conceptos: Cat.lista_('CONCEPTO', { todos: true }).map((c) => ({ id: c.id, grupo: c.grupo, activo: c.activo })), parametros: Cat.lista_('PARAMETRO', { todos: true }) },
+  return { grupo, empresas, informe: informe || null, catalogos: { conceptos: Cat.lista_('CONCEPTO', { todos: true }).map((c) => ({ id: c.id, grupo: c.grupo, activo: c.activo })), parametros: Cat.lista_('PARAMETRO', { todos: true }) },
     reglas_version: grupo.rule_version, revision: grupo.data_revision,
     // I11.5: quién preparó, quién revisó y quién cerró; observaciones y excepciones aceptadas, tal como estaban al cerrar.
     aprobacion: aprobacion || null };
@@ -361,9 +373,10 @@ const cerrar = B.conBoveda('', function (db, data, contexto, x) {
   const revisionVencida = !!(previo.revision && previo.revision.revision_datos && previo.revision.revision_datos !== Base.revision_());
   if (revisionVencida && (pol.exige_revision || data.exigir_revision)) return Base.errConflicto('Los datos cambiaron desde que se envió a revisión: revísalo de nuevo.');
   const ahora = new Date().toISOString();
-  const foto = foto_(db, periodo);
+  const informe = informeMes_(db, periodo);
+  const foto = foto_(db, periodo, informe);
   const version = (db_().prepare('SELECT COALESCE(MAX(version), 0) AS n FROM FIN_CIERRE_VERSIONES WHERE periodo = ?').get(periodo).n) + 1;
-  db_().prepare('INSERT INTO FIN_CIERRE_VERSIONES (id, periodo, version, datos, en, por) VALUES (?,?,?,?,?,?)').run(Base.id_(), periodo, version, I.cif_(version_(db, periodo, { revision: previo.revision || null, revision_vencida: revisionVencida, observaciones: previo.observaciones || [], excepciones: excepcionesLista_(periodo), politica: pol, cerrado_por: x.nombre, cerrado_en: ahora })), ahora, x.nombre);
+  db_().prepare('INSERT INTO FIN_CIERRE_VERSIONES (id, periodo, version, datos, en, por) VALUES (?,?,?,?,?,?)').run(Base.id_(), periodo, version, I.cif_(version_(db, periodo, { revision: previo.revision || null, revision_vencida: revisionVencida, observaciones: previo.observaciones || [], excepciones: excepcionesLista_(periodo), politica: pol, cerrado_por: x.nombre, cerrado_en: ahora }, informe)), ahora, x.nombre);
   guardarCierre_(periodo, 'CERRADO', Object.assign(previo, { foto, version, excepciones: excepciones_(periodo), revision_vencida: revisionVencida }), x);
   x.registrar('CERRAR_MES', nombreMes_(periodo) + ' v' + version + (foto ? ' · resultado ' + plata_(foto.resultado) : ''));
   return { periodo, estado: 'CERRADO', foto, version };
@@ -389,6 +402,36 @@ const versionCierre = B.conBoveda('VER_CIERRE_VERSION', function (db, data) {
   const r = db_().prepare('SELECT * FROM FIN_CIERRE_VERSIONES WHERE periodo = ? AND version = ?').get(periodo, Number(data && data.version));
   if (!r) return errorValidacion('version', 'Esa versión no existe.');
   return Object.assign({ periodo, version: r.version, en: r.en, por: r.por }, I.des_(r.datos));
+});
+
+// ---------------------------------------------------------------- constancias del informe
+
+/**
+ * Constancia (28-12-2026): el informe avisa cuando un gasto de todos los meses (arriendo, cuentas básicas, sueldos) no
+ * aparece en alguno. Si ya se revisó y no hay pago que anotar, quien cierra deja constancia con su motivo: el informe
+ * deja de estar provisorio por eso, pero la constancia queda a la vista (pantalla y PDF) con quién y cuándo.
+ * No cambia ninguna cifra. Quitarla no la borra: queda en la historia.
+ */
+const PLANES_CONSTANCIA_ = /^(ARRIENDO|CUENTAS BASICAS|SUELDO|REMUNERAC)/;
+function constanciasGastos_() { try { return (ajuste_('constancias_gastos') || { lista: [] }).lista || []; } catch (e) { return []; } }
+/** data: { plan, meses: ['AAAA-MM'], motivo } o { plan, meses, quitar: true, motivo }. */
+const constanciaGasto = Base.conCapacidad('CIERRE', '', function (db, data, contexto, x) {
+  const plan = Base.txt_(data && data.plan).slice(0, 80);
+  const meses = [...new Set((Array.isArray(data && data.meses) ? data.meses : []).map((m) => Base.periodo_(m)).filter(Boolean))].sort().slice(0, 24);
+  const motivo = Base.txt_(data && data.motivo).slice(0, 300);
+  if (!PLANES_CONSTANCIA_.test(Base.normalizar_(plan))) return errorValidacion('plan', 'La constancia es para gastos de todos los meses: arriendo, cuentas básicas o sueldos.');
+  if (!meses.length) return errorValidacion('meses', 'Elige los meses de la constancia.');
+  if (motivo.length < 10) return errorValidacion('motivo', 'Escribe qué se revisó y por qué no hay pago en esos meses.');
+  const a = ajuste_('constancias_gastos') || {};
+  const lista = a.lista || [], historial = a.historial || [];
+  const igual = (c) => Base.normalizar_(c.plan) === Base.normalizar_(plan) && meses.indexOf(c.mes) !== -1;
+  const previas = lista.filter(igual), ahora = Base.ahora_();
+  if (data.quitar && !previas.length) return errorValidacion('meses', 'No hay constancia de ese gasto en esos meses.');
+  previas.forEach((c) => historial.push(Object.assign({}, c, { quitada_por: x.nombre, quitada_en: ahora, motivo_quitar: motivo })));
+  const nueva = lista.filter((c) => !igual(c)).concat(data.quitar ? [] : meses.map((mes) => ({ plan, mes, motivo, por: x.nombre, en: ahora })));
+  guardarAjuste_('constancias_gastos', { lista: nueva, historial: historial.slice(-200) }, x);
+  x.registrar(data.quitar ? 'CONSTANCIA_QUITAR' : 'CONSTANCIA_GASTO', plan + ' · ' + meses.join(', '));
+  return { plan, meses, constancias: nueva.length };
 });
 
 // ---------------------------------------------------------------- paralelo con la planilla
@@ -516,4 +559,4 @@ const marcarPasoRetiro = B.conBoveda('', function (db, data, contexto, x) {
   return { ok: true };
 });
 
-module.exports = { estadoMes_, estado, cerrar, reabrir, paralelo, marcarPasoRetiro, enviarRevision, observar, resolverObservacion, excepcion, versionCierre, mesCerrado_, verificar_, foto_, politicaCierre_, excepcionesLista_ };
+module.exports = { estadoMes_, estado, cerrar, reabrir, paralelo, marcarPasoRetiro, enviarRevision, observar, resolverObservacion, excepcion, versionCierre, mesCerrado_, verificar_, foto_, politicaCierre_, excepcionesLista_, constanciaGasto, constanciasGastos_ };

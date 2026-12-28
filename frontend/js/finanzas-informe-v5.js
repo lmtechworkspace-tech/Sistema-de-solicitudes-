@@ -146,14 +146,30 @@
     '</div>';
   }
 
+  function lista(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+  // Lo que falta y ya se revisó: a la vista en la pantalla y en el PDF, con quién y cuándo (28-12-2026).
+  function constancias(cons) {
+    if (!cons.length) return '';
+    return '<section class="fin5-inf-constancias fin5-entra" style="--i:1" aria-label="Constancias"><b>Constancias del informe</b><ul>' + cons.map(function (f, i) {
+      return '<li><b>' + txt(f.plan) + '</b> no aparece en ' + txt(lista(f.meses.map(mesLargo))) + '. ' + txt(f.motivo) + ' <span class="fin5-tenue">' + txt(f.por) + ', ' + txt(String(f.en || '').slice(0, 10).split('-').reverse().join('-')) + '</span> <button type="button" class="sx2-enlace fin5-no-imprimir js-inf-sinconstancia" data-cap="CIERRE" data-i="' + i + '">Quitar</button></li>';
+    }).join('') + '</ul></section>';
+  }
+  function pedirConstancia(f, quitar) {
+    U.formulario({ titulo: (quitar ? 'Quitar la constancia de ' : 'Constancia de ') + f.plan, boton: quitar ? 'Quitar' : 'Dejar constancia',
+      campos: U.campo(quitar ? 'Por qué se quita' : 'Qué se revisó', '<textarea name="motivo" class="sx2-input" rows="3" required minlength="10" maxlength="300"></textarea>', 'Meses: ' + lista(f.meses.map(mesLargo)) + '. No cambia ninguna cifra: queda en el informe y en el PDF con tu nombre y la fecha.'),
+      enviar: function (v) { return x_.api('finanzasConstanciaGasto', { plan: f.plan, meses: f.meses, motivo: v.motivo, quitar: !!quitar }); },
+      aviso: quitar ? 'Constancia quitada.' : 'Constancia guardada.', listo: pedir });
+  }
   function calidad(d) {
+    var cons = d.gastos_constancia || [];
     var q = d.calidad, ok = q.estado === 'COMPLETO', mm = est_.modo === 'mes' ? mesDe(d, d.hasta) : null;
     var verif = mm && mm.n_filas && mm.verificado !== null && mm.verificado !== undefined ? ' · ' + pct(mm.verificado) + ' verificado con la cartola' : '';
     // E4: una línea; las razones de «provisorio» quedan plegadas.
     return '<div class="fin5-inf-calidad fin7-calidad fin5-inf-calidad--' + (ok ? 'ok' : 'prov') + ' fin5-entra" style="--i:1">' + U.ico(ok ? 'check' : 'info', 16) +
-      (ok ? '<span><b>Informe completo</b>' + txt(verif) + '. Todo lo anotado coincide con el banco.</span>'
+      (ok ? '<span><b>Informe completo</b>' + txt(verif) + '. Todo lo anotado coincide con el banco.' + (cons.length ? ' Con ' + cons.length + (cons.length === 1 ? ' constancia.' : ' constancias.') : '') + '</span>'
         : '<details><summary><b>Informe provisorio</b>' + txt(verif) + ' · las cifras pueden cambiar (' + q.razones.length + ' pendiente' + (q.razones.length === 1 ? '' : 's') + ')</summary><ul>' +
-          q.razones.slice(0, 8).map(function (r) { return '<li>' + txt(r) + '</li>'; }).join('') + (q.razones.length > 8 ? '<li>y ' + (q.razones.length - 8) + ' más</li>' : '') + '</ul></details>') + '</div>';
+          q.razones.slice(0, 8).map(function (r) { return '<li>' + txt(r) + '</li>'; }).join('') + (q.razones.length > 8 ? '<li>y ' + (q.razones.length - 8) + ' más</li>' : '') + '</ul>' +
+          (d.gastos_faltan || []).map(function (f, i) { return '<button type="button" class="sx2-enlace fin5-no-imprimir js-inf-constancia" data-cap="CIERRE" data-i="' + i + '">Ya se revisó «' + txt(f.plan) + '»: dejar constancia</button>'; }).join(' ') + '</details>') + '</div>' + constancias(cons);
   }
   // ---- piezas comunes ---------------------------------------------------------------------------------------
   function conDatos(m) { return !!(m && (m.honorarios || m.gastos)); }
@@ -494,13 +510,15 @@
     var H = tot('honorarios'), G = tot('gastos'), R = H - G, n = Math.max(1, datos.length);
     var RP = ms.some(function (m) { return m.planilla; }) ? ms.reduce(function (s, m) { return s + (m.planilla ? m.planilla.resultado : 0); }, 0) : null;
     var fin = ms[ms.length - 1], ini = ms[0], largo = ms.length > 5;
-    var inc = {}; (d.gastos_faltan || []).forEach(function (f) { f.meses.forEach(function (p) { (inc[p] = inc[p] || []).push(f.plan); }); });
+    // Con o sin constancia, esos meses no compiten; la frase en rojo es solo por lo que nadie ha revisado.
+    var inc = {}, pend = {}; (d.gastos_faltan || []).concat(d.gastos_constancia || []).forEach(function (f) { f.meses.forEach(function (p) { (inc[p] = inc[p] || []).push(f.plan); }); });
+    (d.gastos_faltan || []).forEach(function (f) { f.meses.forEach(function (p) { pend[p] = 1; }); });
     var html = '';
     var frases = ['Entre <b>' + txt(mesLargo(d.desde)) + '</b> y <b>' + txt(mesLargo(d.hasta)) + '</b> (' + (datos.length === ms.length ? ms.length + (ms.length === 1 ? ' mes' : ' meses') : datos.length + ' de ' + ms.length + ' meses con datos') + ') los honorarios sumaron <b>' + corta(H) + '</b> y los gastos <b>' + corta(G) + '</b>: ' +
       (R >= 0 ? 'un resultado acumulado de <b class="fin5-inf-ok">' + corta(R) + '</b>' : 'una pérdida acumulada de <b class="fin2-neg">' + corta(-R) + '</b>') + ', en promedio ' + corta(R / n) + ' al mes.'];
     var neg = datos.filter(function (m) { return m.resultado < 0; });
     frases.push(neg.length ? (neg.length === 1 ? '1 mes cerró' : neg.length + ' meses cerraron') + ' con pérdida.' : 'Ningún mes cerró con pérdida.');
-    var nInc = Object.keys(inc).length;
+    var nInc = Object.keys(pend).length;
     if (nInc) frases.push('<b class="fin2-neg">Ojo:</b> en ' + nInc + (nInc === 1 ? ' mes falta' : ' meses faltan') + ' gastos habituales, así que el resultado real es menor.');
     html += '<section class="fin5-inf-hero fin5-entra" style="--i:1"><div class="fin5-inf-hero__txt"><span class="fin5-inf-hero__ceja">' + U.ico('grafico', 14) + 'Comparación de ' + ms.length + (ms.length === 1 ? ' mes' : ' meses') + ' · ' + txt(alcance(d)) + '</span><p>' + frases.join(' ') + '</p></div></section>';
     html += '<section class="fin5-kpis fin5-inf-kpis fin5-inf-kpis--rango" aria-label="Totales del período">' +
@@ -727,6 +745,8 @@
         var u = (est_.datos.disponibles || []).slice(-1)[0] || hoy().slice(0, 7), p = b.dataset.p;
         est_.hasta = u; est_.desde = p === 'anio' ? u.slice(0, 4) + '-01' : mesMas(u, -(Number(p) - 1)); pedir(); return;
       }
+      if (b.classList.contains('js-inf-constancia')) { pedirConstancia(est_.datos.gastos_faltan[Number(b.dataset.i)], false); return; }
+      if (b.classList.contains('js-inf-sinconstancia')) { pedirConstancia(est_.datos.gastos_constancia[Number(b.dataset.i)], true); return; }
       if (b.classList.contains('js-inf-explicar')) { explicar(b.dataset.k); return; }
       if (b.classList.contains('js-inf-filas')) { try { verFilas(JSON.parse(b.dataset.f), b.dataset.t || 'Filas'); } catch (e) { /* filtro inválido */ } return; }
       if (b.classList.contains('js-inf-ir')) { if (b.dataset.v === 'cobros' && window.SigsoFinanzasHoja && SigsoFinanzasHoja.elegirCobros) SigsoFinanzasHoja.elegirCobros(b.dataset.sub || 'facturas'); x_.ir(b.dataset.v); return; }

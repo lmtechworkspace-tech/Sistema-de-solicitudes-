@@ -768,6 +768,11 @@ const clientes = B.conBoveda('', function (db, data, contexto, x) {
   const meses = I.db_().prepare('SELECT DISTINCT periodo FROM FIN_MOVIMIENTOS WHERE periodo <= ? ORDER BY periodo').all(periodo).map((x) => x.periodo);
   const c = new Map();
   const cli = (f) => { const k = f.cliente_id || 'n:' + N(f.cliente || f.nombre); let x = c.get(k); if (!x) { x = { cliente_id: f.cliente_id || '', cliente: f.cliente || f.nombre, sin_ficha: !f.cliente_id, honorarios_mes: 0, honorarios: 0, recibido: 0, pagado: 0, cobrado: 0, a_favor: 0, deuda: 0, facturas: 0 }; c.set(k, x); } return x; };
+  // Los saldos iniciales aprobados son plata que el cliente ya tenía (28-12-2026).
+  try {
+    require('./finanzasFondos').aperturas_({ hasta: ultimoDia_(periodo) }).filter((a) => a.estado === 'APROBADA' && a.monto)
+      .forEach((a) => { cli({ cliente_id: a.cliente_id, cliente: a.cliente, nombre: a.cliente }).recibido += a.monto; });
+  } catch (e) { /* sin saldos iniciales */ }
   meses.forEach((mes) => {
     ctx.cuentas.forEach((cu) => {
       const h = construir_(db, cu, mes, ctx);

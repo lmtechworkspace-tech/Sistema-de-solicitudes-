@@ -147,7 +147,7 @@
     IMPORTAR_VENTAS_SII: ['Subió ventas del SII', 'ok'], IMPORTAR_FACTURAS_PLANILLA: ['Trajo facturas de la planilla', 'ok'],
     FACTURA_ANULADA: ['Anuló una factura', 'alerta'], FACTURA_INCOBRABLE: ['Marcó una factura incobrable', 'alerta'], FACTURA_VIGENTE: ['Reactivó una factura', 'info'], FACTURA_EDITAR: ['Editó una factura', 'info'],
     VER_PRESUPUESTO: ['Vio el presupuesto', 'info'], GUARDAR_PRESUPUESTO: ['Guardó un borrador del presupuesto', 'ok'], APROBAR_PRESUPUESTO: ['Aprobó el presupuesto', 'ok'],
-    VER_CIERRE: ['Vio el cierre', 'info'], CERRAR_MES: ['Cerró un mes', 'ok'], REABRIR_MES: ['Reabrió un mes', 'alerta'], CIERRE_A_REVISION: ['Envió un mes a revisión', 'info'],
+    VER_CIERRE: ['Vio el cierre', 'info'], CERRAR_MES: ['Cerró un mes', 'ok'], REABRIR_MES: ['Reabrió un mes', 'alerta'], CONSTANCIA_GASTO: ['Dejó una constancia en el informe', 'info'], CONSTANCIA_QUITAR: ['Quitó una constancia del informe', 'alerta'], CIERRE_A_REVISION: ['Envió un mes a revisión', 'info'],
     CIERRE_OBSERVADO: ['Devolvió un mes con observaciones', 'alerta'], CIERRE_OBSERVACION_RESUELTA: ['Resolvió una observación', 'ok'], CIERRE_EXCEPCION: ['Registró una excepción de cierre', 'alerta'],
     PARALELO_PLANILLA: ['Comparó con la planilla SIGECO', 'info'], RETIRO_PASO: ['Marcó un paso del retiro', 'info'],
     IMPORTAR_DETALLE: ['Subió el detalle del banco', 'ok'], GUARDAR_NOMBRES: ['Enseñó nombres del Excel BANCOS', 'ok'],

@@ -1232,6 +1232,7 @@ const ACCIONES = {
   finanzasExplicarRemanente: (db, data, contexto) => FinanzasConciliacion.explicarRemanente(db, data, contexto),
   finanzasRevisarAperturas: (db, data, contexto) => FinanzasFondos.revisarAperturas(db, data, contexto),
   finanzasProponerAperturas: (db, data, contexto) => FinanzasFondos.proponerAperturas(db, data, contexto),
+  finanzasAprobarAperturas: (db, data, contexto) => FinanzasFondos.aprobarAperturas(db, data, contexto),
   finanzasClientes: (db, data, contexto) => FinanzasClientes.clientes(db, data, contexto),
   finanzasCliente: (db, data, contexto) => FinanzasClientes.ficha(db, data, contexto),
   finanzasGuardarFicha: (db, data, contexto) => FinanzasClientes.guardarFicha(db, data, contexto),
@@ -1316,6 +1317,7 @@ const ACCIONES = {
   finanzasObservarCierre: (db, data, contexto) => FinanzasCierre.observar(db, data, contexto),
   finanzasResolverObservacion: (db, data, contexto) => FinanzasCierre.resolverObservacion(db, data, contexto),
   finanzasExcepcionCierre: (db, data, contexto) => FinanzasCierre.excepcion(db, data, contexto),
+  finanzasConstanciaGasto: (db, data, contexto) => FinanzasCierre.constanciaGasto(db, data, contexto),
   finanzasVersionCierre: (db, data, contexto) => FinanzasCierre.versionCierre(db, data, contexto),
   // Hompy, la mascota (2026-10-06): solo cuentas con el módulo `hompy`
   // (cada acción lo verifica -- ver hompy.js).

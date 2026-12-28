@@ -558,7 +558,10 @@ const revisarAperturas = Base.conCapacidad('FONDOS', '', function (db, data) {
   const filas = Array.isArray(data && data.filas) ? data.filas.slice(0, 1001) : [];
   if (filas.length < 2) return errorValidacion('filas', 'Pega o sube la tabla con su fila de títulos y al menos una apertura.');
   const r = leerFilasApertura_(db, filas);
-  return r.error ? Base.errFuente(r.error) : r;
+  if (r.error) return Base.errFuente(r.error);
+  // Lo propuesto antes y todavía sin aprobar, para poder terminarlo desde la misma pantalla.
+  r.por_aprobar = aperturas_({}).filter((a) => a.estado === 'PROPUESTA').map((a) => a.id);
+  return r;
 });
 /** Propone en lote las filas aceptadas de una revisión (mismo token = mismo contenido revisado). */
 const proponerAperturas = Base.conCapacidad('FONDOS', '', function (db, data, contexto, x) {
@@ -575,6 +578,28 @@ const proponerAperturas = Base.conCapacidad('FONDOS', '', function (db, data, co
     x.registrar('APERTURAS_LOTE', ids.length + ' propuesta(s)');
     return { propuestas: ids.length, ids, incidentes: r.incidentes };
   }));
+});
+
+/**
+ * Aprueba en lote los saldos iniciales propuestos (28-12-2026). La pantalla de Fondos salió en la limpieza de la E5 y con
+ * ella el único botón de aprobar: lo propuesto no se podía aprobar y ningún mes se podía cerrar. Rige la misma política de
+ * siempre (decidirApertura). O se aprueban todos o ninguno. data: { ids }
+ */
+const aprobarAperturas = Base.conCapacidad('APERTURA', '', function (db, data, contexto, x) {
+  const ids = [...new Set((Array.isArray(data && data.ids) ? data.ids : []).map(Base.txt_).filter(Boolean))].slice(0, 1000);
+  if (!ids.length) return errorValidacion('ids', 'No hay saldos iniciales por aprobar.');
+  const mapa = new Map(aperturas_({}).map((a) => [a.id, a]));
+  const malas = ids.filter((id) => !mapa.get(id) || mapa.get(id).estado !== 'PROPUESTA');
+  if (malas.length) return Base.errConflicto(malas.length + ' saldo(s) ya no están propuestos: vuelve a revisar la tabla.');
+  if (politicaAperturas_(db).dos_personas && ids.some((id) => mapa.get(id).creado_por === x.nombre)) return Base.errPermiso('La política activa exige dos personas: quien propuso estos saldos iniciales no puede aprobarlos.');
+  let total = 0;
+  Base.transaccion_(() => ids.forEach((id) => {
+    const a = mapa.get(id);
+    const r = decidirApertura(db, { boveda_token: data.boveda_token, equipo: data.equipo, id, accion: 'APROBAR', expected_version: a.version }, contexto);
+    if (r && (r._validationError || r._forbidden || r.message)) throw new Error('No se pudo aprobar ' + a.cliente + ': ' + (r.message || ''));
+    total += a.monto || 0;
+  }));
+  return { aprobadas: ids.length, total };
 });
 
 /**
@@ -645,7 +670,7 @@ function convertir_(db, data, contexto, x) {
 function reiniciar_() { preparada_ = null; }
 
 module.exports = {
-  fondos, fichaFondos, guardarGestion, estadoGestion, asignarGestion, guardarApertura, decidirApertura, reasignar, anularReasignacion, decidirRemanente,
+  fondos, fichaFondos, guardarGestion, estadoGestion, asignarGestion, guardarApertura, decidirApertura, aprobarAperturas, reasignar, anularReasignacion, decidirRemanente,
   gestionDesdePieza, revisarAperturas, proponerAperturas, corregirApertura, convertirRemanente, politicaAperturas_,
   custodiaAl_, fichaCliente_, gestionesMapa_, aperturas_, actualizarPieza_, hechosFondos_, DECISIONES, reiniciar_
 };

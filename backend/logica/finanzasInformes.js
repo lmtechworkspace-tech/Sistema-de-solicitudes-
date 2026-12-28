@@ -331,6 +331,19 @@ function gastosFaltantes_(ms) {
   });
   return out.sort((a, b) => b.habitual * b.meses.length - a.habitual * a.meses.length);
 }
+/** Separa lo que falta en lo que sigue pendiente y lo que ya tiene constancia (finanzasCierre.constanciaGasto). */
+function conConstancia_(faltan, constancias) {
+  const de = (f, mes) => constancias.find((c) => c.mes === mes && N(c.plan) === N(f.plan));
+  const pendientes = [], aceptados = [];
+  faltan.forEach((f) => {
+    const sin = f.meses.filter((p) => !de(f, p)), con = f.meses.filter((p) => de(f, p));
+    if (sin.length) pendientes.push(Object.assign({}, f, { meses: sin }));
+    const porMotivo = new Map();
+    con.forEach((p) => { const c = de(f, p), k = c.motivo + '|' + c.por; const g = porMotivo.get(k) || { plan: f.plan, meses: [], habitual: f.habitual, motivo: c.motivo, por: c.por, en: c.en }; g.meses.push(p); porMotivo.set(k, g); });
+    aceptados.push(...porMotivo.values());
+  });
+  return { pendientes, aceptados };
+}
 /** «enero, febrero y marzo 2026»: el año una sola vez cuando es el mismo. */
 function meses_(l) { const a = [...l].sort(), uno = a.every((p) => p.slice(0, 4) === a[0].slice(0, 4)); return uno && a.length ? lista_(a.map((p) => MESES_[Number(p.slice(5, 7)) - 1])) + ' ' + a[0].slice(0, 4) : lista_(a.map(nombreMes_)); }
 function lista_(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
@@ -338,7 +351,7 @@ function lista_(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', '
 function comentariosRango_(todos, x) {
   const out = [];
   x = x || {};
-  const faltan = x.faltan || [], incompletos = new Set(faltan.flatMap((f) => f.meses));
+  const faltan = x.faltan || [], constancias = x.constancias || [], incompletos = new Set(faltan.concat(constancias).flatMap((f) => f.meses));
   // Solo cuentan los meses con honorarios o gastos anotados: un mes vacío no es un mes en $0 (daría tendencias falsas).
   const ms = todos.filter((m) => m.honorarios || m.gastos);
   const vacios = todos.filter((m) => !(m.honorarios || m.gastos));
@@ -354,9 +367,16 @@ function comentariosRango_(todos, x) {
   // Los meses con gastos faltantes no sirven para comparar gastos ni resultados: parecerían los mejores.
   const enteros = ms.filter((m) => !incompletos.has(m.periodo));
   const sinContar = incompletos.size ? ' No cuenta ' + meses_([...incompletos]) + ', que tienen gastos faltantes.' : '';
+  if (constancias.length) {
+    const estC = constancias.reduce((a, f) => a + f.habitual * f.meses.length, 0);
+    out.push(c_('info', 'gastos_constancia', 'Con constancia: gastos habituales sin pago en ' + meses_([...new Set(constancias.flatMap((f) => f.meses))]),
+      constancias.map((f) => '«' + f.plan + '» en ' + meses_(f.meses) + ': ' + f.motivo + ' (' + f.por + ')').join('; ') + '. Como referencia, lo habitual en esos meses serían ' + plata_(estC) + ', que no están en el resultado.',
+      'Un gasto de todos los meses que no aparece, ya revisado por quien cierra. La constancia no cambia ninguna cifra: solo deja dicho qué se revisó, quién y cuándo.', null));
+  }
   if (faltan.length) {
+    const nMeses = new Set(faltan.flatMap((f) => f.meses)).size;
     const est = faltan.reduce((a, f) => a + f.habitual * f.meses.length, 0);
-    out.push(c_('critico', 'gastos_faltan', 'Faltan gastos habituales en ' + incompletos.size + (incompletos.size === 1 ? ' mes: el' : ' meses: el')+ ' resultado del período se ve mejor de lo que es',
+    out.push(c_('critico', 'gastos_faltan', 'Faltan gastos habituales en ' + nMeses + (nMeses === 1 ? ' mes: el' : ' meses: el')+ ' resultado del período se ve mejor de lo que es',
       faltan.map((f) => '«' + f.plan + '» no aparece en ' + meses_(f.meses) + ' (normalmente ' + plata_(f.habitual) + ' al mes)').join('; ') + '. Si se pagaron desde otra cuenta, el resultado real sería unos ' + plata_(est) + ' menor.' +
         (x.puente && x.puente.propias < 0 ? ' En el período salieron ' + plata_(-x.puente.propias) + ' a otras cuentas propias: puede ser esa plata.' : ''),
       'Se avisa cuando un gasto que está en al menos 6 de cada 10 meses del período (arriendo, cuentas básicas o sueldos) no aparece en alguno. El monto es una referencia: lo habitual de ese gasto × los meses en que falta. Se arregla cargando la otra cuenta o corrigiendo el plan en la planilla.', { c: ['tra'] }));
@@ -558,7 +578,18 @@ function calcular_(db, data) {
   const saldos = new Map(); // cliente → { recibido, pagado, cobrado }
   const custodia = {};
   const rentDesde = mesMas_(hasta, -(RENT_MESES - 1)), rentAcum = new Map();
-  meses.forEach((p) => {
+  // Saldos iniciales aprobados (28-12-2026): lo que el cliente ya tenía al partir. Sin esto, pagar en febrero con plata
+  // recibida en diciembre se veía como una deuda del cliente.
+  let iniciales = [];
+  try { iniciales = require('./finanzasFondos').aperturas_({ hasta: ultimoDia_(hasta) }).filter((a) => a.estado === 'APROBADA' && a.monto && (!empresa || a.empresa === empresa)); } catch (e) { iniciales = []; }
+  const nombreCli = new Map(ctx.clientes.map((c) => [c.id, c.nombre]));
+  meses.forEach((p, ip) => {
+    iniciales.filter((a) => (ip ? a.fecha_corte.slice(0, 7) === p : a.fecha_corte.slice(0, 7) <= p)).forEach((a) => {
+      const nom = nombreCli.get(a.cliente_id) || a.cliente, k = N(nom);
+      if ((ctx.internos || (ctx.internos = H.internos_(db))).es({ cliente_id: a.cliente_id, cliente: nom })) return;
+      let s = saldos.get(k); if (!s) { s = { cliente: nom, recibido: 0, pagado: 0, cobrado: 0 }; saldos.set(k, s); }
+      s.recibido += a.monto;
+    });
     const r = mes_(db, ctx, cuentas, p);
     porMes[p] = r.m;
     if (sel.indexOf(p) !== -1) r.filas.forEach((f) => filasSel.push(f));
@@ -632,9 +663,11 @@ function calcular_(db, data) {
     caja_libre: fin.caja_libre, saldo: fin.banco.saldo_final, por_registrar: fin.banco.por_registrar, custodia: fin.custodia, meses_caja: fin.meses_caja, gasto_prom: fin.gasto_prom,
     cobranza: Object.assign({ corte: cob.corte, vencido: cob.vencido, por_cobrar: cob.por_cobrar }, H.confianzaCobranza_(facturas), { top: topDeudores[0] ? topDeudores[0].cliente + ' (' + plata_(topDeudores[0].saldo) + ')' : '' })
   };
-  let puente = null, faltan = [], sinFactura = null, siiPend = [];
+  let puente = null, faltan = [], constancias = [], sinFactura = null, siiPend = [];
   if (sel.length > 1) {
-    faltan = gastosFaltantes_(ms);
+    let dejadas = [];
+    try { dejadas = require('./finanzasCierre').constanciasGastos_(); } catch (e) { dejadas = []; }
+    ({ pendientes: faltan, aceptados: constancias } = conConstancia_(gastosFaltantes_(ms), dejadas));
     let movs = [];
     try { movs = require('./finanzasEntreEmpresas').movimientos_(db, ultimoDia_(hasta)).filter((x) => x.fecha.slice(0, 7) >= desde && cuentas.some((c) => c.banco + ' ···' + c.ultimos4 === x.cuenta && c.empresa === x.de)); } catch (e) { movs = []; }
     puente = puente_(porMes[mesMas_(desde, -1)], fin, ms, filasSel, movs, ctx);
@@ -653,7 +686,7 @@ function calcular_(db, data) {
     const prom3 = prev3.length >= 2 ? { gas_plan: prev3.reduce((o, m) => { Object.keys(m.gas_plan).forEach((k) => sumar_(o, k, m.gas_plan[k] / prev3.length)); return o; }, {}) } : null;
     comentarios = comentariosMes_(fin, ant && ant.n_filas ? ant : null, prom3, extra);
   } else {
-    comentarios = comentariosRango_(ms, { faltan, puente, sin_factura: sinFactura, sii_pendientes: siiPend }).concat(comentariosMes_(fin, null, null, extra).filter((c) => /deudores|caja_libre|meses_caja|vencido|cartola|digitacion/.test(c.id))).sort((a, b) => ORDEN_[a.nivel] - ORDEN_[b.nivel]);
+    comentarios = comentariosRango_(ms, { faltan, constancias, puente, sin_factura: sinFactura, sii_pendientes: siiPend }).concat(comentariosMes_(fin, null, null, extra).filter((c) => /deudores|caja_libre|meses_caja|vencido|cartola|digitacion/.test(c.id))).sort((a, b) => ORDEN_[a.nivel] - ORDEN_[b.nivel]);
   }
   // Calidad: completo solo si en todos los meses elegidos todo está anotado, verificado y la cartola cuadra.
   const razones = [];
@@ -672,7 +705,7 @@ function calcular_(db, data) {
   const serie = meses.filter((p) => p >= mesMas_(desde, -5)).map((p) => porMes[p]);
   return {
     desde, hasta, empresa, empresas, disponibles, hoy: hoyReal, rango: sel,
-    cuentas: cuentas.map((c) => ({ empresa: c.empresa, nombre: c.banco + ' ···' + c.ultimos4 })), puente, gastos_faltan: faltan,
+    cuentas: cuentas.map((c) => ({ empresa: c.empresa, nombre: c.banco + ' ···' + c.ultimos4 })), puente, gastos_faltan: faltan, gastos_constancia: constancias,
     meses: serie, filas: filasSel.slice(0, 8000), filas_truncadas: filasSel.length > 8000,
     clientes: { deben: clientes.filter((c) => c.saldo < 0).slice(0, 15), a_favor: clientes.filter((c) => c.saldo > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 15), desde: primerDato },
     cobranza: cob, ventas, deudas_anteriores: deudasAnt, comentarios, tablero: tablero_(db, porMes, hasta, cob, primerDato, hoyReal), rentabilidad: rentabilidad_(rentAcum, rentDesde < primerDato ? primerDato : rentDesde, hasta, new Set(ctx.clientes.map((c) => c.n))),

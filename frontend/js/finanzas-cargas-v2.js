@@ -772,17 +772,33 @@
       });
     }).catch(function () { prog.innerHTML = cinta('critico', 'No se pudo leer el archivo.'); });
   }
+  // Aprobar los saldos iniciales propuestos (28-12-2026): la pantalla de Fondos ya no existe y sin esto no se podían aprobar.
+  function botonAprobar(n) { return '<span data-cap="APERTURA">' + U.boton({ texto: 'Aprobar ' + n + ' saldo(s) propuesto(s)', icono: 'check', variante: 'primario', sm: true, clase: 'js-fca-aap' }) + '</span>'; }
+  function aprobarSaldos(prog, ids) {
+    x_.aplicarCapacidades(prog);
+    var b = prog.querySelector('.js-fca-aap'); if (!b) return;
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      x_.api('finanzasAprobarAperturas', { ids: ids }).then(function (r) {
+        prog.innerHTML = r && r.ok ? cinta('ok', '<b>' + r.data.aprobadas + ' saldo(s) inicial(es) aprobado(s)</b> por ' + plata(r.data.total) + '. Ya cuentan en el saldo de cada cliente y en el cierre.') : cinta('critico', txt((r && r.message) || 'No se pudieron aprobar.'));
+      });
+    });
+  }
   function subirAperturas(filas, nombre, prog) {
     x_.api('finanzasRevisarAperturas', { filas: filas }).then(function (r) {
       if (!r || !r.ok) { prog.innerHTML = cinta('critico', txt((r && r.message) || 'No se pudo revisar.')); return; }
       var v = r.data;
       prog.innerHTML = cinta(v.incidentes ? 'alerta' : 'info', '<b>Saldos iniciales de fondos</b> · ' + v.aceptadas + ' aceptada(s), ' + v.incidentes + ' con incidentes · ' + Object.keys(v.totales_por_empresa).map(function (k) { return txt(k) + ' ' + plata(v.totales_por_empresa[k]); }).join(' · ')) +
         (v.incidentes ? '<ul class="fin2-razones">' + v.revision.filter(function (y) { return !y.ok; }).slice(0, 10).map(function (y) { return '<li>Fila ' + y.fila + ' · ' + txt(y.cliente) + ': ' + txt(y.errores.join(' · ')) + '</li>'; }).join('') + '</ul>' : '') +
-        '<div class="fin2-acciones" style="justify-content:flex-start">' + U.boton({ texto: 'Proponer ' + v.aceptadas + ' saldo(s)', icono: 'check', variante: 'primario', sm: true, clase: 'js-fca-iap', deshabilitado: !v.aceptadas }) + '</div>';
+        '<div class="fin2-acciones" style="justify-content:flex-start">' + U.boton({ texto: 'Proponer ' + v.aceptadas + ' saldo(s)', icono: 'check', variante: 'primario', sm: true, clase: 'js-fca-iap', deshabilitado: !v.aceptadas }) + ((v.por_aprobar || []).length ? botonAprobar(v.por_aprobar.length) : '') + '</div>';
+      aprobarSaldos(prog, v.por_aprobar);
       prog.querySelector('.js-fca-iap').addEventListener('click', function (ev) {
         ev.currentTarget.disabled = true;
         x_.api('finanzasProponerAperturas', { filas: filas, token: v.token, idempotency_key: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }).then(function (q) {
-          prog.innerHTML = q && q.ok ? cinta('ok', '<b>' + q.data.propuestas + ' saldo(s) inicial(es) propuesto(s)</b>: falta aprobarlos en <button type="button" class="sx2-enlace js-fca-ir" data-vista="fondos">Fondos</button>.') : cinta('critico', txt((q && q.message) || 'No se pudo.'));
+          if (!q || !q.ok) { prog.innerHTML = cinta('critico', txt((q && q.message) || 'No se pudo.')); return; }
+          var ids = (v.por_aprobar || []).concat(q.data.ids || []);
+          prog.innerHTML = cinta('info', '<b>' + q.data.propuestas + ' saldo(s) inicial(es) propuesto(s)</b>. Todavía no cuentan: falta aprobarlos.') + '<div class="fin2-acciones" style="justify-content:flex-start">' + botonAprobar(ids.length) + '</div>';
+          aprobarSaldos(prog, ids);
         });
       });
     });
