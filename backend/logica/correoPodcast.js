@@ -105,7 +105,7 @@ function htmlInvitacion(d) {
       // El set
       '<tr><td bgcolor="' + C.tinta + '" style="background-color:' + C.tinta + ';"><img src="' + IMG + 'set-3.jpg" width="600" alt="Invitado y entrevistador conversando en el set de Vida de Contratistas" style="display:block;width:100%;height:auto;border:0;" /></td></tr>' +
       '<tr><td class="pad" style="padding:34px 20px 38px;">' + titulo_('Tú conversas.<br>Nosotros hacemos el resto.', C.tinta) +
-        '<div style="padding:14px 0 24px;font:400 18px/1.5 ' + F + ';color:' + C.texto + ';">Es cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo, con el nombre de tu empresa.</div>' +
+        '<div style="padding:14px 0 24px;font:400 18px/1.5 ' + F + ';color:' + C.texto + ';">Es cerca de una hora con Felipe Álvarez, en nuestro set en la comuna de Ñuñoa. Grabamos, editamos y publicamos tu capítulo, con el nombre de tu empresa.</div>' +
         boton_('Grabar mi audio', C.tinta, '#FFFFFF', enlace_(d, 'audio')) + '</td></tr>' +
       // Redes
       '<tr><td class="pad" bgcolor="' + C.gris + '" style="background-color:' + C.gris + ';padding:34px 6px 32px;">' + '<div style="text-align:center;">' + titulo_('Conócenos primero', C.tinta) + '</div>' + '<div style="height:22px;line-height:22px;">&nbsp;</div>' +
@@ -127,7 +127,7 @@ function htmlCarta(d) {
     p(nombre ? 'Hola, ' + esc(nombre) + ':' : 'Hola:') + p(d && d.recordatorio ? INTRO.recordatorio : INTRO.nueva) +
     p('Para partir basta un audio de un minuto contándonos quién eres. Si prefieres, pides que te llamemos o lo escribes.') +
     '<p style="margin:0 0 22px;"><a href="' + url + '" target="_blank" style="display:inline-block;padding:15px 26px;background-color:' + C.naranja + ';color:' + C.tinta + ';font-weight:bold;text-decoration:none;border-radius:8px;">Quiero participar</a></p>' +
-    p('Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Nosotros grabamos, editamos y publicamos tu capítulo.') +
+    p('Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set en la comuna de Ñuñoa. Nosotros grabamos, editamos y publicamos tu capítulo.') +
     p('Si tienes dudas, responde este correo o escríbenos por WhatsApp al ' + WHATSAPP + '.') +
     p('Un abrazo,<br>Equipo de Vida de Contratistas') +
     '<p style="margin:0;font-size:14px;color:#666666;">Si no quieres más invitaciones, respóndenos «No, gracias» y no te escribimos de nuevo.</p></div></body></html>';
@@ -139,7 +139,7 @@ function textoInvitacion(d) {
     (d && d.recordatorio ? INTRO.recordatorio : INTRO.nueva).replace(/<\/?b>/g, '') + '\n\n' +
     'QUIERO PARTICIPAR: ' + enlace_(d) + '\n\n' +
     'Puedes partir como te acomode:\n- Graba un audio de un minuto.\n- Pide que te llamemos.\n- Escríbelo en un formulario de 10 minutos.\n\n' +
-    'Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set de Av. Grecia 1938. Grabamos, editamos y publicamos tu capítulo.\n\n' +
+    'Después conversamos cerca de una hora con Felipe Álvarez, en nuestro set en la comuna de Ñuñoa. Grabamos, editamos y publicamos tu capítulo.\n\n' +
     'Conócenos:\n' + REDES.map((r) => r[1] + ': ' + (r[0] === 'whatsapp' ? WHATSAPP + ' ' : '') + r[2]).join('\n') + '\n\n' +
     '¿Dudas? Responde este correo.\nSi no quieres más invitaciones, respóndenos «No, gracias».';
 }
