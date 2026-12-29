@@ -40,7 +40,7 @@
     // 27-12: administrar y recorrer (biblioteca-admin-v2.js).
     todo: { titulo: 'Todo el material', sub: '' }, guardados: { titulo: 'Guardados', sub: '' }, completar: { titulo: 'Por completar', sub: '' }, papelera: { titulo: 'Papelera', sub: '' },
     video: { titulo: 'Video', sub: '' },
-    formacion: { titulo: 'Mi formación', sub: 'Lo obligatorio, tus capacitaciones con certificado y, si estás en el Departamento de Plataformas, tu ruta.' },
+    formacion: { titulo: 'Mis videos', sub: 'Tu lista completa: los que ya viste quedan marcados y los que faltan, por ver.' },
     clientes: { titulo: 'Biblioteca de videos', sub: 'Todo el material del grupo, separado en lo que se envía a clientes y lo que es solo del equipo.' },
     interno: { titulo: 'Biblioteca de videos', sub: 'Todo el material del grupo, separado en lo que se envía a clientes y lo que es solo del equipo.' },
     induccion: { titulo: 'Mi inducción', sub: 'Por plataforma: lo que toda persona del equipo debe ver para conocer lo que vende cada empresa.' },
@@ -184,12 +184,13 @@
   // ese módulo (Mi ruta); «Por plataforma» queda fuera del menú para los cursos que no son de él.
   // Fase 2 (20-12): cinco entradas. Las cuatro primeras son una sola pantalla cada una.
   var AREAS = [
+    // 29-12: lo primero del menú es el checklist de cada persona, con el número de obligatorios que le faltan.
+    { id: 'formacion', nombre: 'Mis videos', icono: 'check', descripcion: 'Los que ya viste y los que te faltan', propia: true, vistas: [['formacion', 'Mis videos']] },
     { id: 'centro', nombre: 'Portada', icono: 'inicio', descripcion: 'Todo el material, por empresa', vistas: [['centro', 'Portada']] },
     { id: 'empresas', nombre: 'Empresas', icono: 'empresa', descripcion: 'El material de cada empresa', vistas: [] },
     // 28-12: el menú baja de 9 entradas (con 24 pantallas) a 7. Las áreas (Comercial, Marketing, Mascotas…),
     // Ideas, Comentarios y Contactos se abren desde la portada; Mis envíos, desde Videos (FUERA_MENU).
-    { id: 'inicio', nombre: 'Videos', icono: 'camara', descripcion: 'Busca, mira y envía videos', vistas: [['inicio', 'Videos']] },
-    { id: 'formacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción, tus certificados y tu ruta', propia: true, vistas: [['formacion', 'Mi formación']] },
+    { id: 'inicio', nombre: 'Buscar y enviar', icono: 'camara', descripcion: 'Busca un video y envíaselo a un cliente', vistas: [['inicio', 'Buscar y enviar']] },
     { id: 'control', nombre: 'Quién vio los videos', icono: 'ojo', descripcion: 'El avance de cada persona y de cada video', vistas: [['avance', 'Quién vio los videos']] },
     { id: 'porrevisar', nombre: 'Por revisar', icono: 'escudo', descripcion: 'Videos que esperan revisión', vistas: [['porrevisar', 'Por revisar']] },
     { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Lo que falta, papelera, videos y quién ve qué', propia: true, vistas: [['completar', 'Por completar'], ['papelera', 'Papelera'], ['catalogo', 'Lista de videos'], ['clasificacion', 'Clasificación'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
@@ -209,10 +210,10 @@
   function vistaVisible(llave) { if (llave === 'marketing' || llave === 'contactos') return !!window.SigsoBiblioEspacios && SigsoBiblioEspacios.puede(llave === 'marketing' ? 'publicaciones' : 'contactos'); if (SOLO_ADMIN.indexOf(llave) !== -1) return admin(); if (ESPACIOS.indexOf(llave) !== -1) return true; if (llave === 'porrevisar') return veRevision(); return esPlat(llave) ? (soloEquipo(llave) ? vePlat() : true) : SOLO_ADMIN.indexOf(llave) !== -1 ? admin() : true; }
   function vistasDe(a) { return a.vistas.filter(function (v) { return vistaVisible(v[0]); }); }
   function areaDe(v) {
-    if (v === 'empresa') return AREAS[1];
+    if (v === 'empresa') return AREAS.filter(function (a) { return a.id === 'empresas'; })[0];
     if (FUERA_MENU[v]) v = FUERA_MENU[v];
     for (var i = 0; i < AREAS.length; i++) for (var j = 0; j < AREAS[i].vistas.length; j++) if (AREAS[i].vistas[j][0] === v) return AREAS[i];
-    return AREAS[0];
+    return AREAS.filter(function (a) { return a.id === 'centro'; })[0];
   }
   // La última vista abierta de cada área: volver a una pestaña deja la vista como estaba.
   var ultimaDe_ = {};
@@ -220,7 +221,7 @@
   // --- Árbol del sidebar ---------------------------------------------------------------
   function registrarArbol() {
     if (!window.SigsoNav) return;
-    AREAS[1].vistas = window.SigsoBiblioCentro ? SigsoBiblioCentro.empresas().map(function (e) { return ['empresa:' + e[0], e[1]]; }) : [];
+    AREAS.filter(function (a) { return a.id === 'empresas'; })[0].vistas = window.SigsoBiblioCentro ? SigsoBiblioCentro.empresas().map(function (e) { return ['empresa:' + e[0], e[1]]; }) : [];
     SigsoNav.registrar('biblioteca', {
       // 2026-12-08: la Biblioteca pasa a ser el módulo del Departamento de Plataformas.
       // 2026-12-09: el árbol sigue las mismas áreas que las pestañas de la página.
@@ -232,6 +233,7 @@
             var it = { id: v[0], nombre: v[1] };
             var pend = v[0] === 'bandejaped' && window.SigsoPlatPedidos ? SigsoPlatPedidos.pendientes(ped_) : null;
             if (pend && pend.n) { it.badge = pend.n; it.tono = pend.tono; }
+            if (v[0] === 'formacion' && faltanObl()) { it.badge = faltanObl(); it.tono = 'alerta'; }
             if (v[0] === 'porrevisar' && pendRevision()) { it.badge = pendRevision(); it.tono = 'alerta'; }
             if ((v[0] === 'ideas' || v[0] === 'opiniones') && window.SigsoBiblioEspacios && SigsoBiblioEspacios.pendientes(v[0])) { it.badge = SigsoBiblioEspacios.pendientes(v[0]); it.tono = 'alerta'; }
             return it;
@@ -260,7 +262,7 @@
     // Fase 2: la página de un video lleva solo la ruta (el título va bajo el video) y el Inicio, en
     // vez de un subtítulo fijo, dice cuánto llevas.
     if (vista_ === 'video') return cabeceraVideo(acciones);
-    if (vista_ === 'inicio') return '<header class="sx2-cabecera bb2-cab sx2-entra"><div class="sx2-cabecera__txt"><h1>Videos</h1>' + (datos_ ? resumenInicio() : '') + '</div>' +
+    if (vista_ === 'inicio') return '<header class="sx2-cabecera bb2-cab sx2-entra"><div class="sx2-cabecera__txt"><h1>Buscar y enviar videos</h1>' + (datos_ ? resumenInicio() : '') + '</div>' +
       '<div class="sx2-cabecera__acciones">' + U.boton({ texto: 'Mis envíos', icono: 'derivar', variante: 'fantasma', clase: 'js-bb-ir', datos: { vista: 'envios' } }) + acciones + '</div></header>';
     if (FUERA_MENU[vista_]) migas = '<button type="button" class="js-bb-ir" data-vista="' + FUERA_MENU[vista_] + '">' + modulo + ' · ' + U.esc(areaDe(vista_).nombre) + '</button>';
     else migas = U.esc(migas);
@@ -367,8 +369,12 @@
       if (vista_ === 'porrevisar' && !veRevision()) vista_ = 'inicio';
       if (soloEquipo(vista_) && !vePlat()) { vista_ = 'inicio'; r.length = 1; if (window.SigsoShell && SigsoShell.publicarItem) SigsoShell.publicarItem(vista_); }
       // Fase 2: todos parten en el Inicio; el día del departamento está en su módulo.
+      var alChecklist = porDefecto_ && vista_ === 'centro' && faltanObl() > 0;
       porDefecto_ = false;
+      pintarFaltan();
       if (r[1]) guardarExtra(vista_, r[1]);
+      // 29-12: quien tiene obligatorios pendientes entra directo a su lista (la portada sigue en el menú).
+      if (alChecklist) { irA('formacion'); return; }
       pintar(!!silencioso);
       // Entró directo a otra pantalla: la lista de empresas del menú se trae después, sin hacer esperar.
       if (window.SigsoBiblioCentro && !SigsoBiblioCentro.datos()) api('getCentroBiblioteca', {}).then(function (q) { if (q && q.ok && !SigsoBiblioCentro.datos()) guardarExtra('centro', q); });
@@ -519,7 +525,7 @@
       .sort(function (a, b) { return (b.nivel === 'VISTO') - (a.nivel === 'VISTO') || (b.segundos || 0) - (a.segundos || 0); });
     if (siguiendo.length) e.push({ id: 'seguir', titulo: 'Sigue viendo', sub: 'Los empezaste y falta que confirmes que los viste', lista: siguiendo });
     var ind = todos.filter(function (m) { return m.obligatorio && !m.visto; });
-    if (ind.length) e.push({ id: 'induccion', titulo: 'Tu inducción', sub: 'Obligatorio para todo el equipo', lista: ind, ir: 'formacion' });
+    if (ind.length) e.push({ id: 'induccion', titulo: 'Te faltan estos obligatorios', sub: 'Para todo el equipo', lista: ind, ir: 'formacion' });
     var nuevos = todos.filter(function (m) { return m.reciente || m.version_nueva; });
     if (nuevos.length) e.push({ id: 'nuevos', titulo: 'Nuevos para ti', sub: 'Recién agregados o con versión nueva', lista: nuevos });
     var enviados = todos.filter(function (m) { return m.se_comparte && m.envios_equipo > 0; }).sort(function (a, b) { return b.envios_equipo - a.envios_equipo; });
@@ -574,7 +580,7 @@
   }
   function estanteHtml(e, i) {
     var n = e.lista.length;
-    var mas = e.ir ? '<button type="button" class="sx2-enlace js-bb-ir" data-vista="' + e.ir + '">Ver en Mi formación' + U.ico('derecha', 14) + '</button>'
+    var mas = e.ir ? '<button type="button" class="sx2-enlace js-bb-ir" data-vista="' + e.ir + '">Ver en Mis videos' + U.ico('derecha', 14) + '</button>'
       : n > 4 ? '<button type="button" class="sx2-enlace js-bb-estante" data-id="' + U.esc(e.id) + '">Ver los ' + n + U.ico('derecha', 14) + '</button>' : '';
     var flechas = n > 4 ? '<span class="bb2-flechas">' + U.boton({ soloIcono: true, icono: 'izquierda', titulo: 'Anteriores', sm: true, variante: 'fantasma', clase: 'js-bb-desliza', datos: { dir: -1 } }) +
       U.boton({ soloIcono: true, icono: 'derecha', titulo: 'Siguientes', sm: true, variante: 'fantasma', clase: 'js-bb-desliza', datos: { dir: 1 } }) + '</span>' : '';
@@ -628,7 +634,7 @@
     var cont = datos_.contador || {}, ind = datos_.induccion || {}, partes = [];
     if (cont.total) partes.push('<span>Llevas <b>' + cont.confirmados + ' de ' + cont.total + '</b> videos' +
       (cont.nuevos ? ' · <b>' + cont.nuevos + '</b> ' + (cont.nuevos === 1 ? 'nuevo' : 'nuevos') + ' para ti' : '') + '</span>');
-    if (ind.total && !ind.completa) partes.push('<button type="button" class="sx2-enlace js-bb-ir" data-vista="formacion">Inducción ' + (ind.vistos || 0) + ' de ' + ind.total + U.ico('derecha', 13) + '</button>');
+    if (ind.total && !ind.completa) partes.push('<button type="button" class="sx2-enlace js-bb-ir" data-vista="formacion">Obligatorios: ' + (ind.vistos || 0) + ' de ' + ind.total + U.ico('derecha', 13) + '</button>');
     return '<p class="bb2-cab__sub">' + (partes.length ? partes.join('<i aria-hidden="true">·</i>') : U.esc(VISTAS.inicio.sub)) + '</p>';
   }
   function cuerpoInicio() {
@@ -740,12 +746,18 @@
         '<span class="sx2-tenue">Sube la versión nueva en Drive con «Administrar versiones» (el link no cambia) y anota aquí qué cambió.</span></div>' : '');
   }
   // La constancia en una línea: cuánto llevas y, al 70 %, el botón «Lo vi completo».
+  // Ya marcado: el siguiente de su lista a un clic, o volver a ella.
+  function ckTrasVer(m) {
+    var s = ckSiguiente(m), n = faltanObl();
+    return '<span class="bb-ck-tras">' + (s ? U.boton({ texto: s.obligatorio ? 'Siguiente obligatorio (' + (n === 1 ? 'falta 1' : 'faltan ' + n) + ')' : 'Siguiente video', icono: 'derecha', variante: 'primario', sm: true, clase: 'js-bb-vercod', datos: { codigo: s.codigo } }) : '') +
+      U.boton({ texto: 'Mis videos', icono: 'check', sm: true, clase: 'js-bb-ir', datos: { vista: 'formacion' } }) + '</span>';
+  }
   function constancia2(m) {
     if (m.nivel === 'CONFIRMADO' && !m.version_nueva) {
       var f = m.confirmado_en ? new Date(m.confirmado_en) : null;
       return '<span class="bb-vp__ok" aria-hidden="true">' + U.ico('check', 16) + '</span><p class="bb-vp__cons-txt"><b>Lo viste completo.</b> ' +
         (f && !isNaN(f) ? 'Lo confirmaste el ' + U.esc(f.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })) + ' a las ' + U.esc(f.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })) + '. Queda como constancia.'
-          : 'Aprobaste su evaluación: cuenta como visto.') + '</p>';
+          : 'Aprobaste su evaluación: cuenta como visto.') + '</p>' + ckTrasVer(m);
     }
     var pct = Math.min(100, Math.round(100 * (m.segundos || 0) / (m.umbral || 60))), listo = pct >= 100;
     var txt = listo ? 'Ya lo tuviste abierto lo suficiente. Confirma que lo viste: queda la constancia con tu nombre, la fecha y la hora.'
@@ -824,6 +836,7 @@
         x.segundos = r.data.segundos; x.umbral = r.data.umbral;
         if (r.data.nivel === 'VISTO' && x.nivel !== 'CONFIRMADO') {
           if (x.nivel !== 'VISTO' && datos_.contador && cuentaEnContador(x)) datos_.contador.vistos_sin_confirmar = (datos_.contador.vistos_sin_confirmar || 0) + 1;
+          if (x.nivel !== 'VISTO') aviso('Cuando termine el video, aprieta «Lo vi completo» para que quede marcado.');
           x.nivel = 'VISTO';
         }
         pintarConstancia(x);
@@ -879,16 +892,92 @@
     if (id && id.length <= 4) return id.toUpperCase();
     return String(p.nombre || id).split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).join('').slice(0, 3).toUpperCase();
   }
+  // --- Mis videos (29-12) --------------------------------------------------------------------------
+  // El checklist de cada persona: TODOS los videos que le tocan, los vistos marcados y los que faltan,
+  // separados en obligatorios y no obligatorios, cada grupo con su contador. Antes se llamaba «Mi
+  // formación», mostraba solo 6 pendientes y lo ya visto desaparecía.
+  var ckFiltro_ = 'todos', ckAb_ = {};
+  function ckListas() {
+    var l = activos().filter(function (m) { return !m.en_revision && (m.obligatorio || cuentaEnContador(m)); }).sort(ordenMaterial);
+    return { obl: l.filter(function (m) { return m.obligatorio; }), otros: l.filter(function (m) { return !m.obligatorio; }) };
+  }
+  function ckHechos(l) { return l.filter(function (m) { return m.visto; }).length; }
+  function ckMinutos(l) { return Math.max(1, Math.round(l.reduce(function (s, m) { return s + (m.visto ? 0 : segDe(m)); }, 0) / 60)); }
+  // El que toca ahora: primero el que ya empezó, si no el primero de la lista. Los obligatorios mandan.
+  function ckSiguiente(menos) {
+    var c = ckListas(), libre = function (m) { return !m.visto && m.link && m !== menos && m.nivel !== 'VISTO'; };
+    var de = function (l) { l = l.filter(libre); return l.filter(function (m) { return m.segundos > 0; })[0] || l[0]; };
+    return de(c.obl) || de(c.otros) || null;
+  }
+  function ckFila(m, sig) {
+    var est, acc = '';
+    if (m.visto) {
+      est = m.version_nueva ? '<span class="bb-ck__est es-ojo">Hay una versión nueva</span>' : '<span class="bb-ck__est es-ok">' + (m.declarado ? 'Declarado' : 'Visto') + (m.confirmado_en ? ' el ' + new Date(m.confirmado_en).getDate() + '/' + (new Date(m.confirmado_en).getMonth() + 1) : '') + '</span>';
+      acc = U.boton({ texto: 'Ver de nuevo', sm: true, variante: 'fantasma', clase: 'js-bb-vercod' });
+    } else if (m.nivel === 'VISTO') {
+      est = '<span class="bb-ck__est es-ojo">Falta que lo confirmes</span>';
+      acc = U.boton({ texto: 'Lo vi completo', icono: 'check', sm: true, variante: 'primario', clase: 'js-bb-ck-conf' });
+    } else if (!m.link) est = '<span class="bb-ck__est">Todavía sin video</span>';
+    else {
+      est = '<span class="bb-ck__est">' + (m.segundos > 0 ? 'Empezado: ' + avanceDe(m) + ' %' : 'Por ver') + '</span>';
+      acc = U.boton({ texto: m.segundos > 0 ? 'Seguir' : 'Ver video', sm: true, variante: m === sig ? 'primario' : '', clase: 'js-bb-vercod' });
+    }
+    return '<li class="bb-ck' + (m.visto ? ' es-visto' : '') + ' bb-c--' + claseM(m) + '" data-codigo="' + U.esc(m.codigo) + '">' +
+      '<span class="bb-ck__m" role="img" aria-label="' + (m.visto ? 'Visto' : 'Por ver') + '">' + (m.visto ? U.ico('check', 16) : '') + '</span>' +
+      '<a class="bb2-ff__abrir js-bb-vercod" href="' + linkVideo(m) + '">' + mini(m) +
+        '<span class="bb2-ff__txt"><b>' + U.esc(m.titulo) + '</b><span>' + U.esc([m.marca_nombre || m.empresa, m.duracion].filter(Boolean).join(' · ')) + '</span></span></a>' +
+      '<span class="bb-ck__acc">' + est + acc + '</span></li>';
+  }
+  function ckPasa(m) { return ckFiltro_ === 'todos' || (ckFiltro_ === 'vistos') === !!m.visto; }
+  function ckCuenta(titulo, l, sub, clase) {
+    var h = ckHechos(l), pct = l.length ? Math.round(100 * h / l.length) : 0;
+    return '<div class="bb-ck-cta ' + clase + '"><span class="bb-ck-cta__t">' + titulo + '</span><span class="bb-ck-cta__n"><b>' + h + '</b> de ' + l.length + ' vistos</span>' + U.barra(pct, pct === 100 ? 'ok' : 'primario') + '<small>' + sub + '</small></div>';
+  }
+  function checklist() {
+    var c = ckListas(), sig = ckSiguiente(), todos = c.obl.concat(c.otros);
+    if (!todos.length) return '';
+    var fo = c.obl.length - ckHechos(c.obl), fn = c.otros.length - ckHechos(c.otros), porConf = todos.filter(function (m) { return m.nivel === 'VISTO'; });
+    var falta = function (n, l) { return n ? 'Te ' + (n === 1 ? 'falta 1' : 'faltan ' + n) + ': unos ' + ckMinutos(l) + ' minutos en total' : 'Los viste todos'; };
+    var h = '<section class="sx2-card bb-ck-res sx2-entra">' +
+      (c.obl.length ? ckCuenta('Obligatorios', c.obl, falta(fo, c.obl), 'es-obl') : '') + (c.otros.length ? ckCuenta('No obligatorios', c.otros, fn ? falta(fn, c.otros) : 'Los viste todos', '') : '') +
+      '<div class="bb-ck-res__acc">' + (sig ? U.boton({ texto: sig.segundos > 0 ? 'Seguir donde quedé' : 'Ver el siguiente', icono: 'derecha', variante: 'primario', clase: 'js-bb-vercod', datos: { codigo: sig.codigo } }) + '<small>' + U.esc(tituloCorto(sig.titulo)) + (sig.duracion ? ' · ' + U.esc(sig.duracion) : '') + '</small>' : '') + '</div>' +
+      (fo + fn ? '<p class="bb-ck-como"><b>Cómo se marca un video:</b> ábrelo desde esta lista, míralo y aprieta «Lo vi completo». Queda marcado con la fecha.</p>' : '') +
+      (admin() && fo + fn ? '<p class="bb-ck-como"><button type="button" class="sx2-enlace js-bb-declarar">Ya los había visto</button></p>' : '') + '</section>';
+    if (porConf.length) h += '<div class="bb-ck-aviso sx2-entra">' + U.ico('alerta', 18) + '<span><b>' + (porConf.length === 1 ? 'Ya viste 1 video, pero falta que lo confirmes.' : 'Ya viste ' + porConf.length + ' videos, pero falta que los confirmes.') + '</b> Sin eso no se marcan como vistos.</span>' +
+      U.boton({ texto: porConf.length === 1 ? 'Confirmar que lo vi' : 'Confirmar que vi los ' + porConf.length, icono: 'check', variante: 'primario', sm: true, clase: 'js-bb-ck-todos' }) + '</div>';
+    h += '<div class="bb-av__barra sx2-entra">' + U.segmento([{ id: 'todos', texto: 'Todos (' + todos.length + ')' }, { id: 'falta', texto: 'Por ver (' + (fo + fn) + ')' }, { id: 'vistos', texto: 'Ya vistos (' + (todos.length - fo - fn) + ')' }], ckFiltro_, 'js-bb-ck-filtro') + '</div>';
+    var lista = function (l) { return '<ul class="bb-cks">' + l.map(function (m) { return ckFila(m, sig); }).join('') + '</ul>'; };
+    var vacio = function () { return '<p class="bb-ck-nada">' + (ckFiltro_ === 'falta' ? 'No te falta ninguno.' : 'Todavía no has visto ninguno.') + '</p>'; };
+    var cab = function (id, tit, l) { return '<header class="bb-ck-cab"><h2 id="' + id + '">' + tit + '</h2><span><b>' + ckHechos(l) + '</b> de ' + l.length + '</span></header>'; };
+    if (c.obl.length) { var o = c.obl.filter(ckPasa); h += '<section class="sx2-card bb-ck-sec sx2-entra" aria-labelledby="bb-ck-o">' + cab('bb-ck-o', 'Videos obligatorios', c.obl) + (o.length ? lista(o) : vacio()) + '</section>'; }
+    if (c.otros.length) {
+      var gs = [], por = {};
+      c.otros.forEach(function (m) { var k = m.marca_nombre || m.empresa || 'Otros'; if (!por[k]) { por[k] = []; gs.push(k); } por[k].push(m); });
+      var cu = gs.map(function (k) {
+        var l = por[k], v = l.filter(ckPasa), hechos = ckHechos(l);
+        return v.length ? '<details class="bb-ck-g" data-g="' + U.esc(k) + '"' + (ckAb_[k] ? ' open' : '') + '><summary><span class="bb-ck__m' + (hechos === l.length ? ' es-lleno' : '') + '" aria-hidden="true">' + (hechos === l.length ? U.ico('check', 14) : '') + '</span><b>' + U.esc(k) + '</b><span class="bb-ck-g__n">' + hechos + ' de ' + l.length + ' vistos</span>' + U.ico('abajo', 15) + '</summary>' + lista(v) + '</details>' : '';
+      }).join('');
+      h += '<section class="sx2-card bb-ck-sec sx2-entra" aria-labelledby="bb-ck-n">' + cab('bb-ck-n', 'Videos no obligatorios', c.otros) + '<p class="bb-ck-sub">Ordenados por empresa. Toca una para ver su lista.</p>' + (cu || vacio()) + '</section>';
+    }
+    return h;
+  }
+  /** Confirma de una vez los que ya se vieron el tiempo suficiente (cada uno queda con su constancia). */
+  function confirmarVistos(boton) {
+    var l = ckListas(), pend = l.obl.concat(l.otros).filter(function (m) { return m.nivel === 'VISTO'; }), hechos = 0;
+    if (boton) boton.disabled = true;
+    pend.reduce(function (p, m) {
+      return p.then(function () { return api('confirmarVistoBiblioteca', { material_id: m.material_id }); }).then(function (r) { if (r && r.ok) hechos++; });
+    }, Promise.resolve()).then(function () {
+      aviso(hechos + (hechos === 1 ? ' video quedó marcado como visto.' : ' videos quedaron marcados como vistos.') + (hechos < pend.length ? ' Los demás: ábrelos y míralos de nuevo.' : ''), hechos ? undefined : 'error');
+      cargar(true);
+    });
+  }
+  /** El número de obligatorios que faltan, en el menú (módulo y «Mis videos»). */
+  function faltanObl() { var i = datos_ && datos_.induccion; return i ? Math.max(0, (i.total || 0) - (i.vistos || 0)) : 0; }
+  function pintarFaltan() { registrarArbol(); if (window.SigsoShell && SigsoShell.pintarBadge) SigsoShell.pintarBadge('biblioteca', faltanObl(), 'ambar'); }
+
   function vistaFormacion() {
     var todos = activos().slice().sort(ordenMaterial), bloques = [];
-    var obl = todos.filter(function (m) { return m.obligatorio; });
-    var pend = obl.filter(function (m) { return !m.visto; });
-    if (obl.length) bloques.push(bloqueForm({ i: bloques.length + 1, titulo: 'Inducción obligatoria', hecho: obl.length - pend.length, total: obl.length,
-      sub: pend.length ? 'Te ' + (pend.length === 1 ? 'falta 1 video' : 'faltan ' + pend.length + ' videos') + '. Míralos con la página abierta y confirma con «Lo vi completo».'
-        : 'Completa. Puedes volver a ver cualquier video cuando quieras.',
-      cuerpo: pend.length ? '<ul class="bb2-ffs">' + pend.slice(0, 6).map(function (m) { return filaFormacion(m, estadoFila(m)); }).join('') + '</ul>' +
-        (pend.length > 6 ? '<p class="bb2-fb__mas">Y ' + (pend.length - 6) + ' más.</p>' : '') : '',
-      boton: pend.length ? U.boton({ texto: 'Seguir con el siguiente', icono: 'derecha', variante: 'primario', sm: true, clase: 'js-bb-vercod', datos: { codigo: pend[0].codigo } }) : '' }));
     var ev = todos.filter(function (m) { return m.evaluacion; });
     var aprob = ev.filter(function (m) { return m.evaluacion.aprobada; });
     if (ev.length) bloques.push(bloqueForm({ i: bloques.length + 1, titulo: 'Capacitaciones con certificado', hecho: aprob.length, total: ev.length,
@@ -917,12 +1006,9 @@
         boton: U.boton({ texto: 'Seguir en Mi ruta', icono: 'derecha', variante: 'primario', sm: true, clase: 'js-bb-mi-ruta' }) +
           '<button type="button" class="sx2-enlace js-bb-ir" data-vista="formplat">Cursos de otras plataformas</button>' }));
     }
-    var cont = datos_.contador || {};
-    var cab = cont.total ? '<p class="bb2-fb__resumen">' + U.ico('libro', 14) + ' Tus videos: <b>' + cont.confirmados + ' de ' + cont.total + '</b> confirmados' +
-      (cont.vistos_sin_confirmar ? ' · ' + cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') + (cont.declarados ? ' · ' + cont.declarados + ' por declaración' : '') +
-      (admin() && cont.confirmados < cont.total ? ' <button type="button" class="sx2-enlace js-bb-declarar">Ya los había visto</button>' : '') + '</p>' : '';
-    if (!bloques.length) return cab + U.card({ i: 1, cuerpo: U.vacio({ icono: 'medalla', titulo: 'Nada pendiente', texto: 'Cuando Marketing marque videos obligatorios o con evaluación, aparecerán aquí.' }) });
-    return cab + '<div class="bb2-fbs">' + bloques.join('') + '</div>';
+    var cab = checklist();
+    if (!bloques.length) return cab || U.card({ i: 1, cuerpo: U.vacio({ icono: 'medalla', titulo: 'Nada pendiente', texto: 'Cuando Marketing marque videos obligatorios o con evaluación, aparecerán aquí.' }) });
+    return '<div class="bb-ck-pag">' + cab + '</div><div class="bb2-fbs bb-ck-mas">' + bloques.join('') + '</div>';
   }
 
   function vistaQueEnvio() {
@@ -1669,13 +1755,13 @@
 
   /** En la portada: cuánto lleva cada uno y, para quien administra, la entrada al control. */
   function tiraAvance() {
-    var c = datos_ && datos_.contador;
-    if (!c || !c.total) return '';
-    var ind = datos_.induccion || {}, falta = ind.total && !ind.completa;
-    return '<section class="bb-av__tira"><span class="bb-av__tira-n"><b>' + c.confirmados + '</b> de ' + c.total + '</span><span class="bb-av__tira-t"><b>Tus videos vistos</b>' + U.barra(c.pct || 0, c.pct === 100 ? 'ok' : 'primario') +
-      '<small>' + (falta ? 'Inducción obligatoria: ' + (ind.vistos || 0) + ' de ' + ind.total : ind.total ? 'Inducción obligatoria completa' : '') + (c.vistos_sin_confirmar ? ' · ' + c.vistos_sin_confirmar + (c.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') + '</small></span>' +
-      U.boton({ texto: falta ? 'Seguir viendo' : 'Ver mis videos', icono: 'camara', sm: true, clase: 'js-bb-ir', datos: { vista: 'formacion' } }) +
-      (admin() ? U.boton({ texto: 'Quién vio los videos', icono: 'ojo', variante: 'primario', sm: true, clase: 'js-bb-ir', datos: { vista: 'avance' } }) : '') + '</section>';
+    if (!datos_) return '';
+    var c = ckListas(), todos = c.obl.concat(c.otros);
+    if (!todos.length) return '';
+    var f = c.obl.length - ckHechos(c.obl);
+    return '<section class="bb-av__tira">' + (c.obl.length ? ckCuenta('Obligatorios', c.obl, f ? 'Te ' + (f === 1 ? 'falta 1' : 'faltan ' + f) : 'Los viste todos', 'es-obl') : '') + (c.otros.length ? ckCuenta('No obligatorios', c.otros, 'Para conocer mejor cada empresa', '') : '') +
+      '<span class="bb-av__tira-acc">' + U.boton({ texto: 'Ver mis videos', icono: 'check', variante: 'primario', clase: 'js-bb-ir', datos: { vista: 'formacion' } }) +
+      (admin() ? U.boton({ texto: 'Quién vio los videos', icono: 'ojo', clase: 'js-bb-ir', datos: { vista: 'avance' } }) : '') + '</span></section>';
   }
   function declararVistos() {
     var c = datos_.contador || {}, faltan = (c.total || 0) - (c.confirmados || 0);
@@ -1869,8 +1955,9 @@
       }
       m.nivel = 'CONFIRMADO'; m.visto = true; m.version_nueva = false; m.confirmado_en = r.data.confirmado_en;
       if (r.data.induccion) datos_.induccion = r.data.induccion;
+      pintarFaltan();
       pintar(true); // en la página del video solo cambia lo de alrededor: el video sigue donde iba
-      aviso(r.data.aviso_jefatura ? '¡Completaste tu inducción! Se le avisó a tu jefatura.' : 'Listo: quedó la constancia de que lo viste.');
+      aviso(r.data.aviso_jefatura ? '¡Viste todos los obligatorios! Se le avisó a tu jefatura.' : 'Listo: quedó la constancia de que lo viste.');
     });
   }
   // Abrir un video es ir a su página (fase 2). «destino» llena «A quién» (p. ej. al reenviar).
@@ -2117,6 +2204,9 @@
       pintar(true);
       return;
     }
+    if ((av = ev.target.closest('.js-bb-ck-filtro'))) { ckFiltro_ = av.getAttribute('data-id'); pintar(true); return; }
+    if ((av = ev.target.closest('.js-bb-ck-conf'))) { av.disabled = true; confirmar(porCodigo(av.closest('[data-codigo]').getAttribute('data-codigo'))); return; }
+    if ((av = ev.target.closest('.js-bb-ck-todos'))) { confirmarVistos(av); return; }
     if (ev.target.closest('.js-bb-declarar')) { declararVistos(); return; }
     if (pm) { modoPerm_ = pm.getAttribute('data-id'); pintar(true); return; }
     var pe = ev.target.closest('.js-bb-perm-emp');
@@ -2202,6 +2292,7 @@
     if (!ev.target.checked && k !== -1) sel_.splice(k, 1);
     pintar(true);
   });
+  document.addEventListener('toggle', function (ev) { if (ev.target.matches && ev.target.matches('.bb-ck-g')) ckAb_[ev.target.getAttribute('data-g')] = ev.target.open; }, true);
   var esperaBusca_ = null;
   document.addEventListener('input', function (ev) {
     if (ev.target.matches && esPlat(vista_) && modPlat(vista_) && ev.target.closest('#biblioteca-v2') && modPlat(vista_).entrada(ev)) return;

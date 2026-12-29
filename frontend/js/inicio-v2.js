@@ -37,6 +37,7 @@
     equipo: { titulo: 'Mi equipo', icono: 'equipo', tono: 'hito' },
     novedades: { titulo: 'Novedades', icono: 'campana', tono: 'alerta' },
     novedades_dev: { titulo: 'Tus publicaciones devueltas', icono: 'editar', tono: 'alerta' },
+    mis_videos: { titulo: 'Videos obligatorios por ver', icono: 'camara', tono: 'alerta' },
     videos: { titulo: 'Videos por aprobar', icono: 'ojo', tono: 'alerta' },
     otros: { titulo: 'Compromisos, formación y pedidos', icono: 'diana', tono: 'info' }
   };
@@ -104,6 +105,7 @@
     // mis_items (Módulo 3B): ítems de solicitudes asignados a mí, siempre.
     // E2: mi_trabajo_otros = compromisos de Cumplimiento, formación y pedidos a mi cargo.
     var bloques = ['mis_tareas', 'mi_bitacora', 'mis_items', 'mi_trabajo_otros'];
+    if (tiene('biblioteca')) bloques.push('mis_videos');
     if (tiene('proyectos')) bloques.push('proyectos');
     if (tiene('calidad')) bloques.push('calidad');
     var bandejaOk = tiene('bandeja') && (!ctx_.backofficeDisponible || ctx_.backofficeDisponible());
@@ -162,6 +164,8 @@
       } else d.fallas.push('Cumplimiento, formación y pedidos');
       var mi = bloque('mis_items');
       if (mi.ok) d.misItems = (mi.data && mi.data.items) || []; else d.fallas.push('Solicitudes a tu cargo');
+      var mv = bloque('mis_videos');
+      if (mv.ok) { d.misVideos = mv.data; if (ctx_.pintarBadge) ctx_.pintarBadge('biblioteca', Math.max(0, mv.data.total - mv.data.vistos), 'ambar'); }
       var bi = bloque('mi_bitacora');
       if (bi.ok) d.bitacora = bi.data || [];
       if (tiene('proyectos')) { var p = bloque('proyectos'); if (p.ok) d.proyectos = p.data || []; else d.fallas.push('Proyectos'); }
@@ -247,6 +251,10 @@
   function grupos(d, t) {
     var gs = [];
     var hoyK = PY.hoyClave();
+    // 29-12-2026: los videos obligatorios que faltan van primero, con un botón directo a la lista.
+    var mv = d.misVideos, faltanV = mv ? mv.total - mv.vistos : 0;
+    if (faltanV > 0) gs.push({ id: 'mis_videos', urgentes: 0, total: 1, ir: 'mis_videos', cta: 'Ver mis videos',
+      resumen: 'Viste ' + mv.vistos + ' de ' + mv.total + '. Te ' + (faltanV === 1 ? 'falta 1' : 'faltan ' + faltanV) + (mv.minutos ? ': unos ' + mv.minutos + ' minutos en total' : '') + (mv.sin_confirmar ? '. ' + (mv.sin_confirmar === 1 ? 'Uno ya lo viste y solo falta confirmarlo' : mv.sin_confirmar + ' ya los viste y solo falta confirmarlos') : '') });
     // 17-12-2026: la revisión de videos (Biblioteca, U2) va en su propio grupo y primero: el plazo
     // es de 2 días hábiles y se resuelve en Material › Por revisar. Incluye los tuyos observados.
     var videos = (d.otros || []).filter(function (x) { return x.origen === 'revision'; });
@@ -446,7 +454,7 @@
           '<span class="inicio2-grupo__ico sx2-tono-' + o.tono + '">' + U.ico(o.icono, 18) + '</span>' +
           '<span class="sx2-apilado" style="gap:2px;min-width:0;flex:1"><strong>' + U.esc(o.titulo) + '</strong>' +
             '<span class="sx2-tenue" style="font-size:.8125rem">' + U.esc(g.resumen) + '</span></span>' +
-          ((g.ir === 'mi_trabajo' ? puedeIrAMiTrabajo() : g.ir === 'videos' ? tiene('biblioteca') : (QUITABLES.indexOf(g.ir) === -1 || tiene(g.ir))) ? U.boton({ texto: g.cta, sm: true, clase: 'js-in2-ir', datos: { ir: g.ir } }) : '') +
+          ((g.ir === 'mi_trabajo' ? puedeIrAMiTrabajo() : g.ir === 'videos' || g.ir === 'mis_videos' ? tiene('biblioteca') : (QUITABLES.indexOf(g.ir) === -1 || tiene(g.ir))) ? U.boton({ texto: g.cta, sm: true, clase: 'js-in2-ir', datos: { ir: g.ir } }) : '') +
         '</div>' +
         (g.top && g.top.length ? '<ul class="sx2-py-mt-lista inicio2-grupo__top">' + g.top.map(filaTarea).join('') + '</ul>' : '') +
         (g.items && g.items.length ? '<ul class="sx2-py-mt-lista inicio2-grupo__top">' + g.items.map(window.SigsoBandejaV2.filaMia).join('') + '</ul>' : '') +
@@ -672,7 +680,7 @@
     if ((b = t.closest('.sx2-kpi[data-filtro="bandeja"]'))) { ctx_.irAModulo('bandeja'); return; }
     if ((b = t.closest('.js-in2-ir'))) {
       var ir = b.getAttribute('data-ir');
-      if (ir === 'mi_trabajo') irAMiTrabajo(); else if (ir === 'videos') irAVideos(); else ctx_.irAModulo(ir);
+      if (ir === 'mi_trabajo') irAMiTrabajo(); else if (ir === 'videos') irAVideos(); else if (ir === 'mis_videos') { if (window.SigsoShell && SigsoShell.irAItem) SigsoShell.irAItem('biblioteca', 'formacion'); else ctx_.irAModulo('biblioteca'); } else ctx_.irAModulo(ir);
     }
   });
   document.addEventListener('keydown', function (ev) {

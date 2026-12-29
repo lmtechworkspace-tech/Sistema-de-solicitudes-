@@ -290,7 +290,7 @@
   }
   function tiene(m) { return !!(window.SigsoShell && SigsoShell.tieneModulo && SigsoShell.tieneModulo(m)); }
   function areas() {
-    var E = window.SigsoBiblioEspacios, a = (E ? E.areas() : []).concat([['inicio', 'camara', 'Videos para enviar', 'Elige, comparte y deja registro'], ['queenvio', 'diana', '¿Qué envío?', 'Cuatro preguntas y te sugiere el video'], ['formacion', 'check', 'Mi formación', 'Inducción y certificados']]);
+    var E = window.SigsoBiblioEspacios, a = (E ? E.areas() : []).concat([['inicio', 'camara', 'Videos para enviar', 'Elige, comparte y deja registro'], ['queenvio', 'diana', '¿Qué envío?', 'Cuatro preguntas y te sugiere el video'], ['formacion', 'check', 'Mis videos', 'Los que ya viste y los que te faltan']]);
     var h = a.map(function (x) { return '<button type="button" class="bc-acc js-bb-ir" data-vista="' + x[0] + '"><i>' + U.ico(x[1], 20) + '</i><span><b>' + U.esc(x[2]) + '</b>' + U.esc(x[3]) + '</span></button>'; }).join('');
     if (tiene('podcast')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="podcast"><i>' + U.ico('megafono', 20) + '</i><span><b>Módulo Podcast</b>Para producirlo: invitados, grabación y testimonios</span></button>';
     if (tiene('credenciales')) h += '<button type="button" class="bc-acc js-bc-modulo" data-m="credenciales"><i>' + U.ico('llave', 20) + '</i><span><b>Claves</b>Las cuentas de cada empresa</span></button>';

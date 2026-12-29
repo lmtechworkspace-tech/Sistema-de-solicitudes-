@@ -338,3 +338,15 @@ test('quién vio los videos: detalle por persona y video, y lo declarado cuenta 
   assert.equal(otra.detalle[id('GDE-13')][0], '', 'lo mío no se le anota a nadie más');
   assert.equal(otra.detalle[id('INT-01')], undefined, 'lo que no puede ver no figura como pendiente');
 });
+
+test('Inicio: cuántos obligatorios faltan, con los minutos y los que solo falta confirmar', () => {
+  const db = db_();
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  const id = (c) => B.getBiblioteca(db, {}, NUEVA).materiales.find((m) => m.codigo === c).material_id;
+  assert.deepEqual(B.resumenPersonal(db, NUEVA), { total: 2, vistos: 0, sin_confirmar: 0, minutos: 9 });
+  verHasta_(db, id('RLD-01'), NUEVA, 64);
+  assert.equal(B.resumenPersonal(db, NUEVA).sin_confirmar, 1);
+  B.confirmarVisto(db, { material_id: id('RLD-01') }, NUEVA);
+  assert.deepEqual(B.resumenPersonal(db, NUEVA), { total: 2, vistos: 1, sin_confirmar: 0, minutos: 7 });
+  assert.equal(B.resumenPersonal(db, {})._forbidden, true);
+});

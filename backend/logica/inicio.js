@@ -84,6 +84,8 @@ function getResumen(db, data, contexto) {
   // E2: compromisos de Cumplimiento, formación y pedidos a mi cargo, para que
   // «Todo al día» cuente todo lo mío y no solo las tareas.
   bloque('mi_trabajo_otros', () => require('./miTrabajoOtros').listar(db, {}, contexto));
+  // 29-12: los videos obligatorios que a esta persona le faltan (Biblioteca › Mis videos).
+  bloque('mis_videos', () => require('./biblioteca').resumenPersonal(db, contexto));
   bloque('mis_items', () => Dashboard.getCola(db, { solo_mios: true }, contexto));
 
   return salida;

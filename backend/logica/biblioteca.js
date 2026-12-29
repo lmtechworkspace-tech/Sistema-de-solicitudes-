@@ -337,6 +337,15 @@ function getBiblioteca(db, data, contexto) {
     // Clientes de Plataformas para el «¿A quién?» del envío (solo quien ve el módulo).
     clientes_plataformas: clientesPlat_(db, contexto) };
 }
+/** Para el Inicio: lo obligatorio que falta y el que sigue. */
+function resumenPersonal(db, contexto) {
+  const b = getBiblioteca(db, {}, contexto);
+  if (b._forbidden) return b;
+  const pend = b.materiales.filter((m) => m.obligatorio && !m.en_revision && m.estado !== 'RETIRADO' && !m.visto);
+  return { total: b.induccion.total, vistos: b.induccion.vistos, sin_confirmar: pend.filter((m) => m.nivel === 'VISTO').length,
+    minutos: Math.round(pend.reduce((s, m) => s + segundosDe_(m.duracion), 0) / 60) };
+}
+
 function clientesPlat_(db, contexto) {
   try {
     const P = require('./plataformas');
@@ -905,7 +914,7 @@ module.exports = {
   getPermisos, guardarAcceso, puedeVer_, acceso_,
   registrarVersion, parsearVersiones_,
   getMisEnvios, esReciente_, miniatura_,
-  getBiblioteca, marcarVisto, progresoVideo, confirmarVisto, declararVistos, nivelesDe_, cuentaEnContador_, segundosDe_, umbralDe_, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
+  getBiblioteca, resumenPersonal, marcarVisto, progresoVideo, confirmarVisto, declararVistos, nivelesDe_, cuentaEnContador_, segundosDe_, umbralDe_, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
   administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS,
   // para bibliotecaEvaluaciones.js
   perfil_, materiales_,
