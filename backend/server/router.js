@@ -585,6 +585,7 @@ const ACCIONES = {
   // 17-12 (U1): tiempo con el video a la vista y «Lo vi completo» (la constancia).
   progresoVideoBiblioteca: (db, data, contexto) => Biblioteca.progresoVideo(db, data, contexto),
   confirmarVistoBiblioteca: (db, data, contexto) => Biblioteca.confirmarVisto(db, data, contexto),
+  declararVistosBiblioteca: (db, data, contexto) => Biblioteca.declararVistos(db, data, contexto),
   // 17-12 (U2): filtro de aprobación de videos nuevos y versiones nuevas.
   getRevisionesBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').listar(db, data, contexto),
   comentarRevisionBiblioteca: (db, data, contexto) => require('../logica/bibliotecaRevision').comentar(db, data, contexto),

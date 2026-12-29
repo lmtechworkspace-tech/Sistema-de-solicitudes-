@@ -47,7 +47,7 @@
     queenvio: { titulo: '¿Qué envío?', sub: 'Responde cuatro preguntas y te digo qué video mandar, y por qué.' },
     envios: { titulo: 'Mis envíos', sub: 'Lo que compartiste, a quién y cuándo: para hacer seguimiento o reenviarlo.' },
     catalogo: { titulo: 'Lista de videos', sub: 'Ordena los videos: códigos, links, estado y qué es obligatorio.' },
-    avance: { titulo: 'Avance y envíos', sub: 'Quién completó su inducción y qué material se está compartiendo.' },
+    avance: { titulo: 'Quién vio los videos', sub: 'Toca una persona para ver qué le falta, o cambia a «Por video» para ver quién lo vio.' },
     // 17-12 (U2): filtro de aprobación (backend/logica/bibliotecaRevision.js).
     porrevisar: { titulo: 'Por revisar', sub: 'Cada video nuevo y cada versión nueva se revisa aquí antes de quedar disponible para todos.' },
     revisores: { titulo: 'Revisión de videos', sub: 'Quiénes aprueban cada video antes de publicarlo: la jefatura de su plataforma y una de las revisoras generales. Una observación lo devuelve a quien lo subió.' },
@@ -186,16 +186,17 @@
   var AREAS = [
     { id: 'centro', nombre: 'Portada', icono: 'inicio', descripcion: 'Todo el material, por empresa', vistas: [['centro', 'Portada']] },
     { id: 'empresas', nombre: 'Empresas', icono: 'empresa', descripcion: 'El material de cada empresa', vistas: [] },
-    { id: 'espacios', nombre: 'Por área', icono: 'capas', descripcion: 'Todo el material, Comercial, Marketing y mascotas', vistas: [['todo', 'Todo el material'], ['guardados', 'Guardados'], ['comercial', 'Comercial'], ['marketing', 'Marketing'], ['mascotas', 'Mascotas y stickers'], ['capitulos', 'Material del podcast'], ['fechas', 'Por fecha']] },
-    { id: 'participa', nombre: 'Ideas y contactos', icono: 'bombilla', descripcion: 'Lo que falta, los comentarios y las personas', vistas: [['ideas', 'Ideas y pedidos'], ['opiniones', 'Comentarios'], ['contactos', 'Contactos']] },
+    // 28-12: el menú baja de 9 entradas (con 24 pantallas) a 7. Las áreas (Comercial, Marketing, Mascotas…),
+    // Ideas, Comentarios y Contactos se abren desde la portada; Mis envíos, desde Videos (FUERA_MENU).
     { id: 'inicio', nombre: 'Videos', icono: 'camara', descripcion: 'Busca, mira y envía videos', vistas: [['inicio', 'Videos']] },
     { id: 'formacion', nombre: 'Mi formación', icono: 'check', descripcion: 'Tu inducción, tus certificados y tu ruta', propia: true, vistas: [['formacion', 'Mi formación']] },
-    { id: 'envios', nombre: 'Mis envíos', icono: 'derivar', descripcion: 'Lo que compartiste y a quién', vistas: [['envios', 'Mis envíos']] },
+    { id: 'control', nombre: 'Quién vio los videos', icono: 'ojo', descripcion: 'El avance de cada persona y de cada video', vistas: [['avance', 'Quién vio los videos']] },
     { id: 'porrevisar', nombre: 'Por revisar', icono: 'escudo', descripcion: 'Videos que esperan revisión', vistas: [['porrevisar', 'Por revisar']] },
-    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Lo que falta, papelera, videos y quién ve qué', propia: true, vistas: [['completar', 'Por completar'], ['papelera', 'Papelera'], ['catalogo', 'Lista de videos'], ['clasificacion', 'Clasificación'], ['avance', 'Avance y envíos'], ['evaluaciones', 'Evaluaciones'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
+    { id: 'config', nombre: 'Configuración', icono: 'ajustes', descripcion: 'Lo que falta, papelera, videos y quién ve qué', propia: true, vistas: [['completar', 'Por completar'], ['papelera', 'Papelera'], ['catalogo', 'Lista de videos'], ['clasificacion', 'Clasificación'], ['permisos', '¿Quién ve qué?'], ['revisores', 'Revisión de videos']] }
   ];
   // Pantallas que no están en el menú: se abren desde otra y el menú marca a la que pertenecen.
-  var FUERA_MENU = { video: 'inicio', queenvio: 'inicio', formplat: 'formacion' };
+  var FUERA_MENU = { video: 'inicio', queenvio: 'inicio', envios: 'inicio', formplat: 'formacion', evaluaciones: 'avance',
+    todo: 'centro', guardados: 'centro', comercial: 'centro', marketing: 'centro', mascotas: 'centro', capitulos: 'centro', fechas: 'centro', ideas: 'centro', opiniones: 'centro', contactos: 'centro' };
   // Los links de antes de la fase 2 abren la pantalla nueva que los reemplaza.
   var ANTES = { clientes: 'inicio', interno: 'inicio', explorar: 'inicio', induccion: 'formacion', certificados: 'formacion' };
   // Las pantallas que eran del departamento: quien entra por un link viejo va al módulo nuevo.
@@ -260,7 +261,7 @@
     // vez de un subtítulo fijo, dice cuánto llevas.
     if (vista_ === 'video') return cabeceraVideo(acciones);
     if (vista_ === 'inicio') return '<header class="sx2-cabecera bb2-cab sx2-entra"><div class="sx2-cabecera__txt"><h1>Videos</h1>' + (datos_ ? resumenInicio() : '') + '</div>' +
-      '<div class="sx2-cabecera__acciones">' + acciones + '</div></header>';
+      '<div class="sx2-cabecera__acciones">' + U.boton({ texto: 'Mis envíos', icono: 'derivar', variante: 'fantasma', clase: 'js-bb-ir', datos: { vista: 'envios' } }) + acciones + '</div></header>';
     if (FUERA_MENU[vista_]) migas = '<button type="button" class="js-bb-ir" data-vista="' + FUERA_MENU[vista_] + '">' + modulo + ' · ' + U.esc(areaDe(vista_).nombre) + '</button>';
     else migas = U.esc(migas);
     // Plantilla 3.0 (2026-12-09): una pantalla puede dar su propia frase de cabecera (Hoy: «Hoy: 4
@@ -918,7 +919,8 @@
     }
     var cont = datos_.contador || {};
     var cab = cont.total ? '<p class="bb2-fb__resumen">' + U.ico('libro', 14) + ' Tus videos: <b>' + cont.confirmados + ' de ' + cont.total + '</b> confirmados' +
-      (cont.vistos_sin_confirmar ? ' · ' + cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') + '</p>' : '';
+      (cont.vistos_sin_confirmar ? ' · ' + cont.vistos_sin_confirmar + (cont.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') + (cont.declarados ? ' · ' + cont.declarados + ' por declaración' : '') +
+      (admin() && cont.confirmados < cont.total ? ' <button type="button" class="sx2-enlace js-bb-declarar">Ya los había visto</button>' : '') + '</p>' : '';
     if (!bloques.length) return cab + U.card({ i: 1, cuerpo: U.vacio({ icono: 'medalla', titulo: 'Nada pendiente', texto: 'Cuando Marketing marque videos obligatorios o con evaluación, aparecerán aquí.' }) });
     return cab + '<div class="bb2-fbs">' + bloques.join('') + '</div>';
   }
@@ -1584,26 +1586,69 @@
     var f = revEdit_[Number(s.getAttribute('data-i'))];
     if (f) { f.empresa = s.value; pintar(true); }
   });
+  // --- Quién vio los videos (28-12) ---------------------------------------------------------------
+  // Antes era «Avance y envíos», dentro de Configuración. Una sola pantalla: por persona (qué le falta
+  // a cada una), por video (quién lo vio y quién no) y los envíos a clientes.
+  var avModo_ = 'persona', avTodos_ = false, avAbierto_ = '';
+  var AV_NOM = { C: 'Confirmado', D: 'Declarado', V: 'Visto, sin confirmar', A: 'Solo lo abrió', '': 'No lo ha abierto' };
+  function avVio(x) { return x === 'C' || x === 'D'; }
+  function avPunto(k) { return '<i class="bb-av__p bb-av__p--' + (k || 'n') + '" aria-hidden="true"></i>'; }
+  function fechaCorta(iso) { return iso ? new Date(iso.length === 10 ? iso + 'T12:00:00' : iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' }) : '—'; }
+  function avVideos() { return (avance_.videos || []).filter(function (v) { return avTodos_ || v.obligatorio; }); }
+  function avLista(items) {
+    return '<ul class="bb-av__lista">' + items.map(function (x) {
+      return '<li>' + avPunto(x.k) + '<span class="bb-av__t">' + (x.cod ? '<span class="bb-mono sx2-tenue">' + U.esc(x.cod) + '</span> ' : '') + U.esc(x.t) + '</span><span class="sx2-tenue">' + AV_NOM[x.k] + (x.f ? ' · ' + fechaCorta(x.f) : '') + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  var AV_ORDEN = { '': 0, A: 1, V: 2, D: 3, C: 4 };
+  function avPorFalta(a, b) { return AV_ORDEN[a.k] - AV_ORDEN[b.k]; }
+  function avFila(id, titulo, sub, hechos, total, extra, detalle) {
+    var ab = avAbierto_ === id, pct = total ? Math.round(100 * hechos / total) : 0;
+    return '<li class="bb-av__fila' + (ab ? ' es-abierta' : '') + '"><button type="button" class="bb-av__bt js-bb-av-abrir" data-id="' + U.esc(id) + '" aria-expanded="' + ab + '">' +
+      '<span class="bb-av__n"><b>' + U.esc(titulo) + '</b><small>' + U.esc(sub) + '</small></span>' +
+      '<span class="bb-av__b">' + U.barra(pct, pct === 100 ? 'ok' : pct ? 'primario' : 'alerta') + '</span>' +
+      '<span class="bb-av__c"><b>' + hechos + '</b> de ' + total + '</span><span class="bb-av__x sx2-tenue">' + U.esc(extra) + '</span>' + U.ico(ab ? 'arriba' : 'abajo', 15) + '</button>' +
+      (ab ? detalle() : '') + '</li>';
+  }
   function vistaAvance() {
     if (!avance_) return U.esqueleto('tabla', 5);
-    if (avance_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar el avance', texto: avance_.error }) });
-    var a = avance_, r = a.resumen || {};
-    var fecha = function (iso) { return iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' }) : '—'; };
+    if (avance_.error) return U.card({ cuerpo: U.vacio({ icono: 'alerta', titulo: 'No se pudo cargar', texto: avance_.error }) });
+    var a = avance_, r = a.resumen || {}, vs = avVideos(), ps = a.personas || [];
+    var de = function (p, v) { return (p.detalle || {})[v.material_id]; };
+    var cta = ps.map(function (p) {
+      var c = { p: p, t: 0, h: 0, V: 0, A: 0, D: 0 };
+      vs.forEach(function (v) { var x = de(p, v); if (!x) return; c.t++; if (avVio(x[0])) c.h++; if (c[x[0]] !== undefined) c[x[0]]++; });
+      return c;
+    });
+    var listas = cta.filter(function (c) { return c.t && c.h === c.t; }).length, cero = cta.filter(function (c) { return !c.h && !c.V; }).length;
+    var barra = '<div class="bb-av__barra sx2-entra">' + U.segmento([{ id: 'persona', texto: 'Por persona', icono: 'persona' }, { id: 'video', texto: 'Por video', icono: 'camara' }, { id: 'envios', texto: 'Envíos a clientes', icono: 'derivar' }], avModo_, 'js-bb-av-modo') +
+      (avModo_ === 'envios' ? '' : U.segmento([{ id: 'obl', texto: 'Obligatorios' }, { id: 'todos', texto: 'Todos los videos' }], avTodos_ ? 'todos' : 'obl', 'js-bb-av-cuales')) +
+      '<span style="flex:1"></span>' + U.boton({ texto: 'Notas de las evaluaciones', icono: 'medalla', variante: 'fantasma', sm: true, clase: 'js-bb-ir', datos: { vista: 'evaluaciones' } }) + '</div>';
+    if (avModo_ === 'envios') return barra + avEnvios(a, r);
+    var kpis = '<div class="sx2-fila-kpis">' +
+        U.kpi({ i: 0, icono: 'medalla', tono: 'ok', etiqueta: 'Los vieron todos', valor: listas, unidad: 'de ' + ps.length + ' personas' }) +
+        U.kpi({ i: 1, icono: 'tendencia', tono: 'primario', etiqueta: 'Van avanzando', valor: ps.length - listas - cero, unidad: 'vieron alguno y les falta' }) +
+        U.kpi({ i: 2, icono: 'alerta', tono: cero ? 'alerta' : 'neutro', etiqueta: 'No han visto ninguno', valor: cero, unidad: 'ningún video completo' }) +
+        U.kpi({ i: 3, icono: 'camara', tono: 'neutro', etiqueta: avTodos_ ? 'Videos' : 'Videos obligatorios', valor: vs.length, unidad: 'en esta lista' }) + '</div>';
+    var filas = avModo_ === 'persona' ? cta.sort(function (x, y) { return (y.t ? y.h / y.t : 0) - (x.t ? x.h / x.t : 0) || y.V - x.V || y.A - x.A || x.p.nombre.localeCompare(y.p.nombre, 'es'); }).map(function (c) {
+      var ex = [c.V ? c.V + ' sin confirmar' : '', c.A ? c.A + (c.A === 1 ? ' abierto' : ' abiertos') : '', c.D ? c.D + (c.D === 1 ? ' declarado' : ' declarados') : ''].filter(Boolean).join(' · ');
+      return avFila('p:' + c.p.email, c.p.nombre, c.p.cargo || 'Sin cargo en su ficha', c.h, c.t, ex || (c.p.ultima_vista ? 'Último: ' + fechaCorta(c.p.ultima_vista) : 'Sin actividad'), function () {
+        return avLista(vs.filter(function (v) { return de(c.p, v); }).map(function (v) { var x = de(c.p, v); return { k: x[0], f: x[1], cod: v.codigo, t: v.titulo }; }).sort(avPorFalta));
+      });
+    }) : vs.map(function (v) {
+      var l = ps.filter(function (p) { return de(p, v); }).map(function (p) { var x = de(p, v); return { k: x[0], f: x[1], t: p.nombre }; });
+      var h = l.filter(function (x) { return avVio(x.k); }).length, s = l.filter(function (x) { return x.k === 'V'; }).length;
+      return avFila('v:' + v.material_id, v.titulo, [v.codigo, NOMBRE_EMPRESA[v.empresa] || v.empresa, v.duracion].filter(Boolean).join(' · '), h, l.length, s ? s + ' sin confirmar' : '', function () { return avLista(l.sort(avPorFalta)); });
+    });
+    return barra + kpis + '<section class="sx2-card sx2-card--sin-relleno sx2-entra"><ul class="bb-av">' + (filas.length ? filas.join('') : '<li class="bb-av__lista sx2-tenue">No hay videos en esta lista.</li>') + '</ul></section>' +
+      '<p class="bb-av__ley">' + ['C', 'D', 'V', 'A', ''].map(function (k) { return '<span>' + avPunto(k) + ' ' + AV_NOM[k] + '</span>'; }).join('') + '</p>' +
+      '<p class="sx2-tenue bb-av__nota">Confirmado: apretó «Lo vi completo» o aprobó la evaluación. Declarado: la persona dejó constancia de que ya lo había visto, sin medición. Visto: lo tuvo en pantalla al menos el 70 % de lo que dura. SIGSO mide desde el 17 de diciembre de 2026.</p>';
+  }
+  function avEnvios(a, r) {
+    var fecha = fechaCorta;
     return '<div class="sx2-fila-kpis">' +
-        U.kpi({ i: 0, icono: 'medalla', tono: 'ok', etiqueta: 'Inducción completa', valor: r.completas || 0, unidad: 'de ' + (r.cuentas || 0) + ' cuentas' }) +
-        U.kpi({ i: 1, icono: 'alerta', tono: r.sin_empezar ? 'alerta' : 'neutro', etiqueta: 'Sin empezar', valor: r.sin_empezar || 0, unidad: 'no han abierto nada' }) +
-        U.kpi({ i: 2, icono: 'comentario', tono: 'primario', etiqueta: 'Envíos a clientes', valor: r.envios || 0, unidad: 'últimos ' + a.dias + ' días' }) +
-        U.kpi({ i: 3, icono: 'enlace', tono: r.sin_link ? 'critico' : 'ok', etiqueta: 'Vigentes sin link', valor: r.sin_link || 0, unidad: 'por completar' }) +
-      '</div>' +
-      '<section class="sx2-card sx2-card--sin-relleno sx2-entra" style="--i:4"><div class="sx2-card__cab" style="padding:16px 18px 0"><h2 class="sx2-card__titulo">Inducción y videos por persona</h2><span class="sx2-card__sub">Cuenta lo confirmado con «Lo vi completo» o con su evaluación</span></div><div class="bb-tabla-caja"><table class="bb-tabla"><thead><tr><th>Persona</th><th>Cargo</th><th>Obligatorios</th><th style="width:22%">Avance</th><th>Videos vistos</th><th>Por confirmar</th><th>Última vista</th></tr></thead><tbody>' +
-        (a.personas || []).map(function (p) {
-          return '<tr><td><strong>' + U.esc(p.nombre) + '</strong></td><td class="sx2-tenue">' + U.esc(p.cargo || '') + '</td><td class="bb-mono">' + p.vistos_obligatorios + '/' + p.total_obligatorios + '</td>' +
-            '<td>' + U.barra(p.pct, p.pct === 100 ? 'ok' : (p.pct ? 'primario' : 'alerta')) + '</td>' +
-            '<td class="bb-mono" title="Confirmados con «Lo vi completo» o con su evaluación">' + (p.confirmados || 0) + '/' + (p.total_videos || 0) + '</td>' +
-            '<td class="sx2-tenue" title="Vistos: los tuvo abiertos el tiempo suficiente pero no apretó «Lo vi completo». Abiertos: solo abrió la ficha.">' +
-              ([p.vistos_sin_confirmar ? p.vistos_sin_confirmar + (p.vistos_sin_confirmar === 1 ? ' visto' : ' vistos') : '', p.solo_abiertos ? p.solo_abiertos + (p.solo_abiertos === 1 ? ' abierto' : ' abiertos') : ''].filter(Boolean).join(' · ') || '—') + '</td>' +
-            '<td class="bb-mono">' + fecha(p.ultima_vista) + '</td></tr>';
-        }).join('') + '</tbody></table></div></section>' +
+        U.kpi({ i: 0, icono: 'comentario', tono: 'primario', etiqueta: 'Envíos a clientes', valor: r.envios || 0, unidad: 'últimos ' + a.dias + ' días' }) +
+        U.kpi({ i: 1, icono: 'enlace', tono: r.sin_link ? 'critico' : 'ok', etiqueta: 'Vigentes sin link', valor: r.sin_link || 0, unidad: 'por completar' }) + '</div>' +
       '<div class="bb-dos">' +
         '<section class="sx2-card sx2-entra" style="--i:5"><div class="sx2-card__cab"><h2 class="sx2-card__titulo">Lo más compartido</h2></div>' +
           ((a.envios_por_video || []).length ? '<ul class="bb-mini">' + a.envios_por_video.slice(0, 12).map(function (v) {
@@ -1619,6 +1664,33 @@
         a.ultimos_envios.map(function (e) {
           return '<tr><td class="bb-mono">' + fecha(e.fecha) + '</td><td>' + U.esc(e.persona) + '</td><td><span class="bb-mono">' + U.esc(e.codigo) + '</span> ' + U.esc(e.titulo) + '</td><td>' + U.esc(e.canal === 'whatsapp' ? 'WhatsApp' : 'Link copiado') + '</td><td class="sx2-tenue">' + U.esc(e.destinatario || '—') + '</td></tr>';
         }).join('') + '</tbody></table></div></section>' : '');
+  }
+
+
+  /** En la portada: cuánto lleva cada uno y, para quien administra, la entrada al control. */
+  function tiraAvance() {
+    var c = datos_ && datos_.contador;
+    if (!c || !c.total) return '';
+    var ind = datos_.induccion || {}, falta = ind.total && !ind.completa;
+    return '<section class="bb-av__tira"><span class="bb-av__tira-n"><b>' + c.confirmados + '</b> de ' + c.total + '</span><span class="bb-av__tira-t"><b>Tus videos vistos</b>' + U.barra(c.pct || 0, c.pct === 100 ? 'ok' : 'primario') +
+      '<small>' + (falta ? 'Inducción obligatoria: ' + (ind.vistos || 0) + ' de ' + ind.total : ind.total ? 'Inducción obligatoria completa' : '') + (c.vistos_sin_confirmar ? ' · ' + c.vistos_sin_confirmar + (c.vistos_sin_confirmar === 1 ? ' espera' : ' esperan') + ' tu «Lo vi completo»' : '') + '</small></span>' +
+      U.boton({ texto: falta ? 'Seguir viendo' : 'Ver mis videos', icono: 'camara', sm: true, clase: 'js-bb-ir', datos: { vista: 'formacion' } }) +
+      (admin() ? U.boton({ texto: 'Quién vio los videos', icono: 'ojo', variante: 'primario', sm: true, clase: 'js-bb-ir', datos: { vista: 'avance' } }) : '') + '</section>';
+  }
+  function declararVistos() {
+    var c = datos_.contador || {}, faltan = (c.total || 0) - (c.confirmados || 0);
+    var d = U.drawer({ titulo: 'Ya los había visto', cuerpo: '<p>Deja constancia de los <b>' + faltan + '</b> videos que te faltan, porque los viste antes o fuera de SIGSO. En el control aparecen como <b>Declarado</b>, aparte de los que SIGSO midió. Solo vale para ti.</p>' +
+        '<div class="sx2-campo"><label class="sx2-campo__et" for="bb-decl">Cuándo o por qué ya los viste</label><textarea id="bb-decl" class="sx2-input" rows="3" maxlength="300" placeholder="Ej.: los revisé al subirlos a la Biblioteca"></textarea></div>',
+      pie: '<span style="flex:1"></span>' + U.boton({ texto: 'Dejar constancia', icono: 'check', variante: 'primario', clase: 'js-bb-decl-ok' }) });
+    d.el.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.js-bb-decl-ok');
+      if (!b) return;
+      b.disabled = true;
+      api('declararVistosBiblioteca', { motivo: d.el.querySelector('#bb-decl').value.trim() }).then(function (r) {
+        if (!r || !r.ok) { b.disabled = false; aviso((r && r.message) || 'No se pudo guardar.', 'error'); return; }
+        d.cerrar(); aviso(r.data.declarados + (r.data.declarados === 1 ? ' video quedó' : ' videos quedaron') + ' con tu constancia.'); avance_ = null; cargar(true);
+      });
+    });
   }
 
   // --- Evaluaciones y certificados (2026-12-08) -------------------------------------------------
@@ -2038,6 +2110,14 @@
     if (ev.target.closest('.js-bb-sel-copiar')) { enviarVarios('copiar'); return; }
     if (ev.target.closest('.js-bb-sel-limpiar')) { sel_ = []; pintar(true); return; }
     var pm = ev.target.closest('.js-bb-perm-modo');
+    var av = ev.target.closest('.js-bb-av-modo, .js-bb-av-cuales, .js-bb-av-abrir');
+    if (av) {
+      var avId = av.getAttribute('data-id');
+      if (av.classList.contains('js-bb-av-modo')) { avModo_ = avId; avAbierto_ = ''; } else if (av.classList.contains('js-bb-av-cuales')) avTodos_ = avId === 'todos'; else avAbierto_ = avAbierto_ === avId ? '' : avId;
+      pintar(true);
+      return;
+    }
+    if (ev.target.closest('.js-bb-declarar')) { declararVistos(); return; }
     if (pm) { modoPerm_ = pm.getAttribute('data-id'); pintar(true); return; }
     var pe = ev.target.closest('.js-bb-perm-emp');
     if (pe) { permEmpresa_ = pe.getAttribute('data-v') || ''; pintar(true); return; }
@@ -2224,7 +2304,7 @@
 
   var porDefecto_ = false;
   if (window.SigsoBiblioCentro) SigsoBiblioCentro.conectar({
-    api: api, aviso: aviso, materiales: activos, version: function () { return datosEn_; }, tarjeta: tarjeta2,
+    api: api, aviso: aviso, materiales: activos, version: function () { return datosEn_; }, tarjeta: tarjeta2, avance: tiraAvance,
     imagen: function (m) { return PORTADA_ELEGIDA[m.codigo] && PORTADA_ELEGIDA[m.codigo] === (m.version || 1) ? 'assets/biblioteca/portadas/' + m.codigo + '.jpg' : m.miniatura; },
     menu: function () { registrarArbol(); if (window.SigsoShell && SigsoShell.refrescarArbol) SigsoShell.refrescarArbol(); },
     pintar: function () { pintar(true); }, recargar: function () { cargar(true); }, ir: irA

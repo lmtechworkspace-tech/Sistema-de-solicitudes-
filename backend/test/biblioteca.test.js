@@ -311,3 +311,30 @@ test('cápsulas: «Viene de» enlaza el video corto con su video completo y lo m
   assert.equal(ms.find((x) => x.codigo === 'RLD-PV09').parte_de, '', 'no puede venir de sí misma');
   assert.equal(ms.find((x) => x.codigo === 'RLD-PV10').parte_de, '', 'solo códigos válidos');
 });
+
+test('quién vio los videos: detalle por persona y video, y lo declarado cuenta pero queda rotulado aparte', () => {
+  const db = db_();
+  B.importarCatalogo(db, { filas: PLANILLA }, ADM);
+  const id = (c, quien) => B.getBiblioteca(db, {}, quien || ADM).materiales.find((m) => m.codigo === c).material_id;
+  // El personal no declara: confirma mirando. Y sin motivo tampoco se declara.
+  assert.equal(B.declararVistos(db, { motivo: 'Los vi todos el mes pasado' }, NUEVA)._forbidden, true);
+  assert.equal(B.declararVistos(db, { motivo: 'sí' }, ADM)._validationError, true);
+  // Uno medido por SIGSO y el resto declarado.
+  verHasta_(db, id('RLD-01'), ADM, 64);
+  B.confirmarVisto(db, { material_id: id('RLD-01') }, ADM);
+  const total = B.getBiblioteca(db, {}, ADM).contador.total;
+  const r = B.declararVistos(db, { motivo: 'Los revisé al subirlos a la Biblioteca' }, ADM);
+  assert.equal(r.declarados, total - 1);
+  assert.deepEqual([r.contador.confirmados, r.contador.declarados, r.contador.pct], [total, total - 1, 100]);
+  assert.equal(B.declararVistos(db, { motivo: 'Los revisé al subirlos a la Biblioteca' }, ADM).declarados, 0, 'repetir no cambia nada');
+  const av = B.getAvance(db, {}, ADM);
+  const yo = av.personas.find((p) => p.email === 'admin@homepymes.cl');
+  assert.equal(yo.detalle[id('RLD-01')][0], 'C');
+  assert.equal(yo.detalle[id('GDE-13')][0], 'D');
+  assert.equal(yo.declarados, total - 1);
+  assert.equal(av.videos.length, total);
+  assert.equal(av.videos[0].obligatorio, true, 'los obligatorios van primero');
+  const otra = av.personas.find((p) => p.email === 'nueva@homepymes.cl');
+  assert.equal(otra.detalle[id('GDE-13')][0], '', 'lo mío no se le anota a nadie más');
+  assert.equal(otra.detalle[id('INT-01')], undefined, 'lo que no puede ver no figura como pendiente');
+});

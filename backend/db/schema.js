@@ -583,7 +583,8 @@ const COLUMNAS = {
   BIBLIOTECA_VISTAS: ['vista_id', 'material_id', 'codigo', 'usuario_email', 'persona_nombre', 'fecha',
     'nivel', 'segundos', 'visto_en', 'confirmado_en', 'version', 'actualizado_en',
     // De qué versión del video son los segundos contados (una versión nueva se mira de nuevo).
-    'version_vista'],
+    // 28-12: 'DECLARACION' cuando la persona declaró que ya lo había visto (sin medición), con su motivo.
+    'version_vista', 'origen', 'declaracion'],
   // 17-12 (U1/U3, logica/usoModulos.js): a qué módulo entra cada persona, una fila por persona,
   // módulo y día con las visitas y los segundos con la pantalla a la vista. No guarda qué se escribe.
   USO_MODULOS: ['uso_id', 'usuario_email', 'cuenta_id', 'modulo', 'fecha', 'visitas', 'segundos', 'primera', 'ultima'],

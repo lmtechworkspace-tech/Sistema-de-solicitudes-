@@ -312,7 +312,7 @@
   function cuerpoPortada() {
     if (busca_.trim()) return resultados();
     var l = empresas(), nuevos = ultimos(piezas(), 4), usados = masUsados(piezas(), 4);
-    return (window.SigsoBiblioAdmin ? SigsoBiblioAdmin.aviso() : '') + areas() + d_.grupos.map(function (g) {
+    return (ctx_.avance ? ctx_.avance() : '') + (window.SigsoBiblioAdmin ? SigsoBiblioAdmin.aviso() : '') + areas() + d_.grupos.map(function (g) {
       var es = l.filter(function (e) { return e.grupo === g[0]; });
       return es.length ? '<section class="bc-bloque"><h2>' + U.esc(g[1]) + '</h2><div class="bc-emps">' + es.map(tarjetaEmpresa).join('') + '</div></section>' : '';
     }).join('') + tipos() + (usados.length ? '<section class="bc-bloque"><h2>Lo que más se usa</h2><div class="bc-rejilla" role="list">' + usados.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') + (nuevos.length ? '<section class="bc-bloque"><header class="bc-bloque__cab"><h2>Lo último que cambió</h2><button type="button" class="sx2-enlace js-bb-ir" data-vista="fechas">Ver todo por fecha' + U.ico('derecha', 14) + '</button></header>' + '<div class="bc-rejilla" role="list">' + nuevos.map(function (p) { return tarjeta(p, true); }).join('') + '</div></section>' : '') +

@@ -231,7 +231,7 @@ function nivelesDe_(db, mios, vistas, certs) {
     if (!mios.has(correo_(v.usuario_email))) return;
     const n = nivelDe_(v);
     const prev = r.get(v.material_id);
-    const fila = { nivel: n, segundos: Number(v.segundos) || 0, confirmado_en: v.confirmado_en || '', version: Number(v.version) || 0, version_vista: Number(v.version_vista) || 0 };
+    const fila = { nivel: n, segundos: Number(v.segundos) || 0, confirmado_en: v.confirmado_en || '', version: Number(v.version) || 0, version_vista: Number(v.version_vista) || 0, declarado: v.origen === 'DECLARACION' };
     if (!prev || NIVELES[n] > NIVELES[prev.nivel] || (n === prev.nivel && fila.segundos > prev.segundos)) r.set(v.material_id, fila);
   });
   // Evaluación aprobada (certificado vigente) = confirmado.
@@ -248,7 +248,7 @@ function nivelesDe_(db, mios, vistas, certs) {
 function contador_(lista) {
   const cuentan = lista.filter(cuentaEnContador_);
   const confirmados = cuentan.filter((m) => m.nivel === 'CONFIRMADO').length;
-  return { confirmados, total: cuentan.length, vistos_sin_confirmar: cuentan.filter((m) => m.nivel === 'VISTO').length,
+  return { confirmados, declarados: cuentan.filter((m) => m.nivel === 'CONFIRMADO' && m.declarado).length, total: cuentan.length, vistos_sin_confirmar: cuentan.filter((m) => m.nivel === 'VISTO').length,
     nuevos: cuentan.filter((m) => m.reciente && m.nivel !== 'CONFIRMADO').length,
     pct: cuentan.length ? Math.round((confirmados * 100) / cuentan.length) : 0 };
 }
@@ -278,6 +278,7 @@ function publico_(m, vistos, administra, ahora, versiones) {
     umbral: umbralDe_(m),
     confirmado_en: vistos.has(m.material_id) ? vistos.get(m.material_id).confirmado_en : '',
     abierto: vistos.has(m.material_id),
+    declarado: vistos.has(m.material_id) && !!vistos.get(m.material_id).declarado && !vistos.get(m.material_id).por_evaluacion,
     visto: vistos.has(m.material_id) && vistos.get(m.material_id).nivel === 'CONFIRMADO',
     // Se confirmó una versión anterior: hay una nueva que no ha visto.
     version_nueva: vistos.has(m.material_id) && vistos.get(m.material_id).nivel === 'CONFIRMADO' && !vistos.get(m.material_id).por_evaluacion &&
@@ -448,7 +449,7 @@ function confirmarVisto(db, data, contexto) {
   }
   const antes = getBiblioteca(db, {}, contexto).induccion;
   const ahora = new Date().toISOString();
-  actualizarFilaPorId_(db, 'BIBLIOTECA_VISTAS', 'vista_id', fila.vista_id, { nivel: 'CONFIRMADO', confirmado_en: ahora, version, actualizado_en: ahora });
+  actualizarFilaPorId_(db, 'BIBLIOTECA_VISTAS', 'vista_id', fila.vista_id, { nivel: 'CONFIRMADO', confirmado_en: ahora, version, origen: '', declaracion: '', actualizado_en: ahora });
   const ind = getBiblioteca(db, {}, contexto).induccion;
   let avisoJefatura = false;
   // Completó la inducción justo ahora: aviso a la jefatura de su ficha (Calidad → Personas).
@@ -468,6 +469,31 @@ function confirmarVisto(db, data, contexto) {
     }
   }
   return { nivel: 'CONFIRMADO', confirmado_en: ahora, version, induccion: ind, aviso_jefatura: avisoJefatura };
+}
+
+/**
+ * «Ya los había visto» (28-12): quien administra la Biblioteca deja constancia, solo por sí mismo, de
+ * videos que vio fuera de la medición (los subió, los revisó o los vio antes del 17-12). Cuenta como
+ * confirmado, pero queda rotulado como declaración: nunca se mezcla con lo que SIGSO midió.
+ */
+function declararVistos(db, data, contexto) {
+  if (!contexto || !contexto.email) return sinSesion_();
+  if (!administra_(db, contexto)) return { _forbidden: true, message: 'Solo quien administra la Biblioteca puede declarar sus videos. Tú los confirmas con «Lo vi completo» al mirarlos.' };
+  const motivo = texto_(data && data.motivo, 300);
+  if (motivo.length < 10) return { _validationError: true, message: 'Escribe cuándo o por qué ya los viste (queda en la constancia).' };
+  const yo = perfil_(db, contexto);
+  const niveles = nivelesDe_(db, new Set(misCorreos_(contexto)));
+  const ahora = new Date().toISOString();
+  let declarados = 0;
+  materiales_(db).filter((m) => cuentaEnContador_(m) && puedeVer_(m, yo)).forEach((m) => {
+    const n = niveles.get(m.material_id), version = versionActual_(db, m);
+    if (n && n.nivel === 'CONFIRMADO' && (n.por_evaluacion || n.version >= version)) return;
+    const fila = filaVista_(db, contexto, m);
+    actualizarFilaPorId_(db, 'BIBLIOTECA_VISTAS', 'vista_id', fila.vista_id, { nivel: 'CONFIRMADO', confirmado_en: ahora, version, origen: 'DECLARACION', declaracion: motivo, actualizado_en: ahora });
+    declarados++;
+  });
+  const b = getBiblioteca(db, {}, contexto);
+  return { declarados, contador: b.contador, induccion: b.induccion };
 }
 
 const CANALES = ['whatsapp', 'link', 'link_whatsapp', 'correo'];
@@ -746,6 +772,12 @@ function getAvance(db, data, contexto) {
     const conf = (m) => niveles.has(m.material_id) && niveles.get(m.material_id).nivel === 'CONFIRMADO';
     const vistosOblig = suyos.filter(conf).length;
     const videos = mats.filter((m) => cuentaEnContador_(m) && puedeVer_(m, pf));
+    // Qué pasó con cada video: C confirmado, D declarado, V visto sin confirmar, A solo abierto, '' nada.
+    const detalle = {};
+    videos.forEach((m) => {
+      const n = niveles.get(m.material_id);
+      detalle[m.material_id] = !n ? [''] : [n.nivel === 'CONFIRMADO' ? (n.declarado && !n.por_evaluacion ? 'D' : 'C') : n.nivel === 'VISTO' ? 'V' : 'A', String(n.confirmado_en || '').slice(0, 10)];
+    });
     const nivelEn = (n) => videos.filter((m) => niveles.has(m.material_id) && niveles.get(m.material_id).nivel === n).length;
     return {
       email: k, nombre: (ficha && ficha.nombre) || c.nombre || k, cargo: (ficha && ficha.cargo) || '',
@@ -753,6 +785,7 @@ function getAvance(db, data, contexto) {
       pct: suyos.length ? Math.round((vistosOblig * 100) / suyos.length) : 0, vistos_total: r.vistos.size, ultima_vista: r.ultima,
       // El contador (D2-A): videos confirmados sobre los que puede ver, y cuántos quedaron a medio camino.
       confirmados: nivelEn('CONFIRMADO'), total_videos: videos.length, vistos_sin_confirmar: nivelEn('VISTO'), solo_abiertos: nivelEn('ABIERTO'),
+      declarados: Object.values(detalle).filter((x) => x[0] === 'D').length, detalle,
       pct_videos: videos.length ? Math.round((nivelEn('CONFIRMADO') * 100) / videos.length) : 0
     };
   }).sort((a, b) => a.pct - b.pct || a.nombre.localeCompare(b.nombre, 'es'));
@@ -770,6 +803,8 @@ function getAvance(db, data, contexto) {
   return {
     dias,
     personas,
+    videos: mats.filter(cuentaEnContador_).map((m) => ({ material_id: m.material_id, codigo: m.codigo, titulo: m.titulo, empresa: m.empresa, duracion: m.duracion || '', obligatorio: esVerdadero_(m.obligatorio) }))
+      .sort((a, b) => (b.obligatorio - a.obligatorio) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true })),
     resumen: {
       cuentas: personas.length,
       completas: personas.filter((p) => p.total_obligatorios && p.vistos_obligatorios === p.total_obligatorios).length,
@@ -870,7 +905,7 @@ module.exports = {
   getPermisos, guardarAcceso, puedeVer_, acceso_,
   registrarVersion, parsearVersiones_,
   getMisEnvios, esReciente_, miniatura_,
-  getBiblioteca, marcarVisto, progresoVideo, confirmarVisto, nivelesDe_, cuentaEnContador_, segundosDe_, umbralDe_, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
+  getBiblioteca, marcarVisto, progresoVideo, confirmarVisto, declararVistos, nivelesDe_, cuentaEnContador_, segundosDe_, umbralDe_, registrarEnvio, guardarMaterial, importarCatalogo, getAvance, retirarMaterial,
   administra_, tipoDe_, empresaDe_, vistaPrevia_, OBLIGATORIOS_POR_DEFECTO, CAMPOS, ESTADOS,
   // para bibliotecaEvaluaciones.js
   perfil_, materiales_,
