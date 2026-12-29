@@ -144,6 +144,14 @@ function textoInvitacion(d) {
     '¿Dudas? Responde este correo.\nSi no quieres más invitaciones, respóndenos «No, gracias».';
 }
 
+// El correo por rubro: barracas de fierro y maestranzas.
+const Barracas = require('./correoBarracas')({ F, T, C, IMG, esc, enlace_, tabla_, boton_, titulo_, red_, REDES, WHATSAPP, CORREO });
+// Asunto, diseño y texto plano según el correo elegido en la pantalla.
+function contenido_(formato, d) {
+  if (formato === 'barracas') return { asunto: Barracas.ASUNTO, html: Barracas.html(d), texto: Barracas.texto(d) };
+  return { asunto: asunto_(d), html: formato === 'carta' ? htmlCarta(d) : htmlInvitacion(d), texto: textoInvitacion(d) };
+}
+
 // --- Envío ------------------------------------------------------------------------------------
 // De a pocos por llamada (la pantalla manda la lista por tandas): cada correo queda en
 // LOG_NOTIFICACIONES y a quien ya lo recibió no se le vuelve a mandar salvo `reenviar`, que
@@ -195,14 +203,14 @@ async function enviarInvitaciones(db, data, contexto) {
       if (recordatorio && d.reenviar !== true) { sale('YA_ENVIADO'); continue; }
       if (!Envios.cupo_(db).disponibles) { sale('SIN_CUPO'); continue; }
       const p = Envios.preparar_(db, { correo: para, nombre: x.nombre, empresa: x.empresa }, info, contexto);
-      const datos = { nombre: p.nombre, token: p.token, recordatorio }, asunto = asunto_(datos), texto = textoInvitacion(datos);
+      const datos = { nombre: p.nombre, token: p.token, recordatorio }, { asunto, html, texto } = contenido_(d.formato, datos);
       const existe = await Envios.Dominio.recibe(para);
       agregarFila_(db, 'LOG_NOTIFICACIONES', { log_id: id, timestamp: new Date().toISOString(), solicitud_id: '', canal: 'EMAIL', destinatario: para, evento: Envios.EVENTO, resultado: existe ? 'ENVIANDO' : 'FALLIDO', reintentos: 0, asunto, cuerpo: texto });
       if (!existe) { sale('FALLIDO', 'No existe «' + para.split('@')[1] + '»: revisa cómo está escrito'); continue; }
       anotado = true;
       const hecho = await mandar_({
         from: 'Vida de Contratistas <' + CORREO + '>', to: [para], reply_to: CORREO, subject: asunto,
-        html: d.formato === 'carta' ? htmlCarta(datos) : htmlInvitacion(datos), text: texto,
+        html, text: texto,
         headers: { 'List-Unsubscribe': '<mailto:' + CORREO + '?subject=No%2C%20gracias>' }
       });
       enviados++;
@@ -219,4 +227,4 @@ async function enviarInvitaciones(db, data, contexto) {
   return { resultados, enviados };
 }
 
-module.exports = { htmlInvitacion, htmlCarta, textoInvitacion, enviarInvitaciones, asunto_, ASUNTO, ASUNTO_RECORDATORIO, CORREO, REDES, TANDA };
+module.exports = { contenido_, htmlInvitacion, htmlCarta, textoInvitacion, enviarInvitaciones, asunto_, ASUNTO, ASUNTO_RECORDATORIO, CORREO, REDES, TANDA };

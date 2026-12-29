@@ -856,7 +856,7 @@
     return '<div class="pc2-env-barra"><label class="pc2-env-barra__todos"><input type="checkbox" class="js-env-todos"' + (todos ? ' checked' : '') + (elegibles.length ? '' : ' disabled') + '> ' +
       (n ? '<b>' + plural(n, 'persona elegida', 'personas elegidas') + '</b>' : 'Elegir ' + (elegibles.length === 1 ? 'a 1 persona' : 'a las ' + elegibles.length)) + '</label>' +
       U.boton({ texto: !n ? 'Enviar invitación' : (yaEscritos ? 'Enviar recordatorio a ' : ningunoEscrito ? 'Enviar invitación a ' : 'Enviar a ') + n, icono: 'correo', variante: 'primario', clase: 'js-env-enviar' }) +
-      '<label class="pc2-env-barra__formato">Correo <select class="sx2-input js-env-formato"><option value="diseno">Con diseño</option><option value="carta"' + (formatoEnv_ === 'carta' ? ' selected' : '') + '>Carta sencilla</option></select></label></div>';
+      '<label class="pc2-env-barra__formato">Correo <select class="sx2-input js-env-formato"><option value="diseno">Con diseño</option><option value="carta"' + (formatoEnv_ === 'carta' ? ' selected' : '') + '>Carta sencilla</option><option value="barracas"' + (formatoEnv_ === 'barracas' ? ' selected' : '') + '>Barracas de fierro</option></select></label></div>';
   }
   function listaEnvios() {
     var vis = enviosVisibles();

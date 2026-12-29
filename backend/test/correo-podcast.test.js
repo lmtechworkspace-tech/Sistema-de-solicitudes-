@@ -53,3 +53,26 @@ test('envía desde podcast@ctrly.cl, no repite, valida y solo lo hace el equipo'
     assert.equal(leerFilas_(db, 'LOG_NOTIFICACIONES').length, 4);
   } finally { Resend.enviarCorreoResend_ = real; }
 });
+
+test('el correo de barracas es general, lleva el enlace propio y se envía con su asunto', async () => {
+  const c = C.contenido_('barracas', { nombre: 'Juan Pérez', token: 'abc', recordatorio: true });
+  assert.equal(c.asunto, 'El fierro también tiene historia. ¿Nos cuentan la suya?');
+  assert.ok(c.html.includes('Hola:') && !c.html.includes('Juan') && !c.texto.includes('Juan'), 'no nombra a nadie');
+  ['audio', 'llamada', 'formulario'].forEach((m) => assert.ok(c.html.includes('?i=abc&amp;modo=' + m), m));
+  assert.ok(c.html.includes('href="https://podcast.ctrly.cl/?i=abc"') && c.texto.includes('https://podcast.ctrly.cl/?i=abc'));
+  C.REDES.forEach((r) => assert.ok(c.html.includes(r[2]), r[1]));
+  const imgs = [...c.html.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(imgs.length >= 10);
+  imgs.forEach((u) => assert.ok(u.startsWith('https://sigso.ctrly.cl/') && require('node:fs').existsSync(require('node:path').join(__dirname, '../../frontend', new URL(u).pathname)), u));
+  assert.ok(!/undefined|\[object/.test(c.html + c.texto) && c.html.length < 90000);
+
+  const db = crearDb(), salidas = [], real = Resend.enviarCorreoResend_;
+  Resend.enviarCorreoResend_ = async (p) => { salidas.push(p); return { id: '1' }; };
+  try {
+    assert.equal((await C.enviarInvitaciones(db, { lista: [{ correo: 'ventas@barraca.cl' }], formato: 'barracas' }, EQUIPO)).enviados, 1);
+    assert.equal((await C.enviarInvitaciones(db, { lista: [{ correo: 'otro@obra.cl' }] }, EQUIPO)).enviados, 1);
+    assert.equal(salidas[0].subject, c.asunto);
+    assert.ok(salidas[0].html.includes('El fierro también tiene historia') && salidas[0].text.includes('barracas de fierro'));
+    assert.equal(salidas[1].subject, 'Te guardamos una silla en el podcast');
+  } finally { Resend.enviarCorreoResend_ = real; }
+});
